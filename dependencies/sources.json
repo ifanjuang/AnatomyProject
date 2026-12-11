@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "scope": "9E experimental consolidation; no 9F",
+  "components": {
+    "sharp2": {
+      "path": "generation/sharp2",
+      "source_base": "500b62d4b60699a343d1e00bb26a2fa5428ffc13",
+      "archive_sha256": "e10846afe8d010da2bda695c574220189d44121199a9900621bd13f9b4251c58",
+      "patches": [
+        "real-binding",
+        "camera-lock",
+        "native-audit",
+        "opacity-encoding",
+        "evidence-batch"
+      ],
+      "status": "prepared_source_archive_not_yet_imported"
+    },
+    "unreal": {
+      "repository": "https://github.com/ifanjuang/Splatviewer_VR.git",
+      "revision": "0c5479143dcc81beed40a02626e92ac47b7486a4",
+      "paths": [
+        "projects/Splatviewer_UE",
+        "tools/unreal",
+        "tools/sapiens_physics_baker",
+        "tests/fixtures",
+        ".github/workflows"
+      ],
+      "status": "pinned_source_not_yet_imported"
+    }
+  },
+  "git_sources": [
+    {
+      "id": "ml-sharp",
+      "url": "https://github.com/apple-aiml-research/ml-sharp.git",
+      "revision": "cdb4ddc6796402bee5487c7312260f2edd8bd5f0",
+      "role": "legacy generation"
+    },
+    {
+      "id": "ml-sharp-modern",
+      "url": "https://github.com/apple-aiml-research/ml-sharp.git",
+      "revision": "aed6527499ef91cba3b54c18d49a870f25947190",
+      "role": "modern/next optional"
+    },
+    {
+      "id": "depth-pro-2",
+      "url": "https://github.com/apple-aiml-research/ml-depth-pro-2.git",
+      "revision": "aa389cbb0b74341664ed663a0966c859905cd6c0",
+      "role": "depth/focal"
+    },
+    {
+      "id": "sharp-depth-injection",
+      "url": "https://github.com/gitcapoom/Sharp_Depth_Injection.git",
+      "revision": "4b702aae4e312d5674ad33583cb1b66a857cce4e",
+      "role": "reference injection"
+    },
+    {
+      "id": "splatreg",
+      "url": "https://github.com/Archerkattri/splatreg.git",
+      "revision": "343e298ac766540a0bc92e7a27b380b9eba4a695",
+      "role": "optional registration"
+    },
+    {
+      "id": "refine",
+      "url": "https://github.com/ZhangChen2022/REFINE.git",
+      "revision": "9704c7474155811770806aadc1062036579b7516",
+      "role": "optional pruning"
+    },
+    {
+      "id": "gsplat-modern",
+      "url": "https://github.com/nerfstudio-project/gsplat.git",
+      "revision": "512d366b67073d77ca099ede742683c165dfc23b",
+      "role": "modern optional; legacy 1.5.3 wheel"
+    },
+    {
+      "id": "guwinston",
+      "url": "https://github.com/guwinston/UEGaussianSplatting.git",
+      "revision": "40e453e8bd6f058690e250c6d154237f80a5ed2b",
+      "role": "UE reference renderer"
+    },
+    {
+      "id": "opensplat4d",
+      "url": "https://github.com/YuanBaoSMadLab/OpenSplat4D.git",
+      "revision": "683db2fdce084aa020ab4cc496bf5ac146881fa6",
+      "role": "UE candidate 4D"
+    },
+    {
+      "id": "nanogs",
+      "url": "https://github.com/TimChen1383/NanoGaussianSplatting.git",
+      "revision": "075e7cee956958b22bce2593b03f01bb3961fd8a",
+      "role": "UE candidate baseline"
+    },
+    {
+      "id": "moge3",
+      "url": "https://github.com/microsoft/MoGe.git",
+      "revision": "74fbce054ebed49800de42d0ad0e83495065719a",
+      "role": "audited adapter; native runtime not qualified"
+    },
+    {
+      "id": "utils3d-moge",
+      "url": "https://github.com/EasternJournalist/utils3d-moge.git",
+      "revision": "62f09d58509485564e24d5d9f6aac9ee9ebc0c37",
+      "role": "MoGe dependency, isolated"
+    },
+    {
+      "id": "sapiens2",
+      "url": "https://github.com/facebookresearch/sapiens2.git",
+      "revision": null,
+      "role": "native provider; pin before install"
+    },
+    {
+      "id": "sam3d-body",
+      "url": "https://github.com/facebookresearch/sam-3d-body.git",
+      "revision": null,
+      "role": "previous local short revision b5c765a; resolve full SHA, gated assets"
+    },
+    {
+      "id": "mhr",
+      "url": "https://github.com/facebookresearch/MHR.git",
+      "revision": null,
+      "role": "canonical body model; review assets/license"
+    },
+    {
+      "id": "realdenseface",
+      "url": "https://github.com/LinzhouLi/RealDenseFace.git",
+      "revision": null,
+      "role": "face candidate; isolated runtime"
+    },
+    {
+      "id": "pixel3dmm",
+      "url": "https://github.com/SimonGiebenhain/pixel3dmm.git",
+      "revision": null,
+      "role": "face candidate"
+    },
+    {
+      "id": "mica",
+      "url": "https://github.com/Zielon/MICA.git",
+      "revision": null,
+      "role": "face comparison"
+    },
+    {
+      "id": "marigold-v2",
+      "url": "https://github.com/huawei-bayerlab/marigold-v2.git",
+      "revision": null,
+      "role": "normal/albedo isolated provider"
+    },
+    {
+      "id": "lichtfeld",
+      "url": "https://github.com/MrNeRF/LichtFeld-Studio.git",
+      "revision": null,
+      "role": "optional host"
+    },
+    {
+      "id": "vggt-omega",
+      "url": "https://github.com/facebookresearch/vggt-omega.git",
+      "revision": null,
+      "role": "few-view optional"
+    },
+    {
+      "id": "roma-omega",
+      "url": "https://github.com/davnords/RoMa-Omega.git",
+      "revision": null,
+      "role": "few-view optional"
+    },
+    {
+      "id": "unidepth",
+      "url": "https://github.com/lpiccinelli-eth/unidepth.git",
+      "revision": null,
+      "role": "camera-aware comparator"
+    },
+    {
+      "id": "normal-integration",
+      "url": "https://github.com/facebookresearch/surface_normal_integration.git",
+      "revision": null,
+      "role": "research comparator"
+    },
+    {
+      "id": "bini",
+      "url": "https://github.com/xucao-42/bilateral_normal_integration.git",
+      "revision": null,
+      "role": "research comparator"
+    },
+    {
+      "id": "stablesplat",
+      "url": "https://github.com/ifanjuang/stablesplat.git",
+      "revision": "0e2a198a604fb58c50060d170b6814d199f4b722",
+      "role": "private historical temporal/launcher reference; not imported to public repo"
+    }
+  ],
+  "models": [
+    {
+      "id": "facebook/sapiens2-pointmap-1b",
+      "revision": "54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1",
+      "role": "qualified inference"
+    },
+    {
+      "id": "facebook/sapiens2-pointmap-5b",
+      "revision": "75ccdf5a89f5d7e75c498dfd08c4b333a56a11ec",
+      "role": "BF16 and one FP32 pilot"
+    },
+    {
+      "id": "facebook/sapiens2-matting-1b",
+      "revision": "88b79074a58a0e2bb5befc00a237488c43cd94da",
+      "role": "qualified inference"
+    },
+    {
+      "id": "facebook/sapiens2-seg-1b",
+      "revision": "60cf0b3584d68dccca9adb3b59677b72a5611378",
+      "role": "inference only, labels not qualified"
+    },
+    {
+      "id": "facebook/sapiens2-normal-1b",
+      "revision": null,
+      "role": "planned controlled comparison"
+    },
+    {
+      "id": "facebook/sapiens2-normal-5b",
+      "revision": null,
+      "role": "planned controlled comparison"
+    }
+  ],
+  "runtime": {
+    "legacy": {
+      "python": "3.13",
+      "torch": "2.7.1+cu128",
+      "torchvision": "0.22.1+cu128",
+      "cuda": "12.8",
+      "gsplat": "1.5.3",
+      "transformers": "5.24.1"
+    },
+    "unreal": {
+      "engine": "5.9 Preview",
+      "target": "Windows x64 DX12 SM6 OpenXR",
+      "native_compile_validated": false
+    },
+    "physics_candidate": {
+      "newton": "1.8.0",
+      "warp_lang": "1.20.0",
+      "qualified": false
+    }
+  },
+  "policy": "null revision = not locked; no automatic install. Obtain checkpoints and licensed assets directly; preserve license notices. Generation engine registry and UE RendererCandidates.json remain authoritative. Do not copy model weights, secrets or private data."
+}

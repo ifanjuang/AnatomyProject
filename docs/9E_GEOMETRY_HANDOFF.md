@@ -1,6 +1,6 @@
 # Sharp2 — 9E geometry qualification and handoff (2026-12-11)
 
-**Status: experimental, not ready for 9F.** This handoff records the Windows qualification, the selected direction and exact diagnostic launchers. It does not activate a new production geometry path. Do not change StableSplat, Unity or UE5 here.
+**Status: experimental, not ready for 9F.** This handoff records the Windows qualification, the selected direction and exact diagnostic launchers. It does not activate a new production geometry path. Do not change the old StableSplat, Unity or Splatviewer repositories; the active UE code will be integrated here.
 
 ## Starting point and provenance
 
@@ -23,13 +23,15 @@
 The archived diagnostic scripts are in `tools/9e/`. Use `--repo` to point to the current checked-out Sharp2 root; the scripts import the existing repository modules. No production module was changed by this handoff. Previous external copies under GS_Tools need not be deleted. Reports are immutable: each invocation must use a new output directory outside inputs. Reuse existing sealed results rather than rerunning.
 
 ```powershell
-cd Q:\GS_Tools\Sharp2
+# From the AnatomyProject repository root; the existing local Sharp2 worker may also be reused.
+$monorepo = (Get-Location).Path
+cd (Join-Path $monorepo 'generation\sharp2')
 $env:SHARP2_WORKER_PROFILE = 'legacy'
 . .\worker-env.ps1
 . .\cuda-env.ps1
 $worker = $Sharp2Python
 $repo = (Get-Location).Path
-$tools = Join-Path $repo 'tools\9e'
+$tools = Join-Path $monorepo 'tools\9e'
 # Set $suite to your existing qualification directory; keep it outside Git.
 $mask = "$suite\mask\batch-report.json"
 $dp2 = "$suite\dp2\batch-report.json"
