@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "scope": "Documentation-only transfer; no prototype source, runtime, real assets or private logs imported",
+  "date": "2026-12-11",
+  "active_base": "2c2d9bf2f4c6d100a02da8cff6401c491ee7a66d",
+  "archive": {
+    "name": "Sharp2-9F.7-preview.zip",
+    "sha256": "9c6343b0993b426a9e868f56c277ae705a6a4d55f4120a5f08f00005a7503c38",
+    "private_archive_revision": "dcd1a5f6fbb4e54cfa86693c7c31da79afa35bb3",
+    "historical_import_pr": 26,
+    "historical_research_pr": 27,
+    "original_document_git_blobs": {
+      "handoff": "f9b7d5201451b0d2cf7e6ee6cc262634593f9670",
+      "research": "9d3b1584b8c63350f648b0c342280a90a9ab4edc",
+      "provenance": "0b23f29573d11f686fd4d03dc8dd974852febfd0"
+    }
+  },
+  "historical_evidence": {
+    "cpu_tests": 162,
+    "cpu_errors": 0,
+    "platform": "Linux / Python 3.13.5 / NumPy 2.3.5",
+    "synthetic_reports_reproduced": [
+      "9F.5",
+      "9F.7"
+    ],
+    "cuda_executed": false,
+    "production_integration": false,
+    "verified_in_anatomyproject": false
+  },
+  "transformation": [
+    "Redact local paths, identifiable pilot names and private real diagnostic figures; preserve original in private archive",
+    "Add public monorepo roadmap/UV/contract precedence and compatibility notes",
+    "Keep historic research and implementation numbering for traceability; map to official phases in integration plan",
+    "References carried from historical review; not a new independent literature verification"
+  ],
+  "source_files_sha256": {
+    "prototype/QUALIFICATION_9F5.md": "80cbe7a33fd3228354e446a607a7805cec4bd8e78dd6b9a9191dd920c75fa41b",
+    "prototype/QUALIFICATION_9F67.md": "c3811323ba91c14a6cb72cb68d3afc50f9281b446ea7db70d4072bd20b11ed7c",
+    "prototype/README.md": "978a5ef5b842ece4aebc8b9fedd371a12ad6df3d8c1e86d86035d50a19d69cdb",
+    "prototype/completion_plan.py": "097eec34c6318e1c8401dbbcc2cc1f4964f0cddc6dadfa4965b1167e4a41f945",
+    "prototype/depth_consensus.py": "822b129dc932b32e564e6a864745c222953adabb789d9161a2acbfdfa7368f53",
+    "prototype/example_9f34_input.json": "983e8ac670d16b2d894957641e243b8505c7419320c041520cb10e1df3e171e5",
+    "prototype/example_input.json": "93a6d56a9c621f62bfe1d5b47276c32dbc0f30055533953d540af1350972cbe0",
+    "prototype/example_report.json": "799703098bbf8513a98500456ee186c64220ab9b44b55a9ad127456226db402e",
+    "prototype/footprint.py": "51b20e27d17e7bb4825e23362acb00b8cdae11eb509ea54bc3d60351d1c48fd6",
+    "prototype/gpu_probe_9f.py": "73b0f577c119a04be8ea89bd7f0c9b0a4070064e5a9ecd9f38f915c589f4ad85",
+    "prototype/qualify_9f5.ps1": "4b7714c7c2aae53e1a76b93cd165fde1d6ee64b2788b1c4409a5a9ab7f5c84b2",
+    "prototype/quality_gate.py": "2842895dcb4578464ad2b98713a543d5ad8932f8cf8788660a6fde5c0563bbcc",
+    "prototype/ray_replay.py": "98009572e86596233162d11e574e0446f4936917b59d78a3f06dc78871cad907",
+    "prototype/run_9f34.py": "6d27192202954c54ae4ccabbdab3cbadd980c8ccba0b991d0655c39b372d0814",
+    "prototype/run_9f67.py": "9e7d1290c78b7d17ed70688a6f75b6f579b9d6e7bfcc050827d4782c864e512b",
+    "prototype/sharp2_coverage_ref.py": "1cf9eb5a025b14317d48395640ea5d92e2d2e685fd15601c8e9595b4574f4bf2",
+    "prototype/surface_atlas.py": "6c65b95791d30df61750c19c7ade7be5930ae982977758635b50cb34abf39ea3",
+    "prototype/surface_hierarchy.py": "676886fa08439be417ee703ecc84e82b055c4e3a3c559d2e278cbd5885953613",
+    "prototype/surface_identity.py": "93988f305527c77abf3f638443b28702d1b1924ca6d29d25225a3262c48bb5db",
+    "prototype/test_9f12.py": "3e6eee02e490ebecb7011689caf5f38a73b2d26a15092e2f7ff2404e27d39593",
+    "prototype/test_9f34.py": "9818888ea34b704313c0f5b36771e4bb2ee25f04321dcf8adf9577202341d7cb",
+    "prototype/test_9f5.py": "f7560aa01e644d190c9ba99362f3f62358cd3a1152bad0e9592a79285396102b",
+    "prototype/test_9f67.py": "7f779f7a4288ed29c0ae736da580736dfd572ee8ca23e5d13d972e083eecea3a",
+    "prototype/test_preview.py": "ee98c5761199abcecb2253b68b47cadbceeddf5c43de7226607fce57ecc57616",
+    "prototype/uv_sparse.py": "e98b8b78a80e801da5c8a98979fccafc662dc6ded5985b91d6355b852b0a47e9"
+  },
+  "flags": {
+    "F_ready": false,
+    "geometry_published": false,
+    "production_generation_enabled": false
+  }
+}
