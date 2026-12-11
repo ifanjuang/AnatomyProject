@@ -15,18 +15,21 @@ La roadmap officielle et les contrats natifs prévalent en cas de divergence. Le
 
 ## 2. Correspondance explicite des deux roadmaps
 
+Révision du 11 décembre 2026 : 9F est le chantier de fidélité monoculaire HD (RGB, normales, résolution et analyse), 9G personnalise l'anatomie, 9H construit les atlas, puis 9I fusionne les observations. Les données UV0 et les identités de cellules doivent être préparées dès 9F ; l'UV2 final peut être révisé après fusion avec mapping et provenance. Voir [roadmap officielle](../../ROADMAP.md).
+
 | Branche R&D historique | Phase officielle AnatomyProject | Apport à conserver |
 |---|---|---|
 | 9E | 9E T1–T5 | Calibration, normalisation, transport et binding mono/multifaces. Ne pas rouvrir ni remplacer ses algorithmes validés. |
 | 9F.0–9F.2 | 9F socle Surface Analysis | Classification optique/visibilité, poids par rayon, atlas surfacique métrique. |
-| 9F.3–9F.5 | 9F socle; préparation 9G et 9I | Empreintes UV, consensus, plan de complétion **diagnostique** seulement. |
+| 9F.3–9F.5 | 9F socle; préparation 9H et 9J–9K | Empreintes UV, consensus, plan de complétion **diagnostique** seulement. |
 | 9F.6–9F.7 | 9F socle | Identité persistante, hiérarchie et voisinage anatomique. |
-| 9F.8–9F.11 (prévu) | 9F socle, puis 9G | Résolution effective, épaisseur, atlas par blocs, raffinement, non-régression. |
-| 9G, 9H historiques | 9F | Anatomie canonique personnalisée et fusion multiphoto, pose/expression/identité. |
-| 9I historique | 9G | UV0/UV1/UV2, atlas HD, UDIM, matériaux. |
-| 9J historique | 9H puis 9I | Support plausible des surfaces inconnues, puis densification et nouveaux GS, provenance distincte. |
-| 9K historique | 9J | Fusion seamless, optimisation fréquentielle et transaction. |
-| 9L historique | 9K | Qualification, export Baker/UE/VR/physique. |
+| 9F.8–9F.11 (prévu) | 9F socle, puis 9H | Résolution effective, épaisseur, atlas par blocs, raffinement, non-régression. |
+| 9G historique | 9G | Anatomie canonique personnalisée, pose/expression et correspondances. |
+| 9H historique | 9I | Fusion multiphoto après construction du référentiel atlas. |
+| 9I historique | 9H puis 9J | UV0/UV1/UV2, atlas HD, UDIM ; complétion/matériaux ensuite. |
+| 9J historique | 9J puis 9K | Support plausible des surfaces inconnues, puis densification et nouveaux GS, provenance distincte. |
+| 9K historique | 9L | Fusion seamless, optimisation fréquentielle et transaction. |
+| 9L historique | 9M | Qualification, export Baker/UE/VR/physique. |
 | 10A–E historique | Suite de la roadmap à arbitrer | Apprentissage individuel progressif, expressions, poses, matériaux, mises à jour. |
 
 La complétion d'une surface non observée n'est pas la même opération que la densification d'une surface réellement observée à faible couverture; les deux conservent leurs statuts, contrats et critères.
@@ -66,11 +69,11 @@ Quatre cartes séparées : optique (alpha composité et poids), géométrie (sup
 
 **PR D — résolution et hiérarchie** : 9F.8 historique : covariance tangentielle/épaisseur normale, Jacobienne projetée, direction faible, redondance et densité utile; quatre couvertures distinctes. Raffinement intra-face et quadrature adaptative, sous-échantillonnage = unresolved. Réutiliser les champs et contrôles 9E. Pas de nouveaux GS.
 
-**PR E — atlas et gate** : 9F.9–11 historiques. Stockage sparse par blocs et chart/tile/révisions, meilleure observation par région/fréquence, mémoire et cache, politique régionale, comparaison cumulative à R0 et version précédente. Protocole photo et vrais holdouts, ROI critiques, rejet local. UV2 atlas de phase 9G préparé mais pas publié. CPU et Windows, GPU réel, temps/RAM/VRAM mesurés; ne pas augmenter artificiellement les seuils pour passer.
+**PR E — atlas et gate** : 9F.9–11 historiques. Stockage sparse par blocs et chart/tile/révisions, meilleure observation par région/fréquence, mémoire et cache, politique régionale, comparaison cumulative à R0 et version précédente. Protocole photo et vrais holdouts, ROI critiques, rejet local. UV2 atlas de phase 9H préparé mais pas publié. CPU et Windows, GPU réel, temps/RAM/VRAM mesurés; ne pas augmenter artificiellement les seuils pour passer.
 
-**PR F — multiphoto et identité (phase 9F officielle)** : seulement après portes T1–T5 9E et adapter. Comparer RealDenseFace/Pixel3DMM/MHR/SAPIENS/DP2; caméra et shape session explicites, transformations qualifiées. La même personne doit être confirmée par l'appelant, pas déduite automatiquement; pose/expression/lumière/tenue séparées, une photo HD locale ne doit pas être diluée. 20–50 photos n'est qu'une hypothèse de départ. Le monoculaire reste autonome.
+**PR F — anatomie personnalisée (9G), puis atlas (9H), puis multiphoto (9I)** : préparer l'identité et les correspondances, valider le bake monoculaire et le référentiel d'atlas avant fusion des observations ; les portes T1–T5 9E applicables et l'adaptateur doivent être qualifiés avant toute promotion. Comparer RealDenseFace/Pixel3DMM/MHR/SAPIENS/DP2; caméra et shape session explicites, transformations qualifiées. La même personne doit être confirmée par l'appelant, pas déduite automatiquement; pose/expression/lumière/tenue séparées, une photo HD locale ne doit pas être diluée. 20–50 photos n'est qu'une hypothèse de départ. Le monoculaire reste autonome.
 
-**PR G et suivantes** : 9G atlas et matériaux, 9H support invisible, 9I densification, 9J raccord puis 9K export/Baker/UE. Initialiser les nouveaux GS à partir de surface validée et offset régularisé, covariance SPD et provenance, pas simple concaténation de PLY. Nouveaux GS optimisés d'abord, anciens fiables protégés, optimisation locale transactionnelle et rollback. Aucun réseau de complétion nécessaire à l'exécution VR par défaut. Valider à nouveau le contrat de source, de stockage, de mapping, le build natif et la VR. Apprentissage 10 ensuite si bénéfice mesurable.
+**PR G et suivantes** : 9J support invisible et matériaux, 9K densification, 9L raccord puis 9M export/Baker/UE. Initialiser les nouveaux GS à partir de surface validée et offset régularisé, covariance SPD et provenance, pas simple concaténation de PLY. Nouveaux GS optimisés d'abord, anciens fiables protégés, optimisation locale transactionnelle et rollback. Aucun réseau de complétion nécessaire à l'exécution VR par défaut. Valider à nouveau le contrat de source, de stockage, de mapping, le build natif et la VR. Apprentissage 10 ensuite si bénéfice mesurable.
 
 ## 6. Registre de connaissances vivant
 

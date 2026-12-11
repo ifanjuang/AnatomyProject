@@ -1,6 +1,6 @@
 # Sharp2 — 9E geometry qualification and handoff (2026-12-11)
 
-**Status: experimental, not ready for 9F.** This handoff records the Windows qualification, the selected direction and exact diagnostic launchers. It does not activate a new production geometry path. Do not change the old StableSplat, Unity or Splatviewer repositories; the active UE code will be integrated here.
+**Historical qualification status: experimental, not production-ready.** See [current 9E closure ledger](9E_CLOSURE.md) and [revised roadmap](../ROADMAP.md). Experimental 9F development may consume sealed independent native candidates; `F_ready` remains false for qualified geometry promotion. This handoff records the Windows qualification, the selected direction and exact diagnostic launchers. It does not activate a new production geometry path. Do not change the old StableSplat, Unity or Splatviewer repositories; the active UE code will be integrated here.
 
 ## Starting point and provenance
 
@@ -76,7 +76,7 @@ For 1B FP32 use `$rev1`, model `facebook/sapiens2-pointmap-1b`, `--precision fp3
 ### T5 — transport and real anatomical binding
 - Reuse `canonical_transport.py`, `hybrid_transport.py`, `covariance_transport.py`, `guarded_transport.py`, `qualify_canonical_binding.py`, `prepare_9e_binding.py`. Compare ray, tangent and hybrid multi-layer/multiface transport. Keep local offsets and appearance; transport means and covariance by J Sigma J^T (sigma points for bounded nonlinearity), control thickness, positivity, crossings, UV/semantic seams and rejected source rows. Do not snap all splats to one surface.
 - RealDenseFace/Pixel3DMM face, MHR/SAM3D Body body: review separate runtime/assets and canonical topology/UV mapping. Do not use face/body priors as independent evidence of unseen geometry. Segmentation generic LABEL_0..28 requires reviewed namespace mapping. Qualify actual binding with independent observations and 4-mode comparisons (legacy, strict, planar multiface, bounded curved multiface). Preserve rejects. Run Windows full tests, write real closure report, merge only after passing gates.
-- 9F remains a separate continuation: multi-photo shared anatomy, pose/expression-aware alignment; 9G UV0/UV1 HD UDIM atlas; 9H unseen surfaces; 9I adaptive new splats; 9J seam blending; 9K VR/UE5. Distinguish observed, inferred and generated regions.
+- Revised official sequence: 9F HD fidelity and Surface Analysis; 9G personalized canonical anatomy; 9H UV0/UV1/UV2 HD atlas/UDIM before 9I multi-photo fusion; 9J unseen surfaces/materials; 9K adaptive GS; 9L seam blending; 9M VR/UE5. Distinguish observed, inferred and generated regions. See the closure ledger for outstanding 9E gates; this historical test plan is not a claim that they passed.
 
 ## References to review before developing
 
