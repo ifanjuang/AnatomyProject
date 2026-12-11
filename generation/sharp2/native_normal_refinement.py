@@ -47,7 +47,7 @@ def refine(data, hw, stride=1, *, radii=(1,2,4,8), batch=4096,
     # Explicit zero border, including the all-valid-grid case.
     safe=distance_transform_cdt(np.pad(good,1,constant_values=False),metric='chessboard')[1:-1,1:-1]
     normal=n.copy();quats=q.copy();chosen=np.zeros(len(p),np.uint8)
-    best=np.full(len(p),np.inf); previous=n.astype(np.float64).copy()
+    previous=n.astype(np.float64).copy()
     fitted=np.zeros(len(p),bool); counts={}
     def fit_plane(a):
         weights=np.ones(a.shape[:2],np.float64)
@@ -69,7 +69,9 @@ def refine(data, hw, stride=1, *, radii=(1,2,4,8), batch=4096,
         # alternate the stencil. The center is never a fit sample.
         train=((offsets//step).sum(1)%2)==(1 if radius==1 else 0)
         check=~train
-        ids=np.flatnonzero(safe[y,x]>radius)
+        eligible=safe[y,x]>radius
+        if radius!=radii[0]:eligible &= fitted
+        ids=np.flatnonzero(eligible)
         counts[str(radius)]=dict(eligible=int(len(ids)),accepted=0)
         for start in range(0,len(ids),batch):
             i=ids[start:start+batch]
@@ -100,9 +102,8 @@ def refine(data, hw, stride=1, *, radii=(1,2,4,8), batch=4096,
             # Do not expand through a scale that failed planarity/check support.
             if radius!=radii[0]:accept &= fitted[i]
             selected=i[accept];chosen[selected]=radius;normal[selected]=candidate[accept]
-            best[selected]=score[accept]
             previous[i]=candidate
-            fitted[i]=valid&planar&(score<=plane_limit)&(residual.max(1)<=2.5*plane_limit)&((~fitted[i])|(prevdot>=np.cos(np.deg2rad(scale_turn_deg))))
+            fitted[i]=valid&planar&(score<=plane_limit)&(residual.max(1)<=2.5*plane_limit)&(dot>=np.cos(np.deg2rad(max_turn_deg)))&((~fitted[i])|(prevdot>=np.cos(np.deg2rad(scale_turn_deg))))
             counts[str(radius)]['accepted']+=int(accept.sum())
     changed=np.flatnonzero(chosen)
     for start in range(0,len(changed),batch):
