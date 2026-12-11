@@ -30,7 +30,7 @@ def quantiles(x):
     return {'median':float(a),'p95':float(b)}
 
 
-def diagnose(points, alpha, depth, K, *, max_samples=65536):
+def diagnose(points, alpha, depth, K, *, max_samples=65536, rigid=False, camera_hypotheses=False):
     p=np.asarray(points); a=np.asarray(alpha); d=np.asarray(depth); K=np.asarray(K,float)
     require(p.ndim==3 and p.shape[-1]==3 and a.shape==d.shape==p.shape[:2], 'raster mismatch')
     require(K.shape==(3,3) and np.isfinite(K).all() and np.allclose(K[2],[0,0,1]) and K[0,0]>0 and K[1,1]>0 and abs(K[1,0])<1e-10,'invalid K')
@@ -71,10 +71,17 @@ def diagnose(points, alpha, depth, K, *, max_samples=65536):
             result['dp2_relative_scale_fit_train']=scale
             result['dp2_holdout_abs_log_depth_error']=quantiles(np.abs(np.log(dp[te])-np.log(z[te])-np.log(scale)))
         return result
-    return {'sampled_foreground':int(fg.sum()),'valid_xyz':len(q),'train':int(train.sum()),'holdout':int(test.sum()),'fit_samples':len(fit_ids),'K_unchanged':K.tolist(),'raw':score(np.zeros(3)),'translated':score(fit.x*unit),'metric_validated':False,'independent_view_validated':False,'geometry_published':False}
+    result = {'sampled_foreground':int(fg.sum()),'valid_xyz':len(q),'train':int(train.sum()),'holdout':int(test.sum()),'fit_samples':len(fit_ids),'K_unchanged':K.tolist(),'raw':score(np.zeros(3)),'translated':score(fit.x*unit),'metric_validated':False,'independent_view_validated':False,'geometry_published':False}
+    if camera_hypotheses:
+        from camera_hypotheses import fit_intrinsics
+        result['camera_hypotheses']=fit_intrinsics(q,uv,K,train,test,fit_ids,(h,w))
+    if rigid or camera_hypotheses:
+        from rigid_xyz import fit_rigid
+        result['rigid']=fit_rigid(q,uv,dp,K,train,test,fit_ids,fit.x*unit,diag)
+    return result
 
 
-def run(repo, point_report, dp2_report, output):
+def run(repo, point_report, dp2_report, output, *, rigid=False, camera_hypotheses=False):
     repo=Path(repo).resolve(strict=True); sys.path.insert(0,str(repo))
     from hd_context import load
     from source_adapters import sapiens_input_contract
@@ -108,7 +115,8 @@ def run(repo, point_report, dp2_report, output):
                 require(str(b['context_sha256'].item())==ch and str(b['image_sha256'].item())==ih and np.allclose(b['reference_intrinsics'],K,rtol=0,atol=1e-8),'DP2 camera mismatch')
                 q=a['points']@a['axes'].T
                 require(q.shape[:2]==tuple(r['target_hw']),'pointmap raster mismatch')
-                row=diagnose(q,a['alpha'],b['depth'],K)
+                row=diagnose(q,a['alpha'],b['depth'],K,rigid=rigid,camera_hypotheses=camera_hypotheses)
+                if camera_hypotheses: row['camera_provenance']=dict(native_K=r['native_K'],grid_transformed_K=r['grid_transformed_K'],reference_K=K.tolist(),target_hw=r['target_hw'],dp2_focal_input_px=float(K[0,0]),dp2_focal_output_px=float(b['focal_px'].item()),dp2_focal_was_supplied=True)
             require(digest(raw)==rh and digest(dep)==zh and digest(image)==ih and digest(ctx/'context.json')==ch,'source changed')
             row['status']='diagnostic_complete';row['pointmap_sha256']=rh;row['dp2_sha256']=zh
         except Exception as exc:
@@ -119,4 +127,4 @@ def run(repo, point_report, dp2_report, output):
     return result
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--repo',required=True);p.add_argument('--point-report',required=True);p.add_argument('--dp2-report',required=True);p.add_argument('--output',required=True);a=p.parse_args();r=run(a.repo,a.point_report,a.dp2_report,a.output);print('Report:',Path(a.output)/'alignment-report.json');raise SystemExit(0 if r['status']=='complete' else 1)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--repo',required=True);p.add_argument('--point-report',required=True);p.add_argument('--dp2-report',required=True);p.add_argument('--output',required=True);p.add_argument('--rigid',action='store_true');p.add_argument('--camera-hypotheses',action='store_true');a=p.parse_args();r=run(a.repo,a.point_report,a.dp2_report,a.output,rigid=a.rigid,camera_hypotheses=a.camera_hypotheses);print('Report:',Path(a.output)/'alignment-report.json');raise SystemExit(0 if r['status']=='complete' else 1)

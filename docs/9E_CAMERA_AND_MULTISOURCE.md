@@ -1,0 +1,22 @@
+# 9E — Caméra et comparaison multi-source
+
+Décision du 11 décembre 2026 : SHARP Native, SAPIENS Native, DP2 Native et Adaptive Hybrid sont les quatre familles de candidats envisagées. Ce sont des modes conceptuels, pas des options de production implémentées. SAPIENS XYZ FP32 peut être la référence de forme humaine, DP2/MoGe de scènes générales ou détails conditionnels, SHARP une référence GS/appearance. Aucune priorité universelle. RGB source immuable ; SHARP R0 immuable lorsqu'il existe ; à terme exécution sans SHARP possible. Génération directe depuis XYZ ou Z+K, covariances SPD et empreintes adaptées, normales et couches qualifiées, optimisation et non-régression avant adoption. La complétion invisible reste une hypothèse distincte. La convergence Surface Analysis déjà documentée reste applicable, mais ne suppose pas SHARP obligatoire pour chaque candidat.
+
+## Premier verrou : la caméra
+
+Le pointmap SAPIENS n'a pas reçu le K de référence lors de son inférence. L'export divise les XYZ par le facteur de scale une seule fois ; une mise à l'échelle uniforme autour de l'origine caméra ne change pas la projection. Le K ajusté sur XYZ n'est pas une calibration physique indépendante. Les essais DP2 HD ont reçu explicitement f_px du contexte ; son f retourné ne constitue donc pas une seconde estimation indépendante. Un recadrage modifie le point principal ; un redimensionnement modifie fx/fy et cx/cy en convention demi-pixel. Ne pas traiter des mm équivalents 35mm comme des mm physiques ou des pixels. Conserver métadonnées et hypothèses (EXIF, taille capteur, crop/orientation, résolution, projection) séparément.
+
+Les cinq pilotes 5B BF16 existants ont des écarts de fx implicite vs référence d'environ +107%, -9%, -9%, -44%, +67%. Cela justifie de contrôler K avant de comparer la morphologie ; ne prouve pas quelle focale est vraie. Les caméras 9E sont des hypothèses, pas des mesures. Les vues orthographiques évitent une nouvelle variation de focale d'affichage, mais ne suppriment pas les déformations déjà induites lors de la reconstruction.
+
+## Nouveaux diagnostics
+
+L'option `--camera-hypotheses` du script `tools/9e/Sharp2-9E-pointmap-align.py` conserve le diagnostic historique et ajoute un recalage rigide (rotation propre + translation à K fixe) et trois ajustements de K à XYZ strictement fixe : focale seule (ratio fx/fy préservé), focale+centre, fx/fy indépendants+centre. Même échantillonnage, mêmes tuiles train/holdout ; bornes expérimentales de focales 0.1–10x référence et centre +/- une dimension d'image ; rapport de conditionnement et contact de borne. Aucun changement de K, PLY, contexte ou norme de production. Une faible erreur de reprojection ne démontre ni l'identifiabilité de la focale ni la fidélité morphologique. Aucun ajustement joint R/t/K, aucune sélection automatique ni ARAP. Les seuils existants restent des gates de cohérence projective (médiane 0.5%, P95 2% de la diagonale), pas des erreurs métriques.
+
+## Ordre des essais
+
+1. Réutiliser les NPZ et rapports BF16 1B/5B et le pilote FP32 5B. Lancer l'alignement dans de nouveaux dossiers, avec --camera-hypotheses. Comparer erreurs et K à pixels identiques, sans relancer DP2/SHARP.
+2. Examiner les métadonnées originales et transformations natives/HD ; confronter K physique si fiable, K DP2 libre (nouvelle inférence distincte si nécessaire) et K implicite SAPIENS. Ne pas recentrer arbitrairement un crop. Si SHARP/DP2 ne supportent qu'un K scalaire centré, ne pas injecter silencieusement fx/fy/cx/cy différents. Un nouveau K utilisable nécessite un nouveau contexte scellé et une inférence à K cohérent.
+3. Compléter le pilote précision BF16/FP16/FP32 pour 1B/5B avec le même export FP32, même masque, mêmes pixels, même support et mêmes caméras. FP32 5B avec offload explicite. Reprendre les quatre autres photos après contrôle du pilote. Le changement de moteur peut modifier ses hypothèses de focale ; comparer d'abord la forme native en ortho puis la reprojection source et enfin des vues indépendantes.
+4. Normales directes (précision, axes/signe, empreinte), RDF, Pixel3DMM et MHR/SAM3D, sémantique et binding réel. Le diagnostic d'intrinsics ne valide pas ces étapes. Le worker actuel des normales doit encore être renforcé pour 5B avant ces essais. F_ready=false.
+
+Tests synthétiques ciblés : récupération R/t et K connus, identité, invariance XYZ, compatibilité du chemin historique. Aucune inférence CUDA ni nouveau rendu réel exécuté lors de cette modification.
