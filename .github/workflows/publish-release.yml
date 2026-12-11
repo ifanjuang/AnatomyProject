@@ -1,0 +1,57 @@
+name: Publish experimental release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/release.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-experimental-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release request
+        run: |
+          python - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          r = json.loads(Path('.github/release.json').read_text())
+          assert re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9.-]+', r['tag'])
+          assert re.fullmatch(r'[0-9a-f]{40}', r['target'])
+          assert r['prerelease'] is True
+          subprocess.run(['git','merge-base','--is-ancestor',r['target'],'HEAD'],check=True)
+          manifest = json.loads(subprocess.check_output(['git','show',r['target']+':dependencies/imported-components.json']))
+          assert manifest['sharp2_files'] > 0 and manifest['unreal_files'] > 0
+          assert manifest['F_ready'] is False
+          assert '\n' not in r['title'] and '\r' not in r['title']
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              for k,v in [('RELEASE_TAG',r['tag']),('RELEASE_TARGET',r['target']),('RELEASE_TITLE',r['title'])]:
+                  f.write(k+'='+v+'\n')
+          Path(os.environ['RUNNER_TEMP'],'release-notes.md').write_text(r['notes']+'\n')
+          PY
+      - name: Publish without moving existing tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$RELEASE_TARGET"
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            test "$(gh release view "$RELEASE_TAG" --json isPrerelease --jq .isPrerelease)" = true
+            git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"
+            echo "Release already exists at the requested commit."
+          else
+            gh release create "$RELEASE_TAG" --target "$RELEASE_TARGET" --title "$RELEASE_TITLE" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease
+          fi
