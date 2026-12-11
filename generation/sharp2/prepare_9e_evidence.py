@@ -87,6 +87,9 @@ def command(stage, ctx, r, image, K, dest, args):
             a=np.asarray(args.normal_axes,dtype=float)
             require(a.shape==(3,3) and np.isfinite(a).all() and np.allclose(a@a.T,np.eye(3),atol=1e-6), 'explicit reviewed normal axes required')
             cmd+=['--model',args.normal_model,'--axes',json.dumps(a.tolist())]
+            precision=getattr(args,'normal_precision','auto')
+            require(precision in ('auto','bf16','fp16','fp32'),'invalid normal precision')
+            if precision!='auto':cmd+=['--precision',precision]
         if args.allow_download:cmd+=['--allow-download']
     return cmd
 
@@ -105,6 +108,7 @@ def validate_result(stage, dest, ctx, r, image, K, args):
     if stage=='mask':require(rep['revision']==args.mask_revision,'mask revision mismatch')
     if stage=='segmentation':require(rep['revision']==args.seg_revision and rep['model']==args.seg_model,'segmentation model mismatch')
     if stage=='normals':require(rep['revision']==args.normal_revision and rep['model']==args.normal_model and np.allclose(rep['axes'],args.normal_axes,rtol=0,atol=0),'normal model mismatch')
+    if stage=='normals' and getattr(args,'normal_precision','auto')!='auto':require(rep.get('precision')==args.normal_precision,'normal precision mismatch')
     with np.load(p,allow_pickle=False) as a:
         require(str(a['image_sha256'].item())==rep['rgb_sha256'] and str(a['context_sha256'].item())==rep['context_sha256'],'HD result embedded seal mismatch')
         if stage!='mask':require(np.allclose(a['reference_intrinsics'],K,rtol=0,atol=1e-8),'HD result camera mismatch')
@@ -163,7 +167,7 @@ def main():
     p.add_argument('--prepared',nargs=2,action='append',required=True,metavar=('LABEL','REPORT'))
     p.add_argument('--case',action='append',default=[],help='LABEL:VIEW_ID; repeat, defaults to all')
     p.add_argument('--stage',choices=STAGES,required=True);p.add_argument('--output',required=True);p.add_argument('--run',action='store_true')
-    p.add_argument('--depth-model',choices=('s','b','l','h'),default='l');p.add_argument('--mask-revision');p.add_argument('--normal-revision');p.add_argument('--normal-model',default='facebook/sapiens2-normal-1b');p.add_argument('--normal-axes',type=json.loads);p.add_argument('--allow-download',action='store_true')
+    p.add_argument('--depth-model',choices=('s','b','l','h'),default='l');p.add_argument('--mask-revision');p.add_argument('--normal-revision');p.add_argument('--normal-model',default='facebook/sapiens2-normal-1b');p.add_argument('--normal-axes',type=json.loads);p.add_argument('--normal-precision',choices=('auto','bf16','fp16','fp32'),default='auto');p.add_argument('--allow-download',action='store_true')
     p.add_argument('--seg-model',default='facebook/sapiens2-seg-1b');p.add_argument('--seg-revision');p.add_argument('--rdf-python');p.add_argument('--rdf-repo');a=p.parse_args();r=run(a);print('Report:',Path(a.output)/'batch-report.json');return 0 if r['status']=='complete' else 1
 
 if __name__=='__main__':raise SystemExit(main())
