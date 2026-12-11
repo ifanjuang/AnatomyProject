@@ -19,3 +19,6 @@ La [convergence Sharp2 Surface Analysis et Identity](docs/research/SHARP2_INTEGR
 
 ## Décision multi-source avant 9F
 Voir [caméra et reconstruction multi-source](docs/9E_CAMERA_AND_MULTISOURCE.md). Priorité T2 : comparer K et recalage rigide avant de confondre changement de projection et amélioration morphologique. Génération directe et fusion adaptative à qualifier après diagnostics ; aucun nouveau GS ni activation 9F dans cette PR.
+
+## Génération native indépendante (qualification 9E)
+[Première implémentation SAPIENS XYZ / DP2 Z+K](docs/9E_NATIVE_MULTISOURCE.md) : noyau partagé, export PLY autonome depuis preuves existantes, appariement UV diagnostique. SHARP, SAPIENS, DP2/MoGe sont des candidats selon région et scène ; le choix hybride est une phase distincte, pas une activation 9F. Réutiliser le plan de convergence sans imposer SHARP comme entrée.
