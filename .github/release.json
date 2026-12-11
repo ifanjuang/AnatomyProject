@@ -1,0 +1,7 @@
+{
+  "tag": "v0.1.0-9e.1",
+  "target": "9614c1deee1c9d729ba1e067eb775c548f692a70",
+  "title": "AnatomyProject — 9E consolidated baseline",
+  "prerelease": true,
+  "notes": "Premier socle consolidé : Sharp2 9E (730 fichiers), Human Asset Baker, préparation et physique, projet Unreal Engine 5 et six scripts de qualification. Dépendances distantes documentées dans dependencies/sources.json ; sources importées recensées dans dependencies/imported-components.json.\n\nCI GS physics CPU regression : succès (run 48835882768), incluant tests numériques et vérification des patches Guwinston épinglés. L'import complet est vérifié côté Git ; il ne constitue pas une qualification GPU ou anatomique.\n\nStatut expérimental : metric_validated=false, F_ready=false, native_ue_validated=false. 9F exclu. Aucun poids de modèle, donnée personnelle ou binaire Unreal inclus. Historique Sharp2 conservé par snapshot et documentation, non par reproduction intégrale des anciens commits."
+}
