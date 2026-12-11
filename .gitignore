@@ -1,6 +1,7 @@
-# Local data and generated outputs
+# Private/local data and runtime outputs
 __pycache__/
 *.py[cod]
+.pytest_cache/
 .venv/
 .sharp2-worker*/
 .env
@@ -8,7 +9,11 @@ __pycache__/
 inputs/
 outputs/
 reports/
+validation_reports/
+worker_logs/
+sources/
 checkpoints/
+Models/
 *.jpg
 *.jpeg
 *.png
@@ -18,12 +23,23 @@ checkpoints/
 *.PNG
 *.WEBP
 *.ply
+!generation/sharp2/contracts/fixtures/asymmetric.ply
 *.npz
 *.npy
 *.pt
 *.pth
+*.ckpt
 *.safetensors
 *.log
+*.bundle
+*.zip
+*.sapp
+*.sphys
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
 batch-report.json
 alignment-report.json
 visual-report.json
