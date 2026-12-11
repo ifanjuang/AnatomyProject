@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-11",
+  "diagnostic_only": true,
+  "source_base": "500b62d4b60699a343d1e00bb26a2fa5428ffc13",
+  "cases": [
+    {
+      "case": "pilot_01",
+      "1b_bf16": {
+        "p95_reprojection_px": 74.18402151690985,
+        "median_reprojection_px": 20.160000035966505,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.04104545858235603
+      },
+      "5b_bf16": {
+        "p95_reprojection_px": 82.6461819501101,
+        "median_reprojection_px": 19.679839114596646,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.022891582568910218
+      },
+      "5b_bf16_implicit_camera_holdout": {
+        "median_px": 5.671977234230025,
+        "p95_px": 12.895965798207468
+      }
+    },
+    {
+      "case": "pilot_02",
+      "1b_bf16": {
+        "p95_reprojection_px": 46.91723773866097,
+        "median_reprojection_px": 10.414887713783513,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.03378585573354184
+      },
+      "5b_bf16": {
+        "p95_reprojection_px": 40.474796344166286,
+        "median_reprojection_px": 9.783314380010458,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.029519831702236293
+      },
+      "5b_bf16_implicit_camera_holdout": {
+        "median_px": 3.928849980187568,
+        "p95_px": 12.516682748508265
+      }
+    },
+    {
+      "case": "pilot_03",
+      "1b_bf16": {
+        "p95_reprojection_px": 43.847839905924715,
+        "median_reprojection_px": 7.960204349746217,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.012279049487708055
+      },
+      "5b_bf16": {
+        "p95_reprojection_px": 34.00434406352229,
+        "median_reprojection_px": 7.872723035317316,
+        "compatible": true,
+        "median_abs_log_dp2_depth_error": 0.019097512552526147
+      },
+      "5b_bf16_implicit_camera_holdout": {
+        "median_px": 7.0693427772313795,
+        "p95_px": 22.989648147896165
+      }
+    },
+    {
+      "case": "pilot_04",
+      "1b_bf16": {
+        "p95_reprojection_px": 41.69328873143717,
+        "median_reprojection_px": 10.080016443104954,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.050162494799284627
+      },
+      "5b_bf16": {
+        "p95_reprojection_px": 25.05603117547046,
+        "median_reprojection_px": 6.865997657481069,
+        "compatible": true,
+        "median_abs_log_dp2_depth_error": 0.038417143415719064
+      },
+      "5b_bf16_implicit_camera_holdout": {
+        "median_px": 2.7971572756948184,
+        "p95_px": 6.939245486802366
+      }
+    },
+    {
+      "case": "pilot_05",
+      "1b_bf16": {
+        "p95_reprojection_px": 83.08250740602868,
+        "median_reprojection_px": 20.626779490726282,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.023944550123393693
+      },
+      "5b_bf16": {
+        "p95_reprojection_px": 88.68231665109766,
+        "median_reprojection_px": 19.02630485975895,
+        "compatible": false,
+        "median_abs_log_dp2_depth_error": 0.017307032247611487
+      },
+      "5b_bf16_implicit_camera_holdout": {
+        "median_px": 9.142116626966384,
+        "p95_px": 23.621710986446914
+      }
+    }
+  ],
+  "5b_fp32_pilot_01": {
+    "model_label": "5B FP32",
+    "comparator_version": "3.2-robust-frame",
+    "ray_reprojection_edge_change": {
+      "edges": 562849,
+      "median_abs_log_length_ratio": 0.5800040364265442,
+      "p95_abs_log_length_ratio": 1.309149146080017,
+      "fraction_over_10pct_symmetric": 0.927220266892186
+    },
+    "common_surface_rows": 259954,
+    "raw_grid_valid": 1130645,
+    "frame_reference_fill_y": 0.8025181105745396
+  },
+  "metric_validated": false,
+  "independent_view_validated": false,
+  "geometry_published": false,
+  "F_ready": false,
+  "source_report_sha256": {
+    "alignment-report(1).json": "a6cd12d54b57f55d7ee0dc8d80fd5486d53d8f4ba52032922017a0e56a613925",
+    "alignment-report(2).json": "6aee01c285e754c90ebf892595a6ba692070b51b6557a7b7f945b363455cae1a",
+    "visual-report(4).json": "67c2e417b0b810c92c81ebc3f8d72dd4d633fb455533e8e326aa77270d5c883f",
+    "batch-report(5).json": "5bd6c0225c927990023338b31839b192a9017d46b89b67909d2b9754430025ed"
+  }
+}
