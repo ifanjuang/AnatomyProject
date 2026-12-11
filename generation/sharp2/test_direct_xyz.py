@@ -75,6 +75,19 @@ def test_independent_ply_export_and_sealed_inputs(tmp_path):
     r=run('x',tmp_path/'dp-alone',dp2_report=dr,scene=True,stride=1);assert list(r['variants'])==['dp2_native']
     r=run('x',tmp_path/'paired',point_report=pr,dp2_report=dr,stride=1);assert r['common_uv_rows']>0 and len(r['variants'])==4
     assert r['variants']['sapiens_native_matched']['gaussians']==r['variants']['dp2_native_matched']['gaussians']
+    # Exercise the new opt-in audit/export end to end on actual sealed PLYs.
+    import importlib.util
+    from pathlib import Path
+    spec=importlib.util.spec_from_file_location('compare_native',Path(__file__).resolve().parents[2]/'tools/9e/compare_native_surfaces.py')
+    comparison=importlib.util.module_from_spec(spec);spec.loader.exec_module(comparison)
+    audited=comparison.run(tmp_path/'paired'/'report.json',tmp_path/'audit',refine_normals=True)
+    assert audited['status']=='diagnostic_complete' and not audited['F_ready']
+    for name in ('sapiens_native','dp2_native'):
+        before,_=read_vertices(tmp_path/'paired'/name/'surface.ply',mmap=False)
+        after,_=read_vertices(tmp_path/'audit'/(name+'_robust')/'surface.ply',mmap=False)
+        for field in before.dtype.names:
+            if not field.startswith('rot_'):np.testing.assert_array_equal(before[field],after[field])
+        assert audited['variants'][name+'_robust']['refinement']['centers_unchanged']
     with pytest.raises(ValueError,match='fresh output'):run('x',output,point_report=pr)
     with raw.open('ab') as f:f.write(b'tamper')
     with pytest.raises(ValueError,match='artifact changed'):run('x',tmp_path/'bad',point_report=pr)

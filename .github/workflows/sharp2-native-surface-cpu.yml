@@ -30,4 +30,4 @@ jobs:
           python -m pip install numpy==2.3.5 scipy==1.17.0 Pillow==12.3.0 pytest==9.0.2
           python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Validate native and existing direct Gaussian paths
-        run: python -m pytest -q test_direct_xyz.py test_direct_anatomy.py test_adaptive_direct.py test_structure_direct.py test_native_surface_audit.py
+        run: python -m pytest -q test_direct_xyz.py test_direct_anatomy.py test_adaptive_direct.py test_structure_direct.py test_native_surface_audit.py test_native_normal_refinement.py
