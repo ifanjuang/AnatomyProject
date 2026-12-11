@@ -116,7 +116,7 @@ def display_registration(alignment,case,point_sha,dp_sha,point_batch_sha,dp_batc
     return dict(scale=scale,offset=offset.tolist(),holdout_projection_compatible=bool(t['holdout_projection_compatible']),heldout_reprojection_px=t.get('heldout_reprojection_px'),policy='translation plus uniform scale fitted previously; camera-only display; not anatomical registration')
 
 
-def run(native_report,output,*,alignment_report=None,render=False,max_pixels=1_500_000):
+def run(native_report,output,*,alignment_report=None,render=False,max_pixels=1_500_000,refine_normals=False):
     require(type(max_pixels)==int and 1<=max_pixels<=4_000_000,'invalid raster budget')
     path=Path(native_report).resolve(strict=True); root=path.parent; seals={path:digest(path)}; r=read(path)
     require(r['schema']=='sharp2.native_surface_candidates/1' and r['status']=='diagnostic_complete','expected completed native export')
@@ -154,19 +154,37 @@ def run(native_report,output,*,alignment_report=None,render=False,max_pixels=1_5
     try:
         for name in NAMES:
             result['variants'][name]=measures(data[name],Ks if name.startswith('sapiens') else K,hw,stride)
+        if refine_normals:
+            from native_normal_refinement import refine
+            from canonical_ply import write as write_ply
+            for name in NAMES[:2]:
+                refined,radii,rr=refine(data[name],hw,stride)
+                key=name+'_robust';data[key]=refined
+                folder=out/key;folder.mkdir()
+                vertices,_=read_vertices(root/name/'surface.ply',mmap=False);vertices=vertices.copy()
+                for j in range(4):vertices['rot_'+str(j)]=refined['quats'][:,j]
+                ply=folder/'surface.ply';write_ply(ply,vertices)
+                check,_=read_vertices(ply,mmap=False)
+                require(np.array_equal(check,vertices),'normal-only PLY roundtrip mismatch')
+                np.savez_compressed(folder/'samples.npz',uv=refined['uv'],normal=refined['normal'],radius=radii)
+                result['variants'][key]=measures(refined,Ks if name.startswith('sapiens') else K,hw,stride)
+                result['variants'][key]['refinement']=dict(rr,ply_sha256=digest(ply),samples_sha256=digest(folder/'samples.npz'))
         if render:
             spec=importlib.util.spec_from_file_location('ortho9e',Path(__file__).with_name('Sharp2-9E-visual-ortho.py'));ortho=importlib.util.module_from_spec(spec);spec.loader.exec_module(ortho)
             angles=(0,-30,30,-60,60,-90,90)
             frame=ortho.ortho_frame(d['means'],np.ones(len(d['means']),bool),hw,max_pixels,angles)
             frame['reference']='DP2 exported native GS centers, robust bounds for framing only'
             result['frame']=frame
-            for name in NAMES:
-                dest=out/name;dest.mkdir()
+            for name in data:
+                dest=out/name;dest.mkdir(exist_ok=True)
                 result['variants'][name]['render']=ortho.render_ortho(data[name],frame,dest,display_scale=reg['scale'] if name.startswith('sapiens') else 1.,display_offset=reg['offset'] if name.startswith('sapiens') else (0.,0.,0.))
             for mode in ('rgb','gray','alpha'):
                 for angle in angles:
                     for label,names in [('native',NAMES[:2]),('matched',NAMES[2:])]:
                         ortho.sheet(out/f'{label}_{angle:+03d}_{mode}.png',None,[(n,out/n) for n in names],angle,mode)
+                    if refine_normals:
+                        for n in NAMES[:2]:
+                            ortho.sheet(out/f'{n}_refinement_{angle:+03d}_{mode}.png',None,[(v,out/v) for v in (n,n+'_robust')],angle,mode)
         require(all(digest(p)==sha for p,sha in seals.items()),'input changed during audit')
         result['status']='diagnostic_complete'
     except BaseException:
@@ -177,5 +195,5 @@ def run(native_report,output,*,alignment_report=None,render=False,max_pixels=1_5
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--native-report',required=True);p.add_argument('--output',required=True);p.add_argument('--alignment-report');p.add_argument('--render',action='store_true');p.add_argument('--max-pixels',type=int,default=1_500_000)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--native-report',required=True);p.add_argument('--output',required=True);p.add_argument('--alignment-report');p.add_argument('--render',action='store_true');p.add_argument('--refine-normals',action='store_true');p.add_argument('--max-pixels',type=int,default=1_500_000)
     a=p.parse_args();r=run(**vars(a));print(r['status'],Path(a.output)/'report.json')
