@@ -16,3 +16,6 @@ Une seule arborescence. Tag proposé après import vérifié : v0.1.0-9e.1 (pré
 
 ## Registre de reprise des travaux parallèles (documentation uniquement)
 La [convergence Sharp2 Surface Analysis et Identity](docs/research/SHARP2_INTEGRATION_PLAN.md) relie les numéros historiques 9F.0–9F.11/9G–10E à cette roadmap sans la remplacer. Consulter le [registre des recherches et décisions](docs/research/SHARP2_RESEARCH_AND_DECISIONS.md), le [dossier technique de reprise](docs/research/SHARP2_SURFACE_ANALYSIS_HANDOFF.md) et la [provenance de l'archive](docs/research/SHARP2_RESEARCH_PROVENANCE.json). Aucun code 9F ni comportement 9E n'est modifié; F_ready reste false.
+
+## Décision multi-source avant 9F
+Voir [caméra et reconstruction multi-source](docs/9E_CAMERA_AND_MULTISOURCE.md). Priorité T2 : comparer K et recalage rigide avant de confondre changement de projection et amélioration morphologique. Génération directe et fusion adaptative à qualifier après diagnostics ; aucun nouveau GS ni activation 9F dans cette PR.
