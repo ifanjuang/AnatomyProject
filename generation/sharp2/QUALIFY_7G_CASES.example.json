@@ -1,0 +1,17 @@
+[
+  {
+    "id": "subject_a_portrait_a",
+    "image": "Q:\\Inputs\\SubjectA\\portrait_a.jpg",
+    "camera_policy": "metadata"
+  },
+  {
+    "id": "subject_b_portrait_b_crop",
+    "image": "Q:\\Inputs\\SubjectB\\portrait_b_crop.jpg",
+    "camera_policy": "crop"
+  },
+  {
+    "id": "composite_crop",
+    "image": "Q:\\Inputs\\composite_example.png",
+    "camera_policy": "crop"
+  }
+]

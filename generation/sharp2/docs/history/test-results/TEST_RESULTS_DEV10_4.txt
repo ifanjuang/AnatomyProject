@@ -1,0 +1,11 @@
+........................................................Optional geometry refinement failed: Normal shape mismatch
+......................HD refinement failed or produced no status (1); original PLY retained
+.......................................................................................
+----------------------------------------------------------------------
+Ran 165 tests in 12.484s
+
+OK
+{
+  "ok": true
+}
+compileall: OK

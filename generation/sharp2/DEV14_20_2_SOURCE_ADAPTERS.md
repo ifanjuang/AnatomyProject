@@ -1,0 +1,37 @@
+# Dev14.20.2 — Source adapters (pilot, 2026-12-04)
+
+## Prior-art review before implementation
+
+- Apple Depth Pro 2: https://github.com/apple-aiml-research/ml-depth-pro-2 — `infer` already returns metric Z; raw normalized inverse depth is `f_px/(width*Z)`. Use the existing API; do not invert an already metric result. `dp2_inverse_to_z` is a separate explicit converter for raw tensors, not a fallback for unknown data.
+- SAPIENS 2: https://github.com/facebookresearch/sapiens2/blob/main/docs/POINTMAP.md — use official pointmap model and preserve XYZ before reprojection. Transformers 5.25.0 https://huggingface.co/docs/transformers/v5.25.0/en/model_doc/sapiens2 and https://github.com/huggingface/transformers/blob/v5.25.0/src/transformers/models/sapiens2/image_processing_sapiens2.py — the official postprocessor divides the canonical XYZ by `outputs.scales`, removes padding and resizes. Do not apply that divisor again. No upstream code copied.
+- LiteCalib: https://arxiv.org/abs/2611.36291 (2026-11-26), https://pypi.org/project/litecalib/ (release dated 2026-12-03), https://github.com/kocurvik/litecalib. Apache-2.0 code and released weights as described on PyPI. Optional calibration diagnostic: use `to_opencv` rather than implementing a separate pixel-center conversion. Real speed/accuracy and Windows compatibility are not validated here. PyTorch + Numba in a separate environment. No automatic application.
+- GeoCalib https://github.com/cvg/GeoCalib: alternative gravity/intrinsics estimation; centered principal point assumption. MoGe 2 https://github.com/microsoft/MoGe: metric pointmaps, optional supplied FOV; candidate for a separate comparative benchmark, not another required dependency. UniDepthV2 https://github.com/lpiccinelli-eth/unidepth: camera-conditioned metric depth candidate. No claim these are worse or better on our inputs; no benchmark was executed.
+- Diffusers Marigold https://huggingface.co/docs/diffusers/v0.38.0/using-diffusers/marigold_usage: documented signed camera-space normals, X right/Y up/Z toward viewer; convert by diag(1,-1,-1). Uncertainty stays in native model units; it is not a calibrated probability. Relative Marigold depth is not admitted as metric Z.
+
+## Delivered and wired
+
+`source_adapters.dp2_prediction` is called by engine's independent and temporal depth cache store. It checks focal aliases, requested focal, raster dimensions, and at least one valid depth sample; reports model-estimated scale and actual output grid. It preserves metric Z values including invalid sky samples (existing consumers apply validity masks). Existing depth caches remain usable; older manifests may lack the additive `depth_contract` field. The independent converter does not change model inference. `semantic_worker` uses `marigold_normals` to check raster and convert/normalize near-unit normals, mark invalid samples and uncertainty NaN.
+
+`--human-pointmap` accepts the existing explicit XYZ schema or the new `sapiens2_hf_xyz_explicit` NPZ. Required keys: points H,W,3, alpha H,W, rgb_to_map 2x3 mapping processed RGB pixel centers to pointmap pixel centers, axes 3x3 orthogonal native-to-Sharp2 matrix, image_sha256 of exact processed RGB PNG, convention, model_id, model_revision, pointmap_stage. For `canonical`, supply `predicted_scale` (positive divisor, official HF semantics); for `metric_postprocessed`, do NOT supply `predicted_scale`. Both refuse `metres_per_unit` to avoid double conversion. Optional `raw_inference_hw` and `upstream_scale_divisor_applied` are provenance only; latter only for postprocessed points. Legacy `camera_xyz_explicit` still uses explicit `metres_per_unit`. All HF-native files require the actual reference K and pass the existing XYZ reprojection screen; focal incompatibility is not automatically corrected. Source hash and source contract are written to prepared guidance and the human report. A scale predicted in metres is not independently measured ground truth.
+
+## Optional inference/export, isolated environment
+
+The standalone `sapiens_hf_export.py` uses Transformers 5.25.0 (exact version guard) official processor. No extra dependency installed in Sharp2. Install compatible pinned Torch/Transformers and model dependencies separately on your workstation. No Windows/CUDA installation test was performed. Use an already processed `cache/000000.png` from the exact DP2 job, with a matching alpha NPZ containing `alpha` and `image_sha256`. Pass the *verified* native-to-camera axes as JSON (not guessed from model name); supply a pinned model revision. Script requires a real scale branch, uses official processor once, records raw output raster and exports an aligned postprocessed pointmap. The original XYZ remains available in exported NPZ; the existing fusion still consumes aligned Z and optional normals. The script does not infer a mask itself or integrate native normals yet.
+
+```
+python sapiens_hf_export.py <processed_rgb.png> <mask.npz> <pointmap.npz> --axes '<verified 3x3 JSON>' --revision <commit>
+```
+
+Then use `--human-pointmap <pointmap.npz>` with the same processed RGB and focal. Existing engine calls `prepare` with actual K. Or prepare separately: `python sapiens_guidance.py <pointmap.npz> <processed_rgb.png> <guidance.npz> --focal-px <processed_grid_focal>`. Note that `run.ps1 --focal` normally refers to the upright original input raster, not the processed grid. Preserve exact file identity and preprocessing; a resized or differently encoded PNG can be rejected by digest. No automatic model inference in the controller, no auto scale calibration, no relaxation of the manual focal rule.
+
+## Optional LiteCalib diagnostic
+
+```
+python camera_candidate.py <upright_image.png> <candidate.json> --camera pinhole --manual-focal-px 4500
+```
+
+In an isolated environment with LiteCalib, this runs its public API. The candidate reports actual K, distortion, raster, digest, focal disagreement and compatibility. Only centered, square-pixel, zero-distortion pinhole estimates with conservative tolerances are offered as scalar candidates. Radial results require separate rectification and are NOT proposed as scalar focals. Manual focal is never replaced; use a candidate explicitly if independently accepted. Input must already be in the orientation/frame used for subsequent focal entry. Full arbitrary K and general distortion still not passed through native SHARP. External APIs were tested with doubles, not real models. Default remains existing EXIF/manual/DP2 auto route.
+
+## Validation and remaining work
+
+380 CPU tests passed, 7 skipped (28.05s). Added 11 tests for raw DP2 inverse conversion, metric passthrough, wrong focal, raster, raw and postprocessed SAPIENS scale, double application, required K, reprojection, normals and uncertainty, exporter (processor double), and camera diagnostic (calibration double). Compileall and ZIP integrity checked separately. No new required dependency, no native model downloads/inference, no CUDA/VRAM benchmarks, no GitHub publication. SAPIENS canonical grid/crop and axes must be explicit, not guessed. HF processor is one verified API contract, not all Meta/Comfy exporters or 4K variants. The aligned guidance still resamples to the processed RGB grid; native-grid sampler, robust cross-source scale calibration, actual SAPIENS normal uncertainty integration, robust solver, and Enhanced transaction remain future work.

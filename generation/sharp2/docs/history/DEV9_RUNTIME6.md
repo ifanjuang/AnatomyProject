@@ -1,0 +1,2 @@
+# Runtime6 — shared scene maps pilot
+Optional --runtime-cache now shares exact-input scene maps between semantic geometry, MAPS export and advanced refinement. Keys include float32 depth bytes, shape, focal, near/far, NumPy and scene_maps source. Different corrected/scaled/clipped depth deliberately misses; no approximate reuse. Cache failure falls back to analysis. Advanced worker launch failure retains base PLY. No new dependencies. Persistent models, batch scheduler, GPU telemetry and global DAG remain unimplemented. CPU tests only.

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "engineTarget": "5.9 Preview",
+  "candidates": [
+    {
+      "id": "guwinston",
+      "repository": "https://github.com/guwinston/UEGaussianSplatting.git",
+      "commit": "40e453e8bd6f058690e250c6d154237f80a5ed2b",
+      "pluginPath": "Plugins/GaussianSplattingRenderer",
+      "license": "MIT",
+      "role": "static"
+    },
+    {
+      "id": "opensplat4d",
+      "repository": "https://github.com/YuanBaoSMadLab/OpenSplat4D.git",
+      "commit": "683db2fdce084aa020ab4cc496bf5ac146881fa6",
+      "pluginPath": ".",
+      "license": "Apache-2.0 plus third-party notices",
+      "role": "4D"
+    },
+    {
+      "id": "nanogs",
+      "repository": "https://github.com/TimChen1383/NanoGaussianSplatting.git",
+      "commit": "075e7cee956958b22bce2593b03f01bb3961fd8a",
+      "pluginPath": "Plugins/NanoGS",
+      "license": "MIT",
+      "role": "baseline"
+    }
+  ]
+}

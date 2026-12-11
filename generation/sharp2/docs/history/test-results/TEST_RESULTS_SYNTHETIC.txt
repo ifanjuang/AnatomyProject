@@ -1,0 +1,7 @@
+.........................................Optional geometry refinement failed: Normal shape mismatch
+....................HD refinement failed or produced no status (1); original PLY retained
+................................................................
+----------------------------------------------------------------------
+Ran 125 tests in 17.523s
+
+OK

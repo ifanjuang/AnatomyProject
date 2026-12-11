@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "base": "preserve-detail",
+  "overrides": {
+    "iterations": 1024,
+    "max_log_correction": 0.08,
+    "preconditioner": "multigrid"
+  }
+}

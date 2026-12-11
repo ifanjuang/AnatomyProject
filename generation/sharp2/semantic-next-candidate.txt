@@ -1,0 +1,9 @@
+# Dec 9 2026: candidate for isolated Next worker only; not a certified runtime.
+# Retain the Next torch/vision constraints separately. Do not mix with the
+# legacy semantic_packages Hub <2 pin. Source review is not native validation.
+transformers==5.27.0
+huggingface-hub==2.6.0
+diffusers==0.43.0
+accelerate==1.16.0
+safetensors==0.8.0
+tokenizers>=0.23.1,<0.24.0

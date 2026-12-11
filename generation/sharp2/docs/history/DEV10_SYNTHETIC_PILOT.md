@@ -1,0 +1,4 @@
+# Synthetic view selection pilot
+Run `python synthetic_views.py candidates.json selection.json --limit 4`.
+Input example: `{"anchor":"original.jpg","candidates":[{"image":"frame015.jpg","angle_deg":15,"overlap":0.9,"consistency":0.95,"sharpness":0.9,"pose_verified":true}]}`.
+Scores must be supplied by upstream validation (normalized 0–1); signed angles describe a single horizontal orbit. Defaults: 8–30 degrees, overlap >= .65, consistency >= .85, minimum angular separation 8 degrees, maximum four synthetic candidates. These are experimental thresholds, not calibrated MiniMax measurements. Anchor is declared locked in output metadata only. No image inspection, pose verification, video decoding, actual Gaussian locking, reconstruction or fusion occurs. Existing batch and engine unchanged. Output is a new file, never overwrites input or existing output. CPU tests cover selection and fail-closed missing metrics.

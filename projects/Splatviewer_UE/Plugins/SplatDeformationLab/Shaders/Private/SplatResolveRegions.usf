@@ -1,0 +1,39 @@
+#include "/Engine/Public/Platform.ush"
+
+StructuredBuffer<uint> FaceRegions;
+StructuredBuffer<uint> RegionRejected;
+StructuredBuffer<float4> CandidateRows;
+StructuredBuffer<uint> CandidateValid;
+StructuredBuffer<float4> PreviousRows;
+StructuredBuffer<uint> PreviousStates;
+RWStructuredBuffer<float4> OutRows;
+RWStructuredBuffer<uint> OutValid;
+RWStructuredBuffer<uint> OutStates;
+uint FaceCount;
+uint RegionCount;
+uint HasPrevious;
+
+[numthreads(64,1,1)]
+void MainCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+    uint i=DispatchThreadId.x;
+    if (i>=FaceCount) return;
+    uint k=3u*i;
+    uint region=FaceRegions[i];
+    float4 r0=float4(1,0,0,0),r1=float4(0,1,0,0),r2=float4(0,0,1,0);
+    uint state=0u;
+    if (region<RegionCount && RegionRejected[region]==0u && CandidateValid[i]==1u)
+    {
+        r0=CandidateRows[k]; r1=CandidateRows[k+1u]; r2=CandidateRows[k+2u];
+        state=1u;
+    }
+    else if (HasPrevious!=0u && PreviousStates[i]!=0u)
+    {
+        r0=PreviousRows[k]; r1=PreviousRows[k+1u]; r2=PreviousRows[k+2u];
+        uint old=PreviousStates[i];
+        state=old==0xffffffffu ? old : old+1u;
+    }
+    OutRows[k]=r0; OutRows[k+1u]=r1; OutRows[k+2u]=r2;
+    OutStates[i]=state;
+    OutValid[i]=state!=0u ? 1u : 0u;
+}

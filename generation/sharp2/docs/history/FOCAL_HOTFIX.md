@@ -1,0 +1,5 @@
+# dev4 — camera preview retention
+
+Cause: `set_value` called `hide_depth()` on every focal/unit/lens change, removing the native depth preview node immediately. `use_preview_focal()` did the same. This patch retains the last displayed preview, explicitly marks it stale and allows an intentional cached CPU reprojection. No live mode or automatic inference. Brown-Conrady optical changes require a new Depth S inference. Previously applied metric scale is invalidated on a genuine focal change; image-space A/B points are preserved for already corrected RGB. Metric calibration is blocked until Depth S matches the current focal. Same-focal unit conversions preserve calibration within numerical tolerance. Source changes and explicit Hide 3D Preview still remove the temporary preview. The existing safe-export behavior is preserved; this patch does not change native scene insertion. Native LichtFeld validation remains required.
+
+Includes the prior source-preview-refresh changes in panel.py/panel.rml. Extract into dev4 UX with LichtFeld closed. No setup or new dependencies.

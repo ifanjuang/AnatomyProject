@@ -1,0 +1,42 @@
+#ifndef SPLATVIEWER_SURFACE_TRANSPORT_USH
+#define SPLATVIEWER_SURFACE_TRANSPORT_USH
+
+// Reference math include; no shader dispatch is enabled yet.
+// Inputs: original packed-decoded UE-local centimeters (before actor scale),
+// source-to-locked similarity in OpenCV meters, and a valid face affine map.
+// HLSL matrices below have mathematical row-major coefficients; use mul(M,v).
+// Caller must verify generation, packed order, face bounds and validity.
+
+float3 SplatUECmToCameraM(float3 P)
+{
+    return float3(P.y, -P.z, P.x) * 0.01;
+}
+
+float3 SplatCameraMToUECm(float3 P)
+{
+    return float3(P.z, P.x, -P.y) * 100.0;
+}
+
+void SplatTransportFaceUE(
+    float3 RestCenterUECm, float3x3 RestCovUECm2,
+    float Scale, float3x3 SourceToLockedRotation, float3 SourceToLockedTranslation,
+    float3 RestFaceOriginLocked, float3 CurrentFaceOriginLocked,
+    float3x3 FaceGradientLocked,
+    out float3 CenterUECm, out float3x3 CovUECm2)
+{
+    const float3x3 A = float3x3(0,0,1, 1,0,0, 0,-1,0);
+    const float3x3 R = SourceToLockedRotation;
+    float3 P = SplatUECmToCameraM(RestCenterUECm);
+    float3 RestLocked = Scale * mul(R,P) + SourceToLockedTranslation;
+    float3 CurrentLocked = CurrentFaceOriginLocked +
+        mul(FaceGradientLocked,RestLocked-RestFaceOriginLocked);
+    float3 CurrentSource = mul(transpose(R),CurrentLocked-SourceToLockedTranslation)/Scale;
+    CenterUECm = SplatCameraMToUECm(CurrentSource);
+
+    // Uniform scale and meter/cm factors cancel in the derivative.
+    float3x3 J = mul(A,mul(transpose(R),mul(FaceGradientLocked,mul(R,transpose(A)))));
+    CovUECm2 = mul(J,mul(RestCovUECm2,transpose(J)));
+    CovUECm2 = 0.5 * (CovUECm2 + transpose(CovUECm2));
+}
+
+#endif

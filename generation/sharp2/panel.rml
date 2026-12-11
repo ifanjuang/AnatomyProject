@@ -1,0 +1,408 @@
+<rml>
+  <head>
+    <link type="text/rcss" href="panel.rcss" />
+  </head>
+  <body data-model="sharp2">
+    <div id="content-wrap">
+      <div id="content">
+        <span class="sharp-title text-accent">Sharp2</span>
+        <span class="sharp-subtitle text-muted">Reconstruction · 0.3.0-dev14.18.3 · transactional HD refinement</span>
+        <div class="separator" />
+        <div class="command-card">
+          <span class="sharp-help text-muted">Staged reconstruction · each completed GS replaces the visible snapshot only after its worker has exited.</span>
+          <button class="btn btn--success btn--full sharp-btn" data-event-click="generate_sharp" data-attrif-disabled="!can_generate_sharp">01 · Generate SHARP native</button>
+          <button class="btn btn--primary btn--full sharp-btn" data-event-click="generate_depth_gs" data-attrif-disabled="!can_generate_depth_gs">02 · Generate DP2 → Direct GS</button>
+          <button class="btn btn--full sharp-btn" data-event-click="generate_selected" data-attrif-disabled="!can_generate_selected">03 · Generate SHARP + DP2</button>
+          <div class="setting-row">
+            <button class="btn sharp-field" data-event-click="resume" data-attrif-disabled="!can_resume">Resume selected</button>
+            <button class="btn sharp-field" data-event-click="cancel" data-attrif-disabled="!busy">Cancel</button>
+          </div>
+          <span class="stage-chip">{{progress_label}}</span>
+          <div data-if="busy">
+            <div class="progress-track" data-if="progress_known"><div class="progress-fill" data-style-width="progress_width" /></div>
+            <span class="sharp-help" data-if="!progress_known">Processing · frame total not yet known</span>
+            <span class="sharp-help">{{phase_detail}}</span>
+          </div>
+          <span class="sharp-help text-muted" data-if="busy">{{elapsed}} · Frame progress, not time remaining</span>
+          <span class="sharp-help geometry-contract">{{geometry_contract}}</span>
+          <span class="sharp-help" data-if="!sharp_focal_ready">SHARP Native is disabled until focal is known. Stages 02/03 may estimate focal with Depth Pro 2.</span>
+          <span class="sharp-help">{{active_gs}}</span>
+          <div class="setting-row" data-if="has_result">
+            <button class="btn sharp-field" data-event-click="import_result" data-attrif-disabled="!can_import">Load GS</button>
+            <button class="btn sharp-field" data-event-click="revert" data-attrif-disabled="!can_revert">Previous GS</button>
+          </div>
+          <div class="setting-row">
+            <input type="checkbox" data-checked="auto_load_gs" data-attrif-disabled="busy" />
+            <span>Auto-load GS after worker VRAM release</span>
+          </div>
+          <span class="sharp-help text-muted">The previous GS stays hidden for instant rollback. Older snapshots remain on disk and are unloaded from the scene.</span>
+          <div class="setting-row">
+            <input type="checkbox" data-checked="advanced" data-attrif-disabled="busy" />
+            <span>Advanced settings</span>
+          </div>
+        </div>
+        <div class="section-card">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_source">01 · Source</button>
+          <div data-if="open_source">
+            <button class="btn btn--primary btn--full sharp-btn" data-event-click="image" data-attrif-disabled="busy">Select Image</button>
+            <button class="btn btn--full sharp-btn" data-event-click="video" data-attrif-disabled="busy">Select Video</button>
+            <span class="path-label text-muted">Input path (image, video or folder)</span>
+            <div class="setting-row">
+              <input class="sharp-field" type="text" data-value="path" data-attrif-disabled="busy" />
+            </div>
+            <div class="preview-box" data-if="has_preview">
+              <img class="media-preview" data-attr-src="preview_uri" />
+            </div>
+            <div class="progress-track" data-if="preview_loading"><div class="progress-unknown" /></div>
+            <span class="sharp-help">{{preview_status}}</span>
+            <button class="btn btn--full sharp-btn" data-event-click="refresh_preview" data-attrif-disabled="!can_refresh_preview">Refresh preview</button>
+            <div class="setting-row">
+              <button class="btn sharp-field" data-event-click="prev_file" data-attrif-disabled="!can_prev">← Previous</button>
+              <button class="btn sharp-field" data-event-click="next_file" data-attrif-disabled="!can_next">Next →</button>
+            </div>
+            <span class="sharp-help">{{folder_info}}</span>
+            <span class="sharp-help">{{source_info}}</span>
+            <span class="sharp-help" data-if="metadata_available">{{metadata_status}}</span>
+            <span class="sharp-help text-muted" data-if="!metadata_available">{{metadata_status}}</span>
+          </div>
+        </div>
+        <div class="section-card">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_camera">02 · Camera &amp; optics</button>
+          <div data-if="open_camera">
+            <div class="setting-row">
+              <span class="setting-row__label-col">Focal length</span>
+              <input class="sharp-field" type="text" data-value="focal" data-attrif-disabled="focal_input_disabled" />
+              <select data-value="unit" data-attrif-disabled="busy">
+                <option value="auto">Auto (px)</option>
+                <option value="px">px</option>
+                <option value="mm">mm (35mm eq.)</option>
+                <option value="physical_mm">mm (physical)</option>
+                <option value="hfov">H FOV</option>
+                <option value="vfov">V FOV</option>
+                <option value="dfov">D FOV</option>
+              </select>
+            </div>
+            <div class="setting-row" data-if="physical_focal_mode">
+              <span class="setting-row__label-col">Active sensor width (mm)</span>
+              <input class="sharp-field" type="text" data-value="sensor_width_mm" data-attrif-disabled="busy" />
+            </div>
+            <span class="sharp-help" data-if="physical_focal_mode">Enter the active sensor dimension corresponding to the upright image width. Do not use the uncropped sensor width for a cropped image.</span>
+            <span class="sharp-help text-muted">{{camera_info}}</span>
+            <span class="sharp-help" data-if="metadata_available">{{metadata_details}}</span>
+            <span class="sharp-help text-muted" data-if="!metadata_available">{{metadata_details}}</span>
+            <button class="btn btn--full sharp-btn" data-if="metadata_available &amp;&amp; unit != 'auto'" data-event-click="use_metadata" data-attrif-disabled="!can_use_metadata">Reset to EXIF</button>
+            <div data-if="lens_image">
+              <div class="setting-row">
+                <span class="setting-row__label-col">Lens correction</span>
+                <select class="sharp-field" data-value="lens_mode" data-attrif-disabled="busy">
+                  <option value="corrected">None / already corrected</option>
+                  <option value="brown">Brown-Conrady</option>
+                </select>
+              </div>
+              <div data-if="lens_mode == 'brown'">
+                <span class="sharp-help">{{lens_info}} Positive correction may require an externally rectified crop. Redo preview after changes.</span>
+                <div class="setting-row">
+                  <span class="slider-label">Radial k1</span>
+                  <input class="sharp-field lens-slider" type="range" min="-0.5" max="0.5" step="0.005" data-value="lens_k1" data-attrif-disabled="busy" />
+                  <span class="slider-value">{{value_k1}}</span>
+                </div>
+                <div data-if="advanced">
+                <div class="setting-row">
+                  <span class="slider-label">Radial k2</span>
+                  <input class="sharp-field lens-slider" type="range" min="-0.3" max="0.3" step="0.005" data-value="lens_k2" data-attrif-disabled="busy" />
+                  <span class="slider-value">{{value_k2}}</span>
+                </div>
+                <div class="setting-row">
+                  <span class="slider-label">Radial k3</span>
+                  <input class="sharp-field lens-slider" type="range" min="-0.2" max="0.2" step="0.005" data-value="lens_k3" data-attrif-disabled="busy" />
+                  <span class="slider-value">{{value_k3}}</span>
+                </div>
+                <div class="setting-row">
+                  <span class="slider-label">Tangential p1</span>
+                  <input class="sharp-field lens-slider" type="range" min="-0.05" max="0.05" step="0.001" data-value="lens_p1" data-attrif-disabled="busy" />
+                  <span class="slider-value">{{value_p1}}</span>
+                </div>
+                <div class="setting-row">
+                  <span class="slider-label">Tangential p2</span>
+                  <input class="sharp-field lens-slider" type="range" min="-0.05" max="0.05" step="0.001" data-value="lens_p2" data-attrif-disabled="busy" />
+                  <span class="slider-value">{{value_p2}}</span>
+                </div>
+                </div>
+                <button class="btn btn--full sharp-btn" data-event-click="lens_preview" data-attrif-disabled="!can_lens_preview">Check optical correction (CPU)</button>
+                <div class="preview-box" data-if="has_lens_preview"><img class="media-preview" data-attr-src="lens_uri" /></div>
+                <span class="sharp-help">{{lens_status}}</span>
+                <button class="btn btn--full sharp-btn" data-event-click="reset_lens" data-attrif-disabled="busy">Reset distortion</button>
+                <span class="sharp-help" data-if="!lens_valid">Set focal length before preview or generation.</span>
+              </div>
+            </div>
+            <button class="btn btn--primary btn--full sharp-btn" data-event-click="depth_preview" data-attrif-disabled="!can_preview">Generate / Redo Depth S Preview</button>
+            <button class="btn btn--full sharp-btn" data-event-click="preview_focal" data-attrif-disabled="!can_preview_focal">Use preview focal for all methods</button>
+            <button class="btn btn--full sharp-btn" data-event-click="reproject_depth" data-attrif-disabled="!can_reproject">Update focal / clipping (cached depth)</button>
+            <button class="btn btn--full sharp-btn" data-event-click="hide_depth" data-attrif-disabled="busy">Hide 3D Preview</button>
+            <span class="sharp-help">{{depth_note}}</span>
+            <span class="sharp-help">Main viewport: side or top view. Camera edits retain the last 3D preview until explicit update. Redo Depth S for metric calibration.</span>
+          </div>
+        </div>
+        <div class="section-card" data-if="cal_available">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_calibration">03 · Metric calibration</button>
+          <div data-if="open_calibration">
+            <span class="sharp-help">Generate Depth S first. Pick A and B on the rectified image, then enter a known distance. Recomputed on final DP2; SHARP surfaces are not independently checked.</span>
+            <div data-if="has_cal_image">
+              <div class="setting-row">
+                <button class="btn sharp-field" data-event-click="pick_a" data-attrif-disabled="!can_pick_cal">Pick A</button>
+                <button class="btn sharp-field" data-event-click="pick_b" data-attrif-disabled="!can_pick_cal">Pick B</button>
+              </div>
+              <div class="cal-surface">
+                <img class="cal-preview" data-attr-src="cal_image" data-event-click="pick_cal" data-event-mousemove="hover_cal" data-event-mouseout="leave_cal" />
+                <div class="cal-marker marker-a" data-if="has_a" data-style-left="a_left" data-style-top="a_top"><div class="cross-h" /><div class="cross-v" /><span class="marker-label">A</span></div>
+                <div class="cal-marker marker-b" data-if="has_b" data-style-left="b_left" data-style-top="b_top"><div class="cross-h" /><div class="cross-v" /><span class="marker-label">B</span></div>
+              </div>
+              <div data-if="cal_armed">
+                <div class="setting-row">
+                  <span class="sharp-field">Select point {{cal_pick}}</span>
+                  <select data-value="zoom" data-attrif-disabled="busy"><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+                </div>
+                <div id="cal-loupe" class="cal-loupe">
+                  <img class="loupe-image" data-if="loupe_visible" data-attr-src="cal_image" data-style-width="loupe_w" data-style-height="loupe_h" data-style-left="loupe_x" data-style-top="loupe_y" />
+                  <div class="cal-marker loupe-cross" data-if="loupe_visible"><div class="cross-h" /><div class="cross-v" /></div>
+                  <span class="loupe-placeholder text-muted" data-if="!loupe_visible">Hover over the image</span>
+                </div>
+                <span class="sharp-help">{{hover_text}}</span>
+              </div>
+            </div>
+            <div data-if="advanced">
+            <div class="setting-row">
+              <span>A (x,y)</span>
+              <input class="sharp-field" type="text" data-value="cal_a" data-attrif-disabled="busy" />
+            </div>
+            <div class="setting-row">
+              <span>B (x,y)</span>
+              <input class="sharp-field" type="text" data-value="cal_b" data-attrif-disabled="busy" />
+            </div>
+            </div>
+            <div class="setting-row">
+              <span>Distance</span>
+              <input class="sharp-field" type="text" data-value="cal_distance" data-attrif-disabled="busy" />
+              <select data-value="cal_unit" data-attrif-disabled="busy">
+                <option value="m">m</option>
+                <option value="cm">cm</option>
+                <option value="mm">mm</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <button class="btn sharp-field" data-event-click="calibrate" data-attrif-disabled="!can_calibrate">Apply scale</button>
+              <button class="btn sharp-field" data-event-click="reset_calibration" data-attrif-disabled="busy">Reset</button>
+            </div>
+            <span class="sharp-help">{{cal_status}}</span>
+          </div>
+        </div>
+        <div class="section-card">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_reconstruction">04 · Reconstruction</button>
+          <div data-if="open_reconstruction">
+            <span class="sharp-help text-muted">Settings below feed the fixed Generate buttons above. 02 uses Direct GS; 03 uses SHARP + DP2.</span>
+            <div class="setting-row" >
+              <span class="setting-row__label-col">Depth model</span>
+              <select class="sharp-field" data-value="model" data-attrif-disabled="busy">
+                <option value="s">S</option>
+                <option value="b">B</option>
+                <option value="l">L</option>
+                <option value="h">H+</option>
+              </select>
+            </div>
+            <div class="setting-row" >
+              <span class="setting-row__label-col">Semantic geometry (still only)</span>
+              <select class="sharp-field" data-value="semantic" data-attrif-disabled="busy">
+                <option value="off">Off</option>
+                <option value="normals">Marigold normals</option>
+                <option value="sam">SAM boundaries</option>
+                <option value="both">Marigold + SAM</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <span class="setting-row__label-col">Depth grade (03 · SHARP + DP2)</span>
+              <select class="sharp-field" data-value="grade_profile" data-attrif-disabled="busy">
+                <option value="auto">Auto (bounded for stills)</option>
+                <option value="bounded">Bounded / still image</option>
+                <option value="legacy">Legacy / anti-popping</option>
+              </select>
+            </div>
+            <span class="sharp-help">Bounded is experimental: avoids the forced slope floor; use Legacy for comparison or temporal sequences.</span>
+            <div class="setting-row">
+              <span class="setting-row__label-col">Analysis resolution (MP)</span>
+              <input class="sharp-field" type="text" data-value="max_mp" data-attrif-disabled="busy" />
+            </div>
+            <span class="sharp-help">4 MP recommended to start on RTX 4090. 0 = native (subject to memory preflight). No silent downsampling. Source resolution is preserved in the DP2 cache.</span>
+            <div data-if="advanced">
+              <div class="setting-row">
+                <span class="setting-row__label-col">Scene metric scale</span>
+                <input class="sharp-field" type="text" data-value="metric_scale" data-attrif-disabled="busy" />
+              </div>
+              <span class="sharp-help text-muted">Uniform scene multiplier: XYZ and Gaussian sizes only. It never modifies focal length. SHARP+DP2 applies its NDC normalization before this scale.</span>
+              <div class="setting-row" >
+                <span class="setting-row__label-col">Precision</span>
+                <select data-value="precision" data-attrif-disabled="busy">
+                  <option value="auto">Auto</option>
+                  <option value="bf16">BF16</option>
+                  <option value="fp16">FP16</option>
+                  <option value="fp32">FP32</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <div class="setting-row">
+                <span class="setting-row__label-col">Direct GS sampling (02 only)</span>
+                <select data-value="sampling" data-attrif-disabled="busy">
+                  <option value="adaptive">Adaptive (reference)</option>
+                  <option value="surface">Surface HD (experimental)</option>
+                  <option value="surface-native" data-if="lens_image">Surface HD + native RGB (pilot)</option>
+                  <option value="uniform">Uniform</option>
+                </select>
+              </div>
+              <span class="sharp-help" data-if="sampling == 'surface-native'">Still image only: interpolate cached depth onto native RGB; 32 MP / 5 million points max. No new measured depth.</span>
+              <div data-if="advanced" class="setting-row">
+                <span class="setting-row__label-col">Point budget</span>
+                <input class="sharp-field" type="text" data-value="point_budget" data-attrif-disabled="busy" />
+              </div>
+            </div>
+            <div data-if="hd_available">
+              <div class="setting-row">
+                <span class="setting-row__label-col">HD refinement</span>
+                <select data-value="hd_mode" data-attrif-disabled="busy">
+                  <option value="off">Off (safe default)</option>
+                  <option value="color">Colors</option>
+                  <option value="coverage">Colors + opacity (pilot)</option>
+                </select>
+              </div>
+              <div data-if="hd_mode != 'off'">
+                <span class="sharp-help">Experimental GPU stage. Keeps metric geometry and the original PLY. Native resolution uses more VRAM.</span>
+                <div class="setting-row"><span class="setting-row__label-col">Steps per stage</span><input class="sharp-field" type="text" data-value="hd_steps" data-attrif-disabled="busy" /></div>
+                <div class="setting-row"><span class="setting-row__label-col">Render MP (0 = native)</span><input class="sharp-field" type="text" data-value="hd_max_mp" data-attrif-disabled="busy" /></div>
+              </div>
+            </div>
+            <span class="sharp-help">External analysis maps not yet enabled.</span>
+          </div>
+        </div>
+        <div class="section-card" data-if="is_sequence">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_sequence">05 · Sequence</button>
+          <div data-if="open_sequence">
+            <div class="setting-row">
+              <span class="setting-row__label-col">Start frame</span>
+              <input class="sharp-field" type="text" data-value="start" data-attrif-disabled="busy" />
+            </div>
+            <div class="setting-row">
+              <span class="setting-row__label-col">End frame</span>
+              <input class="sharp-field" type="text" data-value="end" data-attrif-disabled="busy" />
+            </div>
+            <div class="setting-row">
+              <span class="setting-row__label-col">Frame step</span>
+              <input class="sharp-field" type="text" data-value="step" data-attrif-disabled="busy" />
+            </div>
+            <div >
+              <div class="setting-row">
+                <span class="setting-row__label-col">Temporal mode</span>
+                <select data-value="temporal" data-attrif-disabled="busy">
+                  <option value="buffered">Buffered</option>
+                  <option value="unbuffered">Unbuffered</option>
+                  <option value="independent">Independent</option>
+                </select>
+              </div>
+              <div class="setting-row" data-if="temporal != 'independent'">
+                <span class="setting-row__label-col">Window</span>
+                <input data-value="window" type="text" data-attrif-disabled="busy" />
+              </div>
+              <div class="setting-row" data-if="temporal == 'buffered'">
+                <span class="setting-row__label-col">Overlap</span>
+                <input data-value="overlap" type="text" data-attrif-disabled="busy" />
+              </div>
+            </div>
+            <span class="sharp-help text-muted">Leave end empty for all remaining frames.</span>
+            <span class="sharp-help">Per-frame splats, not tracked 4D Gaussians.</span>
+          </div>
+        </div>
+        <div class="section-card">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_output">06 · Clipping &amp; export</button>
+          <div data-if="open_output">
+            <div class="setting-row">
+              <span class="setting-row__label-col">Near clip (m)</span>
+              <input class="sharp-field" type="text" data-value="near" data-attrif-disabled="busy" />
+            </div>
+            <div class="setting-row">
+              <span class="setting-row__label-col">Far clip (m)</span>
+              <input class="sharp-field" type="text" data-value="far" data-attrif-disabled="busy" />
+            </div>
+            <span class="sharp-help">Camera Z depth. 0 = disabled. Clips Gaussian centers and depth exports; enhanced RGB exports are masked. Original scale is estimated.</span>
+            <div class="setting-row" >
+              <span class="setting-row__label-col">Background removal</span>
+              <select class="sharp-field" data-value="background" data-attrif-disabled="busy">
+                <option value="off">Off</option>
+                <option value="invalid">Invalid / infinite depth</option>
+              </select>
+            </div>
+            <span class="sharp-help" >Experimental projected mask on both Gaussian layers. Finite-depth background is not segmented.</span>
+            <span class="setting-row__label-col">Export formats</span>
+            <div class="setting-row">
+              <input type="checkbox" data-checked="fmt_ply" data-attrif-disabled="formats_disabled" />
+              <span>PLY — Gaussian splats</span>
+            </div>
+            <div class="setting-row">
+              <input type="checkbox" data-checked="fmt_rgb" data-attrif-disabled="formats_disabled" />
+              <span>RGB — source image</span>
+            </div>
+            <div class="setting-row">
+              <input type="checkbox" data-checked="fmt_npz" data-attrif-disabled="depth_formats_disabled" />
+              <span>NPZ — metric depth</span>
+            </div>
+            <div class="setting-row">
+              <input type="checkbox" data-checked="fmt_png16" data-attrif-disabled="depth_formats_disabled" />
+              <span>PNG16 — inverse depth</span>
+            </div>
+            <div class="setting-row">
+              <input type="checkbox" data-checked="fmt_exr" data-attrif-disabled="depth_formats_disabled" />
+              <span>EXR — float depth</span>
+            </div>
+            <div class="setting-row">
+              <input type="checkbox" data-checked="fmt_maps" data-attrif-disabled="depth_formats_disabled" />
+              <span>MAPS — normals, edges, support, masks</span>
+            </div>
+            <span class="sharp-help text-muted">Depth exports require Depth Pro 2. Include PLY for scene insertion.</span>
+          </div>
+        </div>
+        <div class="section-card">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_actions">07 · Batch &amp; results</button>
+          <div data-if="open_actions">
+            <div class="setting-row">
+              <input type="checkbox" data-checked="batch" data-attrif-disabled="busy" />
+              <span>Entire folder</span>
+            </div>
+            <span class="sharp-help" data-if="batch">Independent media jobs; Auto focal required. Stops on first error.</span>
+            <span class="sharp-help">Results are saved on disk. With auto-load enabled, a completed GS is loaded first, then the previous GS is hidden only after a successful import. Older snapshots remain available on disk.</span>
+            <button class="btn btn--full sharp-btn" data-event-click="import_result" data-attrif-disabled="!can_import">Open PLY folder</button>
+          </div>
+        </div>
+        <div class="section-card">
+          <button class="btn btn--full sharp-section-toggle" data-event-click="toggle_console">08 · Diagnostics</button>
+          <div data-if="open_console">
+            <div class="setting-row">
+              <span class="setting-row__label-col">Log level</span>
+              <select class="sharp-field" data-value="level">
+                <option value="DEBUG">DEBUG</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="ERROR">ERROR</option>
+                <option value="CRITICAL">CRITICAL</option>
+              </select>
+            </div>
+            <div class="sharp-actions-row">
+              <button class="btn sharp-btn" data-event-click="copy_full_log" data-attrif-disabled="!can_copy_log">Copy full log</button>
+              <button class="btn sharp-btn" data-event-click="clear">Clear console</button>
+            </div>
+            <span class="sharp-help" data-if="copy_log_status">{{copy_log_status}}</span>
+            <div class="log-box">
+              <span class="log-output">{{logs}}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</rml>

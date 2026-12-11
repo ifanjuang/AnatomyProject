@@ -1,0 +1,14 @@
+Sharp2 Dev10.1 Generator Bridge
+Date: 2026-11-27
+
+CPU unittest discovery: 134 tests passed
+Generator bridge unit tests: 5 passed
+compileall: passed
+Negative connectivity check: expected fail-closed on unreachable ComfyUI server
+
+Not validated here:
+- live ComfyUI server execution
+- user's MiniMax H3 FL2VA + Orbit LoRA workflow
+- RTX 4090 VRAM/runtime
+- VGGT-Omega/RoMa-Omega integration
+- Gaussian fusion of generated views

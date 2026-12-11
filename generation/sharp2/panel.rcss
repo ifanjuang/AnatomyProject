@@ -1,0 +1,41 @@
+body { font-family: Inter; font-size: 10dp; }
+.sharp-title { display: block; font-size: 12dp; font-weight: bold; margin-bottom: 2dp; }
+.sharp-subtitle { display: block; font-size: 9dp; margin-bottom: 6dp; }
+.stage-strip { margin-bottom: 6dp; }
+.stage-chip { display: block; padding: 5dp 8dp; border-radius: 6dp; font-weight: bold; }
+.stage-idle { background: rgba(110,118,130,0.16); color: #c4cad3; }
+.section-card { padding: 8dp; margin-bottom: 6dp; background: rgba(255,255,255,0.03); border-radius: 8dp; }
+.section-label { display: block; font-size: 10dp; font-weight: bold; margin-bottom: 6dp; }
+.sharp-btn { margin-bottom: 4dp; }
+.sharp-help, .path-label { display: block; font-size: 9dp; line-height: 1.35; margin-bottom: 4dp; }
+.setting-row { display: flex; align-items: center; gap: 6dp; margin-bottom: 5dp; }
+.setting-row__label-col { width: 110dp; min-width: 110dp; flex-shrink: 0; }
+.sharp-field { flex: 1; min-width: 0; }
+.log-box { padding: 8dp; border-radius: 6dp; background: rgba(255,255,255,0.04); height: 160dp; overflow: auto; }
+.log-output { display: block; font-size: 9dp; line-height: 1.35; white-space: pre-wrap; }
+.preview-box { display: block; width: 100%; margin-bottom: 5dp; }
+.media-preview { display: block; max-width: 100%; max-height: 200dp; }
+.sharp-section-toggle { margin-bottom: 6dp; text-align: left; font-weight: bold; }
+.cal-preview { display: block; max-width: 100%; max-height: 280dp; margin-bottom: 5dp; }
+.command-card { padding: 8dp; background: rgba(255,255,255,0.045); border-radius: 6dp; margin-bottom: 8dp; }
+.progress-track { height: 6dp; width: 100%; background: #303843; border-radius: 3dp; margin-top: 5dp; margin-bottom: 5dp; overflow: hidden; }
+.progress-fill { height: 100%; background: #70b7a8; border-radius: 3dp; }
+.progress-unknown { height: 100%; width: 100%; background: #536575; }
+.slider-label { width: 78dp; min-width: 78dp; }
+.slider-value { width: 46dp; text-align: right; color: #c4cad3; }
+.cal-surface { position: relative; width: 100%; overflow: hidden; margin-bottom: 5dp; }
+.cal-preview { display: block; width: 100%; height: auto; max-height: none; margin: 0; }
+.cal-marker { position: absolute; width: 0; height: 0; pointer-events: none; color: #f6c969; }
+.marker-b { color: #60d6ed; }
+.cross-h { position: absolute; width: 14dp; height: 2dp; left: -7dp; top: -1dp; background-color: #f6c969; }
+.cross-v { position: absolute; height: 14dp; width: 2dp; left: -1dp; top: -7dp; background-color: #f6c969; }
+.marker-label { position: absolute; left: 5dp; top: -15dp; background: #17202b; padding: 1dp 3dp; font-weight: bold; }
+.cal-loupe { position: relative; height: 132dp; width: 100%; overflow: hidden; background: #171d26; margin-bottom: 4dp; }
+.loupe-image { position: absolute; pointer-events: none; }
+.loupe-cross { left: 50%; top: 50%; color: #ffffff; }
+.loupe-placeholder { display: block; padding: 8dp; text-align: center; }
+.marker-b .cross-h, .marker-b .cross-v { background-color: #60d6ed; }
+.loupe-cross .cross-h, .loupe-cross .cross-v { background-color: #ffffff; }
+
+.sharp-actions-row { display: flex; flex-direction: row; gap: 6dp; margin-bottom: 6dp; }
+.sharp-actions-row .btn { flex: 1; }

@@ -1,0 +1,45 @@
+.......s.........s........................s............................. [ 10%]
+.................................s...............sss..............s.s... [ 21%]
+........................................................................ [ 32%]
+...s....s.............s........s.....................................s.. [ 42%]
+...............s.............................................s.......... [ 53%]
+...............s........................................................ [ 64%]
+.................ss.........s........................................... [ 75%]
+.......s.............s.........s........................................ [ 85%]
+.........................s.............................................. [ 96%]
+.......................                                                  [100%]
+=========================== short test summary info ============================
+SKIPPED [1] test_adaptive_confidence.py:46: CUDA unavailable
+SKIPPED [1] test_adaptive_split.py:49: CUDA unavailable
+SKIPPED [1] test_cached_color.py:69: CUDA unavailable
+SKIPPED [1] test_cross_source.py:68: CUDA unavailable
+SKIPPED [1] test_desktop_menu.py:12: requires a real Tk display (e.g. xvfb-run)
+SKIPPED [1] test_desktop_menu.py:35: requires a real Tk display (e.g. xvfb-run)
+SKIPPED [1] test_desktop_menu.py:49: requires a real Tk display (e.g. xvfb-run)
+SKIPPED [1] test_direct_color.py:59: CUDA unavailable
+SKIPPED [1] test_direct_color.py:79: CUDA unavailable
+SKIPPED [1] test_geometry_evidence.py:96: CUDA unavailable
+SKIPPED [1] test_geometry_sampler.py:40: CUDA unavailable
+SKIPPED [1] test_gpu_neighborhood.py:45: CUDA unavailable
+SKIPPED [1] test_graph_multigrid.py:63: CUDA unavailable
+SKIPPED [1] test_hybrid_transport_torch.py:30: CUDA unavailable
+SKIPPED [1] test_local_admission.py:64: CUDA unavailable
+SKIPPED [1] test_metric_handoff.py:27: could not import 'plyfile': No module named 'plyfile'
+SKIPPED [1] test_multiband_fusion.py:43: CUDA unavailable
+SKIPPED [1] test_refine_prune_adapter.py:7: plyfile not installed
+SKIPPED [1] test_refine_prune_adapter.py:22: plyfile not installed
+SKIPPED [1] test_robust_fusion.py:38: CUDA unavailable
+SKIPPED [1] test_sparse_raster.py:54: CUDA unavailable
+SKIPPED [1] test_split_detail.py:28: CUDA unavailable
+SKIPPED [1] test_surface_evidence.py:67: CUDA unavailable
+SKIPPED [1] test_upstream_audit.py:59: Transformers not installed
+647 passed, 24 skipped in 29.94s
+
+Exit code: 0. Environment: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2, Python 3.13.5, torch 2.10.0+cpu.
+
+Qualification script targeted CPU:
+.............s...............................s....                       [100%]
+=========================== short test summary info ============================
+SKIPPED [1] test_geometry_evidence.py:96: CUDA unavailable
+SKIPPED [1] test_hybrid_transport_torch.py:30: CUDA unavailable
+48 passed, 2 skipped in 2.73s

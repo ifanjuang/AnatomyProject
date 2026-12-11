@@ -1,0 +1,40 @@
+#include "/Engine/Public/Platform.ush"
+#include "SplatApplyFace.ush"
+
+Buffer<uint> PackedPositions;
+StructuredBuffer<float4> ChunkMins;
+StructuredBuffer<float4> ChunkMaxs;
+StructuredBuffer<int> Owners;
+StructuredBuffer<float4> AffineRows;
+StructuredBuffer<uint> ValidFaces;
+RWBuffer<uint> OutKeys;
+RWBuffer<uint> OutValues;
+uint SplatCount;
+uint FaceCount;
+uint DispatchOffset;
+float4 LocalDepth;
+
+// Match the pinned Guwinston chunk layout (256, XYZ uint16 normalized).
+// Adapter must supply object-local buffers; merged global offsets unsupported.
+[numthreads(64,1,1)]
+void MainCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+    uint i=DispatchOffset+DispatchThreadId.x;
+    if (i>=SplatCount) return;
+    uint k=3u*i;
+    float3 u=float3(PackedPositions[k],PackedPositions[k+1u],PackedPositions[k+2u])/65535.0f;
+    float3 lo=ChunkMins[i/256u].xyz,hi=ChunkMaxs[i/256u].xyz;
+    float3 p=lerp(lo,hi,u);
+    float3x3 J;
+    float3 b;
+    if (SplatLoadFaceAffine(Owners,AffineRows,ValidFaces,i,SplatCount,FaceCount,J,b))
+        p=SplatFaceCenter(p,J,b);
+    float z=dot(float4(p,1.0f),LocalDepth);
+    // Reference center-depth rejection, matching the existing front-facing
+    // center convention. Not conservative ellipsoid/frustum culling.
+    // For z>0, negative IEEE float bits inverted give ascending -z keys.
+    // Equal-depth values retain their original ordering with a stable radix.
+    uint key=(all(isfinite(p)) && isfinite(z) && z>0.0f) ? ~asuint(-z) : 0xffffffffu;
+    OutKeys[i]=key;
+    OutValues[i]=i;
+}

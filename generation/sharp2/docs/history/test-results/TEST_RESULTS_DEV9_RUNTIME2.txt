@@ -1,0 +1,5 @@
+HD refinement failed or produced no status (1); original PLY retained
+----------------------------------------------------------------------
+Ran 117 tests in 13.284s
+
+OK

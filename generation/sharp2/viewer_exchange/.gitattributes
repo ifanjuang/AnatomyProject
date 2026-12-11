@@ -1,0 +1,4 @@
+
+# WIN07: preserve the upstream manifest blob bytes on every platform.
+/viewer_asset.py -text
+/viewer_launch.py -text

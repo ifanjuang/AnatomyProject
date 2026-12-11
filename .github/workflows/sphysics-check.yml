@@ -1,0 +1,780 @@
+name: SPhysics checks
+
+on:
+  push:
+    branches:
+      - dev/sapiens-physics-baker
+    paths:
+      - "tools/sapiens_physics_baker/**"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensPhysics*.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensPhysics*.cpp"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensAppearance*.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/HumanAssetAppearanceActor.*"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SplatLabGameMode.*"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/GuwinstonRenderer.*"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/ISplatRenderer.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/Splatviewer.Build.cs"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensPhysics*.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensPhysics*.cpp"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensAppearance*.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/HumanAssetAppearanceActor.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/HumanAssetAppearanceActor.cpp"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SplatLabGameMode.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/SplatLabGameMode.cpp"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/GuwinstonRenderer.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/GuwinstonRenderer.cpp"
+      - "projects/Splatviewer_UE/Source/Splatviewer/**/ISplatRenderer.h"
+      - "projects/Splatviewer_UE/Source/Splatviewer/Splatviewer.Build.cs"
+      - "projects/Splatviewer_UE/SapiensPhysicsRuntimeFormat.md"
+      - ".github/workflows/sphysics-check.yml"
+  pull_request:
+    paths:
+      - "tools/sapiens_physics_baker/**"
+
+jobs:
+  python-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile baker Python
+        run: python -m compileall -q tools/sapiens_physics_baker/sphysics
+
+      - name: Static-check Unreal Human Asset bridge
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          subsystem = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Private/"
+              "SapiensPhysicsBakerSubsystem.cpp"
+          ).read_text(encoding="utf-8")
+          runtime = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Private/"
+              "SapiensPhysicsRuntimeAsset.cpp"
+          ).read_text(encoding="utf-8")
+          header = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Public/"
+              "SapiensPhysicsRuntimeAsset.h"
+          ).read_text(encoding="utf-8")
+
+          appearance = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Private/"
+              "HumanAssetAppearanceActor.cpp"
+          ).read_text(encoding="utf-8")
+          gamemode = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Private/"
+              "SplatLabGameMode.cpp"
+          ).read_text(encoding="utf-8")
+          renderer = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Private/"
+              "GuwinstonRenderer.cpp"
+          ).read_text(encoding="utf-8")
+          renderer_api = Path(
+              "projects/Splatviewer_UE/Source/Splatviewer/Public/"
+              "ISplatRenderer.h"
+          ).read_text(encoding="utf-8")
+
+          assert 'Escaped.ReplaceInline(TEXT("\\\""), TEXT("\\\\\\\""));' in subsystem
+          assert 'FString::Printf(TEXT("\\\"%s\\\""), *Escaped)' in subsystem
+          assert "PipeBuffer.FindChar(TEXT('\\n'), Newline)" in subsystem
+          assert 'Line.RemoveFromEnd(TEXT("\\r"))' in subsystem
+          assert 'TEXT(""")' not in subsystem
+
+          assert "{'S','P','H','Y','S','0','0','1'}" in runtime
+          assert "{'S','A','P','P','0','0','0','1'}" in runtime
+          assert 'TEXT("sphysics.runtime.v1")' in runtime
+          assert 'TEXT("humanasset.appearance.v1")' in runtime
+          assert "EHumanAssetRuntimeKind::Appearance" in runtime
+          assert "EHumanAssetRuntimeKind::Physics" in runtime
+
+          assert "enum class EHumanAssetRuntimeKind" in header
+          assert "GetGlobalScaleFactor" in header
+          assert "GetNativeGeometryPath" in header
+
+          # Appearance renderer contracts.
+          assert "double(P.Z) * MetersToCentimeters" in appearance
+          assert "double(P.X) * MetersToCentimeters" in appearance
+          assert "-double(P.Y) * MetersToCentimeters" in appearance
+          assert "SetVertexColorSpaceTransformMode" in appearance
+          assert "GEngine->VertexColorMaterial" in appearance
+          assert "Request.UniformSourceScale = RuntimeAsset.GetGlobalScaleFactor()" in appearance
+
+          # Guwinston owns native PLY meter->cm / source-axis import; only the
+          # uniform Scale Lock multiplier is applied at actor placement.
+          assert "UnitScale=Request.UniformSourceScale" in renderer
+          assert "T.SetScale3D(T.GetScale3D()*UnitScale)" in renderer
+          assert "UniformSourceScale" in renderer_api
+          assert "MetersPerSourceUnit" not in renderer_api
+
+          # Appearance is a first-class lab input and takes precedence over a
+          # direct splat argument.
+          assert 'TEXT("Appearance=")' in gamemode
+          assert "-Appearance takes precedence over -Splat" in gamemode
+          assert "LoadAppearanceAsset" in gamemode
+
+          print("Unreal Human Asset bridge static checks passed")
+          PY
+
+      - name: Install runtime-format test dependency
+        run: python -m pip install --disable-pip-version-check "numpy>=2,<3"
+
+      - name: Validate lightweight core and example config
+        env:
+          PYTHONPATH: tools/sapiens_physics_baker
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          from sphysics.cache import cache_key
+          from sphysics.job import Job
+          from sphysics.orchestrator import Baker, _expand_token, _safe_name
+          from sphysics.workers.runtime_pack import HEADER_STRUCT, HEADER_SIZE
+
+          assert HEADER_STRUCT.size == HEADER_SIZE == 64
+          assert cache_key("abc", "x", {"b": 2, "a": 1}) == cache_key(
+              "abc", "x", {"a": 1, "b": 2}
+          )
+          assert _safe_name("a/b:c") == "a_b_c"
+          assert "torch" not in sys.modules, "orchestrator imported torch"
+          assert "numpy" not in sys.modules, "orchestrator imported numpy"
+
+          config = Path("tools/sapiens_physics_baker/config.example.json")
+          data = json.loads(config.read_text(encoding="utf-8"))
+          assert data["schema"] == "sphysics.job.v1"
+          assert data["runtime_pack"]["enabled"] is True
+          assert data["appearance_pack"]["enabled"] is True
+          assert data["physics"]["enabled"] is False
+
+          import tempfile
+          root = Path(tempfile.mkdtemp(prefix="humanasset-graph-"))
+          image = root / "input.jpg"
+          image.write_bytes(b"synthetic-image")
+
+          raw = json.loads(json.dumps(data))
+          raw["image"] = str(image)
+          raw["output_dir"] = str(root / "out")
+          raw["sapiens"]["runtime"]["python"] = sys.executable
+          raw["sapiens"]["repo"] = str(root / "sapiens")
+          for spec in raw["sapiens"]["tasks"].values():
+              spec["config"] = str(root / "config.py")
+              spec["checkpoint"] = str(root / "checkpoint.pth")
+          raw["marigold"]["depth"]["enabled"] = False
+          raw["marigold"]["normal"]["enabled"] = False
+          raw["marigold"]["albedo"]["enabled"] = False
+
+          appearance_job = Job(path=root / "job.json", raw=raw)
+          names = [task.name for task in Baker(appearance_job, dry_run=True).build_tasks()]
+          assert "appearance.pack" in names
+          assert "render.priors" in names
+          assert "scale.lock" in names
+          assert "sapiens.pose" not in names
+          assert "sam3d_body.initial_mhr" not in names
+          assert "mhr.refine" not in names
+          assert "physics.proxy" not in names
+          assert "runtime.pack" not in names
+          assert "sapiens.pointmap" in names
+          assert "geometry.observed" in names
+          assert "fusion.surface" in names
+          assert "geometry.ml_sharp" not in names
+          assert "geometry.depth_pro2" not in names
+
+          # Auto Albedo prefers Sapiens2 when a verified provider exists,
+          # otherwise falls back to Marigold.
+          assert "sapiens.albedo" not in names
+          assert "marigold.albedo" in names
+
+          raw_no_albedo = json.loads(json.dumps(raw))
+          raw_no_albedo["appearance"]["albedo"]["provider"] = "none"
+          no_albedo_names = [
+              task.name
+              for task in Baker(
+                  Job(path=root / "job-no-albedo.json", raw=raw_no_albedo),
+                  dry_run=True,
+              ).build_tasks()
+          ]
+          assert "sapiens.albedo" not in no_albedo_names
+          assert "marigold.albedo" not in no_albedo_names
+
+          raw_sapiens_albedo_missing = json.loads(json.dumps(raw))
+          raw_sapiens_albedo_missing["appearance"]["albedo"]["provider"] = "sapiens"
+          try:
+              Baker(
+                  Job(path=root / "job-sapiens-albedo-missing.json", raw=raw_sapiens_albedo_missing),
+                  dry_run=True,
+              ).build_tasks()
+          except ValueError as exc:
+              assert "Sapiens2 Albedo" in str(exc)
+          else:
+              raise AssertionError("Forced Sapiens2 Albedo must fail without a verified provider")
+
+          raw_sapiens_albedo = json.loads(json.dumps(raw))
+          raw_sapiens_albedo["appearance"]["albedo"]["provider"] = "auto"
+          raw_sapiens_albedo["sapiens"]["tasks"]["albedo"] = {
+              "enabled": True,
+              "command": [sys.executable, "-c", "print('placeholder verified provider')"],
+              "outputs": ["albedo.npy", "albedo_meta.json"],
+              "version": "verified-test-provider",
+          }
+          sapiens_albedo_names = [
+              task.name
+              for task in Baker(
+                  Job(path=root / "job-sapiens-albedo.json", raw=raw_sapiens_albedo),
+                  dry_run=True,
+              ).build_tasks()
+          ]
+          assert "sapiens.albedo" in sapiens_albedo_names
+          assert "marigold.albedo" not in sapiens_albedo_names
+
+          # Roughness Auto uses the semantic fallback until a verified
+          # Genesis 9 transfer provider is configured.
+          base_tasks = Baker(appearance_job, dry_run=True).build_tasks()
+          base_by_name = {task.name: task for task in base_tasks}
+          assert "genesis9.roughness" not in base_by_name
+          assert (
+              base_by_name["appearance.pack"].signature["roughness_provider"]
+              == "semantic"
+          )
+
+          raw_no_roughness = json.loads(json.dumps(raw))
+          raw_no_roughness["appearance"]["roughness"]["provider"] = "none"
+          no_roughness_tasks = Baker(
+              Job(path=root / "job-no-roughness.json", raw=raw_no_roughness),
+              dry_run=True,
+          ).build_tasks()
+          no_roughness_by_name = {task.name: task for task in no_roughness_tasks}
+          assert "genesis9.roughness" not in no_roughness_by_name
+          assert (
+              no_roughness_by_name["appearance.pack"].signature["roughness_provider"]
+              == "none"
+          )
+
+          raw_genesis_missing = json.loads(json.dumps(raw))
+          raw_genesis_missing["appearance"]["roughness"]["provider"] = "genesis9"
+          try:
+              Baker(
+                  Job(path=root / "job-genesis-missing.json", raw=raw_genesis_missing),
+                  dry_run=True,
+              ).build_tasks()
+          except ValueError as exc:
+              assert "Genesis 9" in str(exc)
+          else:
+              raise AssertionError(
+                  "Forced Genesis 9 Roughness must fail without a verified provider"
+              )
+
+          raw_genesis = json.loads(json.dumps(raw))
+          raw_genesis["appearance"]["roughness"]["provider"] = "auto"
+          raw_genesis["appearance"]["roughness"]["genesis9"] = {
+              "enabled": True,
+              "command": [
+                  sys.executable,
+                  "-c",
+                  "print('placeholder verified Genesis9 transfer')",
+              ],
+              "outputs": ["roughness.npy", "roughness_meta.json"],
+              "version": "verified-test-provider",
+          }
+          genesis_tasks = Baker(
+              Job(path=root / "job-genesis.json", raw=raw_genesis),
+              dry_run=True,
+          ).build_tasks()
+          genesis_by_name = {task.name: task for task in genesis_tasks}
+          assert "genesis9.roughness" in genesis_by_name
+          assert (
+              genesis_by_name["appearance.pack"].signature["roughness_provider"]
+              == "genesis9"
+          )
+
+          raw_sap_dp2 = json.loads(json.dumps(raw))
+          raw_sap_dp2["depth_pro2"]["enabled"] = True
+          raw_sap_dp2["depth_pro2"]["runtime"]["python"] = sys.executable
+          sap_dp2_names = [
+              task.name
+              for task in Baker(
+                  Job(path=root / "job-sap-dp2.json", raw=raw_sap_dp2),
+                  dry_run=True,
+              ).build_tasks()
+          ]
+          assert "sapiens.pointmap" in sap_dp2_names
+          assert "geometry.depth_pro2" in sap_dp2_names
+          assert "geometry.observed" in sap_dp2_names
+          assert "fusion.surface" in sap_dp2_names
+
+          raw_sharp = json.loads(json.dumps(raw))
+          raw_sharp["geometry"]["engine"] = "ml_sharp"
+          raw_sharp["ml_sharp"]["runtime"]["python"] = sys.executable
+          raw_sharp["depth_pro2"]["enabled"] = False
+          sharp_names = [
+              task.name
+              for task in Baker(
+                  Job(path=root / "job-sharp.json", raw=raw_sharp),
+                  dry_run=True,
+              ).build_tasks()
+          ]
+          assert "geometry.ml_sharp" in sharp_names
+          assert "sapiens.pointmap" not in sharp_names
+          assert "geometry.depth_pro2" not in sharp_names
+          assert "geometry.observed" not in sharp_names
+          assert "fusion.surface" not in sharp_names
+          assert "appearance.pack" in sharp_names
+          assert "render.priors" in sharp_names
+
+          raw_sharp_dp2 = json.loads(json.dumps(raw_sharp))
+          raw_sharp_dp2["depth_pro2"]["enabled"] = True
+          raw_sharp_dp2["depth_pro2"]["runtime"]["python"] = sys.executable
+          sharp_dp2_names = [
+              task.name
+              for task in Baker(
+                  Job(path=root / "job-sharp-dp2.json", raw=raw_sharp_dp2),
+                  dry_run=True,
+              ).build_tasks()
+          ]
+          assert "geometry.ml_sharp" in sharp_dp2_names
+          assert "geometry.depth_pro2" in sharp_dp2_names
+          assert "geometry.observed" in sharp_dp2_names
+          assert "fusion.surface" in sharp_dp2_names
+          assert "sapiens.pointmap" not in sharp_dp2_names
+
+          raw_height = json.loads(json.dumps(raw))
+          raw_height["scale"]["user_height_m"] = 1.78
+          height_names = [
+              task.name
+              for task in Baker(
+                  Job(path=root / "job-height.json", raw=raw_height),
+                  dry_run=True,
+              ).build_tasks()
+          ]
+          assert "sapiens.pose" in height_names
+          assert "scale.lock" in height_names
+          assert "sam3d_body.initial_mhr" not in height_names
+
+          raw_physics = json.loads(json.dumps(raw))
+          raw_physics["physics"]["enabled"] = True
+          raw_physics["sam3d_body"]["runtime"]["python"] = sys.executable
+          raw_physics["sam3d_body"]["repo"] = str(root / "sam3d")
+          raw_physics["sam3d_body"]["checkpoint"] = str(root / "sam3d.ckpt")
+          raw_physics["sam3d_body"]["mhr_path"] = str(root / "mhr_model.pt")
+          raw_physics["physics_proxy"]["mhr_assets_dir"] = str(root / "mhr_assets")
+          raw_physics["physics_proxy"]["runtime"]["python"] = sys.executable
+          raw_physics["mhr_refine"]["runtime"] = {"python": sys.executable}
+          raw_physics["sapiens"]["pose"]["config"] = str(root / "pose.py")
+          raw_physics["sapiens"]["pose"]["checkpoint"] = str(root / "pose.pth")
+
+          physics_job = Job(path=root / "job-physics.json", raw=raw_physics)
+          physics_names = [task.name for task in Baker(physics_job, dry_run=True).build_tasks()]
+          assert "appearance.pack" in physics_names
+          assert "sapiens.pose" in physics_names
+          assert "sam3d_body.initial_mhr" in physics_names
+          assert "mhr.refine" in physics_names
+          assert "scale.lock" in physics_names
+          assert "physics.proxy" in physics_names
+          assert "runtime.pack" in physics_names
+
+          print("Human Asset Baker lightweight checks passed")
+          PY
+
+
+      - name: Smoke-test SSS and Specular render priors
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          import numpy as np
+
+          root = Path(tempfile.mkdtemp(prefix="humanasset-render-priors-"))
+          probs = np.zeros((29, 2, 3), dtype=np.float32)
+
+          # pixel 0: face/skin
+          probs[3, 0, 0] = 1.0
+          # pixel 1: upper clothing
+          probs[23, 0, 1] = 1.0
+          # pixel 2: background
+          probs[0, 0, 2] = 1.0
+          # lower row: mixed skin/clothing for transition tests
+          probs[3, 1, :] = [0.75, 0.50, 0.25]
+          probs[23, 1, :] = [0.25, 0.50, 0.75]
+
+          np.savez_compressed(
+              root / "segmentation.npz",
+              probabilities=probs.astype(np.float16),
+              entropy=np.zeros((2, 3), dtype=np.float16),
+          )
+          (root / "segmentation_meta.json").write_text(
+              json.dumps({
+                  "source_size_hw": [200, 300],
+                  "raster_size_hw": [2, 3],
+              }),
+              encoding="utf-8",
+          )
+
+          out = root / "out"
+          worker = Path(
+              "tools/sapiens_physics_baker/sphysics/workers/render_priors.py"
+          )
+          subprocess.check_call([
+              sys.executable,
+              str(worker),
+              "--segmentation", str(root / "segmentation.npz"),
+              "--segmentation-meta", str(root / "segmentation_meta.json"),
+              "--output-dir", str(out),
+          ])
+
+          priors = np.load(out / "render_priors.npz")
+          sss = priors["sss_mask"].astype(np.float32)
+          spec = priors["specular_ue"].astype(np.float32)
+          rough = priors["roughness_semantic"].astype(np.float32)
+
+          assert abs(float(sss[0, 0]) - 1.0) < 1e-3
+          assert abs(float(sss[0, 1])) < 1e-3
+          assert abs(float(sss[0, 2])) < 1e-3
+          assert abs(float(spec[0, 0]) - 0.35) < 2e-3
+          assert abs(float(spec[0, 1]) - 0.50) < 2e-3
+          assert abs(float(spec[0, 2])) < 1e-3
+          assert 0.35 < float(spec[1, 1]) < 0.50
+          assert abs(float(rough[0, 0]) - 0.55) < 2e-3
+          assert abs(float(rough[0, 1]) - 0.68) < 2e-3
+          assert abs(float(rough[0, 2]) - 1.00) < 2e-3
+          assert 0.55 < float(rough[1, 1]) < 0.68
+
+          meta = json.loads(
+              (out / "render_priors_meta.json").read_text(encoding="utf-8")
+          )
+          assert meta["physics_usage"] == "none"
+          assert meta["layers"]["sss_mask"]["unlit_usage"] == "ignored"
+          assert meta["layers"]["specular_ue"]["skin_value"] == 0.35
+          assert (
+              meta["layers"]["roughness_semantic"]["preferred_replacement"]
+              .startswith("Genesis 9")
+          )
+          print("SSS/Specular/Roughness render-prior smoke test passed")
+          PY
+
+      - name: Smoke-test user-height Scale Lock
+        env:
+          PYTHONPATH: tools/sapiens_physics_baker
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          import numpy as np
+
+          root = Path(tempfile.mkdtemp(prefix="humanasset-scale-"))
+          np.savez(
+              root / "mhr_final.npz",
+              neutral_stature_m=np.array([1.75], dtype=np.float32),
+          )
+          np.savez(
+              root / "alignment.npz",
+              scale=np.array([1.0], dtype=np.float32),
+          )
+
+          worker = Path(
+              "tools/sapiens_physics_baker/sphysics/workers/scale_lock.py"
+          )
+          out = root / "out"
+          subprocess.check_call([
+              sys.executable,
+              str(worker),
+              "--geometry-engine", "sapiens",
+              "--mhr-final", str(root / "mhr_final.npz"),
+              "--alignment", str(root / "alignment.npz"),
+              "--user-height-m", "1.80",
+              "--require-resolved",
+              "--output-dir", str(out),
+          ])
+
+          result = json.loads(
+              (out / "scale_lock.json").read_text(encoding="utf-8")
+          )
+          assert result["locked"] is True
+          assert result["status"] == "user_calibrated"
+          assert result["primary_source"] == "user_height"
+          assert abs(result["global_scale_factor"] - (1.80 / 1.75)) < 1e-5
+          assert len(result["scale_hash"]) == 64
+          print("User-height Scale Lock smoke test passed")
+          PY
+
+      - name: Smoke-test Appearance and Physics containers
+        env:
+          PYTHONPATH: tools/sapiens_physics_baker
+        run: |
+          python - <<'PY'
+          import json
+          import struct
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          import numpy as np
+
+          root = Path(tempfile.mkdtemp(prefix="humanasset-runtime-"))
+          physics = root / "physics.npz"
+          surface = root / "surface.npz"
+          alignment = root / "alignment.npz"
+
+          np.savez_compressed(
+              physics,
+              body_surface=np.array([[0, 0, 1], [1, 0, 1]], dtype=np.float32),
+              joint_positions=np.array([[0, 0, 1]], dtype=np.float32),
+              joint_parent=np.array([-1], dtype=np.int32),
+              joint_structural_mask=np.array([1], dtype=np.uint8),
+          )
+          np.savez_compressed(
+              surface,
+              vertices=np.array([[0, 0, 1], [1, 0, 1], [0, 1, 1]], dtype=np.float32),
+              faces=np.array([[0, 1, 2]], dtype=np.int32),
+              uv_source_top_left=np.array([[0, 0], [1, 0], [0, 1]], dtype=np.float32),
+              normal_phys=np.array([[0, 0, -1]] * 3, dtype=np.float16),
+              normal_geom=np.array([[0, 0, -1]] * 3, dtype=np.float16),
+              normal_sapiens=np.array([[0, 0, -1]] * 3, dtype=np.float16),
+              normal_agreement=np.ones(3, dtype=np.float16),
+              geometry_confidence=np.ones(3, dtype=np.float16),
+              provider_agreement=np.ones(3, dtype=np.float16),
+              semantic_label=np.array([22, 22, 22], dtype=np.uint8),
+              semantic_entropy=np.zeros(3, dtype=np.float16),
+              alpha=np.ones(3, dtype=np.float16),
+              source_grid_xy=np.array([[0, 0], [1, 0], [0, 1]], dtype=np.int16),
+          )
+          np.savez_compressed(
+              alignment,
+              pointmap_intrinsics=np.eye(3, dtype=np.float64),
+              source_size_hw=np.array([100, 200], dtype=np.int32),
+              scale=np.array([1.0], dtype=np.float64),
+              rotation=np.eye(3, dtype=np.float64),
+              translation=np.zeros(3, dtype=np.float64),
+          )
+
+          for name, payload in (
+              ("physics.json", {"joint_names": ["root"]}),
+              ("surface.json", {"raster_size_hw": [10, 20]}),
+              ("alignment.json", {"quality": "ok"}),
+          ):
+              (root / name).write_text(json.dumps(payload), encoding="utf-8")
+
+          source = root / "source.jpg"
+          source.write_bytes(b"synthetic-source")
+          scale_lock = root / "scale_lock.json"
+          scale_lock.write_text(
+              json.dumps({
+                  "schema": "humanasset.scale_lock.v1",
+                  "locked": True,
+                  "status": "user_calibrated",
+                  "global_scale_factor": 1.25,
+                  "meters_per_input_unit": 1.25,
+                  "confidence": 1.0,
+                  "primary_source": "user_height",
+                  "used_sources": ["user_height"],
+                  "relative_spread": 0.0,
+                  "warnings": [],
+                  "scale_hash": "1" * 64,
+              }),
+              encoding="utf-8",
+          )
+
+          albedo = root / "albedo.npy"
+          np.save(
+              albedo,
+              np.array(
+                  [
+                      [[0.10, 0.20], [0.30, 0.40]],
+                      [[0.50, 0.60], [0.70, 0.80]],
+                      [[0.90, 1.00], [0.25, 0.75]],
+                  ],
+                  dtype=np.float32,
+              ),
+          )
+          albedo_meta = root / "albedo_meta.json"
+          albedo_meta.write_text(
+              json.dumps({
+                  "schema": "sphysics.marigold_v2.v1",
+                  "modality": "albedo",
+                  "convention": {
+                      "output_color_space": "sRGB",
+                  },
+              }),
+              encoding="utf-8",
+          )
+
+          roughness = root / "roughness.npy"
+          np.save(
+              roughness,
+              np.array(
+                  [[0.35, 0.45], [0.55, 0.65]],
+                  dtype=np.float32,
+              ),
+          )
+          roughness_meta = root / "roughness_meta.json"
+          roughness_meta.write_text(
+              json.dumps({
+                  "schema": "humanasset.genesis9_roughness_transfer.v1",
+                  "source": "Genesis 9 canonical material",
+                  "transfer": "Genesis9 -> MHR -> source UV",
+                  "range": [0.0, 1.0],
+              }),
+              encoding="utf-8",
+          )
+
+          appearance_out = root / "appearance"
+          appearance_worker = Path(
+              "tools/sapiens_physics_baker/sphysics/workers/appearance_pack.py"
+          )
+          subprocess.check_call([
+              sys.executable,
+              str(appearance_worker),
+              "--surface", str(surface),
+              "--surface-meta", str(root / "surface.json"),
+              "--geometry-engine", "sapiens",
+              "--scale-lock", str(scale_lock),
+              "--source-image", str(source),
+              "--source-sha256", "0" * 64,
+              "--albedo-provider", "marigold",
+              "--marigold-albedo", str(albedo),
+              "--marigold-albedo-meta", str(albedo_meta),
+              "--roughness-provider", "genesis9",
+              "--genesis9-roughness", str(roughness),
+              "--genesis9-roughness-meta", str(roughness_meta),
+              "--output-dir", str(appearance_out),
+          ])
+
+          appearance_data = (appearance_out / "asset.sapp").read_bytes()
+          header = struct.Struct("<8sIIQQQQ16s")
+          magic, version, endian, file_size, manifest_offset, manifest_size, data_offset, _ = header.unpack_from(
+              appearance_data, 0
+          )
+          assert magic == b"SAPP0001"
+          assert version == 1
+          assert endian == 0x01020304
+          assert file_size == len(appearance_data)
+          assert data_offset == 64
+          appearance_manifest = json.loads(
+              appearance_data[manifest_offset:manifest_offset + manifest_size].decode("utf-8")
+          )
+          assert appearance_manifest["schema"] == "humanasset.appearance.v1"
+          assert appearance_manifest["physics_required"] is False
+          assert appearance_manifest["geometry_engine"] == "sapiens"
+          assert appearance_manifest["scale"]["global_scale_factor"] == 1.25
+
+          assert appearance_manifest["albedo"]["provider"] == "marigold_v2"
+          assert appearance_manifest["albedo"]["chunk"] == "render.albedo"
+          appearance_chunk_names = {
+              chunk["name"] for chunk in appearance_manifest["chunks"]
+          }
+          assert "render.albedo" in appearance_chunk_names
+          assert "marigold.albedo" not in appearance_chunk_names
+          assert appearance_manifest["roughness"]["provider"] == "genesis9_transferred"
+          assert appearance_manifest["roughness"]["chunk"] == "render.roughness"
+          assert "render.roughness" in appearance_chunk_names
+
+          vertex_chunk = next(
+              chunk for chunk in appearance_manifest["chunks"]
+              if chunk["name"] == "surface.vertices"
+          )
+          vertices_scaled = np.frombuffer(
+              appearance_data[
+                  vertex_chunk["offset"]:
+                  vertex_chunk["offset"] + vertex_chunk["nbytes"]
+              ],
+              dtype="<f4",
+          ).reshape(vertex_chunk["shape"])
+          assert np.allclose(
+              vertices_scaled,
+              np.array([[0, 0, 1.25], [1.25, 0, 1.25], [0, 1.25, 1.25]], dtype=np.float32),
+          )
+
+          native_ply = root / "gaussians.ply"
+          native_ply.write_bytes(b"ply\nformat ascii 1.0\nend_header\n")
+          native_meta = root / "sharp-meta.json"
+          native_meta.write_text(
+              json.dumps({
+                  "representation": "3d_gaussian_splats",
+                  "metric": True,
+                  "camera_convention": "OpenCV",
+              }),
+              encoding="utf-8",
+          )
+          native_out = root / "appearance-sharp"
+          subprocess.check_call([
+              sys.executable,
+              str(appearance_worker),
+              "--geometry-engine", "ml_sharp",
+              "--scale-lock", str(scale_lock),
+              "--native-geometry", str(native_ply),
+              "--native-geometry-meta", str(native_meta),
+              "--source-image", str(source),
+              "--source-sha256", "0" * 64,
+              "--output-dir", str(native_out),
+          ])
+          native_manifest = json.loads(
+              (native_out / "appearance_manifest.json").read_text(encoding="utf-8")
+          )
+          assert native_manifest["geometry_engine"] == "ml_sharp"
+          assert native_manifest["native_geometry"]["sha256"]
+          assert native_manifest["native_geometry"]["global_scale_factor"] == 1.25
+          assert native_manifest["surface_metadata"] is None
+
+          out = root / "physics-out"
+          physics_worker = Path(
+              "tools/sapiens_physics_baker/sphysics/workers/runtime_pack.py"
+          )
+          subprocess.check_call([
+              sys.executable,
+              str(physics_worker),
+              "--physics", str(physics),
+              "--physics-meta", str(root / "physics.json"),
+              "--surface", str(surface),
+              "--surface-meta", str(root / "surface.json"),
+              "--alignment", str(alignment),
+              "--alignment-meta", str(root / "alignment.json"),
+              "--source-image", str(source),
+              "--source-sha256", "0" * 64,
+              "--appearance-asset", str(appearance_out / "asset.sapp"),
+              "--scale-lock", str(scale_lock),
+              "--output-dir", str(out),
+          ])
+
+          data = (out / "asset.sphys").read_bytes()
+          magic, version, endian, file_size, manifest_offset, manifest_size, data_offset, _ = header.unpack_from(data, 0)
+
+          assert magic == b"SPHYS001"
+          assert version == 1
+          assert endian == 0x01020304
+          assert file_size == len(data)
+          assert data_offset == 64
+
+          manifest = json.loads(
+              data[manifest_offset:manifest_offset + manifest_size].decode("utf-8")
+          )
+          assert manifest["schema"] == "sphysics.runtime.v1"
+          assert manifest["appearance"]["schema"] == "humanasset.appearance.v1"
+          assert len(manifest["appearance"]["sha256"]) == 64
+          assert manifest["scale"]["global_scale_factor"] == 1.25
+
+          names = set()
+          for chunk in manifest["chunks"]:
+              assert chunk["name"] not in names
+              names.add(chunk["name"])
+              assert chunk["offset"] % 64 == 0
+              assert chunk["offset"] >= data_offset
+              assert chunk["offset"] + chunk["nbytes"] <= manifest_offset
+
+          assert "physics.body_surface" in names
+          assert "surface.vertices" in names
+          assert "alignment.source_size_hw" in names
+          print("Synthetic .sapp + .sphys smoke test passed")
+          PY

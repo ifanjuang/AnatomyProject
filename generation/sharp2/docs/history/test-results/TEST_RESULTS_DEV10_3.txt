@@ -1,0 +1,12 @@
+Sharp2 v0.3.0-dev10.3+validatedfusion
+CPU regression before packaging: 155 tests passed in 12.195 s.
+compileall: passed after documentation/version freeze.
+ZIP integrity: recorded after archive creation.
+
+GPU/model validation NOT performed here:
+- VGGT-Omega real checkpoint
+- RoMa-Omega real checkpoint
+- ComfyUI/MiniMax H3 Orbit workflow
+- DP2 H on candidate frames
+- RTX 4090 peak VRAM
+- LichtFeld import/render

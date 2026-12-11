@@ -1,0 +1,54 @@
+# Sharp2 7G.1D.9E — multiface support hardening
+
+2026-12-10; base `69cea13`. CPU diagnostic, opt-in. Single photo remains default; additional photos optional. No default reconstruction, original photograph, PLY, SHARP background, remote repository, Unity or UE renderer is changed.
+
+## Motivation and reviewed upstream
+
+- [SplattingAvatar (CVPR 2024)](https://github.com/initialneil/SplattingAvatar): the upstream README describes a C++/pybind11 `phongsurface` triangle-walking module for updating embedded Gaussian anchor points. The repository page retrieved in this review exposed its README, not the implementation tree. Do not copy unavailable code or equate center walking with full covariance support. Its old Python 3.9/PyTorch 1.13.1/CUDA 11.7 stack is not a suitable default dependency for Sharp2.
+- [Tavatar (CVPR 2026)](https://hailin545.github.io/tavatar/): topology-derived face and vertex Gaussian representations, useful for junctions and local deformation. No trained Tavatar integration or exact reproduction is claimed.
+- [GTAvatar](https://kelianb.github.io/GTAvatar/): local mesh attachment and continuous UV texture patches. A single UV Jacobian remains usable only when its agreement with neighboring charts is qualified. A UV seam is not automatically a geometry seam; this stage conservatively rejects seam-crossing **single-chart** primitives rather than splitting or blending material samples prematurely.
+- [UE5.9 Preview 2 announcement](https://forums.unrealengine.com/t/preview-2-unreal-engine-5-9-preview/2852840), [Preview release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-preview-release-notes), [Skeletal Mesh Rendering Paths](https://dev.epicgames.com/documentation/en-us/unreal-engine/skeletal-mesh-rendering-paths-in-unreal-engine), [Deformer Graph](https://dev.epicgames.com/documentation/unreal-engine/deformer-graph-in-unreal-engine), and [Chaos Flesh Quickstart](https://dev.epicgames.com/documentation/en-us/unreal-engine/chaos-flesh-quickstart): retain the existing separation of geometric preparation, deforming mesh and runtime Gaussian buffers. Flesh already has surface-to-tetrahedron bindings for volume deformation. Skin Cache and Deformer Graph are distinct rendering paths. Do not assume common buffers or native Gaussian deformation. Preview forum still lists Preview 2; verify installed engine changelist on Windows. No UE compile or VR test in this change.
+
+## Algorithm
+
+`multiface_support.py` uses supplied vertex IDs, oriented triangle adjacency, semantic regions and per-corner canonical UVs. Never join disconnected layers merely because they are spatially close. Start from the 9E ray-admitted face and independently qualified center; the earlier camera visibility, depth, edge-margin and same-topology gates remain unchanged.
+
+For source mean `m`, covariance `C = L L^T` and orthonormal source tangent basis `T`, the support ellipse is the projection of the closed finite k-sigma 3D ellipsoid. Its covariance is `E = T C T^T`. Whiten projected vertices with `chol(E)^-1 / k`. An edge is reached when the squared distance of its segment from the origin is at most 1 (with float64 tolerance). Traverse *every* reached edge, not sparse angular probes or an isotropic bounding circle. Require exactly two oppositely oriented incident faces, same region, both admitted and matching UV endpoints. Reject open boundaries, non-manifold edges, UV seams, degenerate geometry, unacceptable stretch, overlapping interiors of visited projected triangles, and patches above the face budget. This is not a global mesh self-intersection check.
+
+A single anchor affine map is retained (no arbitrary average of per-face deformation gradients). For each reached face j, compare its local affine transport `F_j` and its UV map `J_j` with the anchor. A conservative bound on positional disagreement over the finite 3D ellipsoid is
+
+`||p_j(m)-p_anchor(m)|| + k ||(F_j-F_anchor)L||_2`.
+
+The analogous UV bound uses the local UV affine maps. Relative differential disagreement uses `||(F_j-F_anchor) F_anchor^-1||_2`. Default maximum relative gradient gap 0.05, warp bound 0.05 times the smallest target Gaussian standard deviation, UV bound 1e-6 in native UV units, edge endpoint mismatch 1e-9 in UV units. These are conservative **diagnostic** defaults, not measured perceptual thresholds or accuracy in mm. Bounds apply to disagreement of explicit local affine models, not error versus the real person's anatomy. Covariance and normal transport remain the existing consistent affine operations. No actual nonlinear deformation, covariance mixture, or cross-chart shader is implemented.
+
+### Two opt-in policies
+
+- `--multiface`: source faces essentially coplanar (normal dot >= 1-1e-10, maximum vertex height relative to anchor basis scale 1e-8). Reject patch if a visited face is not compatible. Intended as a reliable analytic baseline rather than a high-coverage human skin solver.
+- `--multiface --multiface-curved`: experimental bounded local tangent chart. Source face normals within 5 degrees of the anchor and vertex heights within the planar tolerance plus 0.25 times the source Gaussian normal standard deviation. UV maps use the common projected chart (face corner interpolation), not independent nearest-face projections. Projected interior overlap is rejected. The same strict warp and UV disagreement bounds apply; no automatic chart unfolding, geodesic transport, high-curvature approximation, or global non-adjacent occlusion check. A strongly curved face or large triangle may fail even when a smaller part is compatible. This is an intentional conservative comparison mode. Do not silently relax these thresholds on human assets. Both modes default to 64 visited faces, hard cap 256; the CPU reference uses a bounded BFS and pairwise local overlap check. Production batching/GPU acceleration and cached atlas charts are future work.
+
+`--strict-footprint` and `--multiface` are mutually exclusive. Legacy diagnostic behavior is unchanged when neither option is supplied. The multiface policy is an additional gate, not an alternative to registration. The output only uses the same source face transport if all reached faces pass. Rejected rows are restored to original numeric geometry, and marked reason 9 in `transport_reason`; do not render them mixed with accepted canonical rows. Original files are never edited. No automatic subdivision or replacement is performed.
+
+## Contract and usage
+
+The existing input NPZ schema is unchanged. Supply already calibrated and corresponded source/canonical vertices, faces, UV corners and face/point regions, as described in README-7G1D9E-AUDIT.md.
+
+```powershell
+& $worker "$sharp\qualify_canonical_binding.py" 'Q:\Outputs\qualification\explicit-binding-input.npz' --output 'Q:\Outputs\qualification\binding-9e-multiface.npz' --multiface --compact
+& $worker "$sharp\qualify_canonical_binding.py" 'Q:\Outputs\qualification\explicit-binding-input.npz' --output 'Q:\Outputs\qualification\binding-9e-curved.npz' --multiface --multiface-curved --compact
+& $worker "$sharp\demo_multiface_support.py" --output 'Q:\Outputs\qualification\multiface-demo.json'
+```
+
+Multiface export declares `sharp2.canonical_binding/3`, with existing `/2` UV definitions and five added per-row arrays: `patch_reason`, `patch_faces` (discovered face count, not necessarily all checked on rejection), `patch_warp_bound`, `patch_uv_bound`, `patch_gradient_gap`. These bounds are partial on first failure; use them only as full-patch bounds when reason is zero. `patch_reason` values: 0 compatible, 1 not evaluated, 2 open boundary, 3 non-manifold/inconsistent winding, 4 semantic boundary, 5 UV seam, 6 curved/degenerate source, 7 invalid target gradient, 8 warp disagreement, 9 UV disagreement, 10 patch budget, 11 ill-conditioned footprint, 12 center outside anchor, 13 projected chart overlap. In mixed diagnostics, read `accepted`; for compact output, `source_row` carries original IDs. Rejection reasons remain in report even when compact rows excluded. Source file integrity checked by existing writer. Old consumers must explicitly support `/3`. No new default dependency.
+
+## Reproducible tests and comparison
+
+33 new targeted tests: planar affine continuity, curved rigid transform, correlated anisotropic covariance, exact segment tangent contact, UV seam and UV gradient discontinuity, semantic boundaries, non-manifold/winding, open boundary, degeneracy, disconnected layers, patch budget, center and covariance gates, projected overlap predicate, random samples bounded by analytic warp bound, compact/legacy schema and row protection. Together with 35 prior 9E tests: 68 pass. The demo uses 1,024 Gaussian centers on two planar triangles, shared UVs, known affine shear and covariance, finite 3.5-sigma footprint. 992 center registrations; strict same-face gate admits 404; multiface admits 650, including 246 valid cross-face footprints, rejecting 342 open-boundary cases; splitting the semantic regions admits only 404. Accepted mean max component error <= 8.89e-16 native units, covariance <= 5.43e-20 native units squared. Rejected rows restored in every mode. These counts depend entirely on the synthetic geometry/sampling, and are not estimates of real subject coverage or visual quality. See `demo_multiface_support.py` and `REPORT_7G1D9E_MULTIFACE_DEMO.json`.
+
+## Remaining gates before 9F
+
+1. Run actual Sapiens2/RDF/Pixel3DMM/MICA native inference, calibrated replay, neutral vs posed geometry, independent references where available. Establish explicit FLAME/MHR/Sapiens2 region and topology mapping. Validate the coverage and first-failure histograms on real subjects before choosing thresholds.
+2. For rejected ordinary curved patches, compare subdivision, per-vertex anchors (Tavatar), surface/geodesic chart transport and local nonlinear moment transport; do not smooth through semantic or UV discontinuities. For children outside their original triangle use explicit re-registration / qualified triangle walking, preserve parent lineage and stable source IDs. Avoid shrinking splats merely to pass a tessellation-dependent gate.
+3. For real seam crossings, separate geometry continuity from texture-chart selection and evaluate chart-aware texture filtering/UDIM gutters. Do not use a UV covariance from one chart across another. For folds and interacting layers use independent visibility and tetrahedral deformation where justified.
+4. 9F fusion still experimental until these real checks. Later UE integration must preserve PR47 packed-to-source mapping, cache provenance, complete geometry/texture generations and per-eye sorting; never consume mixed diagnostic rows as a runtime asset. UV0 unchanged; no background additions.
+
+Final full CPU suite: 969 passed, 32 skipped, 5 warnings in 37.36 s. No CUDA/model/UE qualification.

@@ -1,0 +1,2 @@
+Full CPU suite: 380 passed, 7 skipped in 28.05s.
+External API doubles only; no real SAPIENS/LiteCalib/DP2 CUDA inference, Windows, or VR tests.

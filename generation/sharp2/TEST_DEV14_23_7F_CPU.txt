@@ -1,0 +1,42 @@
+.......s.........s........................s............................. [  9%]
+.................................s.....................sss.............. [ 19%]
+s.s..................................................................... [ 29%]
+.........s....s.............s........s.................................. [ 39%]
+...s..s.................s.............................................s. [ 48%]
+........................s.....................................s.....s... [ 58%]
+..................................s....................ss.........s..... [ 68%]
+............................................s......................s.... [ 78%]
+..............s.........s............................................... [ 87%]
+..................s..................................................... [ 97%]
+..................                                                       [100%]
+=========================== short test summary info ============================
+SKIPPED [1] test_adaptive_confidence.py:46: CUDA unavailable
+SKIPPED [1] test_adaptive_split.py:49: CUDA unavailable
+SKIPPED [1] test_cached_color.py:69: CUDA unavailable
+SKIPPED [1] test_cross_source.py:68: CUDA unavailable
+SKIPPED [1] test_desktop_menu.py:12: requires a real Tk display (e.g. xvfb-run)
+SKIPPED [1] test_desktop_menu.py:35: requires a real Tk display (e.g. xvfb-run)
+SKIPPED [1] test_desktop_menu.py:49: requires a real Tk display (e.g. xvfb-run)
+SKIPPED [1] test_direct_color.py:59: CUDA unavailable
+SKIPPED [1] test_direct_color.py:79: CUDA unavailable
+SKIPPED [1] test_geometry_evidence.py:96: CUDA unavailable
+SKIPPED [1] test_geometry_sampler.py:40: CUDA unavailable
+SKIPPED [1] test_gpu_neighborhood.py:45: CUDA unavailable
+SKIPPED [1] test_graph_multigrid.py:63: CUDA unavailable
+SKIPPED [1] test_hybrid_transport_torch.py:30: CUDA unavailable
+SKIPPED [1] test_jacobian_audit.py:19: CUDA unavailable
+SKIPPED [1] test_local_admission.py:64: CUDA unavailable
+SKIPPED [1] test_metric_handoff.py:27: could not import 'plyfile': No module named 'plyfile'
+SKIPPED [1] test_multiband_fusion.py:43: CUDA unavailable
+SKIPPED [1] test_native_spatial.py:96: requires native CUDA gsplat
+SKIPPED [1] test_native_transport.py:61: requires native gsplat CUDA
+SKIPPED [1] test_perspective_audit.py:48: requires native gsplat CUDA
+SKIPPED [1] test_refine_prune_adapter.py:7: plyfile not installed
+SKIPPED [1] test_refine_prune_adapter.py:22: plyfile not installed
+SKIPPED [1] test_robust_fusion.py:38: CUDA unavailable
+SKIPPED [1] test_sharp_metric_grade.py:124: Pinned upstream SHARP/Sharp_Depth_Injection not installed on development host
+SKIPPED [1] test_sparse_raster.py:54: CUDA unavailable
+SKIPPED [1] test_split_detail.py:28: CUDA unavailable
+SKIPPED [1] test_surface_evidence.py:67: CUDA unavailable
+SKIPPED [1] test_upstream_audit.py:59: Transformers not installed
+709 passed, 29 skipped in 29.31s

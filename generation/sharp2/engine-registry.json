@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "profiles": {
+    "legacy": {"directory": ".sharp2-worker", "constraints": "worker-constraints.txt", "cuda": "12.8", "wheel_index": "https://download.pytorch.org/whl/cu128", "bootstrap_gsplat": "gsplat==1.5.3", "target_gsplat": "1.5.3", "sharp_source": "ml-sharp", "isolated_extensions": false},
+    "modern": {"directory": ".sharp2-worker-gsplat16", "constraints": "worker-constraints.txt", "cuda": "12.8", "wheel_index": "https://download.pytorch.org/whl/cu128", "bootstrap_gsplat": "gsplat==1.5.3", "target_gsplat": "1.6.0", "sharp_source": "ml-sharp-modern", "isolated_extensions": true},
+    "next": {"directory": ".sharp2-worker-cu132", "constraints": "worker-constraints-next.txt", "cuda": "13.2", "wheel_index": "https://download.pytorch.org/whl/cu132", "bootstrap_gsplat": "gsplat==1.6.0", "target_gsplat": "1.6.0", "sharp_source": "ml-sharp-modern", "isolated_extensions": true}
+  },
+  "sources": {
+    "ml-depth-pro-2": "apple-aiml-research/ml-depth-pro-2",
+    "Sharp_Depth_Injection": "gitcapoom/Sharp_Depth_Injection",
+    "ml-sharp": "apple-aiml-research/ml-sharp",
+    "ml-sharp-modern": "apple-aiml-research/ml-sharp",
+    "splatreg": "Archerkattri/splatreg",
+    "REFINE": "ZhangChen2022/REFINE",
+    "gsplat-modern": "nerfstudio-project/gsplat"
+  },
+  "semantic_packages": ["huggingface-hub>=1.32,<2", "diffusers==0.43.0", "transformers==5.24.1", "accelerate>=1.12,<2", "safetensors>=0.6.2,<1"],
+  "providers": {
+    "ml-sharp": {"capabilities": ["reconstruction"], "runtime": "worker", "source": "profile:sharp_source"},
+    "depth-pro-2": {"capabilities": ["depth", "camera"], "runtime": "worker", "source": "ml-depth-pro-2"},
+    "gsplat": {"capabilities": ["rasterization"], "runtime": "worker", "source": "profile:gsplat"},
+    "sapiens2": {"capabilities": ["pointmap", "normals", "semantic", "matting", "pose"], "runtime": "semantic_shared", "source": null},
+    "marigold": {"capabilities": ["normals"], "runtime": "semantic_shared", "source": null},
+    "splatreg": {"capabilities": ["registration"], "runtime": "worker", "source": "splatreg"},
+    "refine": {"capabilities": ["registration"], "runtime": "reference", "source": "REFINE"}
+  }
+}

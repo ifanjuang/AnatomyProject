@@ -1,0 +1,11 @@
+........................................................................ [ 21%]
+........................................................................ [ 43%]
+...........s............................................................ [ 65%]
+..............ss........................................................ [ 87%]
+.........................................                                [100%]
+326 passed, 3 skipped in 16.02s
+
+Environment: Python 3.13.5, PyTorch 2.10.0+cpu; CUDA unavailable, gsplat not installed.
+3 skips: optional plyfile dependency missing (metric handoff and two REFINE adapter tests).
+All Python modules compiled successfully.
+Mock CPU raster integration covers actual HD worker and PLY publication; no real GPU, Windows, LichtFeld or VR validation.

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+worker_logs/
+
+.sharp2-worker/
+.sharp2-worker-gsplat16/
+.sharp2-raster-profile
+.gsplat-modern.lock
+.gsplat-modern-validation.json
+sources/
+validation_reports/
+.sharp2-worker-cu132/
+.gsplat-next.lock
+.gsplat-next-validation.json
+.sharp2-worker-sam3d/
+.sharp2-worker-py313/

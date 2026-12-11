@@ -1,0 +1,31 @@
+[
+  {
+    "id": "subject_a_dp2_auto",
+    "image": "Q:\\Inputs\\SubjectA\\portrait_a.jpg",
+    "camera_policy": "metadata",
+    "ignore_focal_metadata": true
+  },
+  {
+    "id": "subject_a_physical_45mm",
+    "image": "Q:\\Inputs\\SubjectA\\portrait_a.jpg",
+    "camera_policy": "metadata",
+    "focal": 45,
+    "focal_unit": "mm",
+    "sensor_width_mm": 13
+  },
+  {
+    "id": "subject_b_portrait_b_crop",
+    "image": "Q:\\Inputs\\SubjectB\\portrait_b_crop.jpg",
+    "camera_policy": "crop",
+    "ignore_focal_metadata": true
+  },
+  {
+    "id": "composite_crop",
+    "image": "Q:\\Inputs\\composite_example.png",
+    "camera_policy": "crop",
+    "ignore_focal_metadata": true,
+    "image_alternatives": [
+      "Q:\\Inputs\\crop_composite_crop_1786556899104.png"
+    ]
+  }
+]

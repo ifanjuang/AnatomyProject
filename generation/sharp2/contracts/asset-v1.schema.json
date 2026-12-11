@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StableSplat native SHARP asset v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "asset_id",
+    "identity_scope",
+    "conventions",
+    "camera",
+    "count",
+    "geometry",
+    "ids",
+    "source_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "stablesplat.asset/1"
+    },
+    "asset_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "identity_scope": {
+      "const": "asset_revision"
+    },
+    "conventions": {
+      "const": {
+        "coordinates": "RDF",
+        "units": "metres",
+        "scale_status": "estimated_or_user_scaled",
+        "quaternion": "wxyz",
+        "scale_encoding": "log_e",
+        "opacity_encoding": "logit",
+        "sh_degree": 0,
+        "dc_color_space": "srgb",
+        "pixel_centers": "half_integer"
+      }
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height",
+        "focal_px"
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "focal_px": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "geometry": {
+      "$ref": "#/$defs/member"
+    },
+    "ids": {
+      "$ref": "#/$defs/member"
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "normals": {
+      "$ref": "#/$defs/member"
+    }
+  },
+  "$defs": {
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "bytes",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

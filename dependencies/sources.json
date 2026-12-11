@@ -13,7 +13,7 @@
         "opacity-encoding",
         "evidence-batch"
       ],
-      "status": "prepared_source_archive_not_yet_imported"
+      "status": "imported"
     },
     "unreal": {
       "repository": "https://github.com/ifanjuang/Splatviewer_VR.git",
@@ -25,7 +25,7 @@
         "tests/fixtures",
         ".github/workflows"
       ],
-      "status": "pinned_source_not_yet_imported"
+      "status": "imported"
     }
   },
   "git_sources": [

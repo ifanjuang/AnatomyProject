@@ -1,0 +1,58 @@
+{
+  "device": "cpu",
+  "torch_version": "2.10.0+cpu",
+  "threads": 2,
+  "input_dtype": "float32",
+  "internal_dtype": "float64",
+  "chunk": 4096,
+  "rows": [
+    {
+      "count": 1000,
+      "cpu_seconds": 0.02928799299934326,
+      "tensor_seconds": 0.023388822000015352,
+      "peak_allocated_bytes": null,
+      "status_mismatches": 0,
+      "max_position_error": 1.192456201774228e-07,
+      "max_covariance_relative_error": 1.2204842663252844e-07,
+      "modes": {
+        "unchanged": 0,
+        "jacobian": 95,
+        "sigma": 881,
+        "rejected": 24,
+        "invalid": 0
+      }
+    },
+    {
+      "count": 10000,
+      "cpu_seconds": 0.26925562900032673,
+      "tensor_seconds": 0.16140304099917557,
+      "peak_allocated_bytes": null,
+      "status_mismatches": 0,
+      "max_position_error": 1.1974208763097267e-07,
+      "max_covariance_relative_error": 1.434998206852679e-07,
+      "modes": {
+        "unchanged": 0,
+        "jacobian": 811,
+        "sigma": 8824,
+        "rejected": 365,
+        "invalid": 0
+      }
+    },
+    {
+      "count": 50000,
+      "cpu_seconds": 0.9655567459994927,
+      "tensor_seconds": 0.8347621530001561,
+      "peak_allocated_bytes": null,
+      "status_mismatches": 0,
+      "max_position_error": 1.2031845628028423e-07,
+      "max_covariance_relative_error": 1.495531246259728e-07,
+      "modes": {
+        "unchanged": 0,
+        "jacobian": 4057,
+        "sigma": 44251,
+        "rejected": 1692,
+        "invalid": 0
+      }
+    }
+  ]
+}

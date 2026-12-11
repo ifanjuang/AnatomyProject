@@ -1,0 +1,71 @@
+{
+  "schema": "gs.qualify_input.v1",
+  "geometry_kind": "ply",
+  "camera_local_meters": true,
+  "source_pixel_center": 0.5,
+  "shared_source_image_sha256": "REPLACE_WITH_IMAGE_SHA256",
+  "files": {
+    "image": {
+      "path": "source.png",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "geometry": {
+      "path": "gaussians.ply",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "proxy": {
+      "path": "physics_proxy.npz",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "proxy_meta": {
+      "path": "physics_proxy.json",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "alignment": {
+      "path": "geometry_alignment.npz",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "alignment_meta": {
+      "path": "geometry_alignment.json",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "surface": {
+      "path": "surface_mesh.npz",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    },
+    "surface_meta": {
+      "path": "surface_mesh_meta.json",
+      "sha256": "REPLACE_WITH_FILE_SHA256"
+    }
+  },
+  "policy": {
+    "clip_m": [
+      0.01,
+      30
+    ],
+    "window_m": [
+      0.5,
+      4.5
+    ],
+    "max_grid_error_px": 1,
+    "depth": {
+      "min_alpha": 0.9,
+      "max_std_m": 0.03,
+      "max_outside_fraction": 0.00001
+    },
+    "calibration": {
+      "max_error_m": 0.03,
+      "max_reprojection_px": 1.5,
+      "min_confidence": 0.7,
+      "block": 16,
+      "min_samples": 64
+    },
+    "correspondence": {
+      "max_offset_m": 0.05,
+      "max_observed_error_m": 0.03,
+      "max_reprojection_px": 2,
+      "min_confidence": 0.7,
+      "min_normal_cos": 0.5
+    }
+  }
+}

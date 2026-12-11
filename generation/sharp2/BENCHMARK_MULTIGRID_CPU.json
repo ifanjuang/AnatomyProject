@@ -1,0 +1,216 @@
+{
+  "device": "cpu",
+  "torch_version": "2.10.0+cpu",
+  "threads": 2,
+  "iterations": 1024,
+  "rows": [
+    {
+      "size": 64,
+      "method": "jacobi",
+      "seconds": 0.016160356999989745,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 90,
+          "residual": 0.00030560154118575156,
+          "rhs_norm": 3.3050715923309326,
+          "preconditioner": "jacobi",
+          "levels": 1
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.00030560154118575156,
+          "rhs_norm": 3.3050715923309326,
+          "preconditioner": "jacobi",
+          "levels": 1
+        }
+      ],
+      "log_slope": 0.011022529564797878,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 64,
+      "method": "multigrid",
+      "seconds": 0.026417055999900185,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 10,
+          "residual": 0.00019145768601447344,
+          "rhs_norm": 3.3050715923309326,
+          "preconditioner": "multigrid",
+          "levels": 6
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.00019145768601447344,
+          "rhs_norm": 3.3050715923309326,
+          "preconditioner": "multigrid",
+          "levels": 6
+        }
+      ],
+      "log_slope": 0.011020807549357414,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 128,
+      "method": "jacobi",
+      "seconds": 0.03553720199988675,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 179,
+          "residual": 0.0006064663175493479,
+          "rhs_norm": 9.351548194885254,
+          "preconditioner": "jacobi",
+          "levels": 1
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.0006064663175493479,
+          "rhs_norm": 9.351548194885254,
+          "preconditioner": "jacobi",
+          "levels": 1
+        }
+      ],
+      "log_slope": 0.010977072641253471,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 128,
+      "method": "multigrid",
+      "seconds": 0.04574038100008693,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 14,
+          "residual": 0.0006683525280095637,
+          "rhs_norm": 9.351548194885254,
+          "preconditioner": "multigrid",
+          "levels": 7
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.0006683525280095637,
+          "rhs_norm": 9.351548194885254,
+          "preconditioner": "multigrid",
+          "levels": 7
+        }
+      ],
+      "log_slope": 0.010975824669003487,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 256,
+      "method": "jacobi",
+      "seconds": 0.12614961400004177,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 357,
+          "residual": 0.001721824984997511,
+          "rhs_norm": 26.457624435424805,
+          "preconditioner": "jacobi",
+          "levels": 1
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.001721824984997511,
+          "rhs_norm": 26.457624435424805,
+          "preconditioner": "jacobi",
+          "levels": 1
+        }
+      ],
+      "log_slope": 0.010958358645439148,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 256,
+      "method": "multigrid",
+      "seconds": 0.09786930000018401,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 21,
+          "residual": 0.001622405950911343,
+          "rhs_norm": 26.457624435424805,
+          "preconditioner": "multigrid",
+          "levels": 8
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.001622405950911343,
+          "rhs_norm": 26.457624435424805,
+          "preconditioner": "multigrid",
+          "levels": 8
+        }
+      ],
+      "log_slope": 0.010957704856991768,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 512,
+      "method": "jacobi",
+      "seconds": 1.0217656589998114,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 712,
+          "residual": 0.006070712115615606,
+          "rhs_norm": 74.83296203613281,
+          "preconditioner": "jacobi",
+          "levels": 1
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.006070712115615606,
+          "rhs_norm": 74.83296203613281,
+          "preconditioner": "jacobi",
+          "levels": 1
+        }
+      ],
+      "log_slope": 0.010950073599815369,
+      "peak_allocated_bytes": null
+    },
+    {
+      "size": 512,
+      "method": "multigrid",
+      "seconds": 0.30174335899982907,
+      "accepted": true,
+      "pcg": [
+        {
+          "converged": true,
+          "iterations": 30,
+          "residual": 0.0052207768894732,
+          "rhs_norm": 74.83296203613281,
+          "preconditioner": "multigrid",
+          "levels": 9
+        },
+        {
+          "converged": true,
+          "iterations": 0,
+          "residual": 0.0052207768894732,
+          "rhs_norm": 74.83296203613281,
+          "preconditioner": "multigrid",
+          "levels": 9
+        }
+      ],
+      "log_slope": 0.01094953902065754,
+      "peak_allocated_bytes": null
+    }
+  ]
+}

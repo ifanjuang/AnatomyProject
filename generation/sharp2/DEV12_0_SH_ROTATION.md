@@ -1,0 +1,2 @@
+# Dev12.0 — SH rotation and standalone PLY candidate
+Real channel-major 3DGS SH bands 1–3 are rotated via deterministic overdetermined basis fitting; DC unchanged. Compatible with old and new SciPy SH APIs. Standalone vertex-only PLY export uses temporary file and atomic replacement; unknown sidecar elements rejected. Metric graph promotion and synchronized COLMAP export remain disabled pending independent validation. No GPU validation.

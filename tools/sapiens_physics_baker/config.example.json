@@ -1,0 +1,213 @@
+{
+  "schema": "sphysics.job.v1",
+  "image": "Q:/Inputs/person.jpg",
+  "output_dir": "Q:/Inputs/person_SPhysics",
+  "device": "cuda:0",
+  "sapiens": {
+    "enabled": true,
+    "repo": "Q:/AI/sapiens2",
+    "runtime": {
+      "python": "Q:/AI/envs/sapiens2/python.exe",
+      "cwd": "Q:/AI/sapiens2"
+    },
+    "tasks": {
+      "segmentation": {
+        "enabled": true,
+        "config": "Q:/AI/sapiens2/sapiens/dense/configs/seg/shutterstock_goliath/sapiens2_1b_seg_shutterstock_goliath-1024x768.py",
+        "checkpoint": "Q:/AI/models/sapiens2/seg/sapiens2_1b_seg.safetensors"
+      },
+      "matting": {
+        "enabled": true,
+        "config": "Q:/AI/sapiens2/sapiens/dense/configs/matting/gss_p3m_metasim/sapiens2_1b_matting_gss_p3m_metasim-1024x768.py",
+        "checkpoint": "Q:/AI/models/sapiens2/matting/sapiens2_1b_matting.safetensors"
+      },
+      "pointmap": {
+        "enabled": true,
+        "config": "Q:/AI/sapiens2/sapiens/dense/configs/pointmap/render_people/sapiens2_1b_pointmap_render_people-1024x768.py",
+        "checkpoint": "Q:/AI/models/sapiens2/pointmap/sapiens2_1b_pointmap.safetensors"
+      },
+      "normal": {
+        "enabled": true,
+        "config": "Q:/AI/sapiens2/sapiens/dense/configs/normal/metasim_render_people/sapiens2_1b_normal_metasim_render_people-1024x768.py",
+        "checkpoint": "Q:/AI/models/sapiens2/normal/sapiens2_1b_normal.safetensors"
+      },
+      "albedo": {
+        "enabled": false,
+        "release_status": "paper_documented_no_public_model_zoo_checkpoint",
+        "command": null,
+        "outputs": [
+          "albedo.npy",
+          "albedo_meta.json"
+        ]
+      }
+    },
+    "pose": {
+      "enabled": true,
+      "config": "Q:/AI/sapiens2/sapiens/pose/configs/keypoints308/shutterstock_goliath_3po/sapiens2_1b_keypoints308_shutterstock_goliath_3po-1024x768.py",
+      "checkpoint": "Q:/AI/models/sapiens2/pose/sapiens2_1b_pose.safetensors"
+    }
+  },
+  "surface_fusion": {
+    "enabled": true,
+    "foreground_prob_threshold": 0.2,
+    "alpha_threshold": 0.05,
+    "semantic_cut_confidence": 0.7,
+    "edge_multiplier": 8,
+    "normal_cut_degrees": 80
+  },
+  "sam3d_body": {
+    "enabled": true,
+    "repo": "Q:/AI/sam-3d-body",
+    "checkpoint": "Q:/AI/sam-3d-body/checkpoints/sam-3d-body-dinov3/model.ckpt",
+    "mhr_path": "Q:/AI/sam-3d-body/checkpoints/sam-3d-body-dinov3/assets/mhr_model.pt",
+    "inference_type": "full",
+    "runtime": {
+      "python": "Q:/AI/envs/sam3d-body/python.exe",
+      "cwd": "Q:/AI/sam-3d-body"
+    }
+  },
+  "mhr_refine": {
+    "enabled": true,
+    "steps": 80,
+    "lr": 0.02,
+    "score_threshold": 0.25,
+    "optimize_identity": false
+  },
+  "geometry_alignment": {
+    "enabled": true,
+    "pose_score_threshold": 0.2,
+    "sample_radius": 3,
+    "irls_iters": 8
+  },
+  "physics_proxy": {
+    "enabled": true,
+    "mhr_assets_dir": "Q:/AI/MHR/assets",
+    "lod": 4,
+    "device": "cpu",
+    "controller_cell_px": 12,
+    "max_observed_controllers": 8000,
+    "uv_cost_weight": 0.25,
+    "runtime": {
+      "python": "Q:/AI/envs/mhr/python.exe",
+      "cwd": "Q:/AI/MHR"
+    },
+    "mechanical_profile": null
+  },
+  "runtime_pack": {
+    "enabled": true,
+    "include_surface_semantics": true
+  },
+  "marigold": {
+    "repo": "Q:/AI/marigold-v2",
+    "max_side": 1024,
+    "seed": 2025,
+    "runtime": {
+      "python": "Q:/AI/envs/marigold-v2/python.exe",
+      "cwd": "Q:/AI/marigold-v2"
+    },
+    "depth": {
+      "enabled": false
+    },
+    "normal": {
+      "enabled": false
+    },
+    "albedo": {
+      "enabled": false
+    }
+  },
+  "physics": {
+    "enabled": false
+  },
+  "appearance_pack": {
+    "enabled": true
+  },
+  "scale": {
+    "mode": "auto",
+    "user_height_m": null,
+    "allow_anthropometric_fallback": true,
+    "warn_relative_disagreement": 0.05,
+    "lock_video_subject_scale": true,
+    "preferred_sources": [
+      "depthpro2",
+      "ml-sharp",
+      "sapiens_pointmap",
+      "sam3d_body_mhr",
+      "sapiens_pose_prior"
+    ],
+    "enabled": true,
+    "force_pose": false,
+    "use_pose_for_height": true
+  },
+  "geometry": {
+    "engine": "sapiens",
+    "sapiens_pointmap_auxiliary": false,
+    "dp2_macro_weight": 0.65,
+    "sapiens_detail_strength": 0.35,
+    "detail_sigma_px": 3
+  },
+  "depth_pro2": {
+    "enabled": false,
+    "model": "depthpro2-h",
+    "precision": "auto",
+    "runtime": {
+      "python": "Q:/AI/envs/depth-pro-2/python.exe",
+      "cwd": "Q:/AI/ml-depth-pro-2"
+    },
+    "video_mode": "buffered",
+    "video_window": 16,
+    "video_overlap": 4
+  },
+  "ml_sharp": {
+    "enabled": true,
+    "checkpoint": "Q:/AI/models/ml-sharp/sharp_2572gikvuh.pt",
+    "runtime": {
+      "python": "Q:/AI/envs/ml-sharp/python.exe",
+      "cwd": "Q:/AI/ml-sharp"
+    }
+  },
+  "structural_body": {
+    "enabled": false,
+    "complete_for_physics": true
+  },
+  "video": {
+    "runtime": {
+      "python": "Q:/AI/envs/depth-pro-2/python.exe",
+      "cwd": "Q:/AI/ml-depth-pro-2"
+    },
+    "depth_mode": "buffered",
+    "depth_window": 16,
+    "depth_overlap": 4
+  },
+  "render_priors": {
+    "enabled": true,
+    "skin_specular_ue": 0.35,
+    "dielectric_specular_ue": 0.5
+  },
+  "appearance": {
+    "albedo": {
+      "provider": "auto",
+      "priority": [
+        "sapiens2",
+        "marigold_v2"
+      ],
+      "canonical_chunk": "render.albedo"
+    },
+    "roughness": {
+      "provider": "auto",
+      "priority": [
+        "genesis9_transferred",
+        "sapiens_semantic_prior"
+      ],
+      "canonical_chunk": "render.roughness",
+      "genesis9": {
+        "enabled": false,
+        "command": null,
+        "outputs": [
+          "roughness.npy",
+          "roughness_meta.json"
+        ],
+        "contract": "linear_roughness_0_1_source_uv_after_genesis9_to_mhr_transfer"
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+#ifndef SPLAT_APPLY_FACE_USH
+#define SPLAT_APPLY_FACE_USH
+
+// Caller validates generation, simulation step and object offset before lookup.
+// These helpers do not own resources or change the current Guwinston shaders.
+// PackedIndex is object-local Morton order, not the merged scene-global index.
+bool SplatLoadFaceAffine(
+    StructuredBuffer<int> Owners, StructuredBuffer<float4> Rows,
+    StructuredBuffer<uint> ValidFaces, uint PackedIndex,
+    uint SplatCount, uint FaceCount, out float3x3 J, out float3 b)
+{
+    J=float3x3(1,0,0, 0,1,0, 0,0,1);
+    b=0;
+    if (PackedIndex>=SplatCount) return false;
+    int face=Owners[PackedIndex];
+    if (face<0 || uint(face)>=FaceCount) return false;
+    if (ValidFaces[uint(face)]!=1u) return false;
+    uint k=3u*uint(face);
+    float4 r0=Rows[k], r1=Rows[k+1u], r2=Rows[k+2u];
+    J=float3x3(r0.xyz,r1.xyz,r2.xyz);
+    b=float3(r0.w,r1.w,r2.w);
+    return true;
+}
+
+float3 SplatFaceCenter(float3 Rest, float3x3 J, float3 b)
+{
+    return mul(J,Rest)+b;
+}
+
+float3x3 SplatFaceCovariance(float3x3 Rest,float3x3 J)
+{
+    float3x3 C=mul(J,mul(Rest,transpose(J)));
+    return 0.5*(C+transpose(C));
+}
+
+// Conservative upper bound on the largest singular value of J.
+// Must multiply the original max axis for screen-size culling.
+// Does not address coarse object or chunk bounds.
+float SplatFaceStretchBound(float3x3 J)
+{
+    float3 r0=abs(J[0]),r1=abs(J[1]),r2=abs(J[2]);
+    float3 col=r0+r1+r2;
+    float3 row=float3(r0.x+r0.y+r0.z,r1.x+r1.y+r1.z,r2.x+r2.y+r2.z);
+    return sqrt(max(col.x,max(col.y,col.z))*max(row.x,max(row.y,row.z)));
+}
+
+#endif

@@ -1,0 +1,6 @@
+Sharp2 0.3.0.dev111+stagedgs
+Date: 2026-11-27
+CPU regression: 182 passed
+compileall: passed
+New staged GS snapshot tests: 4 passed
+Native RTX 4090 / LichtFeld VRAM measurements: pending

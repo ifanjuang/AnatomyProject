@@ -1,0 +1,26 @@
+{
+  "input_image": {
+    "node": "REPLACE_WITH_SOURCE_LOAD_IMAGE_NODE",
+    "input": "image"
+  },
+  "silhouette_image": {
+    "node": "REPLACE_WITH_SILHOUETTE_LOAD_IMAGE_NODE",
+    "input": "image"
+  },
+  "head_control_image": {
+    "node": "REPLACE_WITH_HEAD_CONTROL_LOAD_IMAGE_NODE",
+    "input": "image"
+  },
+  "prompt": {
+    "node": "REPLACE_WITH_PROMPT_NODE",
+    "input": "text"
+  },
+  "silhouette_strength": {
+    "node": "REPLACE_WITH_SILHOUETTE_STRENGTH_NODE",
+    "input": "strength"
+  },
+  "head_control_strength": {
+    "node": "REPLACE_WITH_HEAD_CONTROL_STRENGTH_NODE",
+    "input": "strength"
+  }
+}

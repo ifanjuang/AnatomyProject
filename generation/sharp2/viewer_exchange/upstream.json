@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/ifanjuang/stablesplat",
+  "commit": "0e2a198a604fb58c50060d170b6814d199f4b722",
+  "files": {
+    "viewer_asset.py": "e81ff1d9c4b5e64327a73bd4246f6b0fa0d36e2d",
+    "viewer_launch.py": "abed590da3969a2cdd4351e7059ae61a94b3876f"
+  }
+}

@@ -1,0 +1,3 @@
+# Runtime5 — enhanced SHARP cache pilot
+
+Optional `--sharp-checkpoint PATH` with `--quality enhanced --runtime-cache PATH` enables persistent SHARP PLY and geometry-check report caching. The checkpoint must be a trusted local state dict; do not modify it during execution. Key includes checkpoint SHA256, installed SHARP and sharp_ext Python sources, engine source, torch/CUDA/GPU identity, NumPy/Pillow versions, depth and RGB bytes, focal, scale, grade, background and clip. Model creation is deferred until first miss and reused within the worker. Original mode is unchanged. CUDA initialization is still required on cache hits. No persistent cross-job GPU worker, global scheduler or shared geometry context yet. No GPU validation. Synthetic cache test only.

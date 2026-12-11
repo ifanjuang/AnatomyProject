@@ -1,0 +1,33 @@
+{
+  "schema": "stablesplat.asset/1",
+  "asset_id": "422eba5a-2aff-4b17-a71f-13e069b53d9a",
+  "identity_scope": "asset_revision",
+  "conventions": {
+    "coordinates": "RDF",
+    "units": "metres",
+    "scale_status": "estimated_or_user_scaled",
+    "quaternion": "wxyz",
+    "scale_encoding": "log_e",
+    "opacity_encoding": "logit",
+    "sh_degree": 0,
+    "dc_color_space": "srgb",
+    "pixel_centers": "half_integer"
+  },
+  "camera": {
+    "width": 64,
+    "height": 48,
+    "focal_px": 100.0
+  },
+  "count": 3,
+  "geometry": {
+    "file": "asymmetric.ply",
+    "bytes": 960,
+    "sha256": "b4ed4c5862ad714fe69977f9a4b80df6b6c936b5d3221ad34926e6cc072af493"
+  },
+  "source_sha256": "b4ed4c5862ad714fe69977f9a4b80df6b6c936b5d3221ad34926e6cc072af493",
+  "ids": {
+    "file": "asymmetric.ids.bin",
+    "bytes": 24,
+    "sha256": "6a4b81886d687337b9b70d41dacc5d2a303a8c66d0576f5f049e97933b4ba7fe"
+  }
+}

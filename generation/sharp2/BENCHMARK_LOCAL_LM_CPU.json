@@ -1,0 +1,166 @@
+{
+  "device": "cpu",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "processor": "AMD EPYC 9V74 80-Core Processor",
+  "torch": "2.10.0+cpu",
+  "threads": 2,
+  "resolution": [
+    64,
+    64
+  ],
+  "gaussians": 1,
+  "repeats": 5,
+  "scope": "fixed-color proposal generation plus one independent RGB raster per candidate; no transaction or color refit; equal-call gradient line-search comparator and original gradient baseline",
+  "cases": {
+    "shift": {
+      "initial_mse": 9.637255425332114e-05,
+      "results": {
+        "gradient": {
+          "best": "position",
+          "mse": 3.933764219254954e-06,
+          "candidates": {
+            "joint": 7.637348608113825e-05,
+            "joint-half": 3.32595627696719e-05,
+            "position": 3.933764219254954e-06
+          },
+          "raster_calls": 4,
+          "lm_status": "not_requested",
+          "median_ms": 5.501655999978539
+        },
+        "gradient-line-search": {
+          "best": "position-0.75",
+          "mse": 9.820122386372532e-07,
+          "candidates": {
+            "joint": 7.637348608113825e-05,
+            "joint-half": 3.32595627696719e-05,
+            "position": 3.933764219254954e-06,
+            "joint-0.125": 6.949214730411768e-05,
+            "joint-0.25": 5.019296077080071e-05,
+            "joint-0.375": 3.8219994166865945e-05,
+            "joint-0.625": 3.485244087642059e-05,
+            "joint-0.75": 4.281087967683561e-05,
+            "position-0.25": 4.739619907923043e-05,
+            "position-0.5": 1.5575276847812347e-05,
+            "position-0.75": 9.820122386372532e-07
+          },
+          "raster_calls": 12,
+          "lm_status": "not_requested",
+          "median_ms": 11.710595999943507
+        },
+        "lm": {
+          "best": "lm",
+          "mse": 1.0613532595016295e-06,
+          "candidates": {
+            "lm": 1.0613532595016295e-06,
+            "joint": 7.637348608113825e-05,
+            "joint-half": 3.32595627696719e-05,
+            "position": 3.933764219254954e-06
+          },
+          "raster_calls": 12,
+          "lm_status": "accepted",
+          "median_ms": 13.942227000029561
+        }
+      }
+    },
+    "joint": {
+      "initial_mse": 0.00011402261588955298,
+      "results": {
+        "gradient": {
+          "best": "joint-half",
+          "mse": 1.9257144231232814e-05,
+          "candidates": {
+            "joint": 4.0504713979316875e-05,
+            "joint-half": 1.9257144231232814e-05,
+            "position": 2.3705419152975082e-05
+          },
+          "raster_calls": 4,
+          "lm_status": "not_requested",
+          "median_ms": 5.241093999984514
+        },
+        "gradient-line-search": {
+          "best": "joint-0.625",
+          "mse": 1.3490315723174717e-05,
+          "candidates": {
+            "joint": 4.0504713979316875e-05,
+            "joint-half": 1.9257144231232814e-05,
+            "position": 2.3705419152975082e-05,
+            "joint-0.125": 7.9813675256446e-05,
+            "joint-0.25": 5.2539118769345805e-05,
+            "joint-0.375": 3.229838330298662e-05,
+            "joint-0.625": 1.3490315723174717e-05,
+            "joint-0.75": 1.511278696852969e-05,
+            "position-0.25": 6.60146470181644e-05,
+            "position-0.5": 3.490710150799714e-05,
+            "position-0.75": 2.0802188373636454e-05
+          },
+          "raster_calls": 12,
+          "lm_status": "not_requested",
+          "median_ms": 11.262090999935026
+        },
+        "lm": {
+          "best": "lm",
+          "mse": 4.6952404773037415e-06,
+          "candidates": {
+            "lm": 4.6952404773037415e-06,
+            "joint": 4.0504713979316875e-05,
+            "joint-half": 1.9257144231232814e-05,
+            "position": 2.3705419152975082e-05
+          },
+          "raster_calls": 12,
+          "lm_status": "accepted",
+          "median_ms": 13.92155600001388
+        }
+      }
+    },
+    "small_shift": {
+      "initial_mse": 2.2412512407754548e-05,
+      "results": {
+        "gradient": {
+          "best": "joint-half",
+          "mse": 1.997253821173217e-05,
+          "candidates": {
+            "joint": 0.0001132283650804311,
+            "joint-half": 1.997253821173217e-05,
+            "position": 5.012407564208843e-05
+          },
+          "raster_calls": 4,
+          "lm_status": "not_requested",
+          "median_ms": 5.423699000061788
+        },
+        "gradient-line-search": {
+          "best": "position-0.5",
+          "mse": 1.4157430996419862e-06,
+          "candidates": {
+            "joint": 0.0001132283650804311,
+            "joint-half": 1.997253821173217e-05,
+            "position": 5.012407564208843e-05,
+            "joint-0.125": 1.162421267508762e-05,
+            "joint-0.25": 7.831417860870715e-06,
+            "joint-0.375": 1.0736624972196296e-05,
+            "joint-0.625": 3.5132208722643554e-05,
+            "joint-0.75": 5.595705079031177e-05,
+            "position-0.25": 3.192985559508088e-06,
+            "position-0.5": 1.4157430996419862e-06,
+            "position-0.75": 1.7171007129945792e-05
+          },
+          "raster_calls": 12,
+          "lm_status": "not_requested",
+          "median_ms": 11.609806000024037
+        },
+        "lm": {
+          "best": "lm",
+          "mse": 7.040931393476058e-08,
+          "candidates": {
+            "lm": 7.040931393476058e-08,
+            "joint": 0.0001132283650804311,
+            "joint-half": 1.997253821173217e-05,
+            "position": 5.012407564208843e-05
+          },
+          "raster_calls": 12,
+          "lm_status": "accepted",
+          "median_ms": 14.083410000012009
+        }
+      }
+    }
+  }
+}

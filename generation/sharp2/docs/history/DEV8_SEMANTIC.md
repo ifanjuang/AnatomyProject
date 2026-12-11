@@ -1,0 +1,10 @@
+# dev8 — Normals & Semantic Geometry (experimental pilot)
+Cumulative dev7; no tiling. Default off. Optional isolated Marigold and SAM workers consume the sealed analysis RGB cache; original DP2 depth is untouched. SAM contributes boundary barriers only, not semantic classes or depth changes by itself. Marigold estimates normals and ensemble uncertainty; CPU fusion uses agreement with DP2 normals, compatible neighbors, perspective plane constraints and a single bounded update (1% per pixel). This is not a guarantee of absolute metric accuracy. Final calibration uses effective depth. Direct GS and SHARP consume effective depth; Direct GS orientation follows corrected depth via existing footprints, not direct learned quaternion injection. SHARP orientation is unchanged. No native neural densification.
+
+Windows: close LichtFeld, back up dev7, extract over Sharp2. Run `validate.ps1`. Optional dependencies: `semantic-deps.ps1` previews pip resolution; review before running `semantic-deps.ps1 -Install`. Existing Torch constraints retained; no dependency resolution or model download tested here. Models are downloaded by their libraries at first run; check licenses. Model API and camera convention need GPU verification before relying on output. Default model IDs: prs-eth/marigold-normals-v1-1 and facebook/sam-vit-base. CLI example:
+
+```powershell
+& "Q:\GS_Tools\Sharp2\run.ps1" "Q:\Inputs\SubjectB\portrait_b_full.jpg" --quality direct --model l --max-mp 4 --sampling surface --formats PLY,MAPS --semantic both
+```
+
+Compare off/normals/sam/both with same cache via --resume-depth. Inspect semantic/*.json for worker exit codes; failed optional workers are logged and their partial outputs removed. A successful PLY alone does not establish neural success. SAM-only currently exports boundaries without modifying geometry. UI selector applies only to single still, non-batch DP2 jobs. CLI --semantic-resolution defaults to 768 (128–2048). No GPU/Windows/LichtFeld validation here. CPU fusion uses full analysis grid; start at 4 MP. No changes to upstream models. No direct learned normal orientation or semantic instance export yet.

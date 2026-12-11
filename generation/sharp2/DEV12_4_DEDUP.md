@@ -1,0 +1,3 @@
+# Dev12.4 — conservative spatial deduplication
+
+Metric candidate export now transforms one source at a time and removes cross-view duplicates against previously retained sources. A bounded KD-tree search checks world-space covariance shape, Mahalanobis distance, log scales and available appearance coefficients. No averaging or automatic promotion. The anchor and existing depth selection policy remain unchanged. Defaults: 1 cm search radius, eight neighbours, squared Mahalanobis threshold 0.25. These are provisional, not calibrated. Order dependence and missed overlaps are possible; local confidence and adaptive depth tolerance remain future work. Source arrays and retained arrays still reside in RAM. CPU tests only.

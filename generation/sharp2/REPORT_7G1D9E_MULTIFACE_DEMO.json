@@ -1,0 +1,61 @@
+{
+  "schema": "sharp2.multiface_demo/1",
+  "synthetic": true,
+  "points": 1024,
+  "footprint_sigma": 3.5,
+  "results": {
+    "legacy": {
+      "requested": 1024,
+      "registered": 992,
+      "accepted": 992,
+      "crossing": 588,
+      "rejected": 32,
+      "max_mean_error": 8.881784197001252e-16,
+      "max_covariance_error": 5.421010862427522e-20,
+      "patch_reasons": null,
+      "rejected_rows_unchanged": true
+    },
+    "strict_triangle": {
+      "requested": 1024,
+      "registered": 992,
+      "accepted": 404,
+      "crossing": 0,
+      "rejected": 620,
+      "max_mean_error": 4.440892098500626e-16,
+      "max_covariance_error": 5.421010862427522e-20,
+      "patch_reasons": null,
+      "rejected_rows_unchanged": true
+    },
+    "multiface": {
+      "requested": 1024,
+      "registered": 992,
+      "accepted": 650,
+      "crossing": 246,
+      "rejected": 374,
+      "max_mean_error": 4.440892098500626e-16,
+      "max_covariance_error": 5.421010862427522e-20,
+      "patch_reasons": {
+        "compatible": 650,
+        "not_evaluated": 32,
+        "open_boundary": 342
+      },
+      "rejected_rows_unchanged": true
+    },
+    "semantic_boundary": {
+      "requested": 1024,
+      "registered": 992,
+      "accepted": 404,
+      "crossing": 0,
+      "rejected": 620,
+      "max_mean_error": 4.440892098500626e-16,
+      "max_covariance_error": 5.421010862427522e-20,
+      "patch_reasons": {
+        "compatible": 404,
+        "not_evaluated": 32,
+        "open_boundary": 291,
+        "semantic_boundary": 297
+      },
+      "rejected_rows_unchanged": true
+    }
+  }
+}

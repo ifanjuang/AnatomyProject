@@ -1,0 +1,22 @@
+........................................................................ [ 85%]
+............                                                             [100%]
+=============================== warnings summary ===============================
+test_shared_identity.py::test_exact_torchscript_path
+  /opt/pyvenv/lib/python3.13/site-packages/torch/jit/_trace.py:1000: DeprecationWarning: `torch.jit.trace` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+test_shared_identity.py::test_exact_torchscript_path
+test_shared_identity.py::test_exact_torchscript_path
+  /opt/pyvenv/lib/python3.13/site-packages/torch/jit/_trace.py:1139: DeprecationWarning: `torch.jit.trace_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+test_shared_identity.py::test_exact_torchscript_path
+  /tmp/sharp2_face/test_shared_identity.py:88: TracerWarning: torch.tensor results are registered as constants in the trace. You can safely ignore this warning if you use this function to create tensors out of constant variables that would be the same every time you call this function. In any other case, this might cause the trace to be incorrect.
+    v=torch.tensor([[0.,0.,0.],[10.,0.,0.],[0.,10.,0.]],device=s.device)[None]
+
+test_shared_identity.py::test_exact_torchscript_path
+  /opt/pyvenv/lib/python3.13/site-packages/torch/jit/_serialization.py:176: DeprecationWarning: `torch.jit.load` is deprecated. Please switch to `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+84 passed, 5 warnings in 6.48s

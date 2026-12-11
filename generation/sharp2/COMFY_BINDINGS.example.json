@@ -1,0 +1,7 @@
+{
+  "input_image": {"node": "REPLACE_LOAD_IMAGE_NODE", "input": "image"},
+  "prompt": {"node": "REPLACE_TEXT_NODE", "input": "text"},
+  "seed": {"node": "REPLACE_SAMPLER_NODE", "input": "seed"},
+  "frames": {"node": "REPLACE_VIDEO_NODE", "input": "num_frames"},
+  "orbit_strength": {"node": "REPLACE_LORA_NODE", "input": "strength_model"}
+}

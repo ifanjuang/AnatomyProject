@@ -1,0 +1,51 @@
+name: GS physics CPU regression
+
+on:
+  pull_request:
+    paths:
+      - "tools/unreal/physics/**"
+      - "tools/unreal/PrepareRenderer.ps1"
+      - "projects/Splatviewer_UE/Source/**"
+      - "projects/Splatviewer_UE/Config/**"
+      - "tools/sapiens_physics_baker/sphysics/**"
+      - ".github/workflows/gs-physics-cpu.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tools/unreal/physics/**"
+      - "tools/unreal/PrepareRenderer.ps1"
+      - "projects/Splatviewer_UE/Source/**"
+      - "projects/Splatviewer_UE/Config/**"
+      - "tools/sapiens_physics_baker/sphysics/**"
+      - ".github/workflows/gs-physics-cpu.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install isolated CPU dependencies
+        run: |
+          python -m pip install --disable-pip-version-check numpy==2.3.5 Pillow
+          python -m pip install --disable-pip-version-check torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Run existing and integrated numerical tests
+        env:
+          PYTHONPATH: tools/sapiens_physics_baker:tools/unreal/physics
+        run: |
+          python -m unittest discover -s tools/unreal/physics -p "test_*.py" -v
+
+      - name: Verify patches on pinned upstream Guwinston source (no native compilation)
+        run: |
+          git init "$RUNNER_TEMP/guwinston"
+          git -C "$RUNNER_TEMP/guwinston" remote add origin https://github.com/guwinston/UEGaussianSplatting.git
+          git -C "$RUNNER_TEMP/guwinston" fetch --depth 1 origin 40e453e8bd6f058690e250c6d154237f80a5ed2b
+          git -C "$RUNNER_TEMP/guwinston" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/guwinston" rev-parse HEAD)" = 40e453e8bd6f058690e250c6d154237f80a5ed2b
+          python tools/unreal/physics/verify_guwinston_patchset.py "$RUNNER_TEMP/guwinston/Plugins/GaussianSplattingRenderer"

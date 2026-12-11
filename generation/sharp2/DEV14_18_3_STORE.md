@@ -1,0 +1,1 @@
+CPU pilot: GaussianStore validates physical scales, wxyz unit quaternions, linear opacity and unique IDs. Sparse attribute patches materialize a full isolated candidate; this is not yet a memory-efficient GPU transaction. No topology changes, checkpoint recovery or engine integration. Existing transaction_session is included. Test suite: 317 passed, 3 skipped. CUDA not tested.

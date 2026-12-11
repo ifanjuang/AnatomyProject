@@ -1,0 +1,7 @@
+# dev9 — Adaptive Gaussian Optimization & Advanced Fusion (pilot)
+
+Opt-in `--advanced --advanced-budget 3000000` on a Direct GS still-image PLY job. Set initial `--point-budget` lower than the advanced budget to allow filling. The separate CPU worker reads effective metric depth, optional SAM boundaries and Marigold normals, preserves existing centers, rotates only thin near-circular tangent footprints with agreement, removes exact duplicate records and fills gaps in projected center coverage (not rasterized coverage). New points use depth and RGB, not invented occluded geometry. Original PLY is retained; candidate and report are under `advanced/`. No automatic import. Existing HD gsplat color/coverage worker remains separate and operates on the original, not the advanced candidate. No new dependencies or tiles.
+
+This is a partial implementation: SHARP PLY camera/color convention must be verified before hybrid fusion; adaptive split/clone and iterative gsplat topology optimization are not implemented here. Candidate quality is not guaranteed by numeric audit. CPU memory usage at 5M and real GPU inference remain unvalidated. Compare novel views and original PLY before adoption. Exact duplicate removal may change accumulated opacity. Marigold conventions remain experimental.
+
+Example: `run.ps1 IMAGE --quality direct --model l --max-mp 4 --sampling surface --point-budget 1500000 --advanced --advanced-budget 2500000 --semantic both --formats PLY,MAPS`

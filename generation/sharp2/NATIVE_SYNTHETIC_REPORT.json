@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "analysis_size": [
+    1632,
+    2449
+  ],
+  "native_size": [
+    4160,
+    6240
+  ],
+  "upsample_seconds": 4.254232203999891,
+  "initialize_seconds": 11.798668121999981,
+  "points": 2499999,
+  "max_scale": 0.0011333333095535636,
+  "depth_values": [
+    2,
+    4
+  ],
+  "note": "CPU synthetic two-plane test, not DP2 nor a real image or GPU test"
+}

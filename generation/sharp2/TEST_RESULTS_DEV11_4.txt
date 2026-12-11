@@ -1,0 +1,20 @@
+Sharp2 0.3.0-dev11.4 — validation CPU finale
+
+- python -m compileall -q . : PASS
+- python -m pytest -q : 208 passed
+- python -m unittest discover -v : 200 passed
+
+Couverture ajoutée Dev11.4 :
+- resize + focale conserve les rayons caméra;
+- DP2 Z caméra / unprojection;
+- correction SHARP+DP2 mesurée et fail-closed si non uniforme;
+- covariance Direct GS sous scale uniforme;
+- convention normale Marigold -> OpenCV -> hémisphère géométrique;
+- quaternion COLMAP sur rotation non triviale;
+- BA rejeté si la reprojection se dégrade;
+- pose-scale DP2+RoMa retrouve une baseline métrique synthétique connue;
+- remapping intrinsics VGGT validé avec center-crop extrême + padding batch;
+- réutilisation de la scale globale exige deux calibrateurs frontaux par défaut;
+- setup Python 3.13, sharp_ext installé, dépendances sémantiques et logs.
+
+Les tests CPU ne remplacent pas les gates GPU/runtime listés dans RELEASE_PLAN.md.

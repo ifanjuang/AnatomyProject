@@ -1,0 +1,19 @@
+#include "/Engine/Public/Platform.ush"
+Buffer<uint> SortedKeys;
+RWBuffer<uint> OutCount;
+uint SplatCount;
+
+// After a full ascending uint32 sort, UINT_MAX entries form a suffix.
+// No compaction/readback. Count=0 is legal; consumers must handle it.
+[numthreads(1,1,1)]
+void MainCS(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+    uint lo=0u,hi=SplatCount;
+    while(lo<hi)
+    {
+        uint mid=lo+(hi-lo)/2u;
+        if(SortedKeys[mid]==0xffffffffu) hi=mid;
+        else lo=mid+1u;
+    }
+    OutCount[0]=lo;
+}
