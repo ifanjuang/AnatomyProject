@@ -79,3 +79,12 @@ def test_output_protection(tmp_path):
 
 def test_rdf_requires_separate_worker(tmp_path):
     p,_=prepared(tmp_path);r=run(args(tmp_path,p,stage='rdf'));assert 'explicit separate' in r['cases']['physical:v1']['error']
+
+
+def test_normal_precision_plan(tmp_path):
+    p,_=prepared(tmp_path)
+    a=args(tmp_path,p,stage='normals',normal_revision='a'*40,normal_axes=np.eye(3).tolist(),normal_precision='bf16',normal_model='facebook/sapiens2-normal-5b')
+    r=run(a);assert r['status']=='complete'
+    cmd=r['cases']['physical:v1']['command'];assert cmd[cmd.index('--precision')+1]=='bf16'
+    a.output=str(tmp_path/'bad');a.normal_precision='unknown'
+    r=run(a);assert r['status']=='partial_or_blocked' and 'invalid normal precision' in r['cases']['physical:v1']['error']
