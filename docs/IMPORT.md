@@ -17,3 +17,7 @@ git push origin main
 Le script ne pousse pas seul. Le push reste fast-forward et refusé si main a avancé. Ne jamais utiliser --force. La licence UE est conservée à `docs/upstream/splatviewer/LICENSE.md`. Aucun droit de redistribution supplémentaire n'est accordé pour les modèles ou assets. Si la source privée StableSplat entière est nécessaire, auditer son périmètre et ses droits avant toute publication sur ce dépôt public.
 
 Une fois l'import vérifié, lancer la qualification des modules séparément et choisir un tag pré-release. Pas de tag avant un état complet. Le futur 9F sera importé par l'utilisateur dans le même arbre.
+
+## Correctif d'import Windows
+
+L'import lit désormais les blobs originaux via `git cat-file --batch`. Les archives Git peuvent transformer les fins de ligne et les marqueurs export-subst ; leurs octets ne sont donc pas nécessairement ceux du blob stocké. Les SHA Git et SHA-256 restent contrôlés, et les attributs des composants importés désactivent la conversion automatique de texte. Après un échec avant écriture et un `git status` propre, exécuter `git pull --ff-only origin main` puis reprendre la même commande d'import avec la même archive. Aucun nouveau téléchargement de Sharp2 n'est requis.
