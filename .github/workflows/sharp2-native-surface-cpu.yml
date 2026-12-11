@@ -1,0 +1,33 @@
+name: Sharp2 native surface CPU
+on:
+  pull_request:
+    paths:
+      - 'generation/sharp2/**'
+      - 'tools/9e/**'
+      - '.github/workflows/sharp2-native-surface-cpu.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'generation/sharp2/**'
+      - 'tools/9e/**'
+      - '.github/workflows/sharp2-native-surface-cpu.yml'
+permissions:
+  contents: read
+jobs:
+  native-surface-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: generation/sharp2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install isolated CPU dependencies
+        run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0 Pillow==12.3.0 pytest==9.0.2
+          python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Validate native and existing direct Gaussian paths
+        run: python -m pytest -q test_direct_xyz.py test_direct_anatomy.py test_adaptive_direct.py test_structure_direct.py
