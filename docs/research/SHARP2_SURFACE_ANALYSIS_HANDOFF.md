@@ -137,4 +137,4 @@ Lire ce dossier et les sources avant de coder. Vérifier le vrai état de 9E (HE
 
 ## 8. Registre complémentaire des recherches et analyses
 
-Lire aussi [SHARP2_RESEARCH_AND_DECISIONS.md](RESEARCH_AND_DECISIONS.md) : catalogue thématique, sources, raisons des choix, méthodes écartées ou différées, stratégie d'ablation et apprentissage individuel. Ce document conserve la littérature discutée sans prétendre à une intégration ou un audit exhaustif de code.
+Lire aussi [SHARP2_RESEARCH_AND_DECISIONS.md](SHARP2_RESEARCH_AND_DECISIONS.md) : catalogue thématique, sources, raisons des choix, méthodes écartées ou différées, stratégie d'ablation et apprentissage individuel. Ce document conserve la littérature discutée sans prétendre à une intégration ou un audit exhaustif de code.
