@@ -13,3 +13,6 @@
 
 ## Versions
 Une seule arborescence. Tag proposé après import vérifié : v0.1.0-9e.1 (pré-release, pas qualification anatomique). Publier changelog et provenance dans GitHub Releases. Les versions historiques restent des notes et références Git, pas des copies du code.
+
+## Registre de reprise des travaux parallèles (documentation uniquement)
+La [convergence Sharp2 Surface Analysis et Identity](docs/research/SHARP2_INTEGRATION_PLAN.md) relie les numéros historiques 9F.0–9F.11/9G–10E à cette roadmap sans la remplacer. Consulter le [registre des recherches et décisions](docs/research/SHARP2_RESEARCH_AND_DECISIONS.md), le [dossier technique de reprise](docs/research/SHARP2_SURFACE_ANALYSIS_HANDOFF.md) et la [provenance de l'archive](docs/research/SHARP2_RESEARCH_PROVENANCE.json). Aucun code 9F ni comportement 9E n'est modifié; F_ready reste false.
