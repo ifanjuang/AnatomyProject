@@ -29,47 +29,9 @@ def rays(K, hw):
 
 
 def surfels(points, alpha, rgb, common, stride=2, *, K=None):
-    """Use actual XYZ, no projection override. Local finite differences; no bridges
-    across rejected neighbors. Reject degenerate and long edges. No hole filling."""
-    p=np.asarray(points,np.float32)[::stride,::stride]
-    a=np.asarray(alpha,np.float32)[::stride,::stride]
-    c=rgb[::stride,::stride]; good=common[::stride,::stride].copy()
-    require(p.shape[:2]==a.shape==good.shape and p.shape[-1]==3,'surface grid mismatch')
-    good &= np.isfinite(p).all(-1)&(p[...,2]>0)
-    y,x=np.nonzero(good); z=p[y,x]; valid=np.ones(len(x),bool); dirs=[]
-    require(len(z)>0,'no valid surface points')
-    # Independent screen-space sampling scale, not a global scene median.
-    if K is not None:
-        K=np.asarray(K,float); require(K.shape==(3,3) and np.isfinite(K).all() and min(K[0,0],K[1,1])>0,'invalid footprint camera')
-        pixel=z[:,2]*stride/min(K[0,0],K[1,1])
-    else: pixel=None
-    for dx,dy in [(1,0),(0,1)]:
-        vec=np.zeros_like(z); count=np.zeros(len(x),np.int32)
-        for sign in (-1,1):
-            yy=np.clip(y+sign*dy,0,p.shape[0]-1);xx=np.clip(x+sign*dx,0,p.shape[1]-1)
-            delta=(p[yy,xx]-z)*sign; length=np.linalg.norm(delta,axis=1)
-            ok=good[yy,xx]&((yy!=y)|(xx!=x))&np.isfinite(delta).all(1)&(length>1e-10)&(length<.035*z[:,2])
-            if pixel is not None: ok &= length < 8*pixel
-            vec+=np.where(ok[:,None],delta,0);count+=ok
-        dirs.append(vec/np.maximum(count,1)[:,None]);valid &= count>0
-    D=np.stack(dirs,axis=-1); ids=np.flatnonzero(valid)
-    require(len(ids)>0,'no valid tangent neighbors')
-    U,S,_=np.linalg.svd(D[ids],full_matrices=False)
-    ok=(S[:,1]>1e-9)&(S[:,0]/np.maximum(S[:,1],1e-12)<30)
-    # Reject long tangent edges compared with the typical local sampling scale.
-    typical=float(np.median(S[ok,0])) if ok.any() else 0.
-    if pixel is None: ok &= S[:,0]<8*typical
-    ids=ids[ok];U=U[ok];S=S[ok];require(len(ids)>0,'no nondegenerate tangents')
-    n=np.cross(U[:,:,0],U[:,:,1]);R=np.concatenate((U,n[:,:,None]),axis=2)
-    q=Rotation.from_matrix(R).as_quat()[:,[3,0,1,2]]
-    if pixel is None: sc=np.column_stack((.65*S,.078*S[:,1]))
-    else:
-        # Keep centers and tangent orientation. Limit visual stretching, not geometry.
-        major=np.minimum(.65*S[:,0],2.0*pixel[ids]); minor=np.minimum(.65*S[:,1],major)
-        major=np.minimum(major,4*minor)
-        sc=np.column_stack((major,minor,.12*minor))
-    yy,xx=y[ids],x[ids]
-    return {k:np.asarray(v,dtype=np.uint8 if k=='rgb' else np.int32 if k=='uv' else np.float32) for k,v in dict(means=z[ids],quats=q,scales=sc,opacities=.98*a[yy,xx],rgb=c[yy,xx],normal=n,uv=np.stack((xx*stride,yy*stride),1)).items()}
+    # Shared native XYZ initializer; keep this compatibility entry point.
+    from direct_xyz import build_xyz
+    return build_xyz(points,alpha,rgb,common,stride,K=K)
 
 
 def common_rows(ds, hw):
