@@ -1,0 +1,10 @@
+# Keep the bytes of imported source snapshots intact on all platforms.
+# Existing nested attributes may override specific paths.
+generation/sharp2/** -text
+projects/Splatviewer_UE/** -text
+tools/unreal/** -text
+tools/sapiens_physics_baker/** -text
+tests/fixtures/** -text
+docs/upstream/splatviewer/** -text
+.github/workflows/gs-physics-cpu.yml -text
+.github/workflows/sphysics-check.yml -text

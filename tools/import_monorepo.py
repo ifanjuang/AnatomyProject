@@ -2,8 +2,8 @@
 import argparse
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path, PurePosixPath
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -24,6 +24,27 @@ def digest(b):
     return hashlib.sha256(b).hexdigest()
 def blobsha(b):
     return hashlib.sha1(("blob %d" % len(b)).encode() + b"\0" + b).hexdigest()
+def read_git_blobs(cwd, entries):
+    # Git archives/checkouts may apply EOL or export-subst transformations.
+    # Read the stored bytes from the object database, not a worktree or archive.
+    request = "".join(sha + "\n" for _, sha in entries.values()).encode("ascii")
+    raw = subprocess.check_output(["git", "-C", str(cwd), "cat-file", "--batch"], input=request)
+    stream = BytesIO(raw)
+    out = {}
+    for name, (_, sha) in entries.items():
+        header = stream.readline().split()
+        if len(header) != 3 or header[0] != sha.encode("ascii") or header[1] != b"blob":
+            raise ValueError("Invalid Git blob header: " + name)
+        size = int(header[2])
+        if size < 0:
+            raise ValueError("Invalid Git blob size: " + name)
+        data = stream.read(size)
+        if len(data) != size or stream.read(1) != b"\n" or blobsha(data) != sha:
+            raise ValueError("UE source hash mismatch: " + name)
+        out[name] = data
+    if stream.read(1):
+        raise ValueError("Unexpected trailing Git blob output")
+    return out
 def safe(name):
     p = PurePosixPath(name)
     if p.is_absolute() or any(x in ("..", ".", "") for x in p.parts) or "\\" in name or ":" in name or ".git" in p.parts:
@@ -87,11 +108,7 @@ def main():
             if kind != "blob" or mode not in ("100644", "100755"):
                 raise ValueError("Unsupported tree entry: " + n)
             entries[n] = (mode, sha)
-        archive_ue = tmp / "unreal.zip"
-        git(upstream, "archive", "--format=zip", "--output=" + str(archive_ue), UE_REV, "--", *paths)
-        ue = read_zip(archive_ue)
-        if set(ue) != set(entries):
-            raise ValueError("UE tree mismatch (archive attributes or missing paths)")
+        ue = read_git_blobs(upstream, entries)
         for n,b in ue.items():
             mode, sha = entries[n]
             if blobsha(b) != sha:
