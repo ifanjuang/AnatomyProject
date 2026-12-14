@@ -1,5 +1,8 @@
 import json
 from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -7,7 +10,7 @@ import pytest
 
 from camera_contract import resize_crop
 from canonical_ply import write as write_ply
-from inspect_uv0 import run
+from inspect_uv0 import run, run_direct_job
 from metric_artifacts import atomic_manifest
 from metric_integrity import digest
 from native_surface_artifacts import projected_sigma
@@ -223,3 +226,60 @@ def test_projected_size_uses_camera_and_covariance():
     np.testing.assert_allclose(projected_sigma(dict(means=means, scales=scales, quats=quats), K), sizes)
     np.testing.assert_allclose(
         projected_sigma(dict(means=3 * means, scales=3 * scales, quats=quats), K), sizes)
+
+
+def test_direct_job_uv0_from_normal_engine_export(tmp_path):
+    from engine import depth_signature, seal_depth
+
+    source = tmp_path / 'source.png'
+    native = np.random.default_rng(42).integers(0, 256, (16, 24, 3), dtype=np.uint8)
+    Image.fromarray(native).save(source)
+    previous = tmp_path / 'previous'
+    cache = previous / 'cache'
+    cache.mkdir(parents=True)
+    Image.fromarray(native).save(cache / '000000.native.png')
+    Image.fromarray(native).resize((12, 8)).save(cache / '000000.png')
+    np.savez(cache / '000000.npz', depth=np.full((8, 12), 2., np.float32), focallength_px=24.)
+    settings = SimpleNamespace(input=str(source), start=0, end=None, step=1, focal=0., model='l',
+                               precision='auto', temporal='buffered', window=16, overlap=4,
+                               max_mp=2., lens_mode='corrected', distortion='0,0,0,0,0')
+    frame = dict(name='000000', frame=0, timestamp=None, width=12, height=8,
+                 native_width=24, native_height=16, focal_px=24.)
+    atomic_manifest(cache / 'depth_manifest.json', dict(signature=depth_signature(settings), frames=[frame]))
+    seal_depth(previous)
+    scripts = Path(__file__).parent
+    jobs = tmp_path / 'jobs'
+    subprocess.run([sys.executable, str(scripts / 'engine.py'), str(source), '--quality', 'direct',
+                    '--sampling', 'surface', '--max-mp', '2', '--formats', 'PLY', '--point-budget', '60',
+                    '--resume-depth', str(previous), '--output', str(jobs)], check=True, timeout=60)
+    job = next(jobs.iterdir())
+    before = {path: digest(path) for path in job.rglob('*') if path.is_file()}
+    out = tmp_path / 'direct-uv0'
+    subprocess.run([sys.executable, str(scripts / 'inspect_uv0.py'), '--direct-job', str(job),
+                    '--output', str(out), '--preview-maps'], check=True, timeout=30)
+    report = json.loads((out / 'report.json').read_text(encoding='utf-8'))
+    assert report['rows'] == 60 and report['native_hw'] == [16, 24] and not report['F_ready']
+    with np.load(out / report['observations'], allow_pickle=False) as observed:
+        np.testing.assert_array_equal(observed['source_row'], np.arange(60))
+        np.testing.assert_allclose(observed['native_xy_px'], observed['uv'] * 2 + .5)
+        x, y = (observed['uv'] * 2 + 1).T
+        np.testing.assert_array_equal(observed['native_rgb_nearest'], native[y, x])
+        u, v = observed['uv'].T
+        maps = report['preview_maps']
+        assert all(digest(out / item['file']) == item['sha256'] for item in maps.values())
+        with Image.open(out / maps['support']['file']) as image:
+            support = np.asarray(image)
+            assert np.count_nonzero(support) == 60 and np.all(support[v, u] == 255)
+        with Image.open(out / maps['native_rgb']['file']) as image:
+            np.testing.assert_array_equal(np.asarray(image)[v, u], native[y, x])
+        with Image.open(out / maps['rgb_difference']['file']) as image:
+            difference = np.rint(np.abs(observed['rgb'].astype(np.int16) - native[y, x]).mean(axis=1))
+            np.testing.assert_array_equal(np.asarray(image)[v, u], difference)
+    assert all(digest(path) == sha for path, sha in before.items())
+
+    with (job / 'cache' / '000000.native.png').open('ab') as stream:
+        stream.write(b'changed after export')
+    invalid = tmp_path / 'invalid-direct-uv0'
+    with pytest.raises(ValueError, match='input seal mismatch'):
+        run_direct_job(job, invalid)
+    assert not invalid.exists()

@@ -1,19 +1,22 @@
-"""Build a sparse UV0 diagnostic for one sealed 9E native surface on CPU."""
+"""Build sparse UV0 observations from one sealed 9E or Direct GS surface."""
 
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from camera_contract import intrinsics, resize_crop
+from dataset_transaction import staged_dataset
 from direct_xyz import require
 from hd_context import load as load_context
 from metric_artifacts import atomic_manifest
 from metric_integrity import digest
 from native_surface_artifacts import load_candidate, projected_sigma, stats
-from photo_uv import project
+from photo_uv import photo_camera, project
+from ply_audit import audit, columns, read_vertices
+from refine_direct import sh_from_rgb
 
 
 CANDIDATES = ('sapiens_native', 'dp2_native')
@@ -166,11 +169,140 @@ def run(native_report, output, *, candidate):
     return result
 
 
+def direct_previews(stage, hw, uv, processed_rgb, native_rgb):
+    x, y = uv.T
+    support = np.zeros(hw, dtype=np.uint8)
+    support[y, x] = 255
+    processed = np.zeros((*hw, 3), dtype=np.uint8)
+    native = np.zeros_like(processed)
+    processed[y, x], native[y, x] = processed_rgb, native_rgb
+    delta = np.zeros_like(support)
+    delta[y, x] = np.rint(np.abs(processed_rgb.astype(np.int16) - native_rgb).mean(axis=1)).astype(np.uint8)
+    maps = {'support': (support, 'Source pixel coverage'),
+            'processed_rgb': (processed, 'Processed RGB samples'),
+            'native_rgb': (native, 'Native RGB samples'),
+            'rgb_difference': (delta, 'Mean RGB difference (0-255)')}
+    result = {}
+    tile = (420, 560)
+    sheet = Image.new('RGB', (2 * tile[0], 2 * (tile[1] + 28)), (24, 24, 24))
+    draw = ImageDraw.Draw(sheet)
+    for i, (name, (pixels, label)) in enumerate(maps.items()):
+        path = stage / f'{name}.png'
+        image = Image.fromarray(pixels)
+        image.save(path)
+        result[name] = dict(file=path.name, sha256=digest(path))
+        left, top = i % 2 * tile[0], i // 2 * (tile[1] + 28)
+        draw.text((left + 8, top + 8), label, fill='white')
+        image.thumbnail(tile, Image.Resampling.BOX)
+        sheet.paste(image, (left + (tile[0] - image.width) // 2, top + 28))
+    path = stage / 'preview.png'
+    sheet.save(path)
+    result['sheet'] = dict(file=path.name, sha256=digest(path))
+    return result
+
+
+def run_direct_job(job, output, *, preview_maps=False):
+    """Recover the source raster samples of a completed Direct GS surface still."""
+    job = Path(job).resolve(strict=True)
+    out = Path(output).resolve()
+    repo = Path(__file__).resolve().parents[2]
+    require(not Path(output).is_symlink() and not out.exists()
+            and not any(out.is_relative_to(path) for path in (job, repo)),
+            'fresh output outside inputs and repository required')
+
+    animation, manifest, cache = (job / name for name in
+                                 ('animation.json', 'metric_local.json', 'cache/complete.json'))
+    seals = {path: digest(path) for path in (animation, manifest, cache)}
+    meta = json.loads(animation.read_text(encoding='utf-8'))
+    local = json.loads(manifest.read_text(encoding='utf-8'))
+    require(meta.get('kind') == 'image' and meta.get('quality') == 'direct'
+            and meta.get('sampling') == 'surface' and len(meta['frames']) == 1,
+            'expected a completed Direct GS surface still')
+    require(local.get('frame') == 'metric_camera_z_m' and len(local['views']) == 1,
+            'expected one local geometry record')
+    row = local['views'][0]
+    name = meta['frames'][0]['name']
+    require(name.isascii() and name.isdecimal() and row['index'] == 0
+            and row['source_frame'] == meta['frames'][0]['frame'], 'mismatched frame')
+    expected = dict(ply=job / 'PLY' / f'{name}.ply', depth=job / 'metric_artifacts' / f'{name}.npy',
+                    image=job / 'cache' / f'{name}.png')
+    for key, path in expected.items():
+        require((job / row[key]).resolve() == path.resolve() and path.resolve().is_relative_to(job),
+                f'unexpected {key} path')
+        seals[path] = row['sha256'][key]
+    h, w = hw = raster_shape(row['processed_hw'])
+    H, W = native_hw = raster_shape(row['native_hw'])
+    require(not preview_maps or h * w <= 16_000_000, 'processed raster too large for preview maps')
+    native = job / 'cache' / (f'{name}.native.png' if native_hw != hw else f'{name}.png')
+    cache_hashes = json.loads(cache.read_text(encoding='utf-8'))
+    require(native.resolve().is_relative_to(job) and cache_hashes[expected['image'].name] == seals[expected['image']],
+            'cache and local image seals differ')
+    seals[native] = cache_hashes[native.name]
+    verify_seals(seals)
+
+    ply = expected['ply']
+    check = audit(ply, mmap=False)
+    require(check['status'] == 'passed' and not check['nonpositive_z']
+            and not any(key.startswith('f_rest_') for key in check['fields']), 'invalid Direct GS PLY')
+    vertices, _ = read_vertices(ply, mmap=False)
+    xyz = columns(vertices, ('x', 'y', 'z'))
+    K = intrinsics(row['intrinsics'])
+    center = project(xyz, K)
+    rounded = np.rint(center)
+    require(np.allclose(center, rounded, atol=1e-3, rtol=0)
+            and np.all((rounded >= 0) & (rounded < [w, h])), 'PLY centers do not match source pixels')
+    uv = rounded.astype(np.int32)
+    x, y = uv.T
+    require(len(np.unique(y.astype(np.int64) * w + x)) == len(uv), 'duplicate processed pixels')
+    depth = np.load(expected['depth'], mmap_mode='r', allow_pickle=False)
+    require(depth.shape == hw and np.allclose(xyz[:, 2], depth[y, x], rtol=1e-6, atol=1e-6),
+            'PLY depth differs from the sealed raster')
+    with Image.open(expected['image']) as image:
+        require(image.size == (w, h), 'processed RGB dimensions differ')
+        colors = np.asarray(image.convert('RGB'))[y, x]
+    require(np.allclose(columns(vertices, ('f_dc_0', 'f_dc_1', 'f_dc_2')),
+                        sh_from_rgb(colors.astype(np.float32) / 255), atol=1e-6, rtol=0),
+            'PLY colors differ from the sealed processed RGB')
+    native_K, transform = photo_camera(K, hw, native_hw)
+    uv0 = (uv + .5) / np.array([w, h])
+    native_xy = uv0 * [W, H] - .5
+    nx, ny = np.floor(native_xy + .5).astype(np.int32).T
+    with Image.open(native) as image:
+        require(image.size == (W, H), 'native RGB dimensions differ')
+        native_rgb = np.asarray(image.convert('RGB'))[ny, nx]
+
+    result = dict(schema='sharp2.direct_uv0_observations/1', status='diagnostic_complete',
+                  candidate='direct_surface', rows=len(uv), processed_hw=list(hw), native_hw=list(native_hw),
+                  reference_K=K.tolist(), native_K=native_K.tolist(), native_to_processed=transform.tolist(),
+                  ply_sha256=seals[ply], native_rgb_sha256=seals[native],
+                  diagnostic_only=True, geometry_published=False, independent_view_validated=False, metric_validated=False,
+                  F_ready=False, input_sha256={str(path): sha for path, sha in seals.items()})
+    with staged_dataset(out) as stage:
+        stage.mkdir()
+        artifact = stage / 'observations.npz'
+        np.savez_compressed(artifact, source_row=np.arange(len(uv), dtype=np.int32), uv=uv, uv0=uv0,
+                            rgb=colors, native_xy_px=native_xy, native_rgb_nearest=native_rgb)
+        if preview_maps:
+            result['preview_maps'] = direct_previews(stage, hw, uv, colors, native_rgb)
+        verify_seals(seals)
+        result.update(observations=artifact.name, observations_sha256=digest(artifact))
+        atomic_manifest(stage / 'report.json', result)
+    return result
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--native-report', required=True)
-    parser.add_argument('--candidate', choices=CANDIDATES, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--native-report')
+    source.add_argument('--direct-job')
+    parser.add_argument('--candidate', choices=CANDIDATES)
+    parser.add_argument('--preview-maps', action='store_true', help='save raster previews for a Direct GS job')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
-    report = run(**vars(args))
+    if bool(args.native_report) != bool(args.candidate):
+        parser.error('--candidate must accompany --native-report only')
+    if args.preview_maps and not args.direct_job:
+        parser.error('--preview-maps requires --direct-job')
+    report = (run(args.native_report, args.output, candidate=args.candidate) if args.native_report
+              else run_direct_job(args.direct_job, args.output, preview_maps=args.preview_maps))
     print(report['status'], Path(args.output) / 'report.json')

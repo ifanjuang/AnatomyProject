@@ -88,6 +88,16 @@ python .\generation\sharp2\inspect_uv0.py --native-report $nativeReport --candid
 
 La suite Sharp2 sur Linux CPU a donné **1 059 réussites et 28 tests ignorés**, dont dix nouveaux tests UV0 réussis. La commande complète a également été vérifiée sur un raster synthétique de 768 × 1344, avec 1 026 342 lignes scellées produites en 6,75 s et un pic de mémoire du processus d'environ 799 Mio sur cette instance. Le pilote réel reste à vérifier avec les artefacts 9E.
 
+Le pilote Direct GS sur une photo dispose d'une entrée CPU dédiée. Fournir un job terminé en `--quality direct --sampling surface` et garder ensemble son `animation.json`, son `metric_local.json` et les fichiers scellés dans `cache`, `PLY` et `metric_artifacts`.
+
+```powershell
+python .\generation\sharp2\inspect_uv0.py --direct-job $surfaceJob --output $outputDirectUV0 --preview-maps
+```
+
+Le rapport `sharp2.direct_uv0_observations/1` garde l'ordre original des lignes du PLY. Le contrôle lie chaque centre au pixel traité, vérifie sa profondeur et sa couleur, puis ramène le pixel à la photo pleine résolution par la transformation demi-pixel. Dans `observations.npz`, `uv` et `rgb` identifient le pixel et la couleur de la grille traitée. `native_xy_px` indique sa position dans la photo pleine résolution et `native_rgb_nearest` conserve le pixel pleine résolution le plus proche. Cette différence de couleur sert à choisir des zones à inspecter. La mesure de fidélité passe par les rendus comparés à la même caméra. Les options de qualification restent désactivées et l'UV0 peut servir de provenance pour un futur rattachement 9G.
+
+L'option `--preview-maps` écrit une planche `preview.png`, la couverture des pixels échantillonnés (`support.png`), les deux relevés RGB sur la même grille et leur écart absolu moyen sur les trois canaux (`rgb_difference.png`, échelle 0–255). Le masque de couverture identifie les mesures disponibles. Les cartes suivent le raster traité et restent clairsemées entre les échantillons, en préparation du travail d'atlas.
+
 #### Suite de la qualification
 
 1. **Pilote réel.** Produire un rapport par candidat sur les artefacts 9E existants. Examiner silhouette, visage et plis sur leurs pixels d'origine. Vérifier le nombre de lignes scellées, les tailles de raster, les pixels non documentés et les empreintes proches des frontières. Conserver les hypothèses de caméra propres à chaque candidat.
@@ -97,6 +107,12 @@ La suite Sharp2 sur Linux CPU a donné **1 059 réussites et 28 tests ignorés**
 #### Première vérification géométrique multiphoto
 
 Sur des photos d'un même sujet dans une même pose, utiliser le manifeste métrique existant avec les PLY en repère caméra, les profondeurs caméra-Z, les intrinsics, les poses caméra-vers-monde et les empreintes des fichiers. Les poses et l'échelle doivent être qualifiées en amont. Le diagnostic exige des photos et des centres caméra distincts.
+
+1. **Choisir une zone avant le traitement.** Retenir une petite surface partiellement cachée dans la vue de référence et visible dans deux vues supplémentaires. Garder la même pose et le même éclairage. Si possible, garder une quatrième vue hors du manifeste pour la comparaison finale.
+2. **Contrôler les entrées.** Pour chaque vue, conserver le PLY dans le repère de sa caméra, la photo sur la grille rectifiée à laquelle correspond K, et la profondeur caméra-Z en mètres au format `.npy` sur cette même grille. Documenter l'origine de K, des poses et de l'échelle. Un `metric_local.json` fournit des chemins et des empreintes à vérifier. La calibration physique demande une mesure indépendante du manifeste et de ses hypothèses de focale. Les captures historiques 9E sans repère commun restent utilisables pour le diagnostic UV0 monoculaire décrit plus haut.
+3. **Comparer sur un cadre fixe.** Examiner les lignes corroborées dans la zone choisie et les contradictions à son bord. Pour un PLY candidat jugé exploitable, comparer l'ancre et le candidat avec la même caméra, la même résolution et les mêmes réglages de rendu. Noter la couverture visible gagnée sur la zone, la présence de surfaces doubles ou flottantes et la qualité du raccord. Une vue réservée permet de contrôler le raccord depuis un angle indépendant. Utiliser le nombre de lignes `keep` comme indicateur de sélection et les rendus de contrôle pour mesurer le gain de couverture.
+
+Conserver le manifeste, les rapports et les captures hors de Git. Choisir un dossier de sortie neuf hors du dossier des entrées. La tolérance de cohérence utilise au minimum 1 cm ou 3 % de la profondeur, selon la valeur la plus grande. Le premier essai mesure la couverture et le raccord à cette tolérance. La fidélité des détails plus fins fait l'objet d'une comparaison dédiée.
 
 ```powershell
 python .\generation\sharp2\metric_fusion_export.py $metricManifest --same-pose --output $outputAudit
@@ -122,6 +138,15 @@ Le mesh observé documente la surface visible de la capture. Un gabarit canoniqu
 MetaHuman constitue une cible optionnelle lorsque le rig et les expressions MetaHuman sont le livrable recherché. Le flux [Mesh to MetaHuman](https://dev.epicgames.com/documentation/en-us/metahuman/mesh-to-metahuman) ajuste une topologie de tête standard pour créer une MetaHuman Identity. Pour un personnage créé dans Unreal, le [MetaHuman DevKit](https://dev.epicgames.com/documentation/metahuman/metahuman-devkit-in-unreal-engine) expose les bibliothèques C++ et Python [OpenRigLogic](https://github.com/EpicGames/OpenRigLogic) sous licence MIT. L'export DCC fournit les DNA de la tête et du corps. Le DevKit permet de lire ces DNA et d'évaluer le rig hors UE. Les assets de démonstration suivent leur licence Fab.
 
 Premier essai MetaHuman en 9G sur un seul personnage et un niveau de détail figé. Vérifier les indices des triangles et les repères sur la pose neutre, puis comparer deux poses d'expression pour valider le rattachement et le transport. Le rig déplace la surface de support et Sharp2 transporte les GS qui y sont rattachées. Traiter le corps et les couches observées avec leurs propres correspondances. Qualifier le raccord tête-corps et le rendu animé dans UE au jalon 9M.
+
+#### Références amont retenues pour les premiers essais
+
+| Référence revue | Application dans AnatomyProject |
+|---|---|
+| [GTAvatar](https://github.com/KelianB/GTAvatar/tree/0e30359a56f5db7c4c93b125febc2bbf02c329e4) | Reprendre le principe de texture continue dans un repère local. En 9F, conserver la position subpixel et le pixel source par ligne GS pour comparer les rendus à XYZ fixes. L'entraînement GTAvatar demande une vidéo et des ressources FLAME sous conditions propres. Le premier diagnostic s'exécute avec les dépendances CPU Sharp2 existantes. |
+| [MHR et son ajustement PyTorch](https://github.com/facebookresearch/MHR/blob/eaa6b64da221e15cded4d0141bd85870beb5969d/tools/mhr_smpl_conversion/pytorch_fitting.py) | En 9G, comparer le worker MHR70 du Baker sur des observations 2D et l'ajustement dense MHR sur une surface témoin déjà qualifiée. Vérifier la topologie, le niveau de détail et le transport sur une seconde pose avant de lier le RGB UV0 à UV1. Installer le runtime épinglé seulement si le test dense ou les ressources MHR manquent dans le worker utilisé. |
+| [RealDenseFace](https://github.com/LinzhouLi/RealDenseFace/tree/7d855a29931c95cc9016f75d49cead60adbcf0a3) et [Pixel3DMM](https://github.com/SimonGiebenhain/pixel3dmm/tree/fcd1fa973c7715b02a8948dfc679dff53cf85924) | Comparateurs pour la tête et la correspondance faciale. Réutiliser les interfaces de qualification 9E pour comparer repères, reprojection et résidus régionaux. Chaque fournisseur demande son environnement isolé et les ressources FLAME autorisées pour l'usage prévu. |
+| [xatlas](https://github.com/jpcy/xatlas/tree/f700c7790aaa030e794b52ba7791a05c085faf0c) | Comparateur 9H pour la génération d'îlots et le placement de l'UV2. Mesurer les coutures et la densité de texels en conservant les coordonnées UV1 du modèle anatomique. |
 
 | Couverture CPU déjà présente | Écart à traiter lors du portage |
 |---|---|
