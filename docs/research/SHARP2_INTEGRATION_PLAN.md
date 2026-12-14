@@ -108,6 +108,8 @@ Le lecteur CPU rend le recadrage à la résolution demandée par tuiles. Il éca
 
 La planche affiche les pixels rendus à leur taille réelle. `--size 192 --render-size 384` garde la même fenêtre de 192 pixels dans la photo et trace un rendu de 384 pixels par côté avec la caméra redimensionnée. Cette option affine l'affichage du zoom à partir des mêmes données photo et du même paquet SPTEX.
 
+`compare_full_photo_texture.py` rend le cadre entier depuis la caméra source à un grand côté spécifié par `--long-edge`, avec le même PLY et la même opacité. Sur un rayon de cette caméra, la coordonnée photo est commune aux points traversés. Le comparatif GPU applique le RGB de la photo aux pixels opaques où la profondeur moyenne et sa dispersion sont compatibles avec la profondeur source. Les autres pixels gardent leur RGB par splat. Les deux PNG et la carte de support sont exportés à leur pleine résolution. Cette projection en vue source sert de contrôle avant la qualification d'un lecteur SPTEX GPU par intersection et depuis d'autres angles.
+
 #### Suite de la qualification
 
 1. **Pilote réel.** Produire un rapport par candidat sur les artefacts 9E existants. Examiner silhouette, visage et plis sur leurs pixels d'origine. Vérifier le nombre de lignes scellées, les tailles de raster, les pixels non documentés et les empreintes proches des frontières. Conserver les hypothèses de caméra propres à chaque candidat.

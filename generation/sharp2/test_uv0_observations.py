@@ -230,6 +230,7 @@ def test_projected_size_uses_camera_and_covariance():
 
 def test_direct_job_uv0_from_normal_engine_export(tmp_path):
     from compare_direct_photo import run as compare_direct_photo
+    from compare_full_photo_texture import run as compare_full_photo_texture
     from engine import depth_signature, seal_depth
     from reference_raster import ReferenceRaster
 
@@ -290,6 +291,16 @@ def test_direct_job_uv0_from_normal_engine_export(tmp_path):
     assert crop['box_xyxy'] == [12, 2, 24, 14] and crop['pixels'] > 0
     assert crop['surface']['pixels'] == crop['surface_native']['pixels'] == crop['pixels']
     assert all(digest(comparison / path) == sha for path, sha in comparison_report['outputs'].items())
+    assert all(digest(path) == sha for path, sha in before.items())
+
+    full = tmp_path / 'full-frame'
+    comparison = compare_full_photo_texture(job, full, long_edge=20, backend=ReferenceRaster(),
+                                            device='cpu', stripe_rows=8)
+    assert comparison['render_hw'] == [13, 20] and comparison['texture_pixels'] > 0
+    with Image.open(full / 'support.png') as image:
+        mask = np.array(image) > 0
+    with Image.open(full / 'sans_texture.png') as a, Image.open(full / 'avec_texture.png') as b:
+        np.testing.assert_array_equal(np.array(a)[~mask], np.array(b)[~mask])
     assert all(digest(path) == sha for path, sha in before.items())
 
     with (job / 'cache' / '000000.native.png').open('ab') as stream:
