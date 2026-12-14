@@ -84,6 +84,7 @@ def render_patch(data, mapping, rgba, depth, K, size, view, *, max_pairs=8_000_0
         raise ValueError('CPU reference budget cannot render one pixel')
     result = {key: np.zeros((size, size, 3), dtype=np.uint8) for key in ('flat', 'exact', 'affine')}
     result['alpha'] = np.zeros((size, size), dtype=np.float32)
+    result['texture_share'] = np.zeros((size, size), dtype=np.float32)
     totals = dict(ray_surfel_samples=0, exact_texture_samples=0, affine_texture_samples=0, normal_samples=0)
     texture = rgba[..., :3]
     support, core = rgba[..., 3] != 0, depth > 0
@@ -98,7 +99,7 @@ def render_patch(data, mapping, rgba, depth, K, size, view, *, max_pairs=8_000_0
             for key in ('frame', 'uv_center', 'uv_jacobian'):
                 uv[key] = uv[key][keep]
             images, stats = render(local, uv, texture, support, depth, core, resize_crop(K, 1., 1., x, y),
-                                   (bottom - y, right - x), view=view, max_pairs=max_pairs)
+                                   (bottom - y, right - x), view=view, max_pairs=max_pairs, track_texture=True)
             for key, image in images.items():
                 result[key][y:bottom, x:right] = image
             for key in totals:
@@ -194,8 +195,19 @@ def run(batch_report, case_number, destination, center, size=96, *, render_size=
             V[:3, :3] = Rotation.from_euler('y', angle, degrees=True).as_matrix()
             V[:3, 3] = pivot - V[:3, :3] @ pivot
             images, stats = render_patch(data, mapping, rgba, z, k, render_size, V)
+            alpha = images['alpha']
+            share = images['texture_share']
+            stats['projective_texture_alpha_share'] = (
+                float((alpha * share).sum(dtype=np.float64) / alpha.sum(dtype=np.float64)) if alpha.any() else None)
+            opaque = alpha >= .95
+            stats['opaque_pixels'] = int(opaque.sum())
+            stats['opaque_pixels_with_90pct_texture'] = int((opaque & (share >= .90)).sum())
+            for name in ('flat', 'exact'):
+                Image.fromarray(images[name]).save(stage / f'yaw_{angle:02d}_{name}.png')
+            Image.fromarray(np.rint(share.clip(0, 1) * 255).astype(np.uint8)).save(
+                stage / f'yaw_{angle:02d}_texture_share.png')
             if angle == 0:
-                mask = images['alpha'] >= .95
+                mask = opaque
                 stats['source_pixels'] = int(mask.sum())
                 stats['source_rgb_mae_8bit'] = {
                     name: float(np.mean(np.abs(images[name][mask] - target_rgb[mask]))) if mask.any() else None

@@ -5,7 +5,8 @@ from photo_uv import sample_photo
 from enhanced_ply import to_linear,to_srgb
 
 
-def render(data, mapping, rgb, native_core, z, core, K, hw, *, view=None, normals=None, max_pairs=8_000_000):
+def render(data, mapping, rgb, native_core, z, core, K, hw, *, view=None, normals=None,
+           max_pairs=8_000_000, track_texture=False):
     h,w=hw; count=len(data['means']); K=intrinsics(K)
     if min(h,w,count)<1 or count*h*w>max_pairs:raise ValueError('CPU reference budget exceeded')
     V=np.eye(4) if view is None else np.asarray(view,float)
@@ -15,6 +16,7 @@ def render(data, mapping, rgb, native_core, z, core, K, hw, *, view=None, normal
     origin=-V[:3,:3].T@V[:3,3]
     shape=(count,h*w); depths=np.full(shape,np.inf,np.float32); alpha=np.zeros(shape,np.float32)
     colors={k:np.zeros((*shape,3),np.float32) for k in ('flat','exact','affine')}
+    textured=np.zeros(shape,bool) if track_texture else None
     if normals is not None:colors.update(normal_base=np.zeros((*shape,3),np.float32),normal_detail=np.zeros((*shape,3),np.float32))
     photo=to_linear(rgb.astype(np.float32)/255)
     flat=to_linear(data['srgb'] if 'srgb' in data else data['rgb'].astype(np.float32)/255)
@@ -33,6 +35,7 @@ def render(data, mapping, rgb, native_core, z, core, K, hw, *, view=None, normal
         approx=sample_photo(ww,ss,mapping,i,photo,native_core,z,core,affine=True)
         exact_ok+=int(exact['valid'].sum());affine_ok+=int(approx['valid'].sum())
         colors['exact'][i,idx]=np.where(exact['valid'][:,None],exact['rgb'],flat[i]);colors['affine'][i,idx]=np.where(approx['valid'][:,None],approx['rgb'],flat[i])
+        if textured is not None:textured[i,idx]=exact['valid']
         if normals is not None:
             # Diagnostic lighting only. Normal residual never modifies RGB photo mode or geometry.
             q=exact['normal_local']@R.T;normal_ok+=int(exact['normal_valid'].sum())
@@ -42,4 +45,7 @@ def render(data, mapping, rgb, native_core, z, core, K, hw, *, view=None, normal
     trans=np.concatenate((np.ones((1,h*w),np.float32),np.cumprod(1-a[:-1],axis=0)),axis=0); weights=a*trans
     result={k:np.rint(to_srgb(np.sum(weights[...,None]*np.take_along_axis(v,order[...,None],axis=0),axis=0).reshape(h,w,3).clip(0,1))*255).astype(np.uint8) for k,v in colors.items()}
     result['alpha']=weights.sum(0).reshape(h,w)
+    if textured is not None:
+        mass=np.sum(weights*np.take_along_axis(textured,order,0),axis=0).reshape(h,w)
+        result['texture_share']=np.divide(mass,result['alpha'],out=np.zeros_like(mass),where=result['alpha']>0)
     return result,dict(ray_surfel_samples=samples,exact_texture_samples=exact_ok,affine_texture_samples=affine_ok,normal_samples=normal_ok,invalid_texture_policy='same alpha; constant surface color fallback',independent_view_validated=False)

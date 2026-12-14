@@ -43,6 +43,9 @@ def test_sptx_pilot_rereads_written_texture_and_preserves_input(tmp_path):
     assert result['rows'] > 0 and result['views'][0]['exact_texture_samples'] > 0
     assert result['reference_render_hw'] == [16, 16]
     assert [view['angle'] for view in result['views']] == [0, 15]
+    assert 0 < result['views'][1]['projective_texture_alpha_share'] <= 1
+    with Image.open(out / 'yaw_15_texture_share.png') as image:
+        assert image.size == (16, 16) and np.asarray(image).max() == 255
     assert digest(out / 'runtime' / 'texture.sptx')
     with Image.open(out / 'preview.png') as image:
         assert image.size == (528, 76)
@@ -76,7 +79,8 @@ def test_tiled_patch_matches_single_pass_for_both_camera_angles():
         V[:3, :3] = Rotation.from_euler('y', angle, degrees=True).as_matrix()
         pivot = np.array([0., 0., 2.])
         V[:3, 3] = pivot - V[:3, :3] @ pivot
-        reference, expected = render(data, mapping, rgb, native_core, z, core, K, (size, size), view=V)
+        reference, expected = render(data, mapping, rgb, native_core, z, core, K, (size, size),
+                                     view=V, track_texture=True)
         actual, stats = render_patch(data, mapping, rgba, z, K, size, V, max_pairs=len(data['means']) * 25)
         assert stats['tile_side'] == 5
         for key in ('ray_surfel_samples', 'exact_texture_samples', 'affine_texture_samples'):
@@ -84,3 +88,19 @@ def test_tiled_patch_matches_single_pass_for_both_camera_angles():
         for key in ('flat', 'exact', 'affine'):
             np.testing.assert_array_equal(reference[key], actual[key])
         np.testing.assert_allclose(reference['alpha'], actual['alpha'], atol=1e-6, rtol=0)
+        np.testing.assert_allclose(reference['texture_share'], actual['texture_share'], atol=1e-6, rtol=0)
+
+
+def test_texture_share_excludes_fallback_color():
+    from camera_contract import resize_crop
+    from test_photo_uv import scene
+
+    data, mapping, rgb, _, depth, core, _ = scene()
+    size = 8
+    h, w = rgb.shape[:2]
+    K = resize_crop(mapping['photo_K'], 1., 1., w // 2 - size // 2, h // 2 - size // 2)
+    rgba = np.dstack((rgb, np.zeros((h, w), dtype=np.uint8)))
+    images, report = render_patch(data, mapping, rgba, np.where(core, depth, 0), K, size, np.eye(4))
+    assert images['alpha'].any() and not images['texture_share'].any()
+    assert report['exact_texture_samples'] == 0
+    np.testing.assert_array_equal(images['flat'], images['exact'])
