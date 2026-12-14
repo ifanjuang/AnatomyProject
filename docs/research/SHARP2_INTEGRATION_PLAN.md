@@ -193,6 +193,25 @@ Essais locaux sur deux photos privées (pilotes A et B), Windows, RTX 4090, gspl
 python .\generation\sharp2\engine.py $photo --quality direct --sampling surface --max-stretch 8 --output $output
 ```
 
+#### Masque des zones non soutenues par la photo (14 décembre 2026)
+
+`observation_mask.py` classe chaque pixel d'une vue tournée : **trou** (alpha < 0,9), **rasant** (plus de la moitié de l'alpha vient de splats dont la normale fait plus de 75,5° avec le rayon source) ou **soutenu**. « Soutenu » ne veut pas dire exact : c'est seulement ce que la vue source appuie. Les bords hors champ comptent comme trous.
+
+Pilote A, 749 999 splats dont 65 475 rasants, part des pixels de l'image entière :
+
+| Plafond | Lacet | Soutenu | Rasant | Trou |
+|---|---:|---:|---:|---:|
+| 4 | 0° | 94,7 % | 4,9 % | 0,3 % |
+| 4 | ±15° | 54,7 à 54,8 % | 4,4 à 4,9 % | 40,4 à 40,9 % |
+| 8 | 0° | 94,3 % | 5,6 % | 0,1 % |
+| 8 | ±15° | 54,0 % | 6,2 à 6,8 % | 39,2 à 39,8 % |
+
+À l'œil, le rasant tombe sous le menton, sur l'arête du nez et au bord des cheveux ; les grands trous sont l'ombre du sujet sur le fond et le hors champ. Relever le plafond remplace surtout du trou par du rasant : il ne crée pas d'observation.
+
+```powershell
+python .\generation\sharp2\observation_mask.py $job --output $output --angles 0 -15 15
+```
+
 ### Étapes de portage
 
 **PR A (fusionnée dans la PR #5)** : documentation et traçabilité du prototype. La PR suivante peut être préparée sans attendre le GPU mais doit rester sans activation 9F dans 9E. Ne pas réimporter un historique privé entier.

@@ -13,4 +13,5 @@
 - Native experimental route operational on one real FP32 pilot; full 9E qualification not closed. See docs/9E_CLOSURE.md. Existing release tag untouched.
 
 ## Unreleased — diagnostics 9F
+- Diagnostic `observation_mask.py` : masque des trous et des zones vues en rasant pour une vue tournée ; il ne valide ni géométrie ni vue indépendante.
 - Direct GS : option `--max-stretch` (défaut 4, inchangé) pour le plafond d'étirement des empreintes en échantillonnage surface / surface-native. Un plafond plus haut réduit les fissures aux angles rasants mais peut créer des traînées dans les zones non observées ; aucune qualification géométrique ni vue indépendante.
