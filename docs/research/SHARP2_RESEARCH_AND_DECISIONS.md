@@ -139,3 +139,7 @@ Seamless = positions + normales/orientations + tailles/covariances + couleur + o
 - La lecture des articles et pages projet n'est pas un audit de code. Les compatibilités Python/Windows/Torch/CUDA, licences, commits et performances réelles des outils listés restent à vérifier à chaque intégration. Le catalogue est cumulatif et doit être enrichi avec les recherches de la branche 9E lorsqu'elles seront publiées; ne pas écraser cette branche.
 
 **Ordre de reprise** : lire [SHARP2_SURFACE_ANALYSIS_HANDOFF.md](SHARP2_SURFACE_ANALYSIS_HANDOFF.md), le présent registre et la documentation 9E la plus récente; exécuter 162 tests CPU du prototype; développer 9F.8 et le stockage 9F.9 hors production; adapter seulement au HEAD réel 9E avec qualification native. Aucun changement de code ni de runtime dans cette mise à jour documentaire.
+
+## Revue du 14 décembre 2026
+
+Voir [SHARP2_REVIEW_2026-12-14.md](SHARP2_REVIEW_2026-12-14.md) : versions et révisions réellement observées, gsplat sparse, MHR v1.2.2, MetaHuman 5.9/OpenRigLogic, nouvelles recherches PUG/UDH/occlusion, décision de sélection multi-source et programme d'ablation. Cette revue ne modifie aucun pin ni résultat historique.
