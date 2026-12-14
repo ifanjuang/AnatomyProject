@@ -18,15 +18,17 @@
 ```powershell
 # Variables locales à renseigner : $repo9e, $py, $out, $point, $dp2,
 # $alignment, $normal1b, $normal5b (rapports existants, pas NPZ seuls).
+# $case = une clé exacte commune aux cinq rapports (p.ex. Groupe:Image).
 # $out doit être un dossier existant dédié, hors repo et entrées.
 $ortho = Join-Path $repo9e 'tools/9e/Sharp2-9E-visual-ortho.py'
-& $py $ortho --repo $repo9e --point-report $point --dp2-report $dp2 --alignment-report $alignment --normal-report $normal1b --output (Join-Path $out 'normal-1b')
+$engine9e = Join-Path $repo9e 'generation/sharp2'
+& $py $ortho --repo $engine9e --case $case --point-report $point --dp2-report $dp2 --alignment-report $alignment --normal-report $normal1b --output (Join-Path $out 'normal-1b')
 if ($LASTEXITCODE -ne 0) { throw 'Comparaison 1B en échec' }
-& $py $ortho --repo $repo9e --point-report $point --dp2-report $dp2 --alignment-report $alignment --normal-report $normal5b --output (Join-Path $out 'normal-5b')
+& $py $ortho --repo $engine9e --case $case --point-report $point --dp2-report $dp2 --alignment-report $alignment --normal-report $normal5b --output (Join-Path $out 'normal-5b')
 if ($LASTEXITCODE -ne 0) { throw 'Comparaison 5B en échec' }
 ```
 
-Si le script/rapport appartient à une autre révision locale, vérifier --help et ne pas convertir un rapport à la main. Pas de publication anatomique : T1–T5 et F_ready=false restent ouverts même si le socle est figé.
+Le comparateur nécessite le worker CUDA existant, mais ne relance aucune inférence. Réutiliser les comparaisons déjà terminées si elles existent. Si le script/rapport appartient à une autre révision locale, vérifier --help et ne pas convertir un rapport à la main. Pas de publication anatomique : T1–T5 et F_ready=false restent ouverts même si le socle est figé.
 
 ## B — 9F : tests exécutables préparés
 
