@@ -16,7 +16,8 @@ def render(data, mapping, rgb, native_core, z, core, K, hw, *, view=None, normal
     shape=(count,h*w); depths=np.full(shape,np.inf,np.float32); alpha=np.zeros(shape,np.float32)
     colors={k:np.zeros((*shape,3),np.float32) for k in ('flat','exact','affine')}
     if normals is not None:colors.update(normal_base=np.zeros((*shape,3),np.float32),normal_detail=np.zeros((*shape,3),np.float32))
-    photo=to_linear(rgb.astype(np.float32)/255);flat=to_linear(data['rgb'].astype(np.float32)/255)
+    photo=to_linear(rgb.astype(np.float32)/255)
+    flat=to_linear(data['srgb'] if 'srgb' in data else data['rgb'].astype(np.float32)/255)
     samples=exact_ok=affine_ok=normal_ok=0
     light=np.array([-.35,-.4,1.]);light/=np.linalg.norm(light)
     for i,(p,R,s,o) in enumerate(zip(data['means'],mapping['frame'],data['scales'],data['opacities'])):
