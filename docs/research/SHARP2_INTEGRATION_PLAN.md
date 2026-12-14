@@ -98,6 +98,8 @@ Le rapport `sharp2.direct_uv0_observations/1` garde l'ordre original des lignes 
 
 L'option `--preview-maps` écrit une planche `preview.png`, la couverture des pixels échantillonnés (`support.png`), les deux relevés RGB sur la même grille et leur écart absolu moyen sur les trois canaux (`rgb_difference.png`, échelle 0–255). Le masque de couverture identifie les mesures disponibles. Les cartes suivent le raster traité et restent clairsemées entre les échantillons, en préparation du travail d'atlas.
 
+`compare_direct_photo.py` compare les variantes `surface` et `surface-native` issues du même cache. Définir les centres de gros plan avec `--region nom u v`. Les coordonnées sont comprises entre 0 et 1 depuis le coin supérieur gauche de la photo. `--size` est la dimension du carré en pixels natifs. Le worker GPU utilise une caméra recadrée commune pour chaque paire. La planche `details.png` affiche la photo et les deux rendus. La planche `uv0.png` met la photo et sa couverture UV0 à plat. Les scores du rapport utilisent le même masque de référence pour les deux variantes. Ils décrivent la fidélité au point de vue source.
+
 #### Suite de la qualification
 
 1. **Pilote réel.** Produire un rapport par candidat sur les artefacts 9E existants. Examiner silhouette, visage et plis sur leurs pixels d'origine. Vérifier le nombre de lignes scellées, les tailles de raster, les pixels non documentés et les empreintes proches des frontières. Conserver les hypothèses de caméra propres à chaque candidat.

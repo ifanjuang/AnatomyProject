@@ -229,7 +229,9 @@ def test_projected_size_uses_camera_and_covariance():
 
 
 def test_direct_job_uv0_from_normal_engine_export(tmp_path):
+    from compare_direct_photo import run as compare_direct_photo
     from engine import depth_signature, seal_depth
+    from reference_raster import ReferenceRaster
 
     source = tmp_path / 'source.png'
     native = np.random.default_rng(42).integers(0, 256, (16, 24, 3), dtype=np.uint8)
@@ -275,6 +277,19 @@ def test_direct_job_uv0_from_normal_engine_export(tmp_path):
         with Image.open(out / maps['rgb_difference']['file']) as image:
             difference = np.rint(np.abs(observed['rgb'].astype(np.int16) - native[y, x]).mean(axis=1))
             np.testing.assert_array_equal(np.asarray(image)[v, u], difference)
+    assert all(digest(path) == sha for path, sha in before.items())
+
+    native_jobs = tmp_path / 'native-jobs'
+    subprocess.run([sys.executable, str(scripts / 'engine.py'), str(source), '--quality', 'direct',
+                    '--sampling', 'surface-native', '--max-mp', '2', '--formats', 'PLY', '--point-budget', '60',
+                    '--resume-depth', str(job), '--output', str(native_jobs)], check=True, timeout=60)
+    comparison = tmp_path / 'photo-comparison'
+    comparison_report = compare_direct_photo(job, next(native_jobs.iterdir()), out, comparison,
+                                             [('tissu', .75, .5)], size=12, backend=ReferenceRaster())
+    crop = comparison_report['regions']['tissu']
+    assert crop['box_xyxy'] == [12, 2, 24, 14] and crop['pixels'] > 0
+    assert crop['surface']['pixels'] == crop['surface_native']['pixels'] == crop['pixels']
+    assert all(digest(comparison / path) == sha for path, sha in comparison_report['outputs'].items())
     assert all(digest(path) == sha for path, sha in before.items())
 
     with (job / 'cache' / '000000.native.png').open('ab') as stream:
