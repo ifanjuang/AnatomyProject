@@ -6,7 +6,7 @@ from PIL import Image
 from direct_gs import initialize, save
 from metric_artifacts import atomic_manifest, record
 from metric_integrity import digest
-from pilot_sptx import run
+from pilot_sptx import render_patch, run
 from pipeline import Cache
 from refine_surface import write_candidate
 
@@ -41,6 +41,7 @@ def test_sptx_pilot_rereads_written_texture_and_preserves_input(tmp_path):
     out = tmp_path / 'pilot'
     result = run(batch, 1, out, (.5, .5), 16)
     assert result['rows'] > 0 and result['views'][0]['exact_texture_samples'] > 0
+    assert result['reference_render_hw'] == [16, 16]
     assert [view['angle'] for view in result['views']] == [0, 15]
     assert digest(out / 'runtime' / 'texture.sptx')
     with Image.open(out / 'preview.png') as image:
@@ -48,3 +49,30 @@ def test_sptx_pilot_rereads_written_texture_and_preserves_input(tmp_path):
     master = json.loads((out / 'master.json').read_text(encoding='utf-8'))
     assert master['uv_sets']['UV1']['status'] == 'not_bound'
     assert {p: digest(p) for p in old} == old
+
+
+def test_tiled_patch_matches_single_pass_for_both_camera_angles():
+    from camera_contract import resize_crop
+    from photo_uv_reference import render
+    from scipy.spatial.transform import Rotation
+    from test_photo_uv import scene
+
+    data, mapping, rgb, native_core, depth, core, _ = scene()
+    size = 16
+    h, w = rgb.shape[:2]
+    K = resize_crop(mapping['photo_K'], 1., 1., w // 2 - size // 2, h // 2 - size // 2)
+    rgba = np.dstack((rgb, native_core.astype(np.uint8) * 255))
+    z = np.where(core, depth, 0)
+    for angle in (0, 15):
+        V = np.eye(4)
+        V[:3, :3] = Rotation.from_euler('y', angle, degrees=True).as_matrix()
+        pivot = np.array([0., 0., 2.])
+        V[:3, 3] = pivot - V[:3, :3] @ pivot
+        reference, expected = render(data, mapping, rgb, native_core, z, core, K, (size, size), view=V)
+        actual, stats = render_patch(data, mapping, rgba, z, K, size, V, max_pairs=len(data['means']) * 25)
+        assert stats['tile_side'] == 5
+        for key in ('ray_surfel_samples', 'exact_texture_samples', 'affine_texture_samples'):
+            assert expected[key] == stats[key]
+        for key in ('flat', 'exact', 'affine'):
+            np.testing.assert_array_equal(reference[key], actual[key])
+        np.testing.assert_allclose(reference['alpha'], actual['alpha'], atol=1e-6, rtol=0)

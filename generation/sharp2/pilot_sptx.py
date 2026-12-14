@@ -68,6 +68,45 @@ def read_runtime(stage):
     return manifest, data, mapping, crop, depth
 
 
+def render_patch(data, mapping, rgba, depth, K, size, view, *, max_pairs=8_000_000):
+    # A perspective projection of the tangent rectangle is bounded by the
+    # corner projections when all corner depths are positive. Keep uncertain
+    # rows in every tile and let the exact ray test decide their coverage.
+    tangent = mapping['frame'][:, :, :2] * data['scales'][:, None, :2]
+    corners = data['means'][:, None, :] + np.einsum('nij,kj->nki', tangent,
+                    3.5 * np.array([[-1., -1.], [-1., 1.], [1., -1.], [1., 1.]]))
+    corners = corners @ view[:3, :3].T + view[:3, 3]
+    uncertain = (corners[..., 2] <= 0).any(axis=1)
+    pixels = project(corners, K)
+    lo, hi = pixels.min(axis=1), pixels.max(axis=1)
+    side = min(size, int(np.sqrt(max_pairs / len(tangent))))
+    if side < 1:
+        raise ValueError('CPU reference budget cannot render one pixel')
+    result = {key: np.zeros((size, size, 3), dtype=np.uint8) for key in ('flat', 'exact', 'affine')}
+    result['alpha'] = np.zeros((size, size), dtype=np.float32)
+    totals = dict(ray_surfel_samples=0, exact_texture_samples=0, affine_texture_samples=0, normal_samples=0)
+    texture = rgba[..., :3]
+    support, core = rgba[..., 3] != 0, depth > 0
+    for y in range(0, size, side):
+        for x in range(0, size, side):
+            bottom, right = min(y + side, size), min(x + side, size)
+            keep = uncertain | ((lo <= [right, bottom]).all(axis=1) & (hi >= [x - 1, y - 1]).all(axis=1))
+            if not keep.any():
+                continue
+            local = {key: data[key][keep] for key in data}
+            uv = dict(mapping)
+            for key in ('frame', 'uv_center', 'uv_jacobian'):
+                uv[key] = uv[key][keep]
+            images, stats = render(local, uv, texture, support, depth, core, resize_crop(K, 1., 1., x, y),
+                                   (bottom - y, right - x), view=view, max_pairs=max_pairs)
+            for key, image in images.items():
+                result[key][y:bottom, x:right] = image
+            for key in totals:
+                totals[key] += stats[key]
+    return result, dict(**totals, tile_side=side, invalid_texture_policy='same alpha; constant surface color fallback',
+                        independent_view_validated=False)
+
+
 def run(batch_report, case_number, destination, center, size=96):
     batch_report = Path(batch_report).resolve(strict=True)
     seals = {batch_report: digest(batch_report)}
@@ -133,8 +172,7 @@ def run(batch_report, case_number, destination, center, size=96):
         master, data, mapping, rgba, z = read_runtime(stage)
         atomic_manifest(stage / 'master.json', master)
         n = len(ids)
-        render_size = min(size, int(np.sqrt(8_000_000 / n)))
-        k = resize_crop(kp, render_size / size, render_size / size, x0, y0)
+        k = resize_crop(kp, 1., 1., x0, y0)
         pivot = np.median(data['means'], axis=0)
         tile = 256
         preview = Image.new('RGB', (3 * tile, 2 * (tile + 22)), '#191919')
@@ -142,14 +180,13 @@ def run(batch_report, case_number, destination, center, size=96):
         with Image.open(photo_path) as image:
             target = image.convert('RGB').crop(box)
         target.save(stage / 'photo_crop.png')
-        target_rgb = np.asarray(target.resize((render_size, render_size), Image.Resampling.LANCZOS), dtype=float)
+        target_rgb = np.asarray(target, dtype=float)
         results = []
         for i, angle in enumerate((0, 15)):
             V = np.eye(4)
             V[:3, :3] = Rotation.from_euler('y', angle, degrees=True).as_matrix()
             V[:3, 3] = pivot - V[:3, :3] @ pivot
-            images, stats = render(data, mapping, rgba[..., :3], rgba[..., 3] != 0, z, z > 0,
-                                   k, (render_size, render_size), view=V)
+            images, stats = render_patch(data, mapping, rgba, z, k, size, V)
             if angle == 0:
                 mask = images['alpha'] >= .95
                 stats['source_pixels'] = int(mask.sum())
@@ -164,7 +201,7 @@ def run(batch_report, case_number, destination, center, size=96):
         preview.save(stage / 'preview.png')
         verify_seals(seals)
         report = dict(schema='sharp2.sptx_patch_pilot/1', case=case_number, crop_xyxy=list(box),
-                      reference_render_hw=[render_size] * 2, rows=n, views=results,
+                      reference_render_hw=[size] * 2, rows=n, views=results,
                       renderer_qualified=False, independent_view_validated=False, geometry_published=False)
         atomic_manifest(stage / 'report.json', report)
     return report
