@@ -56,6 +56,12 @@ Post-traitement FP32 dans les deux cas, retours 0, evidence_ready. Le premier es
 ### Décision
 Campagne caméra terminée, exécution réelle N1 et inférences directes terminées sur un pilote. Conserver les références indépendantes N0, N1 optionnel SAPIENS, DP2 N0 ; les normales prédites restent des observations séparées. Il manque la comparaison effective des normales directes sur support commun (et repère/signe), la revue des images N0/N1 et le rapport complet de régression Windows. Réutiliser les NPZ et rapports existants, sans nouvelle inférence. Ne pas publier de tag de clôture tant que ces contrôles de socle ne sont pas examinés. Les flags de qualification restent false.
 
+### Régression Linux CPU sur la préparation 9F
+
+Sur la branche locale de préparation basée sur `60cbf802014f958266062ad8988951c36a24180f`, la suite Sharp2 a donné **1 049 réussites, 28 tests ignorés et aucun échec**. Les tests ignorés demandent CUDA ou gsplat natif (24), une session Tk (3) ou les sources épinglées SHARP et Sharp_Depth_Injection (1). Le test du processeur SAPIENS sous Transformers 5.24.1 couvre la division d'échelle sur des tenseurs synthétiques sans charger de poids.
+
+Exécution depuis `generation/sharp2` avec `python -m pytest -q -rs -p no:cacheprovider` et chargement automatique des plugins pytest désactivé. Environnement isolé Linux avec Python 3.13.5, PyTorch 2.10.0+cpu, torchvision 0.25.0+cpu, NumPy 2.3.5, SciPy 1.17.0, Pillow 12.3.0, OpenCV headless 4.11.0.86, plyfile 1.1.5 et pytest 9.0.2. Les **8 tests racine** ont aussi réussi, dont trois vérifiant le refus des rapports 9E sans aucun cas. Le rapport du worker Windows legacy reste à examiner.
+
 ## Dernière campagne pour figer le socle natif 9E
 
 1. **Non-régression de la représentation** : le comparateur PR #10 a terminé sur les PLY déjà calculés avec --refine-normals --render. Réutiliser les images et rapports existants. Comparer N0/N1 RGB, gris, alpha et silhouettes, nombre de lignes, résidus, distribution des changements et radii. Vérifier préservation exacte des champs non rotationnels. Rejeter les orientations si dégradation ; conserver N0 si le gain n'est pas démontré. Pas besoin de nouvelle inférence.
@@ -75,4 +81,4 @@ Campagne caméra terminée, exécution réelle N1 et inférences directes termin
 
 ## Exécution locale
 
-Utiliser le comparateur déjà exécuté avec le même --native-report et --alignment-report, ajouter --refine-normals et choisir une nouvelle sortie. Voir [normal refinement](9E_NATIVE_NORMAL_REFINEMENT.md). Pour la suite CPU, depuis generation/sharp2, utiliser le Python du worker legacy existant : python -m pytest -q (avec son chemin explicite sous Windows). Aucun environnement, poids ou résultat réel n'est ajouté par ce document. Aucun nouveau test local/GPU n'a été exécuté lors de cette révision. La compilation UE native reste une qualification séparée.
+Utiliser le comparateur déjà exécuté avec le même --native-report et --alignment-report, ajouter --refine-normals et choisir une nouvelle sortie. Voir [normal refinement](9E_NATIVE_NORMAL_REFINEMENT.md). Pour la suite CPU Windows, depuis generation/sharp2, lancer `python -m pytest -q` avec le chemin explicite du Python du worker legacy existant. La compilation UE native reste une qualification séparée.

@@ -10,15 +10,14 @@ import json
 from pathlib import Path
 import sys
 import numpy as np
-from scipy.special import expit
-from scipy.spatial.transform import Rotation
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'generation/sharp2'))
-from camera_contract import intrinsics, projection_jacobian
+from camera_contract import intrinsics
 from metric_integrity import digest
 from metric_artifacts import atomic_manifest
-from ply_audit import audit, columns, read_vertices
+from native_surface_artifacts import load_candidate, projected_sigma, stats
+from ply_audit import read_vertices
 
 NAMES=('sapiens_native','dp2_native','sapiens_native_matched','dp2_native_matched')
 
@@ -29,39 +28,6 @@ def require(ok,msg):
 
 def read(path):
     return json.loads(Path(path).read_text(encoding='utf-8-sig'))
-
-
-def stats(a):
-    a=np.asarray(a)
-    require(np.isfinite(a).all(),'nonfinite diagnostic')
-    if not a.size:return None
-    return dict(count=int(a.size),median=float(np.median(a)),p95=float(np.quantile(a,.95)))
-
-
-def load_candidate(root,name,meta,hw,stride):
-    folder=(root/name).resolve()
-    require(folder.is_relative_to(root),'candidate folder outside report')
-    ply=folder/'surface.ply'; samples=folder/'samples.npz'
-    require(ply.resolve().is_relative_to(folder) and samples.resolve().is_relative_to(folder),'candidate path escaped')
-    require((root/meta['ply']).resolve()==ply.resolve(),'unexpected PLY path')
-    require(digest(ply)==meta['ply_sha256'] and digest(samples)==meta['samples_sha256'],'candidate seal mismatch')
-    require([meta[k] for k in ('color_encoding','quaternion','scale_encoding','opacity_encoding')]==['sRGB_SH0','WXYZ','log','logit'],'encoding mismatch')
-    ar=audit(ply,mmap=False)
-    require(ar['status']=='passed' and not ar['nonpositive_z'] and not ar['nonunit_quaternion'],'PLY audit failed')
-    v,_=read_vertices(ply,mmap=False)
-    require(not any(k.startswith('f_rest_') for k in v.dtype.names) and len(v)==meta['gaussians'],'expected sealed SH0 rows')
-    with np.load(samples,allow_pickle=False) as s: uv=s['uv']; normal=s['normal']
-    h,w=hw
-    require(uv.shape==(len(v),2) and uv.dtype.kind in 'iu' and np.all(uv>=0) and np.all(uv[:,0]<w) and np.all(uv[:,1]<h) and not (uv%stride).any(),'invalid source UV')
-    keys=uv[:,1].astype(np.int64)*w+uv[:,0]
-    require(np.all(np.diff(keys)>0),'expected unique raster-ordered samples')
-    require(normal.shape==(len(v),3) and np.isfinite(normal).all() and np.allclose(np.linalg.norm(normal,axis=1),1,atol=1e-4,rtol=0),'invalid normals')
-    q=columns(v,['rot_0','rot_1','rot_2','rot_3'])
-    R=Rotation.from_quat(q[:,[1,2,3,0]]).as_matrix()
-    require(np.allclose(np.abs((R[:,:,2]*normal).sum(1)),1,atol=1e-4,rtol=0),'normal/rotation mismatch')
-    color=.5+.28209479177387814*columns(v,['f_dc_0','f_dc_1','f_dc_2'])
-    require(np.isfinite(color).all() and (color>=-1e-6).all() and (color<=1+1e-6).all(),'invalid DC color')
-    return dict(means=columns(v,['x','y','z']),quats=q,scales=np.exp(columns(v,['scale_0','scale_1','scale_2'])),opacities=expit(v['opacity']),srgb=color.clip(0,1),normal=normal,uv=uv),{ply:meta['ply_sha256'],samples:meta['samples_sha256']}
 
 
 def subset_check(native,matched,hw):
@@ -95,14 +61,7 @@ def measures(d,K,hw,stride):
     if K is not None:
         K=intrinsics(K)
         uvp=p@K.T; err=np.linalg.norm(uvp[:,:2]/uvp[:,2:]-uv,axis=1)
-        # Projection of the full 3D covariance, before raster antialias filters.
-        e=[]
-        for i in range(0,len(p),65536):
-            sl=slice(i,i+65536);q=d['quats'][sl]
-            R=Rotation.from_quat(q[:,[1,2,3,0]]).as_matrix()
-            A=projection_jacobian(p[sl],K)@(R*s[sl,None,:])
-            e.append(np.sqrt(np.maximum(np.linalg.eigvalsh(A@A.transpose(0,2,1)),0)))
-        e=np.concatenate(e)
+        e=projected_sigma(d,K)
         result.update(native_camera_reprojection_px=stats(err),projected_minor_sigma_px=stats(e[:,0]),projected_major_sigma_px=stats(e[:,1]),camera_note='provider hypothesis, not independent camera or metric truth')
     return result
 

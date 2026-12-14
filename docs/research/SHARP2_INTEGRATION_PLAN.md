@@ -61,7 +61,79 @@ Quatre cartes séparées : optique (alpha composité et poids), géométrie (sup
 
 ## 5. Ordre de travail et portes de validation
 
-**PR A (présente)** : documentation et traçabilité, aucun code. La PR suivante peut être préparée sans attendre le GPU mais doit rester sans activation 9F dans 9E. Ne pas réimporter un historique privé entier.
+### Préparation de la convergence à partir du socle du 14 décembre 2026
+
+L'objectif 9F est d'établir **où le détail source HD est effectivement préservé**, avec une preuve par région et par capture. La campagne documentée par la [PR #12](https://github.com/ifanjuang/AnatomyProject/pull/12) fournit les premiers candidats natifs. Retenir **un candidat N0, une capture et un contexte HD scellé par exécution**. Le pilote SAPIENS XYZ FP32 permet d'étudier le cas hors rayons de la caméra de référence. DP2 N0 permet un essai séparé avec Z et K scellés. N1 SAPIENS reste une variante d'orientation pour l'ablation.
+
+| Entrée de la première intégration UV0 | Réutilisation et contrôle |
+|---|---|
+| Contexte `sharp2.hd_context/1` et RGB | `hd_context.load` vérifie le raster HD et son empreinte. Conserver les tailles native, traitée et HD, l'empreinte du RGB rectifié natif et les transformations de pixels. Réutiliser `camera_contract.resize_crop` et `photo_uv` pour les transformations explicites. Une couleur échantillonnée dans le RGB HD reste associée à ce raster. |
+| Un candidat du rapport `sharp2.native_surface_candidates/1` | Réutiliser les contrôles d'intégrité et d'ordre des lignes de `compare_native_surfaces.load_candidate` sur le PLY et `samples.npz`. Vérifier le contexte par les empreintes des entrées. Conserver la ligne PLY et le pixel entier `(x, y)` du raster HD. L'identifiant de ligne est local à l'empreinte du PLY. Le pixel échantillonné et le centre reprojeté sont deux mesures distinctes pour le XYZ natif. |
+| Caméra et empreintes | Conserver K de référence et K du fournisseur selon leur provenance. Pour un K explicite, réutiliser `camera_contract.projection_jacobian` et les mesures de sigma projeté de l'audit natif. Rapporter les empreintes en pixels du raster et la résolution du réseau séparément. Si le K fournisseur est indisponible, laisser ses empreintes projetées indisponibles. |
+| Normales directes facultatives | Rattacher chaque rapport `normals` à la même empreinte RGB et au même raster via `sealed_npz` et `normal_input.load_aligned_normals`. Comparer les modèles et les variantes géométriques sur l'intersection des pixels valides. Distinguer accord des plans (non signé) et orientation sous un repère documenté. Conserver Ngeom et Nsapiens dans des champs distincts. L'usage comme Ndetail attend la qualification des axes et du signe. |
+
+#### Premier diagnostic UV0
+
+`generation/sharp2/inspect_uv0.py` accepte un rapport d'export natif 9E et un candidat `sapiens_native` ou `dp2_native`. Réutiliser l'arborescence des artefacts scellés avec leurs chemins d'origine. Le diagnostic utilise NumPy, SciPy et Pillow sur CPU.
+
+```powershell
+python .\generation\sharp2\inspect_uv0.py --native-report $nativeReport --candidate sapiens_native --output $outputSapiens
+python .\generation\sharp2\inspect_uv0.py --native-report $nativeReport --candidate dp2_native --output $outputDp2
+```
+
+- `report.json` (`sharp2.uv0_observations/1`) identifie la capture et la variante, scelle les fichiers, compte les pixels retenus dans le raster HD et distingue les tailles du RGB natif, du raster traité, de l'inférence connue et du raster HD. Une position hors de la grille du stride et une position échantillonnable sans ligne PLY sont comptées séparément.
+- `observations.npz` contient `source_row` (ligne zéro-indexée de ce PLY), `uv` (centre entier `x,y` dans le raster de travail), `uv0` (origine en haut à gauche, `(uv + 0.5) / [largeur, hauteur]`) et `rgb` (octets sRGB lus dans le RGB HD scellé). Le RGB natif rectifié reste référencé par son empreinte lorsqu'elle est renseignée dans le contexte.
+- Lorsque le candidat déclare K, `projected_xy_px` et `projected_sigma_px` décrivent le centre reprojeté et les deux demi-axes d'un écart type de la covariance projetée, en pixels, avant filtrage du raster. Le rapport sépare le K de référence et le K utilisé. Une mesure de projection indisponible est représentée par `null` dans le rapport. La visibilité indépendante, la couverture optique et le détail fréquentiel restent à mesurer.
+- Les critères CPU couvrent le RGB de chaque ligne à sa coordonnée, la préservation des centres SAPIENS hors rayons, la reprojection DP2 sur le raster scellé, la justesse de l'empreinte sur un cas analytique et le rejet d'un sceau ou d'une correspondance invalide. Chaque exécution écrit dans un dossier neuf hors des sources. Seul un manifeste complet scelle la sortie. Les indicateurs `metric_validated`, `independent_view_validated`, `geometry_published` et `F_ready` valent `false`.
+
+La suite Sharp2 sur Linux CPU a donné **1 059 réussites et 28 tests ignorés**, dont dix nouveaux tests UV0 réussis. La commande complète a également été vérifiée sur un raster synthétique de 768 × 1344, avec 1 026 342 lignes scellées produites en 6,75 s et un pic de mémoire du processus d'environ 799 Mio sur cette instance. Le pilote réel reste à vérifier avec les artefacts 9E.
+
+#### Suite de la qualification
+
+1. **Pilote réel.** Produire un rapport par candidat sur les artefacts 9E existants. Examiner silhouette, visage et plis sur leurs pixels d'origine. Vérifier le nombre de lignes scellées, les tailles de raster, les pixels non documentés et les empreintes proches des frontières. Conserver les hypothèses de caméra propres à chaque candidat.
+2. **Attribution de la fidélité HD.** Sur un candidat, comparer deux rendus de la même capture à centres, support, caméra, masque, éclairage et résolution de sortie fixes. Faire varier un seul paramètre, par exemple la taille des empreintes à orientation, couleur et opacité constantes. Examiner l'alpha, les résidus RGB et les écarts par bande de fréquence sur les mêmes pixels valides. Une amélioration doit être localisable dans le RGB source et reproductible avec le même protocole. Les zones occultées ou incertaines restent inconnues.
+3. **Extension du support.** Brancher les contributions natives par rayon et les normales directes séparées après leurs contrôles de repère et de signe. Faire passer les comparaisons régionales contre N0 et la dernière variante acceptée avant toute décision de raffinement.
+
+#### Première vérification géométrique multiphoto
+
+Sur des photos d'un même sujet dans une même pose, utiliser le manifeste métrique existant avec les PLY en repère caméra, les profondeurs caméra-Z, les intrinsics, les poses caméra-vers-monde et les empreintes des fichiers. Les poses et l'échelle doivent être qualifiées en amont. Le diagnostic exige des photos et des centres caméra distincts.
+
+```powershell
+python .\generation\sharp2\metric_fusion_export.py $metricManifest --same-pose --output $outputAudit
+```
+
+Le rapport et les masques NPZ scellés classent, dans l'ordre des lignes de chaque PLY secondaire, les candidats corroborés, les hypothèses, les accords de profondeur avec l'ancre, les contradictions et les lignes sans support dans leur propre vue. `anchor_depth_class` code l'inconnu (0), l'accord (1), l'occultation (2) et la contradiction (3). `other_support_count` compte les vues compatibles en excluant la vue source. Une seconde vue qui révèle seule une surface laisse une hypothèse. Une autre vue compatible peut la corroborer. Le masque `keep` indique les lignes qui satisfont le diagnostic de profondeur. Plusieurs lignes peuvent désigner la même région physique. Les photos réservées à la validation restent hors des entrées.
+
+Pour les poses différentes, le passage par le support canonique qualifié reste nécessaire. La carte d'apport texture se calcule séparément avec `observed_uv_bake` et `multiview_uv`, qui travaillent sur un chart commun. La fermeture du mesh et l'ajout de GS relèvent des étapes de complétion et de génération.
+
+#### Choix de représentation GS ou mesh
+
+Le choix du fournisseur géométrique et le choix de représentation sont indépendants. Prévoir une sortie explicite **GS** ou **mesh** à partir de la capture, de la caméra et du support UV0 scellés. Le diagnostic ci-dessus lit la représentation GS existante.
+
+- **GS** conserve les centres, covariances, couleurs SH0 et opacités du candidat. Qualifier la couverture et le détail avec le rasteriseur GS.
+- **Mesh** part du raster de surface natif et de ses pixels admis. Réutiliser la construction de faces du [Human Asset Baker](../../tools/sapiens_physics_baker/sphysics/workers/surface_fusion.py) après adaptation du contrat d'entrée. Conserver les frontières d'occlusion et les trous, contrôler les triangles, leur orientation et la fidélité UV face à la photo. Le Baker dispose déjà de `surface_mesh.npz` et de la voie `.sapp` pour la surface observée. Partir de `source_grid_xy` pour convertir les coordonnées `x/(w-1)` du Baker en coordonnées `(x+0.5)/w` du diagnostic 9F. Sur un cas CPU synthétique avec un trou et une discontinuité de profondeur, le worker existant a préservé 234 sommets XYZ et construit 330 triangles sur les pixels admis.
+
+Pour les deux sorties, la comparaison doit conserver la provenance du RGB et des pixels admis. La promotion du mesh dans UE demande en plus un essai natif du chemin `.sapp`.
+
+#### Gabarit humain et cible MetaHuman
+
+Le mesh observé documente la surface visible de la capture. Un gabarit canonique ajoute une topologie stable, des correspondances et un rig pour l'animation. En 9G, évaluer d'abord MHR avec les workers d'ajustement du Baker. SMPL-X reste un comparateur pour la topologie corps, mains et visage. Qualifier les correspondances par région sur un sujet et rattacher chaque Gaussienne admise à une face ou à un support multiface, avec son décalage local et sa covariance. Conserver séparément les couches cheveux et vêtements et les lignes dont le rattachement reste incertain. Réutiliser `canonical_transport` et `qualify_canonical_binding` après validation du repère, de l'échelle et de la pose.
+
+MetaHuman constitue une cible optionnelle lorsque le rig et les expressions MetaHuman sont le livrable recherché. Le flux [Mesh to MetaHuman](https://dev.epicgames.com/documentation/en-us/metahuman/mesh-to-metahuman) ajuste une topologie de tête standard pour créer une MetaHuman Identity. Pour un personnage créé dans Unreal, le [MetaHuman DevKit](https://dev.epicgames.com/documentation/metahuman/metahuman-devkit-in-unreal-engine) expose les bibliothèques C++ et Python [OpenRigLogic](https://github.com/EpicGames/OpenRigLogic) sous licence MIT. L'export DCC fournit les DNA de la tête et du corps. Le DevKit permet de lire ces DNA et d'évaluer le rig hors UE. Les assets de démonstration suivent leur licence Fab.
+
+Premier essai MetaHuman en 9G sur un seul personnage et un niveau de détail figé. Vérifier les indices des triangles et les repères sur la pose neutre, puis comparer deux poses d'expression pour valider le rattachement et le transport. Le rig déplace la surface de support et Sharp2 transporte les GS qui y sont rattachées. Traiter le corps et les couches observées avec leurs propres correspondances. Qualifier le raccord tête-corps et le rendu animé dans UE au jalon 9M.
+
+| Couverture CPU déjà présente | Écart à traiter lors du portage |
+|---|---|
+| `test_hd_anatomy.py`, `test_prepare_9e_evidence.py`, `test_direct_xyz.py` et `test_native_surface_audit.py` couvrent contexte, scellés, génération native et correspondance des sous-ensembles. | Relier en un diagnostic le candidat choisi au contexte UV0 scellé, y compris pour un seul fournisseur. Tester le refus des données altérées et le maintien des centres XYZ hors rayons. |
+| `test_photo_uv.py` et `test_native_photo_reference.py` couvrent la projection, les pixels natifs et les frontières de support. | Mesurer séparément la résolution du réseau, la résolution RGB, le raster de travail, la densité de GS et l'empreinte au rendu. |
+| `test_sparse_raster.py` et `test_raster_backend.py` couvrent le contrat raster synthétique et la référence de parité. | Pour la couverture optique, il reste à vérifier sur le backend natif les contributions par rayon, l'alpha et la profondeur avec les mêmes identifiants de lignes. |
+
+La [clôture 9E](../9E_CLOSURE.md) suit encore trois contrôles distincts au poste de qualification : revue des planches N0/N1 déjà rendues, comparaison des normales 1B FP32 et 5B BF16 sur le même support avec contrôle du signe et du repère, et régression complète du worker Windows legacy. Réutiliser les artefacts de la campagne pour les deux premiers. Ces contrôles conditionnent le gel 9E et la promotion des normales, tandis que le diagnostic UV0 sur N0 peut être préparé en parallèle.
+
+### Étapes de portage
+
+**PR A (fusionnée dans la PR #5)** : documentation et traçabilité du prototype. La PR suivante peut être préparée sans attendre le GPU mais doit rester sans activation 9F dans 9E. Ne pas réimporter un historique privé entier.
 
 **PR B — portage sélectif du CPU** : inventorier les 162 tests privés et les tests existants en monorepo; porter les invariants manquants et fixtures synthétiques nettoyées. Réutiliser fonctions existantes; conserver les oracles de référence seulement comme tests quand une implémentation de production existe déjà. Créer une CI Sharp2 isolée avec dépendances CPU épinglées après lecture des contraintes; un workflow physique vert ne qualifie pas Sharp2. Reproduire le socle 9E sur mêmes dépendances. Chaque test historique doit être mappé vers un test natif, conservé, ou explicitement remplacé avec motif; aucune suppression silencieuse. Les 162 tests historiques ne sont pas un objectif artificiel de comptage.
 
@@ -79,4 +151,4 @@ Quatre cartes séparées : optique (alpha composité et poids), géométrie (sup
 
 Pour chaque nouvelle étude : date de revue, lien primaire, version/commit/checkpoint, licence, données et métrique, preuve de code lue, preuve d'exécution ou absence, compatibilité de formats et runtime, limites, décision (retenu/comparateur/différé/rejeté) et raison, essai ou ablation, emplacement des tests et critères de réexamen. Conserver les résultats négatifs et éviter les conclusions issues de rendus non contrôlés. Les liens non résolus restent archivés, explicitement non validés. Ne pas changer le manifeste des dépendances sur simple mention d'un papier.
 
-Ajouter les résultats d'une PR dans les docs fonctionnelles au lieu de créer un dossier moteur par version. Garder les références et empreintes des archives historiques; le registre et la roadmap ne remplacent pas les docs T1–T5, les contrats ou les résultats. Après chaque PR, mettre à jour l'état testé/non testé, le lien du commit et les blocages. La présente opération ne prétend pas intégrer le code 9F ni exécuter des tests CPU/GPU dans ce dépôt.
+Ajouter les résultats d'une PR dans les docs fonctionnelles au lieu de créer un dossier moteur par version. Garder les références et empreintes des archives historiques; le registre et la roadmap ne remplacent pas les docs T1–T5, les contrats ou les résultats. Après chaque PR, mettre à jour l'état testé/non testé, le lien du commit et les blocages.
