@@ -151,3 +151,7 @@ Voir [SHARP2_HD_IDENTITY_REVIEW_2026-12-14.md](SHARP2_HD_IDENTITY_REVIEW_2026-12
 ### Super-résolution régionale optionnelle — 14 décembre 2026
 
 Voir [SHARP2_REGIONAL_SR.md](SHARP2_REGIONAL_SR.md) : UltraSharp/V2, Kandinsky ImageSR 2.0, recadrages natifs, transformation caméra, provenance SR, distinction apparence/géométrie et protocole d'ablation. Aucun modèle ou runtime ajouté.
+
+### TOPOS et MetaHuman — 14 décembre 2026
+
+Voir [9G_METAHUMAN_UV.md](../9G_METAHUMAN_UV.md) : comparaison TOPOS-VAE/DiT/Texture, NERVFace, RDF/Pixel3DMM, Wrap, MARCUS et atlas observés. Adaptateur CPU réversible et audit local, sans assets ni qualification.
