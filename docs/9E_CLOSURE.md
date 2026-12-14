@@ -62,6 +62,10 @@ Sur la branche locale de préparation basée sur `60cbf802014f958266062ad8988951
 
 Exécution depuis `generation/sharp2` avec `python -m pytest -q -rs -p no:cacheprovider` et chargement automatique des plugins pytest désactivé. Environnement isolé Linux avec Python 3.13.5, PyTorch 2.10.0+cpu, torchvision 0.25.0+cpu, NumPy 2.3.5, SciPy 1.17.0, Pillow 12.3.0, OpenCV headless 4.11.0.86, plyfile 1.1.5 et pytest 9.0.2. Les **8 tests racine** ont aussi réussi, dont trois vérifiant le refus des rapports 9E sans aucun cas. Le rapport du worker Windows legacy reste à examiner.
 
+### Régression Windows CPU du worker legacy (14 décembre 2026)
+
+Commit `93fd128`, depuis `generation/sharp2` : **1 072 réussites, 27 tests ignorés, aucun échec**, et 8 tests racine réussis. Python 3.13.15, torch 2.7.1+cu128, torchvision 0.22.1+cu128, gsplat 1.5.3, transformers 5.24.1, accelerate 1.16.0. GPU masqué (`CUDA_VISIBLE_DEVICES=-1`), chargement automatique des plugins pytest désactivé. Les ignorés demandent CUDA ou gsplat natif (24) ou une session Tk (3). Le code GPU et le chemin SHARP stable ne sont pas couverts par cette exécution.
+
 ## Dernière campagne pour figer le socle natif 9E
 
 1. **Non-régression de la représentation** : le comparateur PR #10 a terminé sur les PLY déjà calculés avec --refine-normals --render. Réutiliser les images et rapports existants. Comparer N0/N1 RGB, gris, alpha et silhouettes, nombre de lignes, résidus, distribution des changements et radii. Vérifier préservation exacte des champs non rotationnels. Rejeter les orientations si dégradation ; conserver N0 si le gain n'est pas démontré. Pas besoin de nouvelle inférence.

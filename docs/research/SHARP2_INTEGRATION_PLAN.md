@@ -170,6 +170,29 @@ Premier essai MetaHuman en 9G sur un seul personnage et un niveau de détail fig
 
 La [clôture 9E](../9E_CLOSURE.md) suit encore trois contrôles distincts au poste de qualification : revue des planches N0/N1 déjà rendues, comparaison des normales 1B FP32 et 5B BF16 sur le même support avec contrôle du signe et du repère, et régression complète du worker Windows legacy. Réutiliser les artefacts de la campagne pour les deux premiers. Ces contrôles conditionnent le gel 9E et la promotion des normales, tandis que le diagnostic UV0 sur N0 peut être préparé en parallèle.
 
+#### Diagnostic Direct GS surface : densité, couverture et texture (14 décembre 2026)
+
+Essais locaux sur deux photos privées (pilotes A et B), Windows, RTX 4090, gsplat 1.5.3, même profondeur et même caméra dans chaque comparaison. Seuls des chiffres agrégés sont publiés. Aucune validation géométrique ni vue indépendante : hors 0°, les rendus sont jugés à l'œil, et les flags de qualification restent `false`.
+
+**Budget de splats (pilote A).** À 750 000 splats, l'échantillonnage adaptatif donne à une peau lisse presque la même densité qu'un fond uni. Passer à un splat par pixel traité (1 998 728) change le PSNR à 0° de 30,08 à 31,35 dB sur le visage, de 27,13 à 27,27 dB sur un tissu rayé et de 34,02 à 34,35 dB sur le fond (masque alpha ≥ 0,95). La trame disparaît sur la peau ; le PLY passe d'environ 51 à 136 Mo. Les fissures aux bords restent.
+
+**Plafond d'étirement `max_stretch`** (`surface_footprint.footprints`). Les fissures au bord du nez apparaissent sur une marche de profondeur très inférieure au seuil de coupure de 5 % : les empreintes sont limitées à 4 fois la taille locale sur les pentes rasantes. Centres, couleurs et opacités sont identiques entre les variantes. À 1 998 728 splats, part des pixels du recadrage visage sous alpha 0,9 à 0° et PSNR à 0° sur le recadrage entier :
+
+| Pilote | Mesure | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| A | alpha < 0,9 | 5,1 % | 1,2 % | 0,1 % |
+| A | PSNR (dB) | 30,15 | 30,42 | 30,04 |
+| B | alpha < 0,9 | 5,7 % | 4,0 % | 2,6 % |
+| B | PSNR (dB) | 28,36 | 29,90 | 31,53 |
+
+À 750 000 splats, le plafond 8 perd au plus 0,06 dB sur les zones mesurées. À ±15°, 16 allonge des traînées dans des zones que la photo n'a pas observées. Décision : option `--max-stretch` (surface et surface-native), **défaut 4 inchangé** ; 8 est le réglage à essayer.
+
+**SPTEX, lecteur CPU** (pilote A, fenêtres de 192 px, plafond 4). Écart moyen à la photo à 0°, sur 255, pixels opaques seulement, couleur par splat puis texture projective : tissu 8,62 → 1,56 ; œil 7,42 → 1,25 ; nez 4,13 → 1,75 ; mâchoire et cheveux 5,76 → 1,49. La variante affine est équivalente à 0,001 près. La texture vient de la photo comparée : ce résultat vérifie le lecteur, pas la géométrie. À 15°, les trous du nez et de la mâchoire sont identiques avec et sans texture (pixels opaques : 92 % → 84 % et 79 % → 52 % entre 0° et 15°). La couverture doit donc être traitée avant un lecteur SPTEX GPU.
+
+```powershell
+python .\generation\sharp2\engine.py $photo --quality direct --sampling surface --max-stretch 8 --output $output
+```
+
 ### Étapes de portage
 
 **PR A (fusionnée dans la PR #5)** : documentation et traçabilité du prototype. La PR suivante peut être préparée sans attendre le GPU mais doit rester sans activation 9F dans 9E. Ne pas réimporter un historique privé entier.

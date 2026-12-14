@@ -11,3 +11,6 @@
 - PR #6–#10: camera hypotheses, explicit normal precision, independent native GS, matched PLY audit, optional fixed-XYZ robust normals. PR #10 CPU CI succeeded (run 48844341453); real robust-normal render still pending.
 - Restore 9F to HD RGB/normals and Surface Analysis; canonical anatomy 9G, atlas 9H before multiphoto 9I, completion 9J, GS 9K, blend 9L, UE 9M. Preserve historical research references.
 - Native experimental route operational on one real FP32 pilot; full 9E qualification not closed. See docs/9E_CLOSURE.md. Existing release tag untouched.
+
+## Unreleased — diagnostics 9F
+- Direct GS : option `--max-stretch` (défaut 4, inchangé) pour le plafond d'étirement des empreintes en échantillonnage surface / surface-native. Un plafond plus haut réduit les fissures aux angles rasants mais peut créer des traînées dans les zones non observées ; aucune qualification géométrique ni vue indépendante.
