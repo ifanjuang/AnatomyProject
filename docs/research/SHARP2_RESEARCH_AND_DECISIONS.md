@@ -147,3 +147,7 @@ Voir [SHARP2_REVIEW_2026-12-14.md](SHARP2_REVIEW_2026-12-14.md) : versions et r�
 ### Complément HD et identité incrémentale — 14 décembre 2026
 
 Voir [SHARP2_HD_IDENTITY_REVIEW_2026-12-14.md](SHARP2_HD_IDENTITY_REVIEW_2026-12-14.md) : SADGS, CAFe-GS, LiteTex-GS, FACT-GS, TextureSplat, RAGA, GauBlend, GHARP, CalibGS, TGAM-GS, OmniHMR, AvatarAnyone et nouvelles ablations. Inventaire de code, révisions et limites; aucun remplacement des décisions historiques ni activation de code.
+
+### Super-résolution régionale optionnelle — 14 décembre 2026
+
+Voir [SHARP2_REGIONAL_SR.md](SHARP2_REGIONAL_SR.md) : UltraSharp/V2, Kandinsky ImageSR 2.0, recadrages natifs, transformation caméra, provenance SR, distinction apparence/géométrie et protocole d'ablation. Aucun modèle ou runtime ajouté.
