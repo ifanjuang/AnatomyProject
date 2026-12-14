@@ -45,7 +45,15 @@ def test_sptx_pilot_rereads_written_texture_and_preserves_input(tmp_path):
     assert [view['angle'] for view in result['views']] == [0, 15]
     assert digest(out / 'runtime' / 'texture.sptx')
     with Image.open(out / 'preview.png') as image:
-        assert image.size == (768, 556)
+        assert image.size == (528, 76)
+    enlarged = tmp_path / 'more-rays'
+    enlarged_result = run(batch, 1, enlarged, (.5, .5), 16, render_size=32)
+    assert enlarged_result['crop_xyxy'] == result['crop_xyxy']
+    assert enlarged_result['reference_render_hw'] == [32, 32]
+    assert enlarged_result['views'][0]['ray_surfel_samples'] > result['views'][0]['ray_surfel_samples']
+    assert digest(out / 'runtime' / 'texture.sptx') == digest(enlarged / 'runtime' / 'texture.sptx')
+    with Image.open(enlarged / 'preview.png') as image:
+        assert image.size == (528, 108)
     master = json.loads((out / 'master.json').read_text(encoding='utf-8'))
     assert master['uv_sets']['UV1']['status'] == 'not_bound'
     assert {p: digest(p) for p in old} == old

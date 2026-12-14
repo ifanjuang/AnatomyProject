@@ -107,7 +107,10 @@ def render_patch(data, mapping, rgba, depth, K, size, view, *, max_pairs=8_000_0
                         independent_view_validated=False)
 
 
-def run(batch_report, case_number, destination, center, size=96):
+def run(batch_report, case_number, destination, center, size=96, *, render_size=None):
+    render_size = size if render_size is None else render_size
+    if not size <= render_size <= 512:
+        raise ValueError('render size must be at least the photo crop size and at most 512 pixels')
     batch_report = Path(batch_report).resolve(strict=True)
     seals = {batch_report: digest(batch_report)}
     batch = json.loads(batch_report.read_text(encoding='utf-8'))
@@ -172,21 +175,25 @@ def run(batch_report, case_number, destination, center, size=96):
         master, data, mapping, rgba, z = read_runtime(stage)
         atomic_manifest(stage / 'master.json', master)
         n = len(ids)
-        k = resize_crop(kp, 1., 1., x0, y0)
+        scale = render_size / size
+        k = resize_crop(kp, scale, scale, x0, y0)
         pivot = np.median(data['means'], axis=0)
-        tile = 256
-        preview = Image.new('RGB', (3 * tile, 2 * (tile + 22)), '#191919')
+        panel = max(176, render_size)
+        stride = render_size + 22
+        preview = Image.new('RGB', (3 * panel, 2 * stride), '#191919')
         labels = ImageDraw.Draw(preview)
         with Image.open(photo_path) as image:
-            target = image.convert('RGB').crop(box)
-        target.save(stage / 'photo_crop.png')
-        target_rgb = np.asarray(target, dtype=float)
+            photo = image.convert('RGB')
+            photo.crop(box).save(stage / 'photo_crop.png')
+            target_rgb = np.asarray(photo.resize((render_size, render_size), Image.Resampling.BILINEAR, box=box),
+                                    dtype=float)
+            del photo
         results = []
         for i, angle in enumerate((0, 15)):
             V = np.eye(4)
             V[:3, :3] = Rotation.from_euler('y', angle, degrees=True).as_matrix()
             V[:3, 3] = pivot - V[:3, :3] @ pivot
-            images, stats = render_patch(data, mapping, rgba, z, k, size, V)
+            images, stats = render_patch(data, mapping, rgba, z, k, render_size, V)
             if angle == 0:
                 mask = images['alpha'] >= .95
                 stats['source_pixels'] = int(mask.sum())
@@ -194,14 +201,14 @@ def run(batch_report, case_number, destination, center, size=96):
                     name: float(np.mean(np.abs(images[name][mask] - target_rgb[mask]))) if mask.any() else None
                     for name in ('flat', 'exact', 'affine')}
             for j, (name, label) in enumerate((('flat', 'RGB par splat'), ('exact', 'SPTEX projectif'), ('affine', 'SPTEX affine'))):
-                labels.text((j * tile + 6, i * (tile + 22) + 4), f'{angle} deg | {label}', fill='white')
-                preview.paste(Image.fromarray(images[name]).resize((tile, tile), Image.Resampling.NEAREST),
-                              (j * tile, i * (tile + 22) + 22))
+                labels.text((j * panel + 6, i * stride + 4), f'{angle} deg | {label}', fill='white')
+                preview.paste(Image.fromarray(images[name]),
+                              (j * panel + (panel - render_size) // 2, i * stride + 22))
             results.append(dict(angle=angle, **stats))
         preview.save(stage / 'preview.png')
         verify_seals(seals)
         report = dict(schema='sharp2.sptx_patch_pilot/1', case=case_number, crop_xyxy=list(box),
-                      reference_render_hw=[size] * 2, rows=n, views=results,
+                      reference_render_hw=[render_size] * 2, rows=n, views=results,
                       renderer_qualified=False, independent_view_validated=False, geometry_published=False)
         atomic_manifest(stage / 'report.json', report)
     return report
@@ -213,7 +220,8 @@ if __name__ == '__main__':
     parser.add_argument('--case', type=int, default=4)
     parser.add_argument('--center', type=float, nargs=2, required=True, metavar=('U', 'V'))
     parser.add_argument('--size', type=int, default=96)
+    parser.add_argument('--render-size', type=int, help='trace this many pixels per side in the same photo crop')
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
-    run(args.batch_report, args.case, args.output, args.center, args.size)
+    run(args.batch_report, args.case, args.output, args.center, args.size, render_size=args.render_size)
     print(Path(args.output) / 'preview.png')

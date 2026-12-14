@@ -106,6 +106,8 @@ L'option `--preview-maps` écrit une planche `preview.png`, la couverture des pi
 
 Le lecteur CPU rend le recadrage à la résolution demandée par tuiles. Il écarte d'une tuile les splats dont le rectangle tangent projeté ne peut pas la toucher. Le test compare les pixels RGB et les comptages au rendu en une passe à 0° et à 15°, avec une tolérance de 10⁻⁶ pour l'alpha flottant. Pour un futur lecteur GPU, comparer le rendu projectif, l'approximation affine, l'alpha et les échantillons rejetés sur le même paquet. Une couleur par splat dans le chemin gsplat sert de référence pour cette comparaison.
 
+La planche affiche les pixels rendus à leur taille réelle. `--size 192 --render-size 384` garde la même fenêtre de 192 pixels dans la photo et trace un rendu de 384 pixels par côté avec la caméra redimensionnée. Cette option affine l'affichage du zoom à partir des mêmes données photo et du même paquet SPTEX.
+
 #### Suite de la qualification
 
 1. **Pilote réel.** Produire un rapport par candidat sur les artefacts 9E existants. Examiner silhouette, visage et plis sur leurs pixels d'origine. Vérifier le nombre de lignes scellées, les tailles de raster, les pixels non documentés et les empreintes proches des frontières. Conserver les hypothèses de caméra propres à chaque candidat.
