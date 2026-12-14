@@ -9,13 +9,57 @@
 - PR #7 : précision explicite des normales, contrôles et mémoire ; 5B FP32 offload des normales non implémenté.
 - PR #8 : export direct SAPIENS XYZ FP32 / DP2 Z+K depuis contextes scellés sans PLY SHARP. Sur un pilote réel : 1 000 382 et 1 105 163 GS, intersection UV de 983 646. Les supports appariés ne sont pas un recalage 3D.
 - PR #9 : comparaison des quatre PLY en ortho et mesures de covariance, rugosité et support. Essai réel réussi sur ce pilote ; SAPIENS visuellement plus régulier, DP2 parfois plus détaillé mais bruit possible. Ni exactitude ni classement universel établis. La translation d'affichage échoue au gate (médiane 19,43 px, P95 79,89 px). B2 non conservatif ; pas de fusion directe.
-- PR #10 : normales robustes multiscale facultatives, centres, valeurs propres des covariances, RGB, opacité et support préservés. Merge 4a66438a4b9d0d084e61c7da098c58ea0554ffd9 ; [CI CPU réussie](https://github.com/ifanjuang/AnatomyProject/actions/runs/48844341453). Le rendu réel des candidats robustes n'a pas encore été vérifié.
+- PR #10 : normales robustes multiscale facultatives, centres, valeurs propres des covariances, RGB, opacité et support préservés. Merge 4a66438a4b9d0d084e61c7da098c58ea0554ffd9 ; [CI CPU réussie](https://github.com/ifanjuang/AnatomyProject/actions/runs/48844341453). Le rendu réel des candidats robustes a terminé le 14 décembre (voir résultats ci-dessous) ; inspection qualitative des images encore à effectuer.
 - Transport mono/multifaces synthétique historiquement validé, pas de liaison anatomique réelle qualifiée. Les données personnelles restent hors Git.
+
+## Résultats de la campagne du 14 décembre 2026
+
+Rapports utilisateur examinés ; données, images, PLY, NPZ et chemins personnels non publiés. Pas de nouvelle exécution CUDA par l'assistant.
+
+### Raffinement géométrique N0/N1
+Audit natif complet, 7 angles par variante, gsplat 1.5.3, résolution de rendu 948 × 1580. 983 646 UV communes. Les deux candidats robustes conservent les centres, les valeurs propres des covariances, le nombre de lignes, le support, RGB et opacité selon les contrôles du rapport. Les rotations peuvent modifier l'empreinte projetée ; égalité d'aire alpha n'est pas égalité pixel à pixel.
+
+| Mesure (médiane) | SAPIENS natif | SAPIENS robuste | DP2 natif | DP2 robuste |
+|---|---:|---:|---:|---:|
+| GS modifiés | — | 94 699 / 1 000 382 (9,47 %) | — | 64 487 / 1 105 163 (5,84 %) |
+| Angle voisin X (°) | 4,090 | 3,650 | 4,333 | 4,311 |
+| Angle voisin Y (°) | 4,002 | 3,571 | 4,367 | 4,336 |
+| Résidu chord-normal X / espacement | 0,018718 | 0,016882 | 0,106028 | 0,106081 |
+| Résidu chord-normal Y / espacement | 0,018420 | 0,016535 | 0,320120 | 0,320069 |
+
+Écart maximal de décompte alpha > 0,5 : 2 pixels SAPIENS, 7 pixels DP2 sur les sept angles. Cela ne démontre ni l'absence de déplacement de bord individuel ni une amélioration perceptive. Résidu et angle locaux ne constituent pas une mesure de vérité géométrique. N1 est un candidat facultatif intéressant pour SAPIENS (gain de ~10 % sur les indicateurs médians), sans promotion par défaut avant revue RGB/gris. Gain DP2 négligeable ; garder N0 comme référence. Rayon 1/2 dominant pour SAPIENS, rayon 8 pour une partie des corrections DP2. Ne pas élargir les gates pour augmenter artificiellement les corrections.
+
+### Caméra : diagnostics terminés, pas de fusion autorisée
+Trois rapports complets : deux séries de cinq pilotes (1B et 5B BF16 identifiées par correspondance avec les diagnostics historiques) et un pilote 5B FP32. Comptage des gates de cohérence projective sur tuiles retenues, mêmes données d'entrée par essai :
+
+| Hypothèse | 1B BF16 | 5B BF16 | 5B FP32 |
+|---|---:|---:|---:|
+| XYZ bruts, K référence | 0/5 | 0/5 | 0/1 |
+| Translation | 0/5 | 2/5 | 0/1 |
+| Rotation + translation, K fixe | 2/5 | 2/5 | 0/1 |
+| Focale seule, XYZ fixes | 0/5 | 0/5 | 0/1 |
+| Focale + point principal, XYZ fixes | 5/5 | 5/5 | 1/1 |
+| fx/fy indépendants + point principal | 5/5 | 5/5 | 1/1 |
+
+Pilote FP32 : translation 19,43/79,89 px (médiane/P95) ; rigide 16,18/58,50 px ; focale+centre 4,78/11,33 px ; quatre intrinsics 4,73/10,86 px. K de référence f=1397,24 px ; hypothèse native ajustée f=2899,72 px, cx=665,03, cy=903,40. Le modèle à trois paramètres est le premier comparateur à retenir, sans promotion automatique. Conserver XYZ natifs et K par fournisseur ; aucune déformation B2. Le holdout spatial appartient à la même photo ; un K ajusté sur un pointmap prouve seulement sa cohérence projective interne. DP2 a reçu sa focale en entrée ; ce n'est pas une calibration indépendante. Le gate inter-source reste ouvert.
+
+### Normales directes : les deux inférences réussies
+Même contexte RGB, même raster, Transformers 5.24.1. Résolution native 768 × 1024, export 1049 × 1748, aucun détail indépendant créé par le redimensionnement.
+
+| Modèle | Révision | Précision | Paramètres Gio | Pic VRAM allouée Gio |
+|---|---|---|---:|---:|
+| SAPIENS2 normal 1B | 3480505c6690732dfdc91e7078213dba14844ab3 | FP32 | 5,73 | 7,81 |
+| SAPIENS2 normal 5B | 898f7c3a0273d3132028789d242257a0aa87314e | BF16 | 9,90 | 12,90 |
+
+Post-traitement FP32 dans les deux cas, retours 0, evidence_ready. Le premier essai 5B interrompu pendant le téléchargement est conservé comme échec historique, supersédé par l'essai local réussi ; aucun échec d'inférence 5B final. Le rapport 1B reçu deux fois est un doublon exact. Les axes identité sont une hypothèse non qualifiée. Ces deux configurations changent simultanément taille du modèle et précision ; ne pas en déduire un effet isolé du BF16 ou un classement de fidélité.
+
+### Décision
+Campagne caméra terminée, exécution réelle N1 et inférences directes terminées sur un pilote. Conserver les références indépendantes N0, N1 optionnel SAPIENS, DP2 N0 ; les normales prédites restent des observations séparées. Il manque la comparaison effective des normales directes sur support commun (et repère/signe), la revue des images N0/N1 et le rapport complet de régression Windows. Réutiliser les NPZ et rapports existants, sans nouvelle inférence. Ne pas publier de tag de clôture tant que ces contrôles de socle ne sont pas examinés. Les flags de qualification restent false.
 
 ## Dernière campagne pour figer le socle natif 9E
 
-1. **Non-régression de la représentation** : relancer le comparateur PR #10 sur les PLY déjà calculés, avec --refine-normals --render et le même rapport d'alignement scellé, dans un nouveau dossier. Comparer N0/N1 RGB, gris, alpha et silhouettes, nombre de lignes, résidus, distribution des changements et radii. Vérifier préservation exacte des champs non rotationnels. Rejeter les orientations si dégradation ; conserver N0 si le gain n'est pas démontré. Pas besoin de nouvelle inférence.
-2. **Caméra et précision** : exploiter les diagnostics --camera-hypotheses sur les données existantes. Compléter le contrôle de précision sur les autres pilotes seulement si requis pour trancher la politique de précision. Aucun classement global sur un cas. Chaque source incompatible reste native, non fusionnée. L'identifiabilité de K et l'échelle physique exigent preuves indépendantes. Ne pas forcer de B2 ou ARAP pour passer un gate.
+1. **Non-régression de la représentation** : le comparateur PR #10 a terminé sur les PLY déjà calculés avec --refine-normals --render. Réutiliser les images et rapports existants. Comparer N0/N1 RGB, gris, alpha et silhouettes, nombre de lignes, résidus, distribution des changements et radii. Vérifier préservation exacte des champs non rotationnels. Rejeter les orientations si dégradation ; conserver N0 si le gain n'est pas démontré. Pas besoin de nouvelle inférence.
+2. **Caméra et précision** : diagnostics --camera-hypotheses terminés et interprétés. Comparer les normales directes déjà calculées, par exemple via Sharp2-9E-visual-ortho.py --normal-report (un rapport à la fois, mêmes supports ; angle de plan non signé, ne valide pas le signe). Compléter le contrôle de précision sur les autres pilotes seulement si requis pour trancher la politique de précision. Aucun classement global sur un cas. Chaque source incompatible reste native, non fusionnée. L'identifiabilité de K et l'échelle physique exigent preuves indépendantes. Ne pas forcer de B2 ou ARAP pour passer un gate.
 3. **Suite de régression Windows** : exécuter la suite CPU complète du moteur importé avec le worker legacy existant, sans upgrade. Archiver résumé, commit, version et skips motivés ; ne pas extrapoler CI ciblée ou résultats historiques. Vérifier également l'absence de changement du chemin SHARP stable.
 4. **Bilan de qualification** : documenter résultats de la campagne, candidats retenus et rejets ; conserver une référence native immuable. Si ces contrôles passent, figer une pré-release 9E de développement natif, explicitement non qualifiée anatomiquement. Pas de modification du tag v0.1.0-9e.1.
 
