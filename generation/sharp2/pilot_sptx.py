@@ -4,7 +4,6 @@ import argparse
 import json
 from pathlib import Path
 import shutil
-from tempfile import TemporaryDirectory
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -110,6 +109,8 @@ def render_patch(data, mapping, rgba, depth, K, size, view, *, max_pairs=8_000_0
 
 def run(batch_report, case_number, destination, center, size=96, *, render_size=None):
     render_size = size if render_size is None else render_size
+    if not 16 <= size <= 192:
+        raise ValueError('CPU pilot crop size must be 16 to 192 pixels')
     if not size <= render_size <= 512:
         raise ValueError('render size must be at least the photo crop size and at most 512 pixels')
     batch_report = Path(batch_report).resolve(strict=True)
@@ -139,8 +140,6 @@ def run(batch_report, case_number, destination, center, size=96, *, render_size=
     kp, A = photo_camera(K, (gh, gw), (ph, pw))
     box = crop_box(pw, ph, *center, size)
     x0, y0, x1, y1 = box
-    if not 16 <= size <= 192:
-        raise ValueError('CPU pilot crop size must be 16 to 192 pixels')
     yy, xx = np.ogrid[:gh, :gw]
     # The chosen patch is explicit support, not a subject segmentation mask.
     core = ((xx >= A[0, 0] * (x0 - size) + A[0, 2]) & (xx < A[0, 0] * (x1 + size) + A[0, 2])
@@ -160,9 +159,11 @@ def run(batch_report, case_number, destination, center, size=96, *, render_size=
     data = geometry(v[ids])
     mapping = mappings(data, K, (gh, gw), (ph, pw))
     support = native_support(depth, core, A, (ph, pw))
-    with staged_dataset(out) as stage, TemporaryDirectory() as temp:
+    with staged_dataset(out) as stage:
         stage.mkdir()
-        inputs = Path(temp)
+        # Scratch copy of the photo stays beside the destination, never in %TEMP%.
+        inputs = stage.parent / 'inputs'
+        inputs.mkdir()
         write(inputs / 'surface.ply', v[ids][list(REQUIRED)])
         shutil.copyfile(photo_path, inputs / 'photo.png')
         np.savez_compressed(inputs / 'support.npz', depth=depth, core=core, native_core=support)

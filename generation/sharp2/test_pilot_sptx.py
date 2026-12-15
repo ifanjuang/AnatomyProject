@@ -104,3 +104,12 @@ def test_texture_share_excludes_fallback_color():
     assert images['alpha'].any() and not images['texture_share'].any()
     assert report['exact_texture_samples'] == 0
     np.testing.assert_array_equal(images['flat'], images['exact'])
+
+
+def test_crop_size_is_rejected_before_any_input_is_read(tmp_path):
+    import pytest
+
+    for size in (8, 193):
+        with pytest.raises(ValueError, match="16 to 192"):
+            run(tmp_path / "missing.json", 1, tmp_path / "out", (.5, .5), size)
+    assert not (tmp_path / "out").exists()
