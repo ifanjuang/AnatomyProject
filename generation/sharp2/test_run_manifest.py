@@ -82,6 +82,8 @@ def test_notes_flag_unverified_combinations_and_x2():
     (lambda m: m['enlargement'].update(factor=3), 'factor'),
     (lambda m: m['enlargement'].update(method='kandinsky_imagesr_2_creativity0'), 'base method'),
     (lambda m: m['enlargement'].update(method='unknown-model'), 'base method'),
+    (lambda m: m['enlargement'].update(method='refstar'), 'base method'),
+    (lambda m: m['enlargement'].update(method='freeuv'), 'base method'),
     (lambda m: m['enlargement']['detail'].update(strength=0.9), 'strength'),
     (lambda m: m['enlargement']['detail'].update(strength=0), 'strength'),
     (lambda m: m['enlargement']['detail'].update(strength=True), 'strength'),

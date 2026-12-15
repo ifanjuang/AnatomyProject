@@ -114,7 +114,7 @@ def resolve(manifest, status=None, root=ROOT):
         enl = manifest.get('enlargement', {})
         method = enl.get('method', 'lanczos')
         factor = enl.get('factor', 4)
-        _require(method in status['enlargement'] and status['enlargement'][method]['role'] != 'generative_detail',
+        _require(method in status['enlargement'] and status['enlargement'][method]['role'] in ('baseline', 'base_regression'),
                  'enlargement.method must be a known base method')
         _require(type(factor) is int and factor in (2, 4), 'enlargement.factor must be 2 or 4')
         if factor == 2:
