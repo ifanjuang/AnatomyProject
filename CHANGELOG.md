@@ -14,4 +14,5 @@
 
 ## Unreleased — diagnostics 9F
 - Diagnostic `observation_mask.py` : masque des trous et des zones vues en rasant pour une vue tournée ; il ne valide ni géométrie ni vue indépendante.
+- Worker legacy propre à AnatomyProject (`setup.ps1 -WorkerProfile legacy`, sans migration de version) : même environnement validé que l'ancienne installation Sharp2, qui n'est plus requise. Suite complète 1 160 réussites avec GPU, 1 134 sans, 8 tests racine ; voir `docs/9E_CLOSURE.md`. `.sharp2-worker-local.json` est ignoré par git et pytest ignore `sources/`.
 - Direct GS : option `--max-stretch` (défaut 4, inchangé) pour le plafond d'étirement des empreintes en échantillonnage surface / surface-native. Un plafond plus haut réduit les fissures aux angles rasants mais peut créer des traînées dans les zones non observées ; aucune qualification géométrique ni vue indépendante.
