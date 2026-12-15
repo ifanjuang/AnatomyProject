@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "note": "Statuts de qualification des methodes proposees dans un manifeste de run. Ils decrivent des preuves locales limitees, pas une disponibilite d'execution. Statuts: qualified (mesure et couverte par les tests), experimental (mesure partielle, opt-in), unverified (non teste ici), rejected (mis de cote, raison documentee).",
+  "enlargement": {
+    "lanczos": {"status": "qualified", "role": "baseline", "derived": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "Meilleur PSNR/SSIM moyen sur 6 crops de visage a verite connue (x4: 32.56 dB / 0.718); aucun modele teste ne le depasse."},
+    "bicubic": {"status": "qualified", "role": "baseline", "derived": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "Equivalent a Lanczos sur le meme test (32.54 dB / 0.718)."},
+    "4xNomos8kHAT-L-otf": {"status": "experimental", "role": "base_regression", "derived": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "Meilleur modele teste (31.89 dB / 0.708 sur le visage) mais sous Lanczos; debruite; licence CC-BY-4.0 (attribution), licence du jeu d'entrainement non documentee."},
+    "4xFFHQDAT": {"status": "experimental", "role": "base_regression", "derived": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "31.53 dB / 0.701 sur le visage; conservateur; licence du jeu FFHQ non documentee sur la page du modele."},
+    "4xFaceUpDAT": {"status": "experimental", "role": "base_regression", "derived": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "31.32 dB / 0.693 sur le visage; le plus sage sur le tissu de controle."},
+    "4xFaceUpSharpDAT": {"status": "rejected", "role": "base_regression", "derived": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "29.59 dB / 0.615 sur le visage, derive de couleur (+3 bleu) et rendu plastique."},
+    "kandinsky_imagesr_2_creativity0": {"status": "experimental", "role": "generative_detail", "derived": true, "invents_detail": true, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "Invente cils, taches, mèches meme a creativite 0 (28.82 dB / 0.625 sur le visage). Autorise seulement comme couche de detail attenuee via un melange, jamais comme base ni observation."},
+    "honestface": {"status": "rejected", "role": "reference_only", "derived": true, "evidence": "recherche web decembre 2026, non reverifiee", "reason": "Depot sans code ni licence au moment de la lecture."},
+    "refstar": {"status": "rejected", "role": "reference_only", "derived": true, "evidence": "recherche web decembre 2026, non reverifiee", "reason": "Code sans licence; dependances lourdes (SD1.5, Arc2Face, InsightFace, Python 3.9, diffusers 0.23) incompatibles avec le runtime fige."},
+    "avatartex_freeuv": {"status": "rejected", "role": "reference_only", "derived": true, "evidence": "recherche web decembre 2026, non reverifiee", "reason": "Pas de code disponible au moment de la lecture."}
+  },
+  "detail_blend": {
+    "base_plus_attenuated_generative": {"status": "experimental", "base": ["4xNomos8kHAT-L-otf", "4xFFHQDAT", "4xFaceUpDAT", "lanczos"], "detail": ["kandinsky_imagesr_2_creativity0"], "default_strength": 0.25, "max_strength": 0.75, "evidence": "docs/research/SHARP2_REGIONAL_SR.md", "reason": "Force 0.25: -0.1 dB au visage pour un detail environ x2. Une photo a verite connue, une sans verite, pas de LPIPS."}
+  },
+  "outputs": {
+    "gs": {"status": "experimental", "reason": "Chemin existant du depot; aucune porte metrique validee, F_ready reste false."},
+    "mesh": {"status": "experimental", "reason": "Chemins existants du depot; aucune porte metrique validee."},
+    "metahuman": {"status": "unverified", "reason": "Compatibilite UE 5.9 lue sur des pages web (Mesh to MetaHuman accepte une topologie quelconque; From Template exige l'UV MetaHuman standard); rien n'est teste ici."}
+  },
+  "uv": {
+    "mhr": {"status": "experimental", "reason": "UV du chemin MHR deja present dans le depot; atlas HD non qualifie (phase 9H)."},
+    "metahuman": {"status": "unverified", "reason": "UV MetaHuman standard non teste ici; aucune information UDIM trouvee."}
+  }
+}

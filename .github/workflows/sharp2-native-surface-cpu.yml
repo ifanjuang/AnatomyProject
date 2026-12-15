@@ -35,5 +35,5 @@ jobs:
         run: python -m pytest -q test_metric_addition_audit.py test_metric_fusion_export.py test_real_view_fusion.py test_multiview_uv.py
       - name: Validate surface stretch cap, observation mask and SPTEX pilot
         run: python -m pytest -q test_direct_gs.py test_observation_mask.py test_pilot_sptx.py
-      - name: Validate traced regional crops and upscaling recovery metrics
-        run: python -m pytest -q test_region_crops.py
+      - name: Validate traced regional crops, recovery metrics and run manifest
+        run: python -m pytest -q test_region_crops.py test_run_manifest.py
