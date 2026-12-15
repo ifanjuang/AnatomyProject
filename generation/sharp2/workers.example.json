@@ -1,0 +1,4 @@
+{
+  "dat": {"python": "<chemin du python du worker DAT>", "models_dir": "<dossier des fichiers .pth, hors depot>"},
+  "kandinsky": {"python": "<chemin du python du worker Kandinsky>", "model_dir": "<dossier du modele, hors depot>"}
+}

@@ -136,7 +136,8 @@ def resolve(manifest, status=None, root=ROOT):
             items.append(_item('detail_blend', 'base_plus_attenuated_generative', blend_row, allow))
             items.append(_item('detail_method', detail['method'], status['enlargement'][detail['method']], allow))
             blend = dict(method=detail['method'], strength=float(strength))
-        enlargement = dict(method=method, factor=factor, detail=blend, provenance='derived_sr')
+        enlargement = dict(method=method, factor=factor, detail=blend,
+                           provenance='derived_interpolated' if status['enlargement'][method]['role'] == 'baseline' and blend is None else 'derived_sr')
 
     return dict(schema='sharp2.run_plan/1', run_id=manifest['run_id'], outputs=outputs, uv=uv,
                 zoom=dict(enabled=zoom['enabled'], regions=regions if zoom['enabled'] else []),

@@ -143,3 +143,12 @@ def test_registry_default_must_exist(tmp_path):
     (tmp_path / 'method-status.json').write_text(json.dumps(s), encoding='utf-8')
     with pytest.raises(ValueError, match='default'):
         rm.load_status(tmp_path)
+
+
+def test_provenance_follows_the_method_role():
+    m = base(); m['enlargement'] = {'method': 'lanczos', 'factor': 4}
+    assert rm.resolve(m)['enlargement']['provenance'] == 'derived_interpolated'
+    m['enlargement'] = {'method': 'lanczos', 'factor': 4, 'detail': {'method': 'kandinsky_imagesr_2_creativity0'}}
+    assert rm.resolve(m)['enlargement']['provenance'] == 'derived_sr'
+    m['enlargement'] = {'method': '4xFFHQDAT', 'factor': 4}
+    assert rm.resolve(m)['enlargement']['provenance'] == 'derived_sr'

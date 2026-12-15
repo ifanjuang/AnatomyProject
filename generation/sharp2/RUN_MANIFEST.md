@@ -33,3 +33,15 @@ Les modèles d'agrandissement tournent dans leurs workers séparés ; le dépôt
 ```powershell
 python region_crops.py --compose BASE.png DETAIL.png 4xNomos8kHAT-L-otf kandinsky_imagesr_2_creativity0 --out SORTIE_HORS_DEPOT --strength 0.25
 ```
+
+## Exécuteur du plan (`run_plan.py`)
+Exécute un manifeste : recadrages natifs tracés (`observed_native`), couche d'agrandissement, mélange de détail optionnel. Tout est dérivé (`derived_interpolated` pour l'interpolation, `derived_sr` pour les modèles) ; la photo source est seulement lue.
+- **Essai à blanc par défaut** : sans `--execute`, il décrit les étapes et n'écrit rien.
+- **GPU jamais implicite** : les méthodes qui demandent un worker (DAT/HAT, Kandinsky) exigent `--allow-gpu` en plus de `--execute` ; sans cela l'exécuteur s'arrête avant d'écrire quoi que ce soit.
+- **Workers séparés** : le dépôt ne contient que deux scripts génériques (`workers/dat_worker.py`, `workers/kandinsky_worker.py`) lancés en sous-processus dans leurs propres environnements, hors ligne, avec TEMP sur le dossier de sortie. Les chemins des interpréteurs et des modèles vivent dans un fichier local hors dépôt (modèle : `workers.example.json`). Aucun poids dans le dépôt.
+- **Sortie** : un dossier daté neuf par exécution, hors dépôt et hors dossier de la photo ; `run_report.json` avec le plan, le SHA-256 de la source, les transformations directe et inverse de chaque recadrage, l'aller-retour (PSNR, SSIM) de chaque couche, jamais de chemin ni de nom de photo. Les méthodes écartées ou sans opt-in ne sont pas lancées et le rapport le dit.
+- **Vérifié** : 11 tests CPU, dont le chemin complet avec de faux workers (aucun modèle chargé) ; un essai réel en CPU (Lanczos x2, deux régions d'une photo réelle). **Non vérifié** : les deux scripts de worker n'ont pas encore tourné dans leurs vrais environnements GPU depuis l'exécuteur (seule leur syntaxe est testée) ; l'aller-retour reste nécessaire mais pas suffisant.
+
+```powershell
+python run_plan.py MANIFEST.json --execute --source PHOTO --out DOSSIER_HORS_DEPOT [--workers workers.json --allow-gpu]
+```
