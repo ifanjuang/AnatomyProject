@@ -213,10 +213,52 @@ def enlarge(source, out, region, factor=4, method='lanczos'):
     return report
 
 
+def blend_detail(base, detail, strength, sigma=3.0):
+    """base + strength * high-pass(detail). Same-size RGB uint8 arrays; strength 0 returns base."""
+    if base.shape != detail.shape or base.ndim != 3 or base.shape[2] != 3:
+        raise ValueError('base and detail must be RGB images of the same size')
+    if not 0 <= strength <= 1 or sigma <= 0:
+        raise ValueError('strength must be in [0, 1] and sigma positive')
+    d = detail.astype(np.float32)
+    high = d - cv2.GaussianBlur(d, (0, 0), sigma)
+    return np.clip(base.astype(np.float32) + strength * high, 0, 255).round().astype(np.uint8)
+
+
+def compose_detail(base_path, detail_path, out, base_method, detail_method, strength=None, sigma=3.0, root=None):
+    """Compose an externally produced base enlargement and generative detail layer (derived_sr).
+
+    The SR models run in separate workers; this only combines their PNG outputs after checking
+    both methods and the strength against method-status.json. The result is a derived layer,
+    never an observation, and the report records input hashes, method names and strength only.
+    """
+    import run_manifest
+    status = run_manifest.load_status(root) if root else run_manifest.load_status()
+    rows = status['enlargement']
+    blend = status['detail_blend']['base_plus_attenuated_generative']
+    if base_method not in blend['base'] or detail_method not in blend['detail']:
+        raise ValueError('methods are not an allowed base/detail pair')
+    for m in (base_method, detail_method):
+        if rows[m]['status'] == 'rejected':
+            raise ValueError(f'method set aside: {m}')
+    strength = blend['default_strength'] if strength is None else strength
+    if not 0 < strength <= blend['max_strength']:
+        raise ValueError(f"strength must be in (0, {blend['max_strength']}]")
+    out = check_output(out, base_path)
+    base, detail = read_rgb(base_path), read_rgb(detail_path)
+    result = blend_detail(base, detail, strength, sigma)
+    out.mkdir(parents=True, exist_ok=False)
+    write_png(out / 'blend.png', result)
+    report = dict(schema=SCHEMA, kind='derived_sr', base_method=base_method, detail_method=detail_method,
+                  strength=float(strength), sigma=float(sigma), size=list(result.shape[:2]),
+                  base_sha256=sha256(base_path), detail_sha256=sha256(detail_path),
+                  note='derived layer, not an observation; generative detail may redraw real features')
+    (out / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
+    return report
+
 if __name__ == '__main__':
     import argparse
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source', required=True)
+    p.add_argument('--source')
     p.add_argument('--out', required=True)
     p.add_argument('--tile', type=int, default=512)
     p.add_argument('--count', type=int, default=8)
@@ -224,9 +266,18 @@ if __name__ == '__main__':
     p.add_argument('--jpeg-quality', type=int)
     p.add_argument('--region', type=int, nargs=3, action='append', metavar=('X0', 'Y0', 'SIZE'),
                    help='manual square crop in native pixels; repeatable; replaces automatic ranking')
+    p.add_argument('--compose', nargs=4, metavar=('BASE_PNG', 'DETAIL_PNG', 'BASE_METHOD', 'DETAIL_METHOD'),
+                   help='compose a base enlargement and a generative detail layer (needs --out, optional --strength)')
+    p.add_argument('--strength', type=float)
     p.add_argument('--enlarge', type=int, metavar='FACTOR',
                    help='enlarge the single --region by FACTOR with Lanczos (no truth available)')
     a = p.parse_args()
+    if not a.compose and not a.source:
+        p.error('--source is required')
+    if a.compose:
+        r = compose_detail(a.compose[0], a.compose[1], a.out, a.compose[2], a.compose[3], a.strength)
+        print('blend strength', r['strength'], r['size'])
+        raise SystemExit(0)
     if a.enlarge:
         if not a.region or len(a.region) != 1:
             p.error('--enlarge needs exactly one --region')

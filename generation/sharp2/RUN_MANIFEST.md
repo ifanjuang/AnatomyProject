@@ -26,3 +26,10 @@ Une méthode générative ne peut jamais être `qualified` comme base : elle n'e
 - facteur 2 : seul le facteur 4 a été mesuré.
 
 Usage : `python run_manifest.py run-manifest.example.json`. Étapes suivantes (non faites) : brancher le plan sur les runners existants, sans activer 9F.
+
+## Composition du détail dérivé (`region_crops.py --compose`)
+Les modèles d'agrandissement tournent dans leurs workers séparés ; le dépôt ne fait que composer leurs sorties PNG : `base + force × passe-haut(détail)` (gaussienne σ = 3 px de sortie). `compose_detail` refuse les paires de méthodes absentes du registre, les méthodes écartées, une force hors `(0, 0.75]` et toute sortie dans le dépôt ou dans le dossier de la base. Le rapport (`kind: derived_sr`) ne contient que les SHA-256 des deux entrées, les noms de méthodes, la force et σ, jamais de chemin. Vérifié : sur les 6 crops de visage à vérité connue, la fonction reproduit à l'identique l'essai local (force 0,25 : 31,78 dB / 0,705). Ce n'est pas une observation : le détail génératif peut redessiner un trait réel.
+
+```powershell
+python region_crops.py --compose BASE.png DETAIL.png 4xNomos8kHAT-L-otf kandinsky_imagesr_2_creativity0 --out SORTIE_HORS_DEPOT --strength 0.25
+```

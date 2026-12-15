@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -117,3 +120,72 @@ def test_run_writes_report_outside_repo_and_refuses_repo_output(tmp_path):
         rc.run(src, tmp_path / 'out', tile=64, count=1)
     with pytest.raises(ValueError):
         rc.run(src, rc.Path(rc.__file__).parent / 'x', tile=64, count=1)
+
+
+def _png(path, arr):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rc.write_png(path, arr)
+    assert path.is_file()
+    return path
+
+
+def test_blend_detail_strength_zero_is_identity_and_adds_only_high_frequency():
+    base = smooth(64)
+    detail = (base.astype(int) + np.random.default_rng(0).integers(-20, 20, base.shape)).clip(0, 255).astype(np.uint8)
+    assert np.array_equal(rc.blend_detail(base, detail, 0.0), base)
+    out = rc.blend_detail(base, detail, 0.5)
+    assert out.dtype == np.uint8 and out.shape == base.shape and not np.array_equal(out, base)
+    # a flat detail layer has no high frequency, so the base is unchanged
+    flat = np.full_like(base, 128)
+    assert np.array_equal(rc.blend_detail(base, flat, 0.75), base)
+    # stronger weight moves the result further from the base
+    d1 = np.abs(rc.blend_detail(base, detail, 0.25).astype(int) - base).mean()
+    d2 = np.abs(rc.blend_detail(base, detail, 0.75).astype(int) - base).mean()
+    assert d2 > d1 > 0
+
+
+def test_blend_detail_refuses_bad_inputs():
+    a = smooth(32)
+    with pytest.raises(ValueError):
+        rc.blend_detail(a, smooth(48), 0.25)
+    with pytest.raises(ValueError):
+        rc.blend_detail(a, a, 1.5)
+    with pytest.raises(ValueError):
+        rc.blend_detail(a, a, 0.25, sigma=0)
+    with pytest.raises(ValueError):
+        rc.blend_detail(a[..., 0], a[..., 0], 0.25)
+
+
+def test_compose_detail_writes_traced_derived_report_outside_repo(tmp_path):
+    base = _png(tmp_path / 'in' / 'base.png', smooth(64))
+    detail = _png(tmp_path / 'in' / 'detail.png', np.flipud(smooth(64)).copy())
+    r = rc.compose_detail(base, detail, tmp_path / 'out', '4xNomos8kHAT-L-otf', 'kandinsky_imagesr_2_creativity0')
+    assert r['kind'] == 'derived_sr' and r['strength'] == 0.25 and r['size'] == [64, 64]
+    assert r['base_sha256'] == rc.sha256(base) and r['detail_sha256'] == rc.sha256(detail)
+    saved = json.loads((tmp_path / 'out' / 'report.json').read_text(encoding='utf-8'))
+    assert saved == r and (tmp_path / 'out' / 'blend.png').is_file()
+    assert str(tmp_path) not in json.dumps(saved)  # no local path in the report
+
+
+@pytest.mark.parametrize('base_m,detail_m,strength,match', [
+    ('4xFaceUpSharpDAT', 'kandinsky_imagesr_2_creativity0', None, 'allowed'),
+    ('kandinsky_imagesr_2_creativity0', 'kandinsky_imagesr_2_creativity0', None, 'allowed'),
+    ('4xNomos8kHAT-L-otf', '4xFFHQDAT', None, 'allowed'),
+    ('4xNomos8kHAT-L-otf', 'kandinsky_imagesr_2_creativity0', 0.9, 'strength'),
+    ('4xNomos8kHAT-L-otf', 'kandinsky_imagesr_2_creativity0', 0, 'strength'),
+])
+def test_compose_detail_refuses_unlisted_methods_and_strengths(tmp_path, base_m, detail_m, strength, match):
+    a = _png(tmp_path / 'in' / 'a.png', smooth(32))
+    with pytest.raises(ValueError, match=match):
+        rc.compose_detail(a, a, tmp_path / 'out', base_m, detail_m, strength)
+    assert not (tmp_path / 'out').exists()
+
+
+def test_compose_detail_refuses_repo_and_source_folder_outputs(tmp_path):
+    a = _png(tmp_path / 'in' / 'a.png', smooth(32))
+    with pytest.raises(ValueError):
+        rc.compose_detail(a, a, tmp_path / 'in', '4xNomos8kHAT-L-otf', 'kandinsky_imagesr_2_creativity0')
+    repo = Path(rc.__file__).resolve().parents[2]
+    with pytest.raises(ValueError):
+        rc.compose_detail(a, a, repo / 'blend_out', '4xNomos8kHAT-L-otf', 'kandinsky_imagesr_2_creativity0')
+    assert not (repo / 'blend_out').exists()
