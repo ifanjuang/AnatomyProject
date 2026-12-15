@@ -148,3 +148,18 @@ Le V **décroît** quand on monte : origine **en haut** (rangée = V × hauteur)
 Mise en œuvre : `uv1_contract.make_template(..., v_origin=)` déclare l'origine ; `lookup_v_origin` la lit dans `uv1-template-conventions.json` (clé : famille, LOD, digests de topologie et d'UV ; absent = non qualifié, jamais deviné) ; `to_bake_uv` retourne le V dans sa tuile avant `observed_uv_bake`, qui attend un V montant. Une origine non déclarée est refusée.
 
 Limites : mesure sur un seul rig de repos et une seule estimation ; la symétrie gauche/droite n'est pas contrôlée ; la qualification vaut pour ces deux templates identifiés par digest, pas pour d'autres. Les quatre drapeaux restent faux.
+
+### 15 décembre 2026 : symétrie gauche/droite de l'atlas (MHR LOD1)
+
+Côté des sommets d'après les poids de skinning (joints `l_*` / `r_*`, 5 307 sommets dominants de chaque côté). Le MHR est le rig d'un sujet vu de face : **+x au repos = gauche du sujet**.
+
+| Contrôle | Résultat |
+|---|---|
+| Symétrie du maillage de repos (x → −x) | distance médiane 0,000, p99 0,007, max 0,051 (hauteur 172,7) ; les 5 307 sommets gauches ont un partenaire |
+| UV des paires miroir | même V (écart médian 0,0000) ; le sommet gauche a le plus grand U dans 84,2 % des paires |
+| Maillage estimé de la photo assise (sujet de face) | sommets gauches à x image moyen 2 580 px, droits à 2 415 px : estimation non inversée |
+| Atlas observé | texels gauches à la colonne moyenne 1 599/2 048, droits à 1 113 : le côté gauche du sujet est dans la moitié droite de l'atlas |
+
+Lecture : l'atlas n'est pas inversé ; les deux moitiés sont des îlots miroir (même V, U opposé), et la cuisson n'a pas pu les échanger puisqu'elle passe par les coordonnées barycentriques de chaque triangle. Consigné dans `uv1-template-conventions.json`.
+
+Limites : écart image de seulement 165 px (pose assise, bras et jambes mêlés) : le signe est cohérent mais l'écart n'est pas une mesure fine ; le LOD0 n'a pas été mesuré séparément ; la distinction gauche/droite du sujet s'appuie sur le nom des joints du rig et sur un visage vu de face, pas sur une vérité terrain indépendante. Les quatre drapeaux restent faux.
