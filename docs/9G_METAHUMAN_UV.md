@@ -99,3 +99,22 @@ Faits mesurés :
 - `uv1_contract.compatible` refuse de confondre LOD0 et LOD1 (identifiant, LOD, topologie et UV différents). Un passage LOD1 vers LOD0 passera par `tools/mhr_LOD_conversion/lod1_to_lod0_mapping.npz` de MHR, à qualifier.
 
 Ne prouve pas : la justesse d'une estimation sur photo, la visibilité ni la texture. Les quatre drapeaux restent faux.
+
+### 15 décembre 2026 : premier essai GPU de SAM-3D-Body (photo assise, une seule personne)
+
+Worker `generation/sharp2/workers/sam3d_worker.py` (environnement isolé, hors ligne, sans Detectron2/MoGe/SAM3, boîte englobante fournie à la main et vérifiée à l'œil). Image lue orientée EXIF (4160 × 6240). Deux runs dans un seul chargement du modèle, sur une photo locale (objectif 35 mm, équivalent 53 mm d'après l'EXIF, orientation 8).
+
+| Hypothèse de caméra | focale (px) | profondeur du maillage | bbox du maillage projeté |
+|---|---|---|---|
+| EXIF 53 mm équivalent (53/36 × 6240) | 9 187 | 2,08 à 2,78 m | 620,1775 → 4023,6118 |
+| défaut du modèle (diagonale de l'image) | 7 500 | 1,64 à 2,35 m | 625,1782 → 4039,6124 |
+
+Faits : un corps trouvé par run ; 18 439 sommets (LOD1) ; 100 % des sommets projetés dans l'image ; projection superposée à la photo : tête, torse, bras, jambes et pose assise suivent la photo (contrôle visuel). **La focale et la profondeur se compensent** : les deux hypothèses donnent des silhouettes presque identiques (écart de bbox inférieur à 20 px) pour des profondeurs différentes de 0,4 m ; une seule photo ne détermine donc pas la focale.
+
+Constats et limites :
+
+- Le maillage est celui d'un corps sans vêtement ; la chemise ample dépasse ou est en retrait par endroits, ce n'est pas une erreur de pose.
+- Le chargement signale des clés absentes du checkpoint (`mask_token`, correctifs et expressions MHR, `hand_pose_comps_ori`) : comportement amont avec `strict=False`, à vérifier avant d'interpréter les mains et le visage.
+- Aucune métrique indépendante (silhouette, repères) n'est calculée : seul le contrôle visuel a été fait. `metric_validated` et les trois autres drapeaux restent faux.
+- `torch.hub` télécharge la branche flottante `main` de DINOv3 dans `C:` : le worker doit être lancé avec `TORCH_HOME` sur Q: et un cache pré-rempli à un SHA figé (`6876159a11b4df116f30f667f8c9888617df0751`). Une exécution non protégée avait créé un cache sur `C:` ; il a été supprimé.
+- Dépendance ajoutée au worker : `termcolor` 3.4.0 (requise par le `hubconf` de DINOv3).
