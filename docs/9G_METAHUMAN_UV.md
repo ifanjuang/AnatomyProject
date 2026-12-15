@@ -74,3 +74,15 @@ Lecture directe des dépôts et pages de projet ; rien n'a été exécuté ici e
 - NERVFace : dépôt vide (README seul) ; TOPOS : voir ci-dessus.
 Tous restent `derived` : le contenu généré pour les zones non vues n'est jamais une observation. Statuts dans `generation/sharp2/method-status.json`.
 - KeenTools (lu le 15 décembre 2026, rien exécuté) : **FaceBuilder** (Blender, Nuke, Houdini ; abonnement par application) ajuste un modèle de tête sur des photos puis projette les photos ; l'option d'UV « mh » exporte une texture alignée sur l'UV MetaHuman (taille 1024 dans un guide plus ancien, version 2026 non vérifiée). Sa texture vient de pixels observés, ce qui en fait un intermédiaire intéressant pour la sortie `metahuman`. **KeenFace** (keenface.ai) est un service en ligne (Studio et API REST) : maillage MetaHuman avec cou et épaules, cartes 4K base color/normal/roughness/specular, export MetaHuman ZIP, blendshapes ARKit, mode Scan depuis des photos. Les photos partent chez un tiers : écarté par la règle « local uniquement, aucune API externe » (décision du 15 décembre 2026).
+
+### 15 décembre 2026 : premier audit G-UV sur un template réel (MHR v1.2.2, LOD0)
+
+Téléchargé hors dépôt (code à la révision `eaa6b64`, assets `common` et `lod0`, tailles et SHA-256 vérifiés contre `mhr-assets-v1.json`), rien installé ni exécuté, runtime legacy intact. `uv1_contract` (CPU) sur `lod0.npz` :
+
+- 73 639 sommets, 147 274 triangles, UV par coin (`texcoords` 75 666 × 2 et `texcoord_faces`), UV dans [0,0029 ; 0,9968], une seule tuile.
+- 2 014 sommets de couture ; 19 944 triangles (13,5 %) d'orientation UV minoritaire (îlots retournés, à comprendre avant tout transfert).
+- Audit de chevauchement à 2048² : 0 texel couvert par deux faces ; 3 871 292 texels couverts.
+- Aller-retour face↔UV avec damier (1 point intérieur par face) : 140 009 résolus sur 147 274, tous sur la bonne face, erreur barycentrique maximale 6e-13 ; 7 265 `unresolved` (triangles plus petits que la trame de 2048², jamais devinés).
+- Digests : topologie `06146c6a…`, UV `6de82231…`.
+
+**Ce que cela prouve** : cohérence combinatoire et UV du template. **Ne prouve pas** : ajustement morphologique, visibilité, qualité de texture ; aucune photo n'est alignée sur ce template, `validated` et les quatre drapeaux restent faux. Le jeu `lod0.npz` fait 2,76 Go décompressé.

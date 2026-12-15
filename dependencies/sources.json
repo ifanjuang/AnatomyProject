@@ -116,8 +116,8 @@
     {
       "id": "mhr",
       "url": "https://github.com/facebookresearch/MHR.git",
-      "revision": null,
-      "role": "canonical body model; review assets/license"
+      "revision": "eaa6b64da221e15cded4d0141bd85870beb5969d",
+      "role": "canonical body model (v1.2.2, Apache-2.0); assets common + lod0 downloaded locally outside the repo, sha256 checked against mhr-assets-v1.json; not installed"
     },
     {
       "id": "realdenseface",
