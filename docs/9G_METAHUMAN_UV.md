@@ -86,3 +86,16 @@ Téléchargé hors dépôt (code à la révision `eaa6b64`, assets `common` et `
 - Digests : topologie `06146c6a…`, UV `6de82231…`.
 
 **Ce que cela prouve** : cohérence combinatoire et UV du template. **Ne prouve pas** : ajustement morphologique, visibilité, qualité de texture ; aucune photo n'est alignée sur ce template, `validated` et les quatre drapeaux restent faux. Le jeu `lod0.npz` fait 2,76 Go décompressé.
+
+### 15 décembre 2026 : worker SAM-3D-Body installé (hors dépôt) et audit du template LOD1
+
+Poids `facebook/sam-3d-body-dinov3` (`model.ckpt` 2 109 129 346 octets, `mhr_model.pt` 696 110 248 octets) téléchargés hors dépôt, SHA-256 identiques à ceux publiés par Hugging Face ; code à `b5c765a`. Worker isolé : Python 3.11.17, torch 2.7.1+cu128, torchvision 0.22.1+cu128, sans Detectron2, MoGe ni SAM3 ; le runtime legacy est inchangé. Le worker importe `sam_3d_body` et charge le MHR TorchScript en CPU ; **aucune inférence du modèle n'a été lancée**.
+
+Faits mesurés :
+
+- `process_one_image` accepte des boîtes (`bboxes`) et des intrinsèques (`cam_int`) : notre caméra peut remplacer la focale estimée, qui reste une hypothèse.
+- Avec `MOMENTUM_ENABLED` défini, le MHR est chargé en TorchScript (sans pymomentum). Ce MHR est en **LOD1** : 18 439 sommets, 36 874 faces, 19 455 coordonnées UV, et non le LOD0 (73 639 sommets) audité plus haut.
+- Audit G-UV du LOD1 (2048²) : 0 texel couvert par deux faces ; 1 003 sommets de couture ; 4 986 faces d'orientation UV minoritaire ; aller-retour face↔UV : 73 138 résolus sur 73 748 points, tous sur la bonne face, erreur barycentrique maximale 4e-13. Digests : topologie `28ce2252…`, UV `8d5ce56e…`.
+- `uv1_contract.compatible` refuse de confondre LOD0 et LOD1 (identifiant, LOD, topologie et UV différents). Un passage LOD1 vers LOD0 passera par `tools/mhr_LOD_conversion/lod1_to_lod0_mapping.npz` de MHR, à qualifier.
+
+Ne prouve pas : la justesse d'une estimation sur photo, la visibilité ni la texture. Les quatre drapeaux restent faux.
