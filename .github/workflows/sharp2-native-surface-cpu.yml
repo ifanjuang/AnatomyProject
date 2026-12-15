@@ -36,4 +36,4 @@ jobs:
       - name: Validate surface stretch cap, observation mask and SPTEX pilot
         run: python -m pytest -q test_direct_gs.py test_observation_mask.py test_pilot_sptx.py
       - name: Validate traced regional crops, recovery metrics, run manifest and plan executor
-        run: python -m pytest -q test_region_crops.py test_run_manifest.py test_run_plan.py test_regional_uv_bake.py test_uv0_container.py test_uv1_contract.py
+        run: python -m pytest -q test_region_crops.py test_run_manifest.py test_run_plan.py test_regional_uv_bake.py test_uv0_container.py test_uv1_contract.py test_observed_uv_bake.py

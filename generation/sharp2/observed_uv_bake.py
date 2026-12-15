@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from camera_contract import intrinsics
+from camera_contract import intrinsics, resize_crop
 from photo_uv import project, photo_camera, strict_sample, native_support
 from mhr_evidence import raster_envelope
 from metric_integrity import digest
@@ -120,6 +120,69 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
         independent_view_validated=False,anatomical_binding_qualified=False,geometry_published=False,background_gaussians_added=0,
         note='Observed means source-supported diagnostic resampling, not independently verified anatomy. UV0 remains immutable. No completion or padding.')
     return dict(rgb=out,provenance=status,face=owner,source_px=source_px,incidence=incidence),report
+
+
+def is_closed_oriented(faces):
+    """True when every edge is shared by exactly two faces and every directed edge has its reverse
+    (closed, manifold, consistently wound). Only then is the signed volume a valid orientation test."""
+    f = np.asarray(faces, dtype=np.int64)
+    d = np.concatenate((f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]))
+    und = np.sort(d, axis=1); _, counts = np.unique(und, axis=0, return_counts=True)
+    if (counts != 2).any():
+        return False
+    n = int(d.max()) + 1
+    fwd = np.unique(d[:, 0] * n + d[:, 1]); rev = np.unique(d[:, 1] * n + d[:, 0])
+    return bool(len(fwd) == len(d) and np.array_equal(fwd, rev))
+
+
+def signed_volume(vertices, faces):
+    """Signed volume; positive for outward normals ((b-a) x (c-a)). Meaningful only for closed meshes."""
+    v = np.asarray(vertices, dtype=np.float64); t = v[np.asarray(faces)]
+    return float(np.einsum('ij,ij->', t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6.0)
+
+
+def bake_mesh_only(vertices, faces, corner_uv, face_allowed, rgb, K, *, grid_scale=1/6, winding='auto', **kwargs):
+    """Bake a photo into a UV chart using ONLY the mesh for visibility (no independent depth map).
+
+    The depth grid is the mesh's own nearest-surface envelope at `grid_scale` of the photo, so the depth
+    and occlusion tests can only reject texels hidden by other triangles of the same mesh: weaker evidence
+    than `bake` with a measured depth, and a mesh that overshoots the subject can bake background pixels
+    near its silhouette. `K` is the PHOTO camera (3x3) in photo pixels. The winding is decided explicitly from
+    `winding`: 'outward' (normals as given), 'inward' (face order and corner UVs are swapped together) or
+    'auto', which uses the signed volume and is allowed ONLY for a closed, consistently wound mesh; an open mesh
+    needs an explicit choice (its volume depends on the origin). The report states what was done. Returns (data, report).
+    """
+    v = np.asarray(vertices, dtype=np.float64); f = np.asarray(faces); uv = np.asarray(corner_uv, dtype=np.float64)
+    rgb = np.asarray(rgb)
+    if rgb.ndim != 3 or rgb.shape[2] != 3 or not 0 < grid_scale <= 1:
+        raise ValueError('invalid photo or grid scale')
+    H, W = rgb.shape[:2]
+    h, w = max(8, int(round(H * grid_scale))), max(8, int(round(W * grid_scale)))
+    if h * w > 1_100_000:
+        raise ValueError('mesh envelope grid exceeds the CPU budget; lower grid_scale')
+    if winding not in ('auto', 'outward', 'inward'):
+        raise ValueError('winding must be auto, outward or inward')
+    if winding == 'auto':
+        if not is_closed_oriented(f):
+            raise ValueError('open or inconsistently wound mesh: choose winding explicitly (outward or inward)')
+        flipped = signed_volume(v, f) < 0
+    else:
+        flipped = winding == 'inward'
+    if flipped:
+        f = f[:, [0, 2, 1]]; uv = uv[:, [0, 2, 1]]
+    A = resize_crop(np.eye(3), w / W, h / H)
+    Kg = A @ intrinsics(K)
+    near, _ = raster_envelope(v, f, Kg, (h, w))
+    core = np.isfinite(near) & (near > 0)
+    if not core.any():
+        raise ValueError('mesh does not project into the photo')
+    z = np.where(core, near, 1.0).astype(np.float64)
+    data, report = bake(v, f, uv, face_allowed, rgb, z, core, Kg, **kwargs)
+    report.update(schema='sharp2.observed_uv_bake_mesh_only/1', depth_source='mesh_envelope_only',
+                  independent_depth=False, grid_hw=[h, w], winding_flipped=bool(flipped), winding_mode=winding,
+                  note='Visibility from the mesh envelope only; no independent depth. Observed means source-supported diagnostic resampling. '
+                       'A mesh that overshoots the subject can bake background pixels near its silhouette. UV0 and the photo are untouched; no fill, no padding.')
+    return data, report
 
 
 def main():

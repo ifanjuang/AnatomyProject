@@ -97,3 +97,88 @@ def test_cli_seal_and_output(tmp_path,monkeypatch):
     monkeypatch.setattr(sys,'argv',['bake',str(root),str(mesh),'--output',str(tmp_path/'bad')])
     with pytest.raises(ValueError,match='unsealed'):main()
     assert not (tmp_path/'bad').exists()
+
+
+from observed_uv_bake import bake_mesh_only, signed_volume, is_closed_oriented
+
+
+def box():
+    """Closed box, outward winding ((b-a)x(c-a) points outward), in front of the camera."""
+    v = np.array([[-1, -1, 2], [1, -1, 2], [1, 1, 2], [-1, 1, 2], [-1, -1, 4], [1, -1, 4], [1, 1, 4], [-1, 1, 4.]])
+    f = np.array([[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 6, 2], [3, 7, 6], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]])
+    if signed_volume(v, f) < 0:
+        f = f[:, [0, 2, 1]]
+    return v, f
+
+
+def test_closed_mesh_detection_and_signed_volume():
+    v, f = box()
+    assert is_closed_oriented(f) and abs(signed_volume(v, f) - 8.0) < 1e-9
+    assert signed_volume(v, f[:, [0, 2, 1]]) == -signed_volume(v, f)
+    assert is_closed_oriented(f[:, [0, 2, 1]])                    # consistently reversed is still closed
+    assert not is_closed_oriented(f[:-1])                         # a hole
+    g = f.copy(); g[0] = g[0][[0, 2, 1]]
+    assert not is_closed_oriented(g)                              # one face with the wrong winding
+
+
+def plane_scene():
+    v = np.array([[-1, -1, 2], [-1, 1, 2], [1, 1, 2], [1, -1, 2.]]); f = np.array([[0, 1, 2], [0, 2, 3]])
+    uv = np.array([[0, 1], [0, 0], [1, 0], [1, 1.]])[f]
+    y, x = np.indices((64, 64)); rgb = np.stack((x * 4, y * 4, (x + y) % 2 * 255), -1).astype(np.uint8)
+    K = np.array([[64., 0, 31.5], [0, 64., 31.5], [0, 0, 1.]])
+    return v, f, uv, rgb, K
+
+
+def test_mesh_only_open_mesh_needs_an_explicit_winding():
+    v, f, uv, rgb, K = plane_scene()
+    with pytest.raises(ValueError, match='explicit'):
+        bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, size=(64, 64), grid_scale=1.0)
+    d, r = bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, size=(64, 64), grid_scale=1.0, winding='outward')
+    assert r['observed'] == 4096 and r['winding_flipped'] is False and r['winding_mode'] == 'outward'
+    assert np.array_equal(d['rgb'], rgb)
+    # the same plane declared inward is flipped together with its UVs and is then back-facing: nothing observed
+    d2, r2 = bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, size=(64, 64), grid_scale=1.0, winding='inward')
+    assert r2['winding_flipped'] is True and r2['observed'] == 0 and r2['rejected']['backface_or_grazing'] > 0
+
+
+def test_mesh_only_reports_its_weaker_evidence():
+    v, f, uv, rgb, K = plane_scene()
+    _, r = bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, size=(64, 64), grid_scale=1.0, winding='outward')
+    assert r['depth_source'] == 'mesh_envelope_only' and r['independent_depth'] is False and r['schema'].endswith('mesh_only/1')
+    assert all(r[k] is False for k in ('independent_view_validated', 'anatomical_binding_qualified', 'geometry_published'))
+    assert 'overshoots' in r['note']
+
+
+def test_mesh_only_closed_box_hides_the_far_face_and_auto_winding_is_stable():
+    v, f = box()
+    # UV: each face gets its own small non-overlapping square cell in a 4x3 grid
+    uv = np.zeros((len(f), 3, 2))
+    for i in range(len(f) // 2):
+        cx, cy = (i % 3) / 3, (i // 3) / 3
+        q = np.array([[0, 0], [1, 0], [1, 1], [0, 1]]) / 3 * .9 + [cx + .02, cy + .02]
+        uv[2 * i] = q[[0, 1, 2]]; uv[2 * i + 1] = q[[0, 2, 3]]
+    y, x = np.indices((96, 96)); rgb = np.stack((x * 2, y * 2, (x + y) % 2 * 255), -1).astype(np.uint8)
+    K = np.array([[96., 0, 47.5], [0, 96., 47.5], [0, 0, 1.]])
+    d, r = bake_mesh_only(v, f, uv, np.ones(len(f), bool), rgb, K, size=(96, 96), grid_scale=.5)
+    assert r['winding_flipped'] is False and r['winding_mode'] == 'auto' and r['observed'] > 0
+    # an inward-wound copy of the same box (faces and corners reversed) gives the identical bake
+    d2, r2 = bake_mesh_only(v, f[:, [0, 2, 1]], uv[:, [0, 2, 1]], np.ones(len(f), bool), rgb, K, size=(96, 96), grid_scale=.5)
+    assert r2['winding_flipped'] is True and r2['observed'] == r['observed'] and np.array_equal(d['rgb'], d2['rgb'])
+    # the far face (faces 2,3 -> cells 1) lies fully behind the near one: never observed
+    far = np.isin(d['face'], [2, 3])
+    assert not (d['provenance'][far] == 1).any()
+    # and the near face is observed
+    assert (d['provenance'][np.isin(d['face'], [0, 1])] == 1).any()
+
+
+def test_mesh_only_rejects_bad_inputs():
+    v, f, uv, rgb, K = plane_scene()
+    with pytest.raises(ValueError):
+        bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, grid_scale=0, winding='outward')
+    with pytest.raises(ValueError):
+        bake_mesh_only(v, f, uv, np.ones(2, bool), np.zeros((4000, 4000, 3), np.uint8), K, grid_scale=1.0, winding='outward')
+    with pytest.raises(ValueError, match='winding must'):
+        bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, winding='maybe')
+    behind = v.copy(); behind[:, 2] = -2
+    with pytest.raises(ValueError):
+        bake_mesh_only(behind, f, uv, np.ones(2, bool), rgb, K, size=(8, 8), winding='outward')

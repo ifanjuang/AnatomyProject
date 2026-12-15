@@ -118,3 +118,18 @@ Constats et limites :
 - Aucune métrique indépendante (silhouette, repères) n'est calculée : seul le contrôle visuel a été fait. `metric_validated` et les trois autres drapeaux restent faux.
 - `torch.hub` télécharge la branche flottante `main` de DINOv3 dans `C:` : le worker doit être lancé avec `TORCH_HOME` sur Q: et un cache pré-rempli à un SHA figé (`6876159a11b4df116f30f667f8c9888617df0751`). Une exécution non protégée avait créé un cache sur `C:` ; il a été supprimé.
 - Dépendance ajoutée au worker : `termcolor` 3.4.0 (requise par le `hubconf` de DINOv3).
+
+### 15 décembre 2026 : première UV1 partielle observée sur le template MHR LOD1 (CPU)
+
+`observed_uv_bake.bake_mesh_only` : cuisson sans carte de profondeur indépendante. L'enveloppe du maillage (grille au sixième de la photo) remplace la profondeur ; seule l'occultation par le maillage lui-même est testée, preuve plus faible que `bake` avec une profondeur mesurée. L'orientation des faces est `auto` (volume signé) **seulement pour un maillage fermé et cohérent** ; un maillage ouvert exige un choix explicite (`outward`/`inward`), car son volume dépend de l'origine. Le MHR LOD1 est fermé (55 311 arêtes, aucune de bord, 100 % d'arêtes orientées appariées) et à normales sortantes (65 L pour l'estimation, 84 L au repos).
+
+Cuisson de la photo assise (tuile 1001, atlas 2048², maillage estimé par SAM-3D-Body, photo orientée EXIF) :
+
+| Caméra | texels observés | inconnus | ambigus | rejetés face arrière/rasante | rejetés profondeur/occultation |
+|---|---|---|---|---|---|
+| EXIF (9 187 px) | 1 070 765 (27,7 % des 3 871 269 texels couverts) | 2 800 504 | 0 | 2 355 573 | 443 026 |
+| défaut (7 500 px) | 1 052 029 | 2 819 240 | 0 | 2 359 713 | 457 003 |
+
+Sensibilité à la caméra : 1 031 432 texels communs ; 39 333 seulement avec l'EXIF, 20 597 seulement avec le défaut ; écart moyen de couleur sur les texels communs 8,0 (99e centile 47 ; 87 041 texels, soit 8,4 %, avec un canal écarté de plus de 20, surtout aux bords et aux coutures). Visuellement, le visage, le cou, le torse, les bras et les jambes de la photo se retrouvent aux bons endroits du template.
+
+Limites : (1) pas de profondeur indépendante ni de masque de la personne : un maillage qui déborde peut cuire du fond près de sa silhouette ; (2) seule la vue de la photo est observée (27,7 % de la surface) : le reste est `unknown`, sans remplissage ; (3) le visage apparaît verticalement inversé dans l'atlas, donc l'axe V du template MHR est probablement descendant alors que la cuisson suppose un V montant ; l'image n'a pas été retournée en silence et la convention reste à qualifier avant l'export ; (4) corps sans vêtement contre chemise ample : la texture observée est celle des vêtements projetée sur le corps ; (5) l'estimation SAM-3D-Body n'a qu'un contrôle visuel. `metric_validated`, `independent_view_validated`, `geometry_published` et `F_ready` restent faux.
