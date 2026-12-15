@@ -45,3 +45,9 @@ Exécute un manifeste : recadrages natifs tracés (`observed_native`), couche d'
 ```powershell
 python run_plan.py MANIFEST.json --execute --source PHOTO --out DOSSIER_HORS_DEPOT [--workers workers.json --allow-gpu]
 ```
+
+## Atlas UV0 partiel par couche (`regional_uv_bake.py`, CPU)
+Prend un dossier de sortie de `run_plan.py` et cuit chaque couche (recadrage natif, agrandissement, mélange) dans **son propre** atlas partiel, avec `observed_uv_bake.bake` : mêmes tests de caméra, profondeur, occlusion et admission des faces que pour la photo entière. Le cadre de chaque couche est l'inverse de sa transformation de recadrage enregistrée (`layer_to_native`, ajouté à `bake`, sans effet quand il est absent).
+- Seul l'atlas du recadrage natif est `observed_native`. Les autres restent dérivés et ne sont que **comparés** à lui (texels communs, écart moyen, PSNR) ; aucune fusion, aucun remplissage, aucun padding, aucune complétion. Les texels sans support restent inconnus.
+- Sortie dans un dossier neuf hors dépôt et hors dossier du run ; rapport sans chemin ; quatre drapeaux faux.
+- **Vérifié (tests synthétiques, CPU)** : le recadrage natif cuit exactement les texels correspondants de la photo entière ; des décalages non alignés (17,9 ×2 ; 5,3 ×4 ; 20,12 ×3) donnent les mêmes texels supportés et un accord > 38 dB ; une fausse transformation est détectée. **Non vérifié** : aucun maillage réel aligné sur une photo réelle n'a été cuit ici ; l'ancrage anatomique reste non qualifié.

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from camera_contract import intrinsics
 from photo_uv import project, photo_camera, strict_sample, native_support
 from mhr_evidence import raster_envelope
 from metric_integrity import digest
@@ -18,7 +19,7 @@ from metric_artifacts import atomic_manifest
 
 def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
          tile=(0, 0), size=(512, 512), depth_tol=.015, occlusion_tol=1e-4, min_cos=.25,
-         max_work=40_000_000):
+         max_work=40_000_000, layer_to_native=None, native_hw=None):
     v=np.asarray(vertices,dtype=np.float64); f=np.asarray(faces)
     uv=np.asarray(corner_uv,dtype=np.float64); allowed=np.asarray(face_allowed)
     rgb=np.asarray(rgb); z=np.asarray(depth); core=np.asarray(core)
@@ -37,7 +38,16 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
         core.shape!=z.shape or core.dtype!=bool or not core.any() or
         not np.isfinite(z[core]).all() or (z[core]<=0).any()):
         raise ValueError('invalid source photo/evidence')
-    h,w=size; H,W=rgb.shape[:2]; Kp,A=photo_camera(K,z.shape,(H,W))
+    h,w=size; H,W=rgb.shape[:2]
+    if layer_to_native is None:Kp,A=photo_camera(K,z.shape,(H,W))
+    else:
+        # `rgb` is a traced crop/enlargement layer: layer_to_native maps layer pixel centres to native
+        # photo pixels (inverse of the crop transform); native_hw is the full native photo raster.
+        M=np.asarray(layer_to_native,dtype=np.float64)
+        if (M.shape!=(3,3) or not np.isfinite(M).all() or not np.allclose(M[2],[0,0,1]) or
+            not np.allclose(M[[0,1],[1,0]],0) or M[0,0]<=0 or M[1,1]<=0 or native_hw is None or len(native_hw)!=2):
+            raise ValueError('invalid layer frame')
+        _,An=photo_camera(K,z.shape,tuple(native_hw)); A=An@M; Kp=np.linalg.solve(A,intrinsics(K))
     # All triangles, including rejected faces, occlude the source. Never cull
     # hidden triangles out of the envelope just because they cannot be baked.
     near,_=raster_envelope(v,f,K,z.shape,max_work=max_work)
