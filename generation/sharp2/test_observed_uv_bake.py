@@ -182,3 +182,18 @@ def test_mesh_only_rejects_bad_inputs():
     behind = v.copy(); behind[:, 2] = -2
     with pytest.raises(ValueError):
         bake_mesh_only(behind, f, uv, np.ones(2, bool), rgb, K, size=(8, 8), winding='outward')
+
+
+def test_mesh_only_default_grid_is_the_finest_within_budget():
+    v, f, uv, rgb, K = plane_scene()
+    _, r = bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, size=(64, 64), winding='outward')
+    assert r['grid_hw'] == [64, 64]                                  # small photo: full resolution
+    big = np.zeros((3000, 2000, 3), np.uint8); Kb = np.array([[3000., 0, 999.5], [0, 3000., 1499.5], [0, 0, 1.]])
+    _, rb = bake_mesh_only(v, f, uv, np.ones(2, bool), big, Kb, size=(64, 64), winding='outward')
+    assert rb['grid_hw'][0] * rb['grid_hw'][1] <= 1_100_000 and rb['grid_hw'][0] * rb['grid_hw'][1] > 1_000_000
+
+
+def test_mesh_only_explicit_grid_scale_still_validated():
+    v, f, uv, rgb, K = plane_scene()
+    with pytest.raises(ValueError, match='grid'):
+        bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, grid_scale=1.5, winding='outward')

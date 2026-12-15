@@ -186,3 +186,25 @@ Constats :
 - **Corps partiel** : les parties hors cadre restent `unknown` (jusqu'à 37 % des sommets hors image, G ; aucun remplissage, aucune erreur). Part observée de 9 % (tête et buste très proches) à 32 % (corps entier assis).
 
 Limites : contrôle visuel de la qualité du maillage seulement (superposition des sommets projetés ; la pose suit bien le corps sur A à F) ; la photo G, très proche et grand-angle, donne un visage étiré et des artefacts rasants ; mains et doigts sont filiformes dans l'atlas (pose de main estimée) ; E est sombre ; sur D, le bord droit contient une autre personne et la boîte la touche (non contrôlé dans l'atlas) ; les boîtes sont manuelles ; pas de masque de personne ni de profondeur indépendante, donc le fond peut être cuit près de la silhouette ; les caméras restent des hypothèses (focale et profondeur se compensent). Les quatre drapeaux restent faux.
+
+### 15 décembre 2026 : analyse du décalage et correction de la grille de visibilité
+
+Question : le maillage estimé est-il décalé par rapport aux photos ? Trois mesures sur les sept photos A à G.
+
+**1. Alignement des yeux** (centre sombre autour du repère d'œil de SAM-3D-Body, en fraction de la distance interoculaire) : écart moyen de −0,07 à +0,08 (A 0,011/−0,069 ; B 0,043/−0,004 ; C 0,035/−0,009 ; D −0,017/0,076 ; F −0,019/−0,003 ; G 0,019/−0,013 ; E non fiable, lunettes de soleil). C'est du même ordre que l'incertitude de la mesure (iris, paupières) : pas de décalage grossier du visage. Les repères 2D du modèle et la projection de ses repères 3D avec notre convention diffèrent d'une constante de 0,5 px en x et en y (écart moyen 0,7 px sur 70 repères) : convention de bord de pixel, négligeable, non corrigée.
+
+**2. Causes des traînées noires et des faces rayées : la grille de visibilité, pas un décalage.** `bake_mesh_only` utilisait une grille de profondeur au sixième de la photo ; sur les petites photos (188 × 505 px pour E) elle rejette à tort des texels visibles (rejets profondeur/occultation 600 523 pour E, 874 349 pour G). Avec la plus fine grille permise par le budget (≤ 1,1 million de pixels), les rejets tombent à 163 314 (E) et 609 466 (G) et le visage devient net sur les planches. Correction : `grid_scale=None` (défaut) choisit cette grille ; deux tests ajoutés.
+
+| Photo | observés avant (grille 1/6) | observés après (grille automatique) |
+|---|---|---|
+| A | 23,3 % | 24,3 % |
+| B | 32,1 % | 34,2 % |
+| C | 31,3 % | 31,7 % |
+| D | 28,9 % | 34,1 % |
+| E | 24,9 % | 36,2 % |
+| F | 27,9 % | 31,3 % |
+| G | 9,3 % | 16,2 % |
+
+**3. Ce qui décale vraiment : l'hypothèse de caméra.** Avec l'EXIF puis la focale par défaut, les sommets projetés se déplacent de : C 5,0 px médian (tête 2,5 px, 0,008 interoculaire) ; E 8,2 px (tête 16,5 px, 0,145) ; F 4,4 px (tête 5,3 px, 0,030) ; G 41,3 px (tête 35,2 px, 0,204). Les atlas des deux caméras diffèrent d'un écart de couleur moyen de 12,1 (C), 15,2 (E), 8,7 (F) et 32,6 (G, 47 % des texels écartés de plus de 20). Sur un visage proche et grand-angle, le choix de caméra change donc nettement l'atlas ; sur un visage éloigné, peu. Aucune des deux n'est prouvée meilleure.
+
+Défauts restants, non corrigés : le maillage nu est plus large que la personne par endroits, donc le fond (arbres de E) ou les cheveux sont cuits en haut du crâne ; trous au nez et à la bouche (intérieur non observé, attendu) ; pas de masque de personne ; la forme du visage estimée est parfois plus ronde que le sujet (forme, pas alignement). Pistes : masque de personne local pour écarter le fond et le bord ; choix de la caméra par cohérence interne (contours, repères) ; réglage de la pose sur les repères 2D. Les quatre drapeaux restent faux.

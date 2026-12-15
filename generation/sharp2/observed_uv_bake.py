@@ -8,6 +8,7 @@ Unknown/ambiguous texels stay empty; no filling, padding, background or PLY edit
 import argparse
 import json
 from pathlib import Path
+import math
 import numpy as np
 from PIL import Image
 from camera_contract import intrinsics, resize_crop
@@ -141,22 +142,26 @@ def signed_volume(vertices, faces):
     return float(np.einsum('ij,ij->', t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6.0)
 
 
-def bake_mesh_only(vertices, faces, corner_uv, face_allowed, rgb, K, *, grid_scale=1/6, winding='auto', **kwargs):
+def bake_mesh_only(vertices, faces, corner_uv, face_allowed, rgb, K, *, grid_scale=None, winding='auto', **kwargs):
     """Bake a photo into a UV chart using ONLY the mesh for visibility (no independent depth map).
 
     The depth grid is the mesh's own nearest-surface envelope at `grid_scale` of the photo, so the depth
     and occlusion tests can only reject texels hidden by other triangles of the same mesh: weaker evidence
     than `bake` with a measured depth, and a mesh that overshoots the subject can bake background pixels
-    near its silhouette. `K` is the PHOTO camera (3x3) in photo pixels. The winding is decided explicitly from
+    near its silhouette. `K` is the PHOTO camera (3x3) in photo pixels. `grid_scale=None` picks the finest grid within the budget. The winding is decided explicitly from
     `winding`: 'outward' (normals as given), 'inward' (face order and corner UVs are swapped together) or
     'auto', which uses the signed volume and is allowed ONLY for a closed, consistently wound mesh; an open mesh
     needs an explicit choice (its volume depends on the origin). The report states what was done. Returns (data, report).
     """
     v = np.asarray(vertices, dtype=np.float64); f = np.asarray(faces); uv = np.asarray(corner_uv, dtype=np.float64)
     rgb = np.asarray(rgb)
-    if rgb.ndim != 3 or rgb.shape[2] != 3 or not 0 < grid_scale <= 1:
-        raise ValueError('invalid photo or grid scale')
+    if rgb.ndim != 3 or rgb.shape[2] != 3:
+        raise ValueError('invalid photo')
     H, W = rgb.shape[:2]
+    if grid_scale is None:       # finest envelope grid the CPU budget allows (a coarse one wrongly rejects texels on small photos)
+        grid_scale = min(1.0, math.sqrt(0.98 * 1_100_000 / (H * W)))
+    if not 0 < grid_scale <= 1:
+        raise ValueError('invalid grid scale')
     h, w = max(8, int(round(H * grid_scale))), max(8, int(round(W * grid_scale)))
     if h * w > 1_100_000:
         raise ValueError('mesh envelope grid exceeds the CPU budget; lower grid_scale')
