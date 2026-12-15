@@ -163,3 +163,26 @@ Côté des sommets d'après les poids de skinning (joints `l_*` / `r_*`, 5 307 s
 Lecture : l'atlas n'est pas inversé ; les deux moitiés sont des îlots miroir (même V, U opposé), et la cuisson n'a pas pu les échanger puisqu'elle passe par les coordonnées barycentriques de chaque triangle. Consigné dans `uv1-template-conventions.json`.
 
 Limites : écart image de seulement 165 px (pose assise, bras et jambes mêlés) : le signe est cohérent mais l'écart n'est pas une mesure fine ; le LOD0 n'a pas été mesuré séparément ; la distinction gauche/droite du sujet s'appuie sur le nom des joints du rig et sur un visage vu de face, pas sur une vérité terrain indépendante. Les quatre drapeaux restent faux.
+
+### 15 décembre 2026 : essai GPU sur sept autres photos (SAM-3D-Body, puis cuisson UV1 LOD1 sur CPU)
+
+Sept photos de quatre personnes, choisies pour varier le cadrage (A à G ci-dessous ; aucun nom ni chemin publié). Inférence sur la RTX 4090, une personne par photo, boîte tracée à la main (le détecteur n'est pas installé), photo orientée EXIF, un maillage par caméra. Caméra « EXIF » quand la focale équivalente 35 mm est lue (sinon valeur par défaut de SAM-3D-Body uniquement). Cuisson `bake_mesh_only`, V d'origine haut via `uv1-template-conventions.json`.
+
+| Photo | Cadrage | Caméra | texels observés (sur 3 871 269 couverts) | faces observées | sommets dans l'image | V : corr. rangée atlas / hauteur photo (tête) | gauche/droite (jambes) |
+|---|---|---|---|---|---|---|---|
+| A | trois quarts, bras croisés, jambes coupées | défaut 5 760 px | 23,3 % | 31,9 % | 79,4 % | +0,983 | gauche à droite de l'image |
+| B | assise, corps entier | défaut 5 760 px | 32,1 % | 43,3 % | 100 % | +0,966 | idem |
+| C | debout, jusqu'à mi-cuisse | EXIF 9 187 px | 31,3 % | 39,6 % | 79,9 % | +0,985 | idem |
+| D | debout, corps entier, cadrage étroit, autre personne au bord | défaut 3 878 px | 28,9 % | 40,3 % | 100 % | +0,935 | idem |
+| E | debout, corps entier, lunettes de soleil, contre-jour | EXIF 1 793 px | 24,9 % | 37,5 % | 100 % | +0,981 | idem |
+| F | jusqu'à mi-cuisse | EXIF 4 407 px | 27,9 % | 33,2 % | 80,6 % | +0,969 | idem |
+| G | tête et buste seulement, très proche | EXIF 980 px | 9,3 % | 20,5 % | 63,0 % | +0,990 | idem |
+
+Caméra par défaut sur les photos avec EXIF : texels observés à 0,5 à 4,4 points près (C 30,9 % ; E 29,2 % ; F 26,9 % ; G 13,9 %), mais profondeurs différentes (E : 1,13 m avec l'EXIF contre 1,98 m par défaut ; G : 0,39 m contre 0,80 m).
+
+Constats :
+- **Axe V** : visage à l'endroit sur les sept photos (corrélation +0,935 à +0,990). La convention « origine en haut » tient.
+- **Gauche/droite** : sur les sept photos, les jambes gauches du rig sont à droite dans l'image (sujet de face). La moyenne de tous les sommets gauches échoue sur la photo A, bras croisés (gauche 1 224 px, droite 1 553 px) : le bras gauche passe devant le corps, la moyenne globale n'est donc pas un critère fiable sur un corps asymétrique ; le test sur les jambes l'est.
+- **Corps partiel** : les parties hors cadre restent `unknown` (jusqu'à 37 % des sommets hors image, G ; aucun remplissage, aucune erreur). Part observée de 9 % (tête et buste très proches) à 32 % (corps entier assis).
+
+Limites : contrôle visuel de la qualité du maillage seulement (superposition des sommets projetés ; la pose suit bien le corps sur A à F) ; la photo G, très proche et grand-angle, donne un visage étiré et des artefacts rasants ; mains et doigts sont filiformes dans l'atlas (pose de main estimée) ; E est sombre ; sur D, le bord droit contient une autre personne et la boîte la touche (non contrôlé dans l'atlas) ; les boîtes sont manuelles ; pas de masque de personne ni de profondeur indépendante, donc le fond peut être cuit près de la silhouette ; les caméras restent des hypothèses (focale et profondeur se compensent). Les quatre drapeaux restent faux.
