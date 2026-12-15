@@ -208,3 +208,27 @@ Question : le maillage estimé est-il décalé par rapport aux photos ? Trois me
 **3. Ce qui décale vraiment : l'hypothèse de caméra.** Avec l'EXIF puis la focale par défaut, les sommets projetés se déplacent de : C 5,0 px médian (tête 2,5 px, 0,008 interoculaire) ; E 8,2 px (tête 16,5 px, 0,145) ; F 4,4 px (tête 5,3 px, 0,030) ; G 41,3 px (tête 35,2 px, 0,204). Les atlas des deux caméras diffèrent d'un écart de couleur moyen de 12,1 (C), 15,2 (E), 8,7 (F) et 32,6 (G, 47 % des texels écartés de plus de 20). Sur un visage proche et grand-angle, le choix de caméra change donc nettement l'atlas ; sur un visage éloigné, peu. Aucune des deux n'est prouvée meilleure.
 
 Défauts restants, non corrigés : le maillage nu est plus large que la personne par endroits, donc le fond (arbres de E) ou les cheveux sont cuits en haut du crâne ; trous au nez et à la bouche (intérieur non observé, attendu) ; pas de masque de personne ; la forme du visage estimée est parfois plus ronde que le sujet (forme, pas alignement). Pistes : masque de personne local pour écarter le fond et le bord ; choix de la caméra par cohérence interne (contours, repères) ; réglage de la pose sur les repères 2D. Les quatre drapeaux restent faux.
+
+### 15 décembre 2026 : la bouche du maillage est décalée vers le bas
+
+Constat visuel sur l'atlas : la ligne réelle des lèvres se retrouve au-dessus d'un grand trou noir (cavité buccale), au même endroit et de même taille sur tous les visages.
+
+**Mesure.** Les sommets du bord de la cavité (faces de la cavité détectées dans l'atlas, sommets partagés avec des faces observées) forment une fente fine : largeur 0,68 à 0,75 de la distance interoculaire, hauteur 0,07 à 0,12 (70 sommets en moyenne), soit environ 5 cm sur 0,5 cm au repos comme dans les estimations. Le grand trou de l'atlas vient donc du dépliage UV (une petite fente occupe une grande surface d'atlas pour l'intérieur de la bouche), pas d'une bouche grande ouverte.
+
+**Position.** En projetant cette fente sur des gros plans de la photo (lecture à l'œil, ordre de grandeur) :
+
+| Photo | fente par rapport à la vraie ligne des lèvres |
+|---|---|
+| A (bras croisés) | environ 0,06 de la distance interoculaire trop bas |
+| B | environ 0,08 trop bas |
+| C | environ 0,08 trop bas |
+| D | environ 0,27 trop bas, sur le menton |
+| E (lunettes) | environ 0,37 trop bas |
+| F (bouche ouverte) | environ 0,12 trop bas, sur les dents du bas |
+| G (tête et buste) | environ 0,19 trop bas |
+
+La fente est toujours en dessous des lèvres, jamais au-dessus. Le repère de nez du modèle est lui aussi un peu sous le bout du nez (même sens, environ 0,1). Les yeux, eux, sont alignés (voir plus haut) : c'est le bas du visage (nez, bouche, menton) qui est trop long ou trop bas, probablement la mâchoire et la forme du visage estimées par le modèle, pas la caméra (la bouche est décalée de la même façon avec l'EXIF et avec la focale par défaut).
+
+Effet sur l'atlas : la texture des lèvres est cuite sur la peau au-dessus de la fente, et la lèvre inférieure réelle tombe sur la cavité, donc rejetée (inconnue). La texture de la zone bouche et menton est décalée vers le haut sur l'atlas, par une distance variable d'une photo à l'autre. SAM-3D-Body ne fournit aucun repère de bouche (70 repères : yeux, nez, oreilles, épaules, mains, pieds), donc je ne peux pas corriger l'alignement sans ajouter un détecteur de repères du visage.
+
+Pistes (aucune réalisée) : (1) détecteur de repères du visage en local (nécessite un téléchargement, à valider) puis ajustement des paramètres d'expression et de mâchoire du MHR sur les lèvres ; (2) en attendant, marquer la zone périphérique de la bouche en `unknown` plutôt qu'`observed`, pour ne pas présenter un décalage comme une observation. Les quatre drapeaux restent faux.
