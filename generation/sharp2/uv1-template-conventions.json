@@ -1,0 +1,26 @@
+{
+  "schema": "sharp2.uv1_template_conventions/1",
+  "note": "Measured UV conventions of canonical templates, keyed by the topology and UV digests of uv1_contract.make_template. v_origin 'top' means V grows DOWN the atlas (row = v * height), 'bottom' means V grows up (row = (1 - v) * height). A template absent from this file has no qualified convention and must be declared explicitly by the caller.",
+  "templates": [
+    {
+      "family": "mhr",
+      "template_id": "mhr-v1.2.2-lod0",
+      "lod": 0,
+      "topology_sha256": "06146c6aca8ec86c13e4c826d4cfa632da231f0952b7bce605d396020b111594",
+      "uv_sha256": "6de8223125ccfc837cf6f0f3dcea5c8e02eb797f6b5335021f88a673e8f937f2",
+      "v_origin": "top",
+      "status": "measured",
+      "evidence": "Rest pose (y up): mean UV v of the top 3% highest vertices = 0.070, of the bottom 3% = 0.967; correlation of height with v = -0.719. Upstream MHR code and docs declare no V convention."
+    },
+    {
+      "family": "mhr",
+      "template_id": "mhr-v1-sam3d-torchscript-lod1",
+      "lod": 1,
+      "topology_sha256": "28ce2252f12281573406205a996c7a582a5cb1b4313ed110b74ba5397f65daee",
+      "uv_sha256": "8d5ce56e4bad3698361c0db16be5f8d75144d6852a0630100bc9216fe1b4a97e",
+      "v_origin": "top",
+      "status": "measured",
+      "evidence": "Rest pose, vertical axis checked against an estimated mesh in camera space (correlation -0.949): mean UV v of the top 3% highest vertices = 0.070, of the bottom 3% = 0.967; correlation of height with v = -0.721. A bake assuming a bottom origin put the face upside down; a top origin puts it upright (visual check)."
+    }
+  ]
+}

@@ -133,3 +133,18 @@ Cuisson de la photo assise (tuile 1001, atlas 2048², maillage estimé par SAM-3
 Sensibilité à la caméra : 1 031 432 texels communs ; 39 333 seulement avec l'EXIF, 20 597 seulement avec le défaut ; écart moyen de couleur sur les texels communs 8,0 (99e centile 47 ; 87 041 texels, soit 8,4 %, avec un canal écarté de plus de 20, surtout aux bords et aux coutures). Visuellement, le visage, le cou, le torse, les bras et les jambes de la photo se retrouvent aux bons endroits du template.
 
 Limites : (1) pas de profondeur indépendante ni de masque de la personne : un maillage qui déborde peut cuire du fond près de sa silhouette ; (2) seule la vue de la photo est observée (27,7 % de la surface) : le reste est `unknown`, sans remplissage ; (3) le visage apparaît verticalement inversé dans l'atlas, donc l'axe V du template MHR est probablement descendant alors que la cuisson suppose un V montant ; l'image n'a pas été retournée en silence et la convention reste à qualifier avant l'export ; (4) corps sans vêtement contre chemise ample : la texture observée est celle des vêtements projetée sur le corps ; (5) l'estimation SAM-3D-Body n'a qu'un contrôle visuel. `metric_validated`, `independent_view_validated`, `geometry_published` et `F_ready` restent faux.
+
+### 15 décembre 2026 : axe V du template MHR qualifié (origine en haut)
+
+Le code et les docs de MHR v1.2.2 ne déclarent aucune convention V (les tableaux `texcoords` et `texcoord_faces` sont transmis tels quels). Mesure sur la pose de repos (axe vertical vérifié contre un maillage estimé dans le repère caméra, corrélation −0,949) :
+
+| Template | V moyen des 3 % de sommets les plus hauts (tête) | V moyen des 3 % les plus bas (pieds) | corrélation hauteur / V |
+|---|---|---|---|
+| LOD0 (73 639 sommets) | 0,070 | 0,967 | −0,719 |
+| LOD1 (18 439 sommets) | 0,070 | 0,967 | −0,721 |
+
+Le V **décroît** quand on monte : origine **en haut** (rangée = V × hauteur), comme une image. Vérification objective sur la photo assise : dans les 1 750 faces de la tête, la corrélation entre la rangée de l'atlas et la hauteur dans la photo vaut −0,977 avec une origine supposée en bas (visage à l'envers) et +0,977 avec l'origine en haut ; les 1 070 765 texels observés sont identiques dans les deux cas. Contrôle visuel : yeux, nez et bouche dans le bon ordre.
+
+Mise en œuvre : `uv1_contract.make_template(..., v_origin=)` déclare l'origine ; `lookup_v_origin` la lit dans `uv1-template-conventions.json` (clé : famille, LOD, digests de topologie et d'UV ; absent = non qualifié, jamais deviné) ; `to_bake_uv` retourne le V dans sa tuile avant `observed_uv_bake`, qui attend un V montant. Une origine non déclarée est refusée.
+
+Limites : mesure sur un seul rig de repos et une seule estimation ; la symétrie gauche/droite n'est pas contrôlée ; la qualification vaut pour ces deux templates identifiés par digest, pas pour d'autres. Les quatre drapeaux restent faux.

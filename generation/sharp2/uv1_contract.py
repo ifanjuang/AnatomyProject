@@ -7,7 +7,9 @@ resolution, bijective face<->UV lookups). It never proves anatomical fit, visibi
 template id, LOD, topology digest and UV digest. UV0 is never touched.
 """
 import hashlib
+import json
 import struct
+from pathlib import Path
 
 import numpy as np
 
@@ -17,6 +19,8 @@ SCHEMA = 'sharp2.uv1_contract/1'
 FLAGS = ('metric_validated', 'independent_view_validated', 'geometry_published', 'F_ready')
 FAMILIES = ('mhr', 'flame', 'smplx', 'metahuman', 'topos')
 MAX_AUDIT_PIXELS = 4_194_304
+V_ORIGINS = ('top', 'bottom')
+CONVENTIONS = Path(__file__).resolve().parent / 'uv1-template-conventions.json'
 
 
 def _uv_digest(uv):
@@ -35,7 +39,7 @@ def _signed_area(uv):
     return 0.5 * ((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
 
 
-def make_template(family, template_id, lod, vertex_count, faces, corner_uv, *, tile=(0, 0), revision=1):
+def make_template(family, template_id, lod, vertex_count, faces, corner_uv, *, tile=(0, 0), revision=1, v_origin=None):
     """Validate and describe a template. Returns dict(info=<json-safe>, faces=, corner_uv=)."""
     if family not in FAMILIES:
         raise ValueError(f'unknown template family {family!r}')
@@ -44,6 +48,8 @@ def make_template(family, template_id, lod, vertex_count, faces, corner_uv, *, t
         raise ValueError('invalid template identity')
     if len(tile) != 2 or any(type(x) is not int or x < 0 for x in tile) or tile[0] > 9:
         raise ValueError('invalid UDIM tile')
+    if v_origin is not None and v_origin not in V_ORIGINS:
+        raise ValueError("v_origin must be 'top', 'bottom' or None (undeclared)")
     f, _ = _faces(faces, vertex_count)
     uv = np.asarray(corner_uv, dtype=np.float64)
     if uv.shape != (len(f), 3, 2) or not np.isfinite(uv).all():
@@ -65,7 +71,7 @@ def make_template(family, template_id, lod, vertex_count, faces, corner_uv, *, t
     info = dict(schema=SCHEMA, family=family, template_id=template_id, lod=lod, revision=revision, tile=list(tile),
                 vertex_count=int(vertex_count), face_count=int(len(f)),
                 topology_sha256=_topo_digest(f, vertex_count), uv_sha256=_uv_digest(uv),
-                seam_vertices=seam_vertices, uv_orientation_minority_faces=flipped,
+                seam_vertices=seam_vertices, uv_orientation_minority_faces=flipped, v_origin=v_origin,
                 validated=False, anatomically_qualified=False, **{k: False for k in FLAGS},
                 note='Combinatorial/UV description only. Not a fit, not a visibility or texture validation.')
     return dict(info=info, faces=f, corner_uv=uv, tile=tuple(tile))
@@ -162,3 +168,24 @@ def checkerboard_roundtrip(template, points_per_face=2, seed=0, size=512, square
                 unresolved=int((back['status'] == 'unresolved').sum()), outside=int((back['status'] == 'outside').sum()),
                 max_barycentric_error=err, checkerboard_agrees=bool((board(uv2) == board(uv[same_face])).all()) if same_face.any() else None,
                 validated=False, **{k: False for k in FLAGS})
+
+
+def lookup_v_origin(info, path=None):
+    """Qualified V origin of a template from the measured conventions file, matched on family, LOD,
+    topology digest and UV digest together. None when the template is not listed: never guessed."""
+    data = json.loads(Path(path or CONVENTIONS).read_text(encoding='utf-8'))
+    for row in data['templates']:
+        if all(row[k] == info[k] for k in ('family', 'lod', 'topology_sha256', 'uv_sha256')):
+            return row['v_origin']
+    return None
+
+
+def to_bake_uv(corner_uv, v_origin, tile=(0, 0)):
+    """Corner UVs in the convention `observed_uv_bake` expects (V grows UP, atlas rows run top-down).
+    A 'top' origin is flipped inside its tile; 'bottom' is returned unchanged; an undeclared origin is refused."""
+    if v_origin not in V_ORIGINS:
+        raise ValueError('declare the V origin (top or bottom) before baking; it is never guessed')
+    uv = np.array(corner_uv, dtype=np.float64, copy=True)
+    if v_origin == 'top':
+        uv[..., 1] = 2 * tile[1] + 1 - uv[..., 1]
+    return uv

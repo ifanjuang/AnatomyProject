@@ -119,3 +119,40 @@ def test_udim_tile_and_bind_input_validation():
             uc.bind(t, fid, bad)
     with pytest.raises(ValueError):
         uc.bind(t, np.array([10_000]), np.array([[1., 0, 0]]))
+
+
+def test_v_origin_is_declared_never_guessed_and_flips_inside_the_tile():
+    t = tpl()
+    assert t['info']['v_origin'] is None
+    with pytest.raises(ValueError, match='declare'):
+        uc.to_bake_uv(t['corner_uv'], None)
+    assert np.array_equal(uc.to_bake_uv(t['corner_uv'], 'bottom'), t['corner_uv'])
+    up = uc.to_bake_uv(t['corner_uv'], 'top')
+    assert np.allclose(up[..., 0], t['corner_uv'][..., 0]) and np.allclose(up[..., 1], 1 - t['corner_uv'][..., 1])
+    assert np.allclose(uc.to_bake_uv(up, 'top'), t['corner_uv'])           # involution
+    t2 = tpl(tile=(2, 1), n=2)
+    f2 = uc.to_bake_uv(t2['corner_uv'], 'top', (2, 1))
+    assert (f2[..., 1] >= 1).all() and (f2[..., 1] <= 2).all() and np.allclose(f2[..., 1] - 1, 1 - (t2['corner_uv'][..., 1] - 1))
+    with pytest.raises(ValueError, match='v_origin'):
+        n, f, uv = grid(2); uc.make_template('mhr', 't', 0, n, f, uv, v_origin='left')
+
+
+def test_measured_conventions_file_matches_templates_only_on_all_digests(tmp_path):
+    import json
+    info = tpl()['info']
+    row = dict(family=info['family'], lod=info['lod'], topology_sha256=info['topology_sha256'], uv_sha256=info['uv_sha256'], v_origin='top')
+    p = tmp_path / 'c.json'; p.write_text(json.dumps(dict(templates=[row])), encoding='utf-8')
+    assert uc.lookup_v_origin(info, p) == 'top'
+    for k in ('uv_sha256', 'topology_sha256', 'family', 'lod'):
+        other = dict(info); other[k] = 'x' if k != 'lod' else 9
+        assert uc.lookup_v_origin(other, p) is None
+
+
+def test_shipped_conventions_file_is_wellformed_and_references_no_paths():
+    import json
+    data = json.loads(uc.CONVENTIONS.read_text(encoding='utf-8'))
+    assert data['schema'] == 'sharp2.uv1_template_conventions/1' and len(data['templates']) >= 2
+    for r in data['templates']:
+        assert r['v_origin'] in uc.V_ORIGINS and len(r['topology_sha256']) == 64 and len(r['uv_sha256']) == 64 and r['status'] == 'measured'
+    text = uc.CONVENTIONS.read_text(encoding='utf-8')
+    assert 'Q:' not in text and 'C:\\' not in text
