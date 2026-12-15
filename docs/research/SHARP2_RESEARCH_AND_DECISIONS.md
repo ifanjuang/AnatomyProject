@@ -139,3 +139,19 @@ Seamless = positions + normales/orientations + tailles/covariances + couleur + o
 - La lecture des articles et pages projet n'est pas un audit de code. Les compatibilités Python/Windows/Torch/CUDA, licences, commits et performances réelles des outils listés restent à vérifier à chaque intégration. Le catalogue est cumulatif et doit être enrichi avec les recherches de la branche 9E lorsqu'elles seront publiées; ne pas écraser cette branche.
 
 **Ordre de reprise** : lire [SHARP2_SURFACE_ANALYSIS_HANDOFF.md](SHARP2_SURFACE_ANALYSIS_HANDOFF.md), le présent registre et la documentation 9E la plus récente; exécuter 162 tests CPU du prototype; développer 9F.8 et le stockage 9F.9 hors production; adapter seulement au HEAD réel 9E avec qualification native. Aucun changement de code ni de runtime dans cette mise à jour documentaire.
+
+## Revue du 14 décembre 2026
+
+Voir [SHARP2_REVIEW_2026-12-14.md](SHARP2_REVIEW_2026-12-14.md) : versions et révisions réellement observées, gsplat sparse, MHR v1.2.2, MetaHuman 5.9/OpenRigLogic, nouvelles recherches PUG/UDH/occlusion, décision de sélection multi-source et programme d'ablation. Cette revue ne modifie aucun pin ni résultat historique.
+
+### Complément HD et identité incrémentale — 14 décembre 2026
+
+Voir [SHARP2_HD_IDENTITY_REVIEW_2026-12-14.md](SHARP2_HD_IDENTITY_REVIEW_2026-12-14.md) : SADGS, CAFe-GS, LiteTex-GS, FACT-GS, TextureSplat, RAGA, GauBlend, GHARP, CalibGS, TGAM-GS, OmniHMR, AvatarAnyone et nouvelles ablations. Inventaire de code, révisions et limites; aucun remplacement des décisions historiques ni activation de code.
+
+### Super-résolution régionale optionnelle — 14 décembre 2026
+
+Voir [SHARP2_REGIONAL_SR.md](SHARP2_REGIONAL_SR.md) : UltraSharp/V2, Kandinsky ImageSR 2.0, recadrages natifs, transformation caméra, provenance SR, distinction apparence/géométrie et protocole d'ablation. Aucun modèle ou runtime ajouté.
+
+### TOPOS et MetaHuman — 14 décembre 2026
+
+Voir [9G_METAHUMAN_UV.md](../9G_METAHUMAN_UV.md) : comparaison TOPOS-VAE/DiT/Texture, NERVFace, RDF/Pixel3DMM, Wrap, MARCUS et atlas observés. Adaptateur CPU réversible et audit local, sans assets ni qualification.
