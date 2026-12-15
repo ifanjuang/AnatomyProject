@@ -107,6 +107,40 @@ def rank_tiles(image, size, count, stride=None):
     return [dict(x0=x, y0=y, size=size, detail=v) for v, x, y in rows[:count]]
 
 
+def _label(panel, text):
+    bar = np.full((28, panel.shape[1], 3), 24, np.uint8)
+    cv2.putText(bar, text, (6, 20), cv2.FONT_HERSHEY_SIMPLEX, .55, (235, 235, 235), 1, cv2.LINE_AA)
+    return np.vstack([bar, panel])
+
+
+def comparison_sheet(hd, factor, jpeg_quality=None):
+    """Side-by-side PNG panel (RGB): degraded input, four interpolations, true crop."""
+    lr = degrade(hd, factor, jpeg_quality)
+    panels = [_label(upscale(lr, factor, m), f'{m} x{factor}') for m in METHODS]
+    panels.append(_label(hd, 'native (truth)'))
+    if hd.shape[1] <= 640:
+        return np.hstack(panels)
+    # large crops: 3-column grid so the sheet stays viewable; blank filler last
+    panels.append(np.zeros_like(panels[0]))
+    return np.vstack([np.hstack(panels[:3]), np.hstack(panels[3:])])
+
+
+def overview(image, tiles, max_side=1600):
+    """Whole photo, downscaled, with the chosen crops outlined and numbered."""
+    s = max_side / max(image.shape[:2])
+    small = cv2.resize(image, None, fx=s, fy=s, interpolation=cv2.INTER_AREA).copy()
+    for i, t in enumerate(tiles):
+        p0 = (int(t['x0'] * s), int(t['y0'] * s))
+        p1 = (int((t['x0'] + t['size']) * s), int((t['y0'] + t['size']) * s))
+        cv2.rectangle(small, p0, p1, (255, 60, 60), 2)
+        cv2.putText(small, str(i), (p0[0] + 4, p0[1] + 22), cv2.FONT_HERSHEY_SIMPLEX, .7, (255, 255, 0), 2, cv2.LINE_AA)
+    return small
+
+
+def write_png(path, rgb):
+    cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+
+
 def check_output(out, source):
     out, source = Path(out).resolve(), Path(source).resolve()
     repo = Path(__file__).resolve().parents[2]
@@ -136,7 +170,10 @@ def run(source, out, tile=512, count=8, factors=(2, 4), jpeg_quality=None, regio
                 entry['results'].append(dict(factor=f, method=m, kind='derived_interpolated',
                                              psnr=psnr(hd, up), ssim=ssim(hd, up)))
         records.append(entry)
-        cv2.imwrite(str(out / f'crop{i:02d}_native.png'), cv2.cvtColor(hd, cv2.COLOR_RGB2BGR))
+        write_png(out / f'crop{i:02d}_native.png', hd)
+        for f in factors:
+            write_png(out / f'crop{i:02d}_x{f}_compare.png', comparison_sheet(hd, f, jpeg_quality))
+    write_png(out / 'overview.png', overview(image, picks))
     summary = {}
     for f in factors:
         for m in METHODS:
@@ -151,6 +188,31 @@ def run(source, out, tile=512, count=8, factors=(2, 4), jpeg_quality=None, regio
     return report
 
 
+def enlarge(source, out, region, factor=4, method='lanczos'):
+    """Real use case: enlarge a native crop (no truth exists). Derived layer, never an observation.
+
+    The only check available without truth is the round trip: area-downscaling the result back
+    must reproduce the native crop. Necessary, not sufficient (many detail fields fit).
+    """
+    out = check_output(out, source)
+    out.mkdir(parents=True, exist_ok=False)
+    image = read_rgb(source)
+    x0, y0, size = region['x0'], region['y0'], region['size']
+    native = crop(image, x0, y0, size, size)
+    up = upscale(native, factor, method)
+    back = cv2.resize(up, (size, size), interpolation=cv2.INTER_AREA)
+    fwd, inv = transform(x0, y0, factor)
+    write_png(out / 'native.png', native)
+    write_png(out / f'enlarged_x{factor}_{method}.png', up)
+    report = dict(schema=SCHEMA, source_sha256=sha256(source), crop=dict(x0=x0, y0=y0, size=size),
+                  factor=factor, method=method, output_size=[size * factor] * 2, kind='derived_interpolated',
+                  transform=fwd.tolist(), inverse=inv.tolist(),
+                  roundtrip=dict(psnr=psnr(native, back), ssim=ssim(native, back)),
+                  note='no new information; derived layer, not an observation; roundtrip is necessary not sufficient')
+    (out / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
+    return report
+
+
 if __name__ == '__main__':
     import argparse
     p = argparse.ArgumentParser(description=__doc__)
@@ -160,7 +222,19 @@ if __name__ == '__main__':
     p.add_argument('--count', type=int, default=8)
     p.add_argument('--factors', type=int, nargs='+', default=[2, 4])
     p.add_argument('--jpeg-quality', type=int)
+    p.add_argument('--region', type=int, nargs=3, action='append', metavar=('X0', 'Y0', 'SIZE'),
+                   help='manual square crop in native pixels; repeatable; replaces automatic ranking')
+    p.add_argument('--enlarge', type=int, metavar='FACTOR',
+                   help='enlarge the single --region by FACTOR with Lanczos (no truth available)')
     a = p.parse_args()
-    rep = run(a.source, a.out, a.tile, a.count, tuple(a.factors), a.jpeg_quality)
+    if a.enlarge:
+        if not a.region or len(a.region) != 1:
+            p.error('--enlarge needs exactly one --region')
+        x, y, s = a.region[0]
+        r = enlarge(a.source, a.out, dict(x0=x, y0=y, size=s), a.enlarge)
+        print('roundtrip PSNR %.2f SSIM %.4f' % (r['roundtrip']['psnr'], r['roundtrip']['ssim']), r['output_size'])
+        raise SystemExit(0)
+    regions =[dict(x0=x, y0=y, size=s) for x, y, s in a.region] if a.region else None
+    rep = run(a.source, a.out, a.tile, a.count, tuple(a.factors), a.jpeg_quality, regions)
     for k, v in rep['summary'].items():
         print(k, 'PSNR %.2f SSIM %.4f n=%d' % (v['psnr_mean'], v['ssim_mean'], v['n']))

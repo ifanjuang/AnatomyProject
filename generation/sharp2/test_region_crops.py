@@ -70,6 +70,32 @@ def test_rank_tiles_is_deterministic_and_skips_flat_tiles():
     assert rc.rank_tiles(white, 64, 4) == []
 
 
+def test_large_crop_sheet_is_a_grid_and_manual_regions_are_used(tmp_path):
+    import cv2
+    src = tmp_path / 'a.png'
+    cv2.imwrite(str(src), cv2.cvtColor(np.tile(smooth(), (12, 12, 1)), cv2.COLOR_RGB2BGR))  # 768x768
+    rep = rc.run(src, tmp_path / 'o', factors=(4,), regions=[dict(x0=64, y0=32, size=704)])
+    assert [(c['x0'], c['y0'], c['size']) for c in rep['crops']] == [(64, 32, 704)]
+    sheet = cv2.imread(str(tmp_path / 'o' / 'crop00_x4_compare.png'))
+    assert sheet.shape == (2 * (704 + 28), 3 * 704, 3)
+    with pytest.raises(ValueError):
+        rc.run(src, tmp_path / 'p', factors=(4,), regions=[dict(x0=200, y0=0, size=704)])  # outside image
+
+
+def test_enlarge_writes_derived_png_with_transform_and_roundtrip(tmp_path):
+    import cv2
+    src = tmp_path / 'a.png'
+    cv2.imwrite(str(src), cv2.cvtColor(np.tile(smooth(), (4, 4, 1)), cv2.COLOR_RGB2BGR))
+    before = src.read_bytes()
+    rep = rc.enlarge(src, tmp_path / 'e', dict(x0=16, y0=8, size=128), factor=4)
+    assert src.read_bytes() == before
+    assert rep['kind'] == 'derived_interpolated' and rep['output_size'] == [512, 512]
+    assert cv2.imread(str(tmp_path / 'e' / 'enlarged_x4_lanczos.png')).shape == (512, 512, 3)
+    assert np.allclose(np.array(rep['transform']) @ np.array(rep['inverse']), np.eye(3))
+    assert rep['roundtrip']['psnr'] > 40  # smooth content: area-downscale returns the native crop
+    assert str(tmp_path) not in (tmp_path / 'e' / 'report.json').read_text()
+
+
 def test_run_writes_report_outside_repo_and_refuses_repo_output(tmp_path):
     import cv2
     src = tmp_path / 'in' / 'a.png'
@@ -82,6 +108,10 @@ def test_run_writes_report_outside_repo_and_refuses_repo_output(tmp_path):
     assert rep['crops'][0]['kind'] == 'observed_native'
     assert all(r['kind'] == 'derived_interpolated' for r in rep['crops'][0]['results'])
     assert 'x4/lanczos' in rep['summary'] and (tmp_path / 'out' / 'report.json').exists()
+    for name in ('overview.png', 'crop00_native.png', 'crop00_x2_compare.png', 'crop01_x4_compare.png'):
+        assert (tmp_path / 'out' / name).stat().st_size > 0
+    sheet = cv2.imread(str(tmp_path / 'out' / 'crop00_x4_compare.png'))
+    assert sheet.shape[1] == 5 * 64 and sheet.shape[0] == 64 + 28  # 4 methods + truth, label bar
     assert str(tmp_path) not in (tmp_path / 'out' / 'report.json').read_text()
     with pytest.raises(FileExistsError):
         rc.run(src, tmp_path / 'out', tile=64, count=1)
