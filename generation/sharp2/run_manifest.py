@@ -35,11 +35,13 @@ def load_status(root=ROOT):
         for name, row in data[group].items():
             if row['status'] not in STATUSES or not row.get('reason'):
                 raise ValueError(f'invalid status entry: {group}/{name}')
+    if data.get('default_enlargement') not in data['enlargement']:
+        raise ValueError('unknown default enlargement')
     if set(data['outputs']) != set(OUTPUTS) or set(data['uv']) != set(UVS):
         raise ValueError('outputs or uv do not match the supported set')
     for name, row in data['enlargement'].items():
-        if row['role'] == 'generative_detail' and row['status'] == 'qualified':
-            raise ValueError('a generative method can never be qualified as a base')
+        if row['role'] in ('generative_sr', 'generative_detail') and row['status'] == 'qualified':
+            raise ValueError('a generative method can never be qualified')
     for name, row in data['detail_blend'].items():
         known = data['enlargement']
         if any(m not in known for m in row['base'] + row['detail']) or not 0 < row['default_strength'] <= row['max_strength'] <= 1:
@@ -112,14 +114,16 @@ def resolve(manifest, status=None, root=ROOT):
     enlargement = None
     if zoom['enabled']:
         enl = manifest.get('enlargement', {})
-        method = enl.get('method', 'lanczos')
+        method = enl.get('method', status['default_enlargement'])
         factor = enl.get('factor', 4)
-        _require(method in status['enlargement'] and status['enlargement'][method]['role'] in ('baseline', 'base_regression'),
+        _require(method in status['enlargement'] and status['enlargement'][method]['role'] in ('baseline', 'base_regression', 'generative_sr'),
                  'enlargement.method must be a known base method')
         _require(type(factor) is int and factor in (2, 4), 'enlargement.factor must be 2 or 4')
         if factor == 2:
             notes.append('x2 was not measured in the local recovery test; only x4 has evidence')
         items.append(_item('enlargement', method, status['enlargement'][method], allow))
+        if status['enlargement'][method]['role'] == 'generative_sr':
+            notes.append(f'{method} invents detail (derived_sr, never an observation); measured below Lanczos on PSNR in the local recovery suite')
         detail = enl.get('detail', {'method': None})
         blend = None
         if detail.get('method') is not None:

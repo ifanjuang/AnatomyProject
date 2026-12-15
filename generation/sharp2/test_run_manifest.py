@@ -80,7 +80,6 @@ def test_notes_flag_unverified_combinations_and_x2():
     (lambda m: m['extra_photos'].update(enabled=True, sha256=['C:/photo.jpg']), 'SHA-256'),
     (lambda m: m['extra_photos'].update(sha256=['a' * 64]), 'while disabled'),
     (lambda m: m['enlargement'].update(factor=3), 'factor'),
-    (lambda m: m['enlargement'].update(method='kandinsky_imagesr_2_creativity0'), 'base method'),
     (lambda m: m['enlargement'].update(method='unknown-model'), 'base method'),
     (lambda m: m['enlargement'].update(method='refstar'), 'base method'),
     (lambda m: m['enlargement'].update(method='freeuv'), 'base method'),
@@ -89,6 +88,7 @@ def test_notes_flag_unverified_combinations_and_x2():
     (lambda m: m['enlargement']['detail'].update(strength=True), 'strength'),
     (lambda m: m['enlargement']['detail'].update(method='4xFFHQDAT'), 'detail method'),
     (lambda m: m['enlargement'].update(method='bicubic', detail={'method': 'kandinsky_imagesr_2_creativity0'}), 'base from the blend'),
+    (lambda m: m['enlargement'].update(method='kandinsky_imagesr_2_creativity4', detail={'method': 'kandinsky_imagesr_2_creativity0'}), 'base from the blend'),
 ])
 def test_invalid_manifests_are_refused(mutate, match):
     m = copy.deepcopy(base()); mutate(m)
@@ -115,3 +115,31 @@ def test_tracked_manifest_and_registry_contain_no_local_paths_or_photo_names():
     text = (ROOT / 'run-manifest.example.json').read_text(encoding='utf-8') + (ROOT / 'method-status.json').read_text(encoding='utf-8')
     for needle in ('Q:\\', 'C:\\', 'Q:/', '/Users/', 'DSCF', 'IMG_', '.jpg', '.JPG'):
         assert needle not in text
+
+
+def test_kandinsky_is_a_user_choice_with_level_4_as_default():
+    s = rm.load_status()
+    assert s['default_enlargement'] == 'kandinsky_imagesr_2_creativity4'
+    m = base(); m['enlargement'] = {'factor': 4}
+    plan = rm.resolve(m)
+    assert plan['enlargement']['method'] == 'kandinsky_imagesr_2_creativity4'
+    assert plan['enlargement']['provenance'] == 'derived_sr' and plan['enlargement']['detail'] is None
+    assert 'kandinsky_imagesr_2_creativity4' in plan['to_test']
+    assert any('invents detail' in n for n in plan['notes'])
+    for level in ('0', '4', '8'):
+        m['enlargement'] = {'method': f'kandinsky_imagesr_2_creativity{level}', 'factor': 2}
+        assert f'kandinsky_imagesr_2_creativity{level}' in rm.resolve(m)['to_test']
+
+
+def test_kandinsky_choice_still_needs_opt_in():
+    m = base(); m['allow_experimental'] = False; m['enlargement'] = {'factor': 4}
+    plan = rm.resolve(m)
+    assert 'kandinsky_imagesr_2_creativity4' in plan['skipped_needs_opt_in'] and plan['to_test'] == []
+
+
+def test_registry_default_must_exist(tmp_path):
+    s = json.loads((ROOT / 'method-status.json').read_text(encoding='utf-8'))
+    s['default_enlargement'] = 'nope'
+    (tmp_path / 'method-status.json').write_text(json.dumps(s), encoding='utf-8')
+    with pytest.raises(ValueError, match='default'):
+        rm.load_status(tmp_path)
