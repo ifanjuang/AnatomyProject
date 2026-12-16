@@ -20,7 +20,7 @@ from metric_artifacts import atomic_manifest
 
 def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
          tile=(0, 0), size=(512, 512), depth_tol=.015, occlusion_tol=1e-4, min_cos=.25,
-         max_work=40_000_000, layer_to_native=None, native_hw=None):
+         max_work=40_000_000, layer_to_native=None, native_hw=None, vertex_normals=None):
     v=np.asarray(vertices,dtype=np.float64); f=np.asarray(faces)
     uv=np.asarray(corner_uv,dtype=np.float64); allowed=np.asarray(face_allowed)
     rgb=np.asarray(rgb); z=np.asarray(depth); core=np.asarray(core)
@@ -31,6 +31,13 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
         uv.shape!=(len(f),3,2) or not np.isfinite(uv).all() or
         allowed.shape!=(len(f),) or allowed.dtype!=bool):
         raise ValueError('invalid explicit mesh/UV/face support')
+    vn=None
+    if vertex_normals is not None:
+        # Optional smooth incidence: per-texel interpolated vertex normals replace the flat face normal in the
+        # grazing test only (visibility and depth tests are unchanged), so the admission edge is not a triangle edge.
+        vn=np.asarray(vertex_normals,dtype=np.float64)
+        if vn.shape!=v.shape or not np.isfinite(vn).all() or (np.linalg.norm(vn,axis=1)<1e-9).any():
+            raise ValueError('invalid vertex normals')
     if (len(tile)!=2 or any(type(x) is not int for x in tile) or not 0<=tile[0]<10 or not 0<=tile[1]<=99 or
         len(size)!=2 or any(type(x) is not int for x in size) or min(size)<1 or size[0]*size[1]>4_194_304 or
         not 0<depth_tol<=.035 or not 0<occlusion_tol<=depth_tol or not 0<min_cos<=1 or type(max_work) is not int or max_work<1):
@@ -100,7 +107,11 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
     from photo_uv import _taps
     for start in range(0,len(idx),32768):
         j=idx[start:start+32768]; yy,xx=np.unravel_index(j,(h,w)); ids=owner[yy,xx]
-        p=np.einsum('ni,nij->nj',bary[yy,xx],tri[ids]); cos=np.sum(normal[ids]*(-p),axis=-1)/np.linalg.norm(p,axis=-1)
+        p=np.einsum('ni,nij->nj',bary[yy,xx],tri[ids])
+        nrm=normal[ids]
+        if vn is not None:
+            nrm=np.einsum('ni,nij->nj',bary[yy,xx],vn[f[ids]]); nrm/=np.maximum(np.linalg.norm(nrm,axis=1,keepdims=True),1e-12)
+        cos=np.sum(nrm*(-p),axis=-1)/np.linalg.norm(p,axis=-1)
         accept=allowed[ids]; counts['unadmitted_face']+=int((~accept).sum())
         front=cos>=min_cos; counts['backface_or_grazing']+=int((accept&~front).sum());accept &=front
         gp=project(p,K); pp=project(p,Kp)

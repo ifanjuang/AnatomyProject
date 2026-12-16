@@ -197,3 +197,19 @@ def test_mesh_only_explicit_grid_scale_still_validated():
     v, f, uv, rgb, K = plane_scene()
     with pytest.raises(ValueError, match='grid'):
         bake_mesh_only(v, f, uv, np.ones(2, bool), rgb, K, grid_scale=1.5, winding='outward')
+
+
+def test_smooth_vertex_normals_only_change_the_grazing_test():
+    s=scene(); vn=np.tile([0,0,-1.],(4,1))
+    d,r=bake(*s,size=(64,64),vertex_normals=vn); d0,r0=bake(*s,size=(64,64))
+    assert np.array_equal(d['provenance'],d0['provenance']) and np.array_equal(d['rgb'],d0['rgb'])
+    tilt=np.tile([0,0,1.],(4,1)); d1,r1=bake(*s,size=(64,64),vertex_normals=tilt)   # smooth normals facing away: flat face normal is overridden
+    assert r1['observed']==0 and r1['rejected']['backface_or_grazing']==4096
+
+
+def test_invalid_vertex_normals_refused():
+    s=scene()
+    for bad in (np.zeros((4,3)),np.ones((3,3)),np.full((4,3),np.nan)):
+        try: bake(*s,size=(64,64),vertex_normals=bad)
+        except ValueError: continue
+        raise AssertionError('invalid vertex normals accepted')
