@@ -1,0 +1,18 @@
+{
+  "schema": "sphysics.head.job.v1",
+  "photos": [
+    {"path": "photos/face.jpg", "focal_px": null, "focal_source": "estimated"},
+    {"path": "photos/three_quarter.jpg", "focal_px": 3100.0, "focal_source": "exif"},
+    {"path": "photos/profile.jpg", "focal_px": 1800.0, "focal_source": "manual"}
+  ],
+  "principal": 0,
+  "options": {
+    "relief_median": true
+  },
+  "flags": {
+    "metric_validated": false,
+    "independent_view_validated": false,
+    "geometry_published": false,
+    "F_ready": false
+  }
+}
