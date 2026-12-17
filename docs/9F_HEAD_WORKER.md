@@ -57,10 +57,29 @@ Options et valeurs par défaut :
 | `turntable_video` | `false` | |
 | `render_size` | `540` | |
 
+## Relief (module `head_relief.py`)
+
+`tools/sapiens_physics_baker/sphysics/workers/head_relief.py`, numpy et scipy seulement :
+
+- `ray_relief` : déplace les sommets **le long de leurs rayons caméra**, donc la projection
+  sur la photo ne change pas. Les sommets mesurés suivent l'écart de profondeur, les
+  autres sont lissés par le laplacien du maillage (1.5), chaque œil (globe et anneau de
+  paupière) bouge d'un bloc, déplacement borné à 25 mm.
+- `median_relief` : médiane par sommet des vecteurs de relief de plusieurs photos ; sur
+  une zone, une photo à plus de max(0.8 mm, 2 × l'écart médian) de la médiane y est
+  écartée, et l'effet du rejet est lissé pour ne pas créer de marche au bord de la zone.
+  Le rejet demande au moins trois photos.
+
+Les indices de régions (yeux, front, nez, lèvres) sont fournis par l'appelant : aucune
+ressource FLAME n'est incluse. Contrôle de parité hors dépôt : sur une tête réelle,
+`ray_relief` redonne le résultat de l'implémentation d'atelier à 0.000 mm près
+(déplacement maximal 6.8 mm). `median_relief` reprend la même règle ; sa parité n'a pas
+été mesurée sur données réelles.
+
 ## Suite prévue (PR courtes)
 
-1. Contrat et options (cette PR).
-2. Forme : Pixel3DMM au repos, relief et médiane.
+1. Contrat et options.
+2. Relief et médiane (module numpy, cette PR) ; l'appel des réseaux reste dans le worker externe.
 3. Peau détaillée.
 4. Juge de profil et tests sur fixtures synthétiques.
 5. Visionneuse WebGL.

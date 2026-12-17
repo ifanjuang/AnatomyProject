@@ -44,11 +44,11 @@ jobs:
       - name: Compile baker Python
         run: python -m compileall -q tools/sapiens_physics_baker/sphysics
 
-      - name: Head worker contract tests
+      - name: Head worker contract and relief tests
         working-directory: tools/sapiens_physics_baker
         run: |
-          python -m pip install --disable-pip-version-check pytest==9.0.2
-          python -m pytest -q tests/test_head_contract.py
+          python -m pip install --disable-pip-version-check pytest==9.0.2 numpy==2.3.5 scipy==1.17.0
+          python -m pytest -q tests/test_head_contract.py tests/test_head_relief.py
 
       - name: Static-check Unreal Human Asset bridge
         run: |
