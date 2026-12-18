@@ -76,6 +76,11 @@ ressource FLAME n'est incluse. Contrôle de parité hors dépôt : sur une tête
 (déplacement maximal 6.8 mm). `median_relief` reprend la même règle ; sa parité n'a pas
 été mesurée sur données réelles.
 
+## Splats de tête
+
+Peau sur le maillage recalé, juge de profondeur, corrections des rideaux et valeurs
+mesurées : [9F_HEAD_SPLATS.md](9F_HEAD_SPLATS.md).
+
 ## Suite prévue (PR courtes)
 
 1. Contrat et options.
