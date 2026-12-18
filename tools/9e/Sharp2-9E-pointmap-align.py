@@ -83,14 +83,15 @@ def diagnose(points, alpha, depth, K, *, max_samples=65536, rigid=False, camera_
 
 def run(repo, point_report, dp2_report, output, *, rigid=False, camera_hypotheses=False):
     repo=Path(repo).resolve(strict=True); sys.path.insert(0,str(repo))
+    pr,dr=map(lambda p:Path(p).resolve(strict=True),(point_report,dp2_report)); out=Path(output).resolve()
+    ph,dh=digest(pr),digest(dr); p,d=read(pr),read(dr)
+    require(p['schema']=='sharp2.9e.pointmap_batch/1' and d['schema']=='sharp2.9e.evidence_batch/1' and d['stage']=='dp2' and d['execute'] is True,'wrong reports')
+    require(bool(p['cases']), 'at least one case required')
+    require(set(p['cases'])<=set(d['cases']),'missing DP2 cases')
     from hd_context import load
     from source_adapters import sapiens_input_contract
     from metric_artifacts import atomic_manifest
     from prepare_9e_binding import sealed_npz
-    pr,dr=map(lambda p:Path(p).resolve(strict=True),(point_report,dp2_report)); out=Path(output).resolve()
-    ph,dh=digest(pr),digest(dr); p,d=read(pr),read(dr)
-    require(p['schema']=='sharp2.9e.pointmap_batch/1' and d['schema']=='sharp2.9e.evidence_batch/1' and d['stage']=='dp2' and d['execute'] is True,'wrong reports')
-    require(set(p['cases'])<=set(d['cases']),'missing DP2 cases')
     protected=[repo,pr.parent,dr.parent]
     for key,v in p['cases'].items():
         protected.extend([Path(v['context']).resolve(),Path(v['artifact']).resolve().parent,Path(d['cases'][key]['artifact']).resolve().parent])

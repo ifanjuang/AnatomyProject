@@ -8,8 +8,10 @@ Unknown/ambiguous texels stay empty; no filling, padding, background or PLY edit
 import argparse
 import json
 from pathlib import Path
+import math
 import numpy as np
 from PIL import Image
+from camera_contract import intrinsics, resize_crop
 from photo_uv import project, photo_camera, strict_sample, native_support
 from mhr_evidence import raster_envelope
 from metric_integrity import digest
@@ -18,7 +20,7 @@ from metric_artifacts import atomic_manifest
 
 def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
          tile=(0, 0), size=(512, 512), depth_tol=.015, occlusion_tol=1e-4, min_cos=.25,
-         max_work=40_000_000):
+         max_work=40_000_000, layer_to_native=None, native_hw=None, vertex_normals=None):
     v=np.asarray(vertices,dtype=np.float64); f=np.asarray(faces)
     uv=np.asarray(corner_uv,dtype=np.float64); allowed=np.asarray(face_allowed)
     rgb=np.asarray(rgb); z=np.asarray(depth); core=np.asarray(core)
@@ -29,6 +31,13 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
         uv.shape!=(len(f),3,2) or not np.isfinite(uv).all() or
         allowed.shape!=(len(f),) or allowed.dtype!=bool):
         raise ValueError('invalid explicit mesh/UV/face support')
+    vn=None
+    if vertex_normals is not None:
+        # Optional smooth incidence: per-texel interpolated vertex normals replace the flat face normal in the
+        # grazing test only (visibility and depth tests are unchanged), so the admission edge is not a triangle edge.
+        vn=np.asarray(vertex_normals,dtype=np.float64)
+        if vn.shape!=v.shape or not np.isfinite(vn).all() or (np.linalg.norm(vn,axis=1)<1e-9).any():
+            raise ValueError('invalid vertex normals')
     if (len(tile)!=2 or any(type(x) is not int for x in tile) or not 0<=tile[0]<10 or not 0<=tile[1]<=99 or
         len(size)!=2 or any(type(x) is not int for x in size) or min(size)<1 or size[0]*size[1]>4_194_304 or
         not 0<depth_tol<=.035 or not 0<occlusion_tol<=depth_tol or not 0<min_cos<=1 or type(max_work) is not int or max_work<1):
@@ -37,7 +46,16 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
         core.shape!=z.shape or core.dtype!=bool or not core.any() or
         not np.isfinite(z[core]).all() or (z[core]<=0).any()):
         raise ValueError('invalid source photo/evidence')
-    h,w=size; H,W=rgb.shape[:2]; Kp,A=photo_camera(K,z.shape,(H,W))
+    h,w=size; H,W=rgb.shape[:2]
+    if layer_to_native is None:Kp,A=photo_camera(K,z.shape,(H,W))
+    else:
+        # `rgb` is a traced crop/enlargement layer: layer_to_native maps layer pixel centres to native
+        # photo pixels (inverse of the crop transform); native_hw is the full native photo raster.
+        M=np.asarray(layer_to_native,dtype=np.float64)
+        if (M.shape!=(3,3) or not np.isfinite(M).all() or not np.allclose(M[2],[0,0,1]) or
+            not np.allclose(M[[0,1],[1,0]],0) or M[0,0]<=0 or M[1,1]<=0 or native_hw is None or len(native_hw)!=2):
+            raise ValueError('invalid layer frame')
+        _,An=photo_camera(K,z.shape,tuple(native_hw)); A=An@M; Kp=np.linalg.solve(A,intrinsics(K))
     # All triangles, including rejected faces, occlude the source. Never cull
     # hidden triangles out of the envelope just because they cannot be baked.
     near,_=raster_envelope(v,f,K,z.shape,max_work=max_work)
@@ -89,7 +107,11 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
     from photo_uv import _taps
     for start in range(0,len(idx),32768):
         j=idx[start:start+32768]; yy,xx=np.unravel_index(j,(h,w)); ids=owner[yy,xx]
-        p=np.einsum('ni,nij->nj',bary[yy,xx],tri[ids]); cos=np.sum(normal[ids]*(-p),axis=-1)/np.linalg.norm(p,axis=-1)
+        p=np.einsum('ni,nij->nj',bary[yy,xx],tri[ids])
+        nrm=normal[ids]
+        if vn is not None:
+            nrm=np.einsum('ni,nij->nj',bary[yy,xx],vn[f[ids]]); nrm/=np.maximum(np.linalg.norm(nrm,axis=1,keepdims=True),1e-12)
+        cos=np.sum(nrm*(-p),axis=-1)/np.linalg.norm(p,axis=-1)
         accept=allowed[ids]; counts['unadmitted_face']+=int((~accept).sum())
         front=cos>=min_cos; counts['backface_or_grazing']+=int((accept&~front).sum());accept &=front
         gp=project(p,K); pp=project(p,Kp)
@@ -110,6 +132,73 @@ def bake(vertices, faces, corner_uv, face_allowed, rgb, depth, core, K, *,
         independent_view_validated=False,anatomical_binding_qualified=False,geometry_published=False,background_gaussians_added=0,
         note='Observed means source-supported diagnostic resampling, not independently verified anatomy. UV0 remains immutable. No completion or padding.')
     return dict(rgb=out,provenance=status,face=owner,source_px=source_px,incidence=incidence),report
+
+
+def is_closed_oriented(faces):
+    """True when every edge is shared by exactly two faces and every directed edge has its reverse
+    (closed, manifold, consistently wound). Only then is the signed volume a valid orientation test."""
+    f = np.asarray(faces, dtype=np.int64)
+    d = np.concatenate((f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]))
+    und = np.sort(d, axis=1); _, counts = np.unique(und, axis=0, return_counts=True)
+    if (counts != 2).any():
+        return False
+    n = int(d.max()) + 1
+    fwd = np.unique(d[:, 0] * n + d[:, 1]); rev = np.unique(d[:, 1] * n + d[:, 0])
+    return bool(len(fwd) == len(d) and np.array_equal(fwd, rev))
+
+
+def signed_volume(vertices, faces):
+    """Signed volume; positive for outward normals ((b-a) x (c-a)). Meaningful only for closed meshes."""
+    v = np.asarray(vertices, dtype=np.float64); t = v[np.asarray(faces)]
+    return float(np.einsum('ij,ij->', t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6.0)
+
+
+def bake_mesh_only(vertices, faces, corner_uv, face_allowed, rgb, K, *, grid_scale=None, winding='auto', **kwargs):
+    """Bake a photo into a UV chart using ONLY the mesh for visibility (no independent depth map).
+
+    The depth grid is the mesh's own nearest-surface envelope at `grid_scale` of the photo, so the depth
+    and occlusion tests can only reject texels hidden by other triangles of the same mesh: weaker evidence
+    than `bake` with a measured depth, and a mesh that overshoots the subject can bake background pixels
+    near its silhouette. `K` is the PHOTO camera (3x3) in photo pixels. `grid_scale=None` picks the finest grid within the budget. The winding is decided explicitly from
+    `winding`: 'outward' (normals as given), 'inward' (face order and corner UVs are swapped together) or
+    'auto', which uses the signed volume and is allowed ONLY for a closed, consistently wound mesh; an open mesh
+    needs an explicit choice (its volume depends on the origin). The report states what was done. Returns (data, report).
+    """
+    v = np.asarray(vertices, dtype=np.float64); f = np.asarray(faces); uv = np.asarray(corner_uv, dtype=np.float64)
+    rgb = np.asarray(rgb)
+    if rgb.ndim != 3 or rgb.shape[2] != 3:
+        raise ValueError('invalid photo')
+    H, W = rgb.shape[:2]
+    if grid_scale is None:       # finest envelope grid the CPU budget allows (a coarse one wrongly rejects texels on small photos)
+        grid_scale = min(1.0, math.sqrt(0.98 * 1_100_000 / (H * W)))
+    if not 0 < grid_scale <= 1:
+        raise ValueError('invalid grid scale')
+    h, w = max(8, int(round(H * grid_scale))), max(8, int(round(W * grid_scale)))
+    if h * w > 1_100_000:
+        raise ValueError('mesh envelope grid exceeds the CPU budget; lower grid_scale')
+    if winding not in ('auto', 'outward', 'inward'):
+        raise ValueError('winding must be auto, outward or inward')
+    if winding == 'auto':
+        if not is_closed_oriented(f):
+            raise ValueError('open or inconsistently wound mesh: choose winding explicitly (outward or inward)')
+        flipped = signed_volume(v, f) < 0
+    else:
+        flipped = winding == 'inward'
+    if flipped:
+        f = f[:, [0, 2, 1]]; uv = uv[:, [0, 2, 1]]
+    A = resize_crop(np.eye(3), w / W, h / H)
+    Kg = A @ intrinsics(K)
+    near, _ = raster_envelope(v, f, Kg, (h, w))
+    core = np.isfinite(near) & (near > 0)
+    if not core.any():
+        raise ValueError('mesh does not project into the photo')
+    z = np.where(core, near, 1.0).astype(np.float64)
+    data, report = bake(v, f, uv, face_allowed, rgb, z, core, Kg, **kwargs)
+    report.update(schema='sharp2.observed_uv_bake_mesh_only/1', depth_source='mesh_envelope_only',
+                  independent_depth=False, grid_hw=[h, w], winding_flipped=bool(flipped), winding_mode=winding,
+                  note='Visibility from the mesh envelope only; no independent depth. Observed means source-supported diagnostic resampling. '
+                       'A mesh that overshoots the subject can bake background pixels near its silhouette. UV0 and the photo are untouched; no fill, no padding.')
+    return data, report
 
 
 def main():

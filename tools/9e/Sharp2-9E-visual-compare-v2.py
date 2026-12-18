@@ -155,6 +155,17 @@ def sheet(path, photo, variants, angle, mode='rgb'):
 
 def run(args):
     repo=Path(args.repo).resolve(strict=True);sys.path.insert(0,str(repo))
+    paths=[Path(getattr(args,k)).resolve(strict=True) for k in ('point_report','dp2_report','alignment_report')]
+    pr,dr,ar=map(read,paths); hashes=[digest(p) for p in paths]
+    normal_path=Path(args.normal_report).resolve(strict=True) if args.normal_report else None
+    normals_report=read(normal_path) if normal_path else None
+    normal_hash=digest(normal_path) if normal_path else None
+    if normals_report: require(normals_report['schema']=='sharp2.9e.evidence_batch/1' and normals_report['stage']=='normals' and normals_report['execute'] is True,'executed normals report required')
+    require(pr['schema']=='sharp2.9e.pointmap_batch/1' and dr['schema']=='sharp2.9e.evidence_batch/1' and dr['stage']=='dp2' and ar['schema']=='sharp2.9e.pointmap_align_diagnostic/1','unexpected report type')
+    require(ar['pointmap_report_sha256']==hashes[0] and ar['dp2_report_sha256']==hashes[1],'alignment reports do not match inputs')
+    selected = args.case or list(ar['cases'])
+    require(bool(selected), 'at least one case required')
+    require(len(set(selected))==len(selected) and all(k in ar['cases'] and k in dr['cases'] and k in pr['cases'] and re.fullmatch(r'[A-Za-z0-9_]+:[A-Za-z0-9_]+',k) for k in selected),'invalid cases')
     import torch
     from hd_context import load
     from native_reference import verify
@@ -165,15 +176,6 @@ def run(args):
     from source_adapters import sapiens_input_contract
     from prepare_9e_binding import sealed_npz
     require(torch.cuda.is_available(),'existing CUDA worker required')
-    paths=[Path(getattr(args,k)).resolve(strict=True) for k in ('point_report','dp2_report','alignment_report')]
-    pr,dr,ar=map(read,paths); hashes=[digest(p) for p in paths]
-    normal_path=Path(args.normal_report).resolve(strict=True) if args.normal_report else None
-    normals_report=read(normal_path) if normal_path else None
-    normal_hash=digest(normal_path) if normal_path else None
-    if normals_report: require(normals_report['schema']=='sharp2.9e.evidence_batch/1' and normals_report['stage']=='normals' and normals_report['execute'] is True,'executed normals report required')
-    require(pr['schema']=='sharp2.9e.pointmap_batch/1' and dr['schema']=='sharp2.9e.evidence_batch/1' and dr['stage']=='dp2' and ar['schema']=='sharp2.9e.pointmap_align_diagnostic/1','unexpected report type')
-    require(ar['pointmap_report_sha256']==hashes[0] and ar['dp2_report_sha256']==hashes[1],'alignment reports do not match inputs')
-    selected=args.case or list(ar['cases']);require(len(set(selected))==len(selected) and all(k in ar['cases'] and k in dr['cases'] and k in pr['cases'] and re.fullmatch(r'[A-Za-z0-9_]+:[A-Za-z0-9_]+',k) for k in selected),'invalid cases')
     out=Path(args.output).resolve(); protected=[repo,*[p.parent for p in paths]]
     if normal_path: protected.append(normal_path.parent)
     for k in selected:

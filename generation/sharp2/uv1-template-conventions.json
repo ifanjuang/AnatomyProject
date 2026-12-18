@@ -1,0 +1,34 @@
+{
+  "schema": "sharp2.uv1_template_conventions/1",
+  "note": "Measured UV conventions of canonical templates, keyed by the topology and UV digests of uv1_contract.make_template. v_origin 'top' means V grows DOWN the atlas (row = v * height), 'bottom' means V grows up (row = (1 - v) * height). A template absent from this file has no qualified convention and must be declared explicitly by the caller.",
+  "templates": [
+    {
+      "family": "mhr",
+      "template_id": "mhr-v1.2.2-lod0",
+      "lod": 0,
+      "topology_sha256": "06146c6aca8ec86c13e4c826d4cfa632da231f0952b7bce605d396020b111594",
+      "uv_sha256": "6de8223125ccfc837cf6f0f3dcea5c8e02eb797f6b5335021f88a673e8f937f2",
+      "v_origin": "top",
+      "status": "measured",
+      "evidence": "Rest pose (y up): mean UV v of the top 3% highest vertices = 0.070, of the bottom 3% = 0.967; correlation of height with v = -0.719. Upstream MHR code and docs declare no V convention.",
+      "rest_plus_x_is": "subject_left",
+      "atlas_left_side_has_larger_u": null,
+      "left_right_evidence": "Same MHR rig side names and mirror structure assumed from the shared rig; mirror symmetry of the LOD0 UV was not measured separately.",
+      "left_right_status": "not_measured_on_this_lod"
+    },
+    {
+      "family": "mhr",
+      "template_id": "mhr-v1-sam3d-torchscript-lod1",
+      "lod": 1,
+      "topology_sha256": "28ce2252f12281573406205a996c7a582a5cb1b4313ed110b74ba5397f65daee",
+      "uv_sha256": "8d5ce56e4bad3698361c0db16be5f8d75144d6852a0630100bc9216fe1b4a97e",
+      "v_origin": "top",
+      "status": "measured",
+      "evidence": "Rest pose, vertical axis checked against an estimated mesh in camera space (correlation -0.949): mean UV v of the top 3% highest vertices = 0.070, of the bottom 3% = 0.967; correlation of height with v = -0.721. A bake assuming a bottom origin put the face upside down; a top origin puts it upright (visual check).",
+      "rest_plus_x_is": "subject_left",
+      "atlas_left_side_has_larger_u": true,
+      "left_right_evidence": "Rig side by skin weights (joints l_*/r_*): rest +x = subject's left (left-dominant vertices x +39.8, right -39.8). Rest mesh mirror-symmetric across x=0 (median pair distance 0.000, p99 0.007, 5307 left vertices all paired); mirror pairs share the same V (|dv| median 0.0000) and the left vertex has the larger U in 84.2% of pairs. On the seated-photo bake (subject faces the camera): left-dominant vertices project to mean image x 2580 px, right-dominant to 2415 px, so the estimate is not mirrored; observed left-side texels sit at mean atlas column 1599/2048, right-side at 1113.",
+      "left_right_status": "measured"
+    }
+  ]
+}

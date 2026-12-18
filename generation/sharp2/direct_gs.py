@@ -3,7 +3,13 @@ import math
 import numpy as np
 from pathlib import Path
 
-def initialize(depth,rgb,focal,budget=2500000,near=0,far=0,sampling="adaptive"):
+def check_max_stretch(value,quality,sampling):
+    """Footprint stretch cap: only the surface samplings read it, so reject a silent no-op."""
+    if not math.isfinite(value) or value<1: raise ValueError('Invalid surface max stretch: require a finite value >= 1')
+    if value!=4 and (quality!='direct' or sampling not in ('surface','surface-native')):
+        raise ValueError('Surface max stretch requires Direct GS with surface or surface-native sampling')
+
+def initialize(depth,rgb,focal,budget=2500000,near=0,far=0,sampling="adaptive",max_stretch=4.):
     d=np.asarray(depth,dtype=np.float32); h,w=d.shape
     if rgb.shape!=(h,w,3) or not np.isfinite(focal) or focal<=0 or budget<1: raise ValueError('Invalid input')
     valid=np.isfinite(d)&(d>0)&(d>=near)
@@ -22,7 +28,7 @@ def initialize(depth,rgb,focal,budget=2500000,near=0,far=0,sampling="adaptive"):
     xyz=project(x,y,z)
     if sampling=='surface':
         from surface_footprint import footprints
-        scales,q=footprints(d,valid,x,y,wx,wy,focal)
+        scales,q=footprints(d,valid,x,y,wx,wy,focal,max_stretch=max_stretch)
         return xyz,rgb[y,x],scales,q
     rx=z/focal*wx*.65; ry=z/focal*wy*.65
     # Local tangents; reject depth discontinuities and use a front-facing fallback.

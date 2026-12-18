@@ -1,0 +1,18 @@
+{
+  "schema": "sharp2.run_manifest/1",
+  "run_id": "exemple-visage-x4",
+  "outputs": ["gs"],
+  "uv": "mhr",
+  "allow_experimental": true,
+  "zoom": {
+    "enabled": true,
+    "regions": [{"name": "visage", "x0": 0, "y0": 0, "size": 1024}]
+  },
+  "extra_photos": {"enabled": false},
+  "enlargement": {
+    "method": "4xNomos8kHAT-L-otf",
+    "factor": 4,
+    "detail": {"method": "kandinsky_imagesr_2_creativity0", "strength": 0.25}
+  },
+  "flags": {"metric_validated": false, "independent_view_validated": false, "geometry_published": false, "F_ready": false}
+}
