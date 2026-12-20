@@ -20,6 +20,25 @@ Le script crée et compile un projet C++ de contrôle indépendant. Il lance `Un
 
 La configuration des matériaux, le déplacement de la sonde et la mesure d’un pas de simulation viennent après cette vérification. Pour le protocole et la courbe Newton, utiliser le cas `symetrie` du dossier `pilote-UE5-thorax-maillages`. [API FFleshCollection](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/ChaosFlesh/FFleshCollection/NewFleshCollection?application_version=5.9) · [API UFleshAsset](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/ChaosFleshEngine/UFleshAsset?application_version=5.9)
 
+## Contrôle natif sous gravité seule
+
+Lancer la même commande avec `-RunGravity` pour ajouter le témoin sans gravité et l’essai avec gravité, dans deux processus Unreal séparés. Utiliser un nouveau dossier de sortie.
+
+```powershell
+$run = Join-Path 'Q:\GS_Tools\TESTS\Outputs' ('FleshGravity-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+.\Run-ThoracicFleshImport.ps1 -EngineRoot $engine -WorkDir $run -RunGravity
+```
+
+Chaque processus relit et vérifie l’asset, puis crée un monde de contrôle en mémoire avec un acteur Flesh à l’origine et son solveur. Le moteur demande un pas fixe de 1/300 s, pendant 180 pas, avec le sol du solveur désactivé et une gravité de monde de −981 cm/s² suivant Z. Le contrôle observe le compteur de simulation et exige un pas publié par tick. Le repère 318 doit descendre avec la gravité. Dans le témoin, le volume doit rester au repos à 0,01 mm près. Les 49 attaches doivent rester immobiles à la même tolérance et chaque tétraèdre doit conserver un volume signé positif. Ce sont des contrôles de fonctionnement du montage synthétique.
+
+| Sortie | Contenu |
+|---|---|
+| `gravity-off.json`, `gravity-on.json` | Statut par essai, réglages et résultats du contrôle. Si une étape échoue, lire `gravity_smoke.failure` quand le rapport a pu être écrit, puis le journal Unreal dans `Saved/Logs`. |
+| `gravity-off.csv`, `gravity-on.csv` | Positions du repère en centimètres, dérive maximale des attaches, déplacement maximal de la forme et ratio de volume minimal par pas. |
+| `reference-newton` | Courbes Newton CPU sur le même volume, sans sonde. Avec gravité, le repère descend de 1,70 mm en 0,60 s. Dans le témoin, le déplacement maximal est inférieur à 0,001 mm. |
+
+La compilation et l’exécution dans UE5.9 restent à contrôler. Les matériaux de départ de Chaos et de Newton ont leurs propres réglages. Comparer d’abord le sens du mouvement, les attaches et l’absence d’inversion. Le contrôle sous la sonde nécessite ensuite une correspondance des matériaux et des conditions de contact. [API du solveur](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/ChaosFleshEngine/UDeformableSolverComponent?application_version=5.9) · [Lecture de la collection dynamique](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/ChaosFleshEngine/UFleshDynamicAsset?application_version=5.9)
+
 ## Reconstituer le JSON à partir d’un cas Newton
 
 Depuis la racine d’AnatomyProject, fournir le dossier contenant `volume.npz` et `fixture.json`. Le fichier `flesh-input.json` est déjà fourni dans le dossier de transfert pour le pilote symétrique.

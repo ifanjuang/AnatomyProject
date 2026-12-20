@@ -1,4 +1,5 @@
 #include "AnatomyFleshImportCommandlet.h"
+#include "AnatomyFleshGravity.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "ChaosFlesh/FleshAsset.h"
@@ -23,15 +24,7 @@ IMPLEMENT_MODULE(FDefaultModuleImpl, AnatomyFleshImport)
 namespace
 {
 using FJsonValues = TArray<TSharedPtr<FJsonValue>>;
-
-struct FFixture
-{
-    FString SourceCaseSha;
-    TArray<FVector> Vertices;
-    TArray<FIntVector4> Tets;
-    TArray<int32> Fixed;
-    int32 Marker = INDEX_NONE;
-};
+using AnatomyFlesh::FFixture;
 
 bool ReadIndex(const TSharedPtr<FJsonValue>& Value, int32 UpperBound, int32& Out)
 {
@@ -119,7 +112,7 @@ bool ReadFixture(const FString& Filename, FFixture& Out, FString& Error)
         const FVector B{FVector3f(Out.Vertices[Corners[1]])};
         const FVector C{FVector3f(Out.Vertices[Corners[2]])};
         const FVector D{FVector3f(Out.Vertices[Corners[3]])};
-        const double SixVolume = FVector::DotProduct(B-A, FVector::CrossProduct(C-A, D-A));
+        const double SixVolume = AnatomyFlesh::SignedVolumeTimesSix(A, B, C, D);
         if (!FMath::IsFinite(SixVolume) || SixVolume <= 0.)
         {
             Error = TEXT("Inverted or flat tetrahedron in imported centimetre coordinates");
@@ -203,8 +196,11 @@ UAnatomyFleshImportCommandlet::UAnatomyFleshImportCommandlet()
 
 int32 UAnatomyFleshImportCommandlet::Main(const FString& Params)
 {
-    FString Input, ReportPath, PackageName;
+    FString Input, ReportPath, PackageName, TracePath;
     const bool Verify = FParse::Param(*Params, TEXT("VerifyOnly"));
+    const bool GravityOn = FParse::Param(*Params, TEXT("GravityOn"));
+    const bool GravityOff = FParse::Param(*Params, TEXT("GravityOff"));
+    const bool GravitySmoke = GravityOn || GravityOff;
     if (!FParse::Value(*Params, TEXT("FleshInput="), Input)
         || !FParse::Value(*Params, TEXT("FleshReport="), ReportPath)
         || !FParse::Value(*Params, TEXT("FleshPackage="), PackageName)
@@ -213,8 +209,22 @@ int32 UAnatomyFleshImportCommandlet::Main(const FString& Params)
         UE_LOG(LogTemp, Error, TEXT("Expected -FleshInput=path -FleshReport=path -FleshPackage=/Game/Folder/Name"));
         return 1;
     }
+    if (GravitySmoke)
+    {
+        if (!Verify || (GravityOn && GravityOff) || !FParse::Value(*Params, TEXT("GravityTrace="), TracePath))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Gravity smoke requires -VerifyOnly, one gravity mode and -GravityTrace=path"));
+            return 1;
+        }
+        TracePath = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), TracePath);
+        if (IFileManager::Get().FileExists(*TracePath))
+        {
+            UE_LOG(LogTemp, Error, TEXT("Gravity trace already exists: %s"), *TracePath);
+            return 1;
+        }
+    }
     ReportPath = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), ReportPath);
-    if (IFileManager::Get().FileExists(*ReportPath))
+    if (IFileManager::Get().FileExists(*ReportPath) || (GravitySmoke && ReportPath == TracePath))
     {
         UE_LOG(LogTemp, Error, TEXT("Report already exists: %s"), *ReportPath);
         return 1;
@@ -263,6 +273,13 @@ int32 UAnatomyFleshImportCommandlet::Main(const FString& Params)
     }
     const TSharedRef<FJsonObject> Report = MakeShared<FJsonObject>();
     const bool Match = CheckCollection(*Asset->GetFleshCollection(), Fixture, *Report);
+    bool GravityPassed = !GravitySmoke;
+    if (Match && GravitySmoke)
+    {
+        const TSharedRef<FJsonObject> GravityReport = MakeShared<FJsonObject>();
+        GravityPassed = AnatomyFlesh::RunGravitySmoke(*Asset, Fixture, GravityOn, TracePath, *GravityReport);
+        Report->SetObjectField(TEXT("gravity_smoke"), GravityReport);
+    }
     bool Saved = false;
     if (Match && !Verify && IFileManager::Get().MakeDirectory(*FPaths::GetPath(PackageFilename), true))
     {
@@ -273,13 +290,19 @@ int32 UAnatomyFleshImportCommandlet::Main(const FString& Params)
         Saved = UPackage::SavePackage(Asset->GetOutermost(), Asset, *PackageFilename, SaveArgs);
     }
     Report->SetStringField(TEXT("schema"), TEXT("gs.flesh_fixed_wall_readback.v1"));
-    Report->SetStringField(TEXT("stage"), Verify ? TEXT("reloaded_asset") : TEXT("created_asset"));
+    const TCHAR* Stage = Verify ? TEXT("reloaded_asset") : TEXT("created_asset");
+    if (GravitySmoke)
+    {
+        Stage = GravityOn ? TEXT("gravity_on") : TEXT("gravity_off");
+    }
+    const bool Passed = Match && (Verify || Saved) && GravityPassed;
+    Report->SetStringField(TEXT("stage"), Stage);
     Report->SetStringField(TEXT("engine_version"), FEngineVersion::Current().ToString());
     Report->SetStringField(TEXT("asset"), ObjectPath);
     Report->SetStringField(TEXT("source_case_sha256"), Fixture.SourceCaseSha);
     Report->SetNumberField(TEXT("marker_index"), Fixture.Marker);
     Report->SetBoolField(TEXT("saved"), Saved);
-    Report->SetBoolField(TEXT("passed"), Match && (Verify || Saved));
+    Report->SetBoolField(TEXT("passed"), Passed);
     Report->SetBoolField(TEXT("simulation_verified"), false);
 
     FString ReportText;
@@ -289,9 +312,9 @@ int32 UAnatomyFleshImportCommandlet::Main(const FString& Params)
         UE_LOG(LogTemp, Error, TEXT("Flesh report could not be written: %s"), *ReportPath);
         return 1;
     }
-    if (!Match || (!Verify && !Saved))
+    if (!Passed)
     {
-        UE_LOG(LogTemp, Error, TEXT("Flesh readback or save failed; see %s"), *ReportPath);
+        UE_LOG(LogTemp, Error, TEXT("Flesh check failed; see %s"), *ReportPath);
         return 1;
     }
     return 0;

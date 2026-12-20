@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$EngineRoot,
     [Parameter(Mandatory)][string]$WorkDir,
-    [string]$InputPath = "$PSScriptRoot/flesh-input.json"
+    [string]$InputPath = "$PSScriptRoot/flesh-input.json",
+    [switch]$RunGravity
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,12 +79,17 @@ if ($LASTEXITCODE -ne 0) { throw "Unreal Build Tool failed ($LASTEXITCODE). Host
 $common = @($project, '-run=AnatomyFleshImport', '-FleshInput=flesh-input.json',
     '-FleshPackage=/Game/Diagnostics/ThoracicFixedWall', '-unattended', '-nop4', '-nosplash', '-nullrhi', '-stdout')
 $stages = @(
-    @{ Report = 'import.json'; Name = 'created_asset'; Verify = $false },
-    @{ Report = 'readback.json'; Name = 'reloaded_asset'; Verify = $true }
+    @{ Report = 'import.json'; Name = 'created_asset'; Args = @() },
+    @{ Report = 'readback.json'; Name = 'reloaded_asset'; Args = @('-VerifyOnly') }
 )
+if ($RunGravity) {
+    $stages += @(
+        @{ Report = 'gravity-off.json'; Trace = 'gravity-off.csv'; Name = 'gravity_off'; Args = @('-VerifyOnly', '-GravityOff', '-GravityTrace=gravity-off.csv') },
+        @{ Report = 'gravity-on.json'; Trace = 'gravity-on.csv'; Name = 'gravity_on'; Args = @('-VerifyOnly', '-GravityOn', '-GravityTrace=gravity-on.csv') }
+    )
+}
 foreach ($stage in $stages) {
-    $arguments = $common + "-FleshReport=$($stage.Report)"
-    if ($stage.Verify) { $arguments += '-VerifyOnly' }
+    $arguments = $common + "-FleshReport=$($stage.Report)" + $stage.Args
     & $editor @arguments | Out-Host
     $exitCode = $LASTEXITCODE
     $reportPath = Join-Path $work $stage.Report
@@ -94,9 +100,17 @@ foreach ($stage in $stages) {
     if ($report.schema -ne 'gs.flesh_fixed_wall_readback.v1' -or $report.stage -ne $stage.Name -or !$report.passed) {
         throw "UE stage $($stage.Name) did not pass. Report: $reportPath"
     }
+    if ($stage.ContainsKey('Trace') -and (!$report.gravity_smoke.passed -or
+        !(Test-Path -LiteralPath (Join-Path $work $stage.Trace) -PathType Leaf))) {
+        throw "UE stage $($stage.Name) did not produce a verified trace. Report: $reportPath"
+    }
 }
 if ((Get-FileHash -LiteralPath $localInput -Algorithm SHA256).Hash -ne $inputHash) {
     throw 'The copied input changed during import or readback.'
 }
 
 Write-Output (Join-Path $work 'readback.json')
+if ($RunGravity) {
+    Write-Output (Join-Path $work 'gravity-off.json')
+    Write-Output (Join-Path $work 'gravity-on.json')
+}
