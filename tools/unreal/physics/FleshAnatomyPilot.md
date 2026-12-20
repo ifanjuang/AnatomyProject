@@ -68,6 +68,44 @@ Sur le même bloc de 760 tétraèdres, chaque variante reçoit sa propre charge 
 
 Le changement de module réduit l’affaissement de la zone 20 d’environ 47 % dans ce montage. Les trois variantes retrouvent leur repos à la précision numérique de l’essai après retrait de la charge, avec une dérive des points d’ancrage inférieure à 4 nm. La transition donne un affaissement moyen proche de la frontière abrupte dans ce montage. Cet indicateur ne qualifie pas les contraintes locales à l’interface. Les modules testés sont des valeurs synthétiques.
 
+## Contrôle du découpage du torse sur le proxy MHR
+
+Le [script de contrôle](torso_region_weights.py) découpe les sommets que le Baker classe dans le torse en sept zones pondérées. Il distingue le thorax, la poitrine gauche et droite, l’abdomen, le bassin et les deux hanches. Les poids se mélangent progressivement et leur somme vaut 1 sur chaque sommet du torse. Le PLY montre ces transitions en couleur. Le NPZ conserve l’ordre des sommets et les poids continus. La répartition a été vérifiée sur le gabarit neutre officiel MHR v1.2.2 en LOD4, avec 252 sommets du torse et des poids présents dans les sept zones. [Gabarit MHR](https://github.com/facebookresearch/MHR/releases/tag/v1.2.2)
+
+Depuis la racine d’AnatomyProject, utiliser un Python avec NumPy. Placer `physics_proxy.npz` et `physics_proxy.json` ensemble. Les six repères sont des points XYZ à relever en mètres dans le repère du proxy, en respectant la gauche et la droite du sujet. Le centre des épaules et les deux hanches donnent les axes du torse. Le sternum indique l’avant. Les deux limites règlent la hauteur de la transition poitrine-abdomen et abdomen-bassin. Les coordonnées ci-dessous illustrent le format sur le gabarit neutre. Relever les points sur le proxy à contrôler et renseigner son empreinte.
+
+```json
+{
+  "schema": "gs.torso_landmarks.v1",
+  "proxy_sha256": "remplacer_par_l_empreinte_sha256_en_minuscules",
+  "marks_m": {
+    "left_hip": [0.112, 0.94, 0.04],
+    "right_hip": [-0.112, 0.94, 0.04],
+    "shoulder_center": [0, 1.42, 0.04],
+    "sternum": [0, 1.32, 0.161],
+    "chest_boundary": [0, 1.22, 0.08],
+    "pelvis_boundary": [0, 1.04, 0.08]
+  },
+  "blend_width_m": 0.035,
+  "young_kpa": {
+    "thorax": 40, "left_chest": 20, "right_chest": 20,
+    "abdomen": 27, "pelvis": 35, "left_hip": 22, "right_hip": 22
+  }
+}
+```
+
+```powershell
+(Get-FileHash -LiteralPath 'C:\chemin\physics_proxy.npz' -Algorithm SHA256).Hash.ToLowerInvariant()
+python tools/unreal/physics/torso_region_weights.py `
+  --proxy 'C:\chemin\physics_proxy.npz' `
+  --landmarks 'C:\chemin\torso_landmarks.json' `
+  --out 'C:\chemin\torse-controle-01'
+```
+
+La sortie doit être un nouveau dossier. Ouvrir `torso_preview.ply` comme maillage à couleurs de sommets et vérifier la pose, le profil et le dos. Examiner `report.json` pour vérifier que les sept zones ont un poids cumulé positif. Ce total dépend de la densité du maillage et ne représente pas une surface anatomique. La largeur de 35 mm est un choix de démonstration. La limite avant se trouve à mi-distance du plan des hanches au sternum. Le seuil latéral des hanches se trouve à 70 % de la demi-largeur entre les repères de hanche. Ces seuils géométriques peuvent déborder sur une épaule ou sous le bassin selon la pose et le masque du Baker. Examiner en particulier où ce masque s’arrête vers les épaules et les cuisses.
+
+Les modules de Young représentent des réglages illustratifs de résistance à la déformation. Le contrôle porte sur la surface. Le passage au volume demande de reporter les poids sur les tétraèdres avec des ancrages distincts pour le thorax et le bassin, puis de mesurer l’affaissement et le retour après pression sous la même gravité. La validation de ce comportement reste à effectuer sur une reconstruction et dans Chaos Flesh.
+
 ## État du test natif Chaos Flesh
 
 L’archive officielle du tutoriel Epic a été téléchargée et son contenu inspecté. Elle contient les assets Starfish et Emil, avec leurs maillages squelettiques, leurs animations et leurs matériaux. Son inventaire ne contient ni projet `.uproject` ni niveau `.umap` exécutable. Le tutoriel appelle à créer un projet vide, puis à y préparer le Flesh Asset et la collision. Les dépôts publics examinés ne fournissent pas de scène de référence UE5.9 adaptée à ce test. L’éditeur UE5.9 est absent du Cloud courant. Le premier contrôle sur la machine Windows consiste à ouvrir la scène locale, vérifier le plugin Chaos Flesh installé et confirmer que le volume de référence se déforme avec les ancres immobiles. Le projet peut ensuite rejouer la sonde de comparaison, avec captures au repos, en compression et après retrait.
