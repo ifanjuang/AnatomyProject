@@ -24,7 +24,7 @@ RELEASE_STEPS = {"rapide": 12, "lent": 54}
 DEPTH_M = .055
 
 
-def make_case(cells=6):
+def make_case(cells=6, *, symmetric=False):
     """Warp the existing conforming tet fixture onto a curved lobe."""
     if type(cells) is not int or cells not in (4, 6, 8, 10):
         raise ValueError("An even supported grid resolution is required to identify the tip node")
@@ -39,6 +39,12 @@ def make_case(cells=6):
     taper = 1 - .36*s*s
     rest = np.column_stack((s*(DEPTH_M - .010*radius_squared), .050*taper*y, .056*taper*z))
     tets = np.array([element.indices for element in elements])
+    if symmetric:
+        # Mirror connectivity about the existing Z=0 grid plane, keeping node IDs fixed.
+        reflected_ids = np.arange(len(rest)).reshape((cells+1,)*3)[:, :, ::-1].ravel()
+        positive = tets[np.all(v[tets] >= 0, axis=1)]
+        reflected = reflected_ids[positive[:, [0, 2, 1, 3]]]
+        tets = np.concatenate((positive, reflected))
     pinned = s == 0
     tip = int(np.argmax(rest[:, 0]))
     case = validate_case(dict(schema=SCHEMA, frame="right_handed_y_up_m", rest=rest, initial=rest, tets=tets,
@@ -65,8 +71,8 @@ def ue_cm(points):
     return points[..., [0, 2, 1]] * [100., -100., 100.]
 
 
-def export_fixture(out, cells):
-    case, tip = make_case(cells)
+def export_fixture(out, cells, *, symmetric=False):
+    case, tip = make_case(cells, symmetric=symmetric)
     rest, tets, pinned = (case[k] for k in ("rest", "tets", "pinned"))
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
@@ -97,6 +103,8 @@ def export_fixture(out, cells):
                     settled_frame=SETTLED_FRAME, loaded_frame=LOADED_FRAME, release_start=RELEASE_START,
                     release_end={key: RELEASE_START + steps for key, steps in RELEASE_STEPS.items()},
                     observation_steps=OBSERVATION_STEPS, chaos_flesh_verified=False)
+    if symmetric:
+        settings["lateral_symmetry"] = True
     (out / "fixture.json").write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     return settings
 
@@ -105,5 +113,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--cells", type=int, default=6)
+    parser.add_argument("--symmetric", action="store_true", help="Mirror tetrahedron connectivity across the lateral midplane")
     args = parser.parse_args()
-    print(json.dumps(export_fixture(args.out, args.cells), indent=2))
+    print(json.dumps(export_fixture(args.out, args.cells, symmetric=args.symmetric), indent=2))

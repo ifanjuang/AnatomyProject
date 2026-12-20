@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from measure_thoracic_press import measure
+from measure_thoracic_press import compare_traces, measure
 from mesh_qualification import qualify_rest
 from newton_xr_press import load_sphere_trajectory
 from thoracic_press_fixture import export_fixture, make_case, ue_cm
@@ -21,6 +21,21 @@ class ThoracicPressTests(unittest.TestCase):
                 np.testing.assert_array_equal(rest[case["pinned"], 0], 0.)
                 np.testing.assert_allclose(ue_cm(rest[tip]), [5.5, 0, 0])
         np.testing.assert_allclose(ue_cm(np.array([1., 2., 3.])), [100, -300, 200])
+
+    def test_symmetric_mesh_mirrors_only_connectivity(self):
+        regular, tip = make_case(6)
+        symmetric, symmetric_tip = make_case(6, symmetric=True)
+        self.assertEqual(tip, symmetric_tip)
+        np.testing.assert_array_equal(symmetric["rest"], regular["rest"])
+        np.testing.assert_array_equal(symmetric["pinned"], regular["pinned"])
+        self.assertEqual(len(symmetric["tets"]), len(regular["tets"]))
+        mirror = np.arange(len(regular["rest"])).reshape(7, 7, 7)[:, :, ::-1].ravel()
+
+        def connectivity(tets):
+            return {tuple(tet) for tet in np.sort(tets, axis=1)}
+
+        self.assertEqual(connectivity(symmetric["tets"]), connectivity(mirror[symmetric["tets"]]))
+        self.assertNotEqual(connectivity(regular["tets"]), connectivity(mirror[regular["tets"]]))
 
     def test_shared_trajectory_and_marker_measurement(self):
         with tempfile.TemporaryDirectory() as root:
@@ -46,3 +61,32 @@ class ThoracicPressTests(unittest.TestCase):
             self.assertEqual(metric["return_after_retreat_ms"], 10.)
             with self.assertRaisesRegex(ValueError, "one finite sample"):
                 measure(trace[:-1], info, "rapide")
+
+    def test_comparison_uses_candidate_clock_and_preserves_static_offset(self):
+        with tempfile.TemporaryDirectory() as root:
+            settings = export_fixture(Path(root) / "fixture", 4)
+        hz = settings["sample_hz"]
+        last_frame = settings["release_end"]["rapide"] + settings["observation_steps"]
+        t = np.arange(last_frame + 1) / hz
+        reference = np.column_stack((t, 5 + t, np.zeros((len(t), 3))))
+        candidate = reference[::5].copy()
+        candidate = np.vstack((candidate, [1.6, 6.6, 0, 0, 0]))
+        candidate[:, 1] += .2
+        candidate[:, 4] = .003
+
+        result, curves = compare_traces(reference, candidate, settings, "rapide")
+        self.assertEqual(result["comparison_grid"], "candidate")
+        self.assertAlmostEqual(result["candidate_median_hz"], 60.)
+        self.assertAlmostEqual(result["candidate"]["max_fixed_drift_mm"], .03)
+        self.assertAlmostEqual(result["rest_marker_offset_mm"], 2.)
+        self.assertAlmostEqual(result["absolute_rms_mm"], 2.)
+        self.assertAlmostEqual(result["dynamic_rms_mm"], 0.)
+        np.testing.assert_array_equal(curves[:, 0], candidate[:-1, 0])
+        self.assertGreater(result["phase_errors"]["retreat"]["samples"], 0)
+        self.assertFalse(result["chaos_flesh_verified"])
+
+        with self.assertRaisesRegex(ValueError, "cover the full protocol"):
+            compare_traces(reference, candidate[:-1], settings, "rapide")
+        candidate[12, 0] = candidate[11, 0]
+        with self.assertRaisesRegex(ValueError, "times must increase"):
+            compare_traces(reference, candidate, settings, "rapide")
