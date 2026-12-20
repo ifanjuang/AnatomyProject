@@ -25,6 +25,8 @@ Sur le visage, les coefficients issus du rig MHR sont des priors. Le maillage GN
 
 Dans le proxy actuel, la classification mécanique du Baker regroupe notamment le thorax et le bassin dans `REGION_TORSO`. Pour régler ces zones indépendamment, construire des sous-domaines continus ou des champs locaux appariés au sujet, avec provenance, ancrages et transitions qualifiés. Le modèle MHR fournit le support et la pose. Le champ de tissus existant propose des couches et des modules directionnels illustratifs. Les épaisseurs, la raideur et le soutien des vêtements dépendent du sujet et de la pose. [Classification du proxy](../../sapiens_physics_baker/sphysics/workers/physics_proxy.py) · [Champ de tissus](tissue_field.py) · [Feuille de route musculaire](../../sapiens_physics_baker/docs/CHAOS_FLESH_ROADMAP.md#active-muscles-later-phase)
 
+[Audit des briques anatomiques et plan de détail par région](../../../docs/research/ANATOMY_REGION_REUSE.md)
+
 ## Mesures du pilote
 
 Comparer la position stabilisée sous gravité, le pic de déplacement, l’oscillation après relâchement et la dérive des points fixes. Déplacer la sonde au centre puis près d’une attache. Pour le visage, mesurer aussi la distance au support rigide et l’éventuelle traversée locale. Pour les cheveux, vérifier les racines, le contact avec la tête et les épaules et le retour après un mouvement contrôlé. Les réglages du bloc synthétique servent à caractériser le solveur. Un réglage par personne demande une mesure indépendante.
