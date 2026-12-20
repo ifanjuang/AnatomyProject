@@ -219,6 +219,12 @@ Un matériau presque incompressible peut se déformer tout en gardant un volume 
 
 Contrôle Newton CPU sur un bloc de 60 mm, faces haute et basse contraintes et faces latérales libres, comprimé verticalement de 15 %. À module de Young égal (20 kPa), la largeur à mi-hauteur passe de 60 à 64,42 mm avec un coefficient de Poisson de 0,40 et à 67,27 mm avec 0,48. Le volume final vaut respectivement 93,40 % et 97,50 % du volume initial. Les deux axes transversaux donnent la même largeur à l’arrondi indiqué. Pour reproduire le contrôle, utiliser `compression_case(steps=120, cells=4, strain=.15)`, un matériau uniforme de 1 000 kg/m³, 60 itérations, 40 Pa·s et zéro gravité. L’essai vertical du runner est en Y, qui correspond à Z dans le repère Unreal. Le maintien du volume et l’élargissement sous contact restent à mesurer dans Chaos Flesh.
 
+Le script suivant rejoue les deux cas Newton et écrit `lateral-bulge.csv` avec la hauteur, les deux largeurs à mi-hauteur et le volume conservé. Pour le futur essai UE5.9, comparer les mêmes mesures aux mêmes déplacements imposés sur les faces, avant d’ajouter un appui courbe ou le frottement d’un siège.
+
+```powershell
+python tools/unreal/physics/lateral_bulge_benchmark.py --out compression-laterale
+```
+
 ## État du test natif Chaos Flesh
 
 L’archive officielle du tutoriel Epic a été téléchargée et son contenu inspecté. Elle contient les assets Starfish et Emil, avec leurs maillages squelettiques, leurs animations et leurs matériaux. Son inventaire ne contient ni projet `.uproject` ni niveau `.umap` exécutable. Le tutoriel appelle à créer un projet vide, puis à y préparer le Flesh Asset et la collision. Les dépôts publics examinés ne fournissent pas de scène de référence UE5.9 adaptée à ce test. L’éditeur UE5.9 est absent du Cloud courant. Le premier contrôle sur la machine Windows consiste à ouvrir la scène locale, vérifier le plugin Chaos Flesh installé et confirmer que le volume de référence se déforme avec les ancres immobiles. Le projet peut ensuite rejouer la sonde de comparaison, avec captures au repos, en compression et après retrait.
