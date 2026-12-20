@@ -34,6 +34,16 @@ Le NPZ préparé contient points,normals float32 et paramètres de normalisation
 
 ## Qualification
 
+### Préparer le maillage pour MetaHuman Creator
+
+Le [script de transfert](../generation/sharp2/metahuman_template_handoff.py) produit un OBJ à importer dans le workflow **From Template**. Il prend un template Epic local et une tête déjà ajustée dans le même repère, avec la même échelle, le même LOD et des UV par coin compatibles. Un mapping candidat → template peut être fourni si l’ordre des sommets a changé. Il faut établir ce mapping avant le transfert.
+
+```powershell
+python metahuman_template_handoff.py --template $officialObj --fit $fittedObj --out $handoff
+```
+
+Le résultat `fit-on-template.obj` conserve l’ordre et les UV du template. Le rapport enregistre les empreintes des fichiers et les déplacements en unités d’entrée. Importer localement comme maillage statique, avec recalcul des normales, puis suivre **From Template** dans MetaHuman Creator. Le premier contrôle UE compare le neutre de face et de profil, les orbites, les lèvres et le raccord du cou avant création du rig. Le script suppose la correspondance et le fit déjà réalisés. Le test CPU utilise une petite géométrie synthétique et la qualification du rig reste à faire sur un template Epic local. [Workflow Epic](https://dev.epicgames.com/documentation/metahuman/metahuman-creator-from-template-tool-in-unreal-engine)
+
 `python -m pytest -q test_topos_adapter.py test_canonical_topology.py test_canonical_uv_reference.py`. Tests synthétiques : rotation et retour, normalisation, quads/cycles, UV de coutures, ordre et winding, mapping bijectif, triangles existants, indices OBJ relatifs et erreurs. Pas de test des véritables modèles/OBJ, pas d'inférence, aucun asset tiers ajouté. F_ready=false.
 
 ## Revue de convergence — inspection du template réel et priorités de qualification (14 décembre 2026)
