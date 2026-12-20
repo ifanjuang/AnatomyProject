@@ -22,6 +22,10 @@
 
 La progression de développement peut se chevaucher, mais aucune fusion géométrique ou publication anatomique ne contourne une porte de qualification. Les noms historiques sont conservés comme références, non comme dossiers de versions. Aucune implémentation 9F n'est activée par cette révision documentaire.
 
+## Atelier 3D et viewer UE5
+
+L’Atelier suit le parcours Photos → Résultat → Export. Le premier jalon desktop UE5 est la comparaison photo/3D avec caméra appariée, modes A/B et rendu Unlit de référence. La simulation Newton est étudiée pour le rejeu hors ligne d’un proxy déformable. [Interface de l’Atelier](docs/ATELIER_3D_UI.md) · [Intégration Newton](tools/unreal/physics/NewtonUE.md)
+
 ## Versions
 Une seule arborescence. Tag existant v0.1.0-9e.1 (pré-release, pas qualification anatomique) : conserver immuable. Une nouvelle release 9E ne sera créée qu'après bilan des essais restants. Publier changelog et provenance dans GitHub Releases. Les versions historiques restent des notes et références Git, pas des copies du code.
 
