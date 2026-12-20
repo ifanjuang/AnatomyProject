@@ -32,7 +32,7 @@ jobs:
       - name: Validate native and existing direct Gaussian paths
         run: python -m pytest -q test_direct_xyz.py test_direct_anatomy.py test_adaptive_direct.py test_structure_direct.py test_native_surface_audit.py test_native_normal_refinement.py test_frequency_evidence.py test_gaussian_resolution.py test_native_9f_adapter.py test_topos_adapter.py test_canonical_topology.py test_canonical_uv_reference.py test_uv0_observations.py
       - name: Validate multi-photo evidence and candidate selection
-        run: python -m pytest -q test_metric_addition_audit.py test_metric_fusion_export.py test_real_view_fusion.py test_multiview_uv.py
+        run: python -m pytest -q test_metric_addition_audit.py test_metric_fusion_export.py test_real_view_fusion.py test_multiview_uv.py test_held_out_detail.py
       - name: Validate surface stretch cap, observation mask and SPTEX pilot
         run: python -m pytest -q test_direct_gs.py test_observation_mask.py test_pilot_sptx.py
       - name: Validate traced regional crops, recovery metrics, run manifest and plan executor
