@@ -14,15 +14,22 @@ La masse, la raideur, l’épaisseur mobile et la souplesse de l’attache déte
 |---|---|
 | Avant-bras et zones proches de l’os | Noyau fixe, faible épaisseur mobile et gradient d’attache sous la peau. Cas simple pour vérifier la pression et le relâchement. |
 | Bras, abdomen, cuisse | Compartiments mous distincts, avec masses et attaches propres à la zone et au sujet. Mesurer l’oscillation et la propagation près de la frontière. |
+| Hanches et fessiers | Bassin et fémurs fixes dans la pose de départ. Le volume des fessiers et les tissus sur le côté de la hanche se déforment autour de ces supports. Prévoir une transition progressive vers l’abdomen et la cuisse. |
+| Poitrine | Ancrer les tissus de chaque côté à la paroi thoracique avec une attache progressive. Les tissus superficiels répondent au poids et au relâchement. Le soutien d’un vêtement, lorsqu’il existe, constitue une contrainte distincte. |
+| Muscles | Pour le comportement passif, lier les extrémités du volume musculaire à leurs attaches et laisser le ventre musculaire se déformer. Une direction de fibres peut rendre le matériau plus résistant à l’étirement dans un axe. La contraction active demande des volumes musculaires, des zones d’origine et d’insertion, un champ de fibres et un signal d’activation qualifiés. |
 | Joues | Tissu mobile au-dessus du crâne et de la mandibule. Prévoir une attache progressive autour des zones qui bordent la bouche. |
 | Pommettes, contour des orbites et du nez | Distinguer le support osseux rigide de la couche des tissus de surface. Limiter la pince ou le glissement près du support. Garder les globes et les dents dans leurs couches propres. |
 | Cheveux | Garder les racines liées au cuir chevelu. La gravité, la flexion, l’amortissement et les collisions des mèches se règlent sur un groom ou un proxy séparé. Les collisions de tête et épaules servent de premier contrôle. Une chevelure reconstruite en splats garde sa propre correspondance au groom si elle est animée ultérieurement. |
 
 Sur le visage, les coefficients issus du rig MHR sont des priors. Le maillage GNM ou Pixel3DMM représente la surface visible. Un support interne simplifié peut servir pour les collisions après vérification de son espacement et de son orientation dans la pose reconstruite. Définir les ancrages profonds et une collision interne pour éviter la traversée du support. Examiner le profil de la joue et le contour de la pommette au repos et au maximum de compression. Le premier pilote garde les expressions et la mâchoire figées. [Profil mécanique du Baker](../../sapiens_physics_baker/sphysics/workers/physics_proxy.py) · [Démarrage de la simulation Groom dans UE](https://dev.epicgames.com/documentation/en-us/unreal-engine/hair-simulation-and-rendering-quick-start-guide-in-unreal-engine?application_version=5.9)
 
+Dans le proxy actuel, la classification mécanique du Baker regroupe notamment le thorax et le bassin dans `REGION_TORSO`. Pour régler ces zones indépendamment, construire des sous-domaines continus ou des champs locaux appariés au sujet, avec provenance, ancrages et transitions qualifiés. Le modèle MHR fournit le support et la pose. Le champ de tissus existant propose des couches et des modules directionnels illustratifs. Les épaisseurs, la raideur et le soutien des vêtements dépendent du sujet et de la pose. [Classification du proxy](../../sapiens_physics_baker/sphysics/workers/physics_proxy.py) · [Champ de tissus](tissue_field.py) · [Feuille de route musculaire](../../sapiens_physics_baker/docs/CHAOS_FLESH_ROADMAP.md#active-muscles-later-phase)
+
 ## Mesures du pilote
 
 Comparer la position stabilisée sous gravité, le pic de déplacement, l’oscillation après relâchement et la dérive des points fixes. Déplacer la sonde au centre puis près d’une attache. Pour le visage, mesurer aussi la distance au support rigide et l’éventuelle traversée locale. Pour les cheveux, vérifier les racines, le contact avec la tête et les épaules et le retour après un mouvement contrôlé. Les réglages du bloc synthétique servent à caractériser le solveur. Un réglage par personne demande une mesure indépendante.
+
+Pour le bassin et le thorax, établir le repos sous gravité, puis appliquer une sollicitation locale contrôlée et la relâcher. Mesurer séparément la réponse verticale et latérale, la décroissance et le mouvement transmis aux sous-domaines voisins. Vérifier les volumes occupés par les supports rigides et les zones d’attache. Une fois stabilisé, un tissu passif au repos doit cesser d’osciller.
 
 ### Essais Newton sur le bloc synthétique
 
