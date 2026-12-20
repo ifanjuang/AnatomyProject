@@ -1,0 +1,16 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Anatomy Flesh Import",
+  "Description": "Editor commandlet for ordered tetrahedral fixture import and readback.",
+  "Category": "Research",
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "Modules": [
+    { "Name": "AnatomyFleshImport", "Type": "Editor", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "ChaosFlesh", "Enabled": true }
+  ]
+}

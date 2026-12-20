@@ -1,6 +1,8 @@
 # Research gate and backend qualification
 Updated 2026-12-04. Scope: Unreal physics laboratory, not Unity or ComfyUI.
 
+For the newer upstream review and the regional mesher-to-solver CPU check, see [Anatomical physics in UE5](UpstreamAnatomyPhysics.md).
+
 Before every new capability:
 1. Search recent papers, upstream releases, source changes, tests and open issues.
 2. Check exact revision, license (including subcomponents), OS, driver, runtime, ABI and GPU memory constraints.

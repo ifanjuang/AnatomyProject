@@ -40,10 +40,27 @@ def digest(path):
         return hashlib.file_digest(f,"sha256").hexdigest()
 
 
-def run(case_path,out,iterations=30,device_name="cuda:0"):
+def regional_damping(regions, coefficients):
+    """Resolve Newton's viscous damping coefficient for each rest tetrahedron."""
+    damping = np.zeros(len(regions), dtype=np.float64)
+    for region, value in coefficients.items():
+        if type(region) is not int or not np.isfinite(value) or not 0 <= value <= np.finfo(np.float32).max:
+            raise ValueError("Invalid regional damping coefficient")
+        selected = regions == region
+        if not selected.any():
+            raise ValueError(f"Damping region {region} is absent from the mesh")
+        damping[selected] = value
+    return damping
+
+
+def run(case_path,out,iterations=30,device_name="cuda:0",*,gravity=0.,damping_by_region=None):
     if type(iterations) is not int or iterations<1:
         raise ValueError("Invalid iteration count")
+    if not np.isfinite(gravity) or not 0 <= gravity <= np.finfo(np.float32).max:
+        raise ValueError("Invalid gravity magnitude")
     c=load_case(case_path)
+    coefficients = {} if damping_by_region is None else damping_by_region
+    damping = regional_damping(c["regions"], coefficients)
     if md.version("newton")!=NEWTON_VERSION:
         raise RuntimeError("Unqualified Newton version")
     import warp as wp
@@ -51,7 +68,7 @@ def run(case_path,out,iterations=30,device_name="cuda:0"):
     wp.init()
     device=wp.get_device(device_name)
     mass,mu,lam,vol=mechanical_parameters(c)
-    b=newton.ModelBuilder(up_axis=newton.Axis.Y,gravity=wp.vec3(0.,0.,0.))
+    b=newton.ModelBuilder(up_axis=newton.Axis.Y,gravity=wp.vec3(0.,-float(gravity),0.))
     for i,x in enumerate(c["rest"]):
         idx=b.add_particle(pos=wp.vec3(*map(float,x)),vel=wp.vec3(0.,0.,0.),
                            mass=0. if c["pinned"][i] else float(mass[i]))
@@ -59,7 +76,7 @@ def run(case_path,out,iterations=30,device_name="cuda:0"):
             raise RuntimeError("Unexpected particle order")
     for i,ids in enumerate(c["tets"]):
         v=b.add_tetrahedron(*map(int,ids),k_mu=float(mu[i]),
-                            k_lambda=float(lam[i]),k_damp=0.)
+                            k_lambda=float(lam[i]),k_damp=float(damping[i]))
         if not np.isclose(v,vol[i],rtol=1e-5,atol=0.):
             raise RuntimeError("Newton rejected or changed a rest tetrahedron")
     if not np.array_equal(np.asarray(b.tet_indices),c["tets"]):
@@ -125,6 +142,8 @@ def run(case_path,out,iterations=30,device_name="cuda:0"):
                 steps=len(frames)-1,requested_steps=len(c["pin_targets"])-1,failure=failure,
                 dt=c["dt"],iterations=iterations,contact=False,runtime_cache=False,
                 device=str(device),newton=md.version("newton"),warp=md.version("warp-lang"),
+                gravity_m_s2=[0.,-float(gravity),0.],
+                damping_by_region={str(k):float(v) for k,v in coefficients.items()},
                 constitutive_model="stable_neo_hookean_conventional_lame",
                 total_mass_kg=float(mass.sum()),solver_step_seconds=timings,
                 case_sha256=digest(case_path),rollout_sha256=digest(out/"mechanical_rollout.npz"),
@@ -139,7 +158,16 @@ if __name__=="__main__":
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--iterations",type=int,default=30)
     p.add_argument("--device",default="cuda:0")
+    p.add_argument("--gravity",type=float,default=0.,help="Gravity magnitude in m/s² along -Y")
+    p.add_argument("--region-damping",action="append",nargs=2,metavar=("REGION","VALUE"),default=[],
+                   help="Newton viscous damping coefficient in Pa·s for a region; repeat as needed")
     a=p.parse_args()
-    r=run(a.case,a.out,a.iterations,a.device)
+    try:
+        coefficients = {int(region):float(value) for region,value in a.region_damping}
+    except ValueError:
+        p.error("--region-damping requires an integer region and a numeric coefficient")
+    if len(coefficients) != len(a.region_damping):
+        p.error("Each damping region must be specified once")
+    r=run(a.case,a.out,a.iterations,a.device,gravity=a.gravity,damping_by_region=coefficients)
     print(json.dumps({k:v for k,v in r.items() if k!="diagnostics"},allow_nan=False))
     sys.exit(0 if r["accepted"] else 1)

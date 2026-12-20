@@ -125,6 +125,13 @@ def contact_forces(points,area,free,proxies,*,pressure_gradient=2e6,
                        max_node_force_n=float(np.linalg.norm(forces,axis=1).max(initial=0.)))
 
 
+def boundary_triangles(tets):
+    """Oriented outer triangles of a qualified tetrahedral mesh."""
+    faces = tets[:, [[0, 2, 1], [0, 3, 2], [0, 1, 3], [1, 2, 3]]].reshape(-1, 3)
+    _, inverse, counts = np.unique(np.sort(faces, axis=1), axis=0, return_inverse=True, return_counts=True)
+    return faces[counts[inverse] == 1]
+
+
 def boundary_areas(nodes,tets):
     """Lumped rest boundary triangle areas; no interior-node penalty."""
     from mesh_qualification import qualify_rest
@@ -132,9 +139,7 @@ def boundary_areas(nodes,tets):
     t=np.asarray(tets)
     if not qualify_rest(x,t)["accepted"]:
         raise ValueError("Unqualified mesh")
-    faces=t[:,[[0,2,1],[0,3,2],[0,1,3],[1,2,3]]].reshape(-1,3)
-    _,inv,counts=np.unique(np.sort(faces,axis=1),axis=0,return_inverse=True,return_counts=True)
-    b=faces[counts[inv]==1]
+    b=boundary_triangles(t)
     area=.5*np.linalg.norm(np.cross(x[b[:,1]]-x[b[:,0]],x[b[:,2]]-x[b[:,0]]),axis=1)
     out=np.zeros(len(x))
     for k in range(3):
