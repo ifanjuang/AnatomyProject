@@ -2,6 +2,24 @@
 
 Newton est un candidat facultatif pour simuler un proxy déformable, par exemple lors d’un contact local avec les tissus. La première intégration proposée est un worker Python/Warp externe sous Windows, avec un rejeu hors ligne dans Unreal. Le viewer UE reste responsable de l’affichage du maillage et des splats. La comparaison photo/3D et le rendu Unlit sont utilisables indépendamment du solveur. [Spécification de l’Atelier 3D](../../../docs/ATELIER_3D_UI.md)
 
+## Raccord aux recherches anatomiques
+
+| Résultat de la reconstruction | Rôle pour la simulation |
+|---|---|
+| **Tête ajustée avec GNM ou Pixel3DMM/FLAME** | Versionner la forme choisie et son raccord au cou. Valider la forme par région et sur photo de contrôle avant de préparer la simulation. Les yeux, paupières, cils, sourcils, cheveux et dents gardent leurs propres couches et associations. |
+| **Corps structuré avec SAM 3D Body / MHR** | Fournir squelette, pose initiale, régions et support interne pour construire le proxy volumétrique. Utiliser le même Scale Lock et les mêmes unités pour le proxy, la sonde et l’asset visible. Une révision du corps ou de l’échelle invalide les caches physiques associés. |
+| **Surface visible, splats et textures** | Garder les formes et l’apparence de référence. Transférer le déplacement des éléments admis par des correspondances vérifiées, avec identité source, région et décalage de repos. Les vêtements et les cheveux gardent leur propre géométrie et leurs propres associations. Un volume inféré peut servir de support hors champ et garde son statut inféré. |
+
+[Essais de tête](../../../docs/9F_HEAD_SPLATS.md) · [Correspondance tête/corps et UV](../../../docs/9G_METAHUMAN_UV.md) · [Contrat entre apparence et corps structuré](../../sapiens_physics_baker/docs/ADR-003-observed-visual-structural-body.md) · [Contrat d’échelle](../../sapiens_physics_baker/docs/ADR-002-automatic-scale-resolution.md)
+
+Le proxy utilise un squelette cinématique dans la pose de départ. Fixer les ancrages réellement rigides et laisser les attaches des tissus souples se déformer. Pour un premier essai, employer un volume tétraédrique local et des paramètres mécaniques isotropes explicites. Le champ `tissue_field.py` contient des profils illustratifs de muscle, graisse et peau. L’épaisseur, la raideur et l’anisotropie propres au sujet restent à établir. L’albédo, les normales de détail et le SSS servent au rendu. [Ancrages](fixed_skeleton.py) · [Profils de tissus](tissue_field.py)
+
+Dans le viewer, appliquer la déformation aux positions, orientations et covariances selon la correspondance validée. Utiliser les normales géométriques ou de contact pour la mécanique et conserver la provenance des textures pour le rendu. Tester une image au repos et un déplacement rigide connu avant le contact. Une association ambiguë ou hors de sa région garde la géométrie de référence. Le passage MetaHuman reste un choix de rig et d’export, après qualification du transfert. [Liaison volumétrique](tet_bridge.py) · [Liaison de surface](SurfaceBridge.md)
+
+**Premier pilote proposé sur un sujet réel.** Après la capsule synthétique, choisir une région visible et bien appariée, par exemple un avant-bras découvert. Rejouer une pression légère puis un relâchement sur le proxy avec les mêmes ancres et la même trajectoire pour Newton et la référence XPBD. Vérifier la déformation localisée, l’absence d’inversion des tétraèdres, la dérive des zones voisines et le retour vers la forme de référence. Comparer les maillages et les splats dans UE, à caméra fixe, en Unlit et en argile. Le raccord tête-corps fait ensuite l’objet d’un essai dédié au cou. Une mesure indépendante sous sollicitation reste nécessaire pour évaluer la fidélité mécanique du sujet.
+
+Newton peut fournir un benchmark externe et des séquences à rejouer. Chaos Flesh reste le candidat Unreal natif prévu par la feuille de route, avec le même corps structuré et les mêmes contrats de correspondance. [Feuille de route Chaos Flesh](../../sapiens_physics_baker/docs/CHAOS_FLESH_ROADMAP.md)
+
 ## Code réutilisable
 
 - `newton_case_runner.py` exécute le solveur VBD sur le même volume synthétique que la référence XPBD, avec ancres prescrites et sans contact. Les scénarios partagés couvrent compression, cisaillement, flexion et retour des ancres.
