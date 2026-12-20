@@ -153,6 +153,33 @@ La direction de la gravité et la composition des tissus permettent d’estimer 
 
 Sur un volume avec squelette figé, mesurer d’abord le repos sous gravité, puis appliquer le même déplacement local avec deux vitesses ou durées de maintien distinctes. Comparer les trajectoires au même instant après relâchement, le pic, le dépassement et le temps de retour. Pour identifier l’effet de la durée sous une compression fixe, mesurer aussi la force de réaction pendant le maintien. Une relaxation lente vérifiée sur cette mesure justifie d’évaluer une loi avec un état viscoélastique interne. Comparer les courbes sur une sollicitation réservée. Pour un premier aperçu UE5, rejouer les positions validées sur le maillage et transporter les splats liés. Envisager ensuite un modèle réduit si le coût d’exécution le justifie, avec des trajectoires de référence à plusieurs vitesses pour apprendre la dépendance temporelle. [Rejeu UE](NewtonUE.md)
 
+### Compression et retrait à deux vitesses sur le volume thoracique
+
+Le [générateur](thoracic_press_fixture.py) produit une enveloppe courbe synthétique de 55 mm de profondeur, montée sur une paroi verticale fixe. La variante nominale contient 343 nœuds, 1 296 tétraèdres et 49 nœuds d’ancrage à X = 0. Le matériau est uniforme, à 1 000 kg/m³, avec un module de Young de 20 kPa et un coefficient de Poisson de 0,4. Newton utilise un contact sphérique unidirectionnel sans frottement et un pas de 1/300 s. Les positions et les vitesses du tissu évoluent pendant et après le retrait. [Runner Newton](newton_xr_press.py)
+
+| Phase | Commande de la sonde |
+|---|---|
+| 0 à 0,60 s | La sphère de rayon 1,2 cm reste à X = 7,1 cm et laisse le volume se stabiliser sous gravité. |
+| 0,60 à 0,75 s | Approche progressive jusqu’à X = 6,1 cm, au niveau Y = Z = 0 dans le repère UE du montage. |
+| 0,75 à 0,85 s | Maintien à X = 6,1 cm. |
+| Dès 0,85 s | Retrait sur 40 ms ou 180 ms vers X = 7,1 cm, puis observation sur 0,70 s. |
+
+Les mesures portent sur le repère antérieur au repos, à X = 5,5 cm. À 30 itérations VBD, les deux retraits à 40 Pa·s donnent 2,06 mm d’affaissement sous gravité et 4,73 mm de compression avant-arrière maximale au repère. Le retour durable à moins de 0,2 mm du repos intervient 6,7 ms après la fin du retrait rapide et dès la fin du retrait lent. Le dépassement après retrait est inférieur à 0,001 mm dans les deux cas. Avec le coefficient visqueux ramené à zéro, le retrait rapide donne un dépassement de 0,138 mm et un retour en 53,3 ms. Les trois calculs terminent sans inversion d’élément détectée et la dérive maximale des nœuds fixes reste inférieure à 2 nm.
+
+L’affaissement dépend du budget d’itérations. À 90 itérations, il passe à 1,74 mm dans les deux variantes de retrait rapide, avec ou sans 40 Pa·s. Le dépassement sans amortissement explicite reste à 0,133 mm et le délai de retour reste à 53,3 ms. À 180 itérations avec 40 Pa·s, l’affaissement varie de moins de 0,007 mm par rapport à 90 itérations et la compression maximale reste à 4,79 mm. La convergence en résolution de maillage reste à vérifier. Le rapport du pilote mesure des positions et une pénétration échantillonnée des nœuds, avec un maximum de 0,107 mm dans les essais nominaux à 30 itérations. Une mesure de force pendant le maintien serait nécessaire pour qualifier la relaxation de contrainte.
+
+Pour reproduire la référence, lancer les commandes ci-dessous dans l’environnement Newton 1.8.0, depuis la racine du dépôt. Remplacer `rapide` par `lent` dans les chemins et l’argument `--speed` pour la seconde trajectoire. [Dépendances du candidat Newton](requirements-newton-candidate.txt)
+
+```powershell
+python tools/unreal/physics/thoracic_press_fixture.py --out cas-commun
+python tools/unreal/physics/newton_xr_press.py --device cpu --case cas-commun/volume.npz --region 0 --contact-point 0.055 0 0 --sphere-trajectory cas-commun/sonde-rapide-si.csv --gravity 9.81 --damping 40 --out newton-rapide
+python tools/unreal/physics/measure_thoracic_press.py --fixture cas-commun --speed rapide --newton newton-rapide --out mesures-rapide
+```
+
+Dans UE5.9, créer un Flesh Asset à partir de `volume-ue-cm.obj` et conserver X vers l’avant et Z vers le haut. Confirmer l’emprise de 5,5 cm en profondeur, 11,2 cm en largeur et 10 cm en hauteur. `nodes-ue-cm.csv` et `tetrahedres.csv` donnent l’indexation de référence. Fixer la paroi X = 0 et désactiver le sol et les collisions étrangères au test. Configurer la gravité suivant −Z à 981 cm/s², puis brancher la sphère au gestionnaire de collisions Flesh et rejouer les trajectoires `sonde-*-ue-cm.csv`. La densité équivalente est de 0,001 kg/cm³ si le réglage demande des kg/cm³. Consigner les réglages Chaos et ajuster son amortissement à partir des courbes. Étiqueter un calcul réalisé avec remaillage Dataflow comme une comparaison des deux chaînes de préparation. [Quickstart Chaos Flesh](https://dev.epicgames.com/documentation/en-us/unreal-engine/chaos-flesh-quickstart?application_version=5.9)
+
+Pour une comparaison chiffrée, enregistrer le point déformé correspondant au repère X = 5,5 cm, Y = Z = 0 au repos et la dérive maximale des attaches. Le CSV attend l’en-tête `time_s,x_cm,y_cm,z_cm,max_fixed_drift_cm`, un échantillon de l’état simulé par pas de 1/300 s et le même instant zéro. Utiliser `measure_thoracic_press.py --trace` avec la trajectoire effectivement jouée. Si la capture native est à une autre fréquence, documenter sa cadence et comparer les courbes avec leurs vrais temps. La scène OpenUSD de référence rejoue les positions de Newton. La qualification native de Chaos Flesh et le transfert du mouvement aux splats restent à effectuer.
+
 ## État du test natif Chaos Flesh
 
 L’archive officielle du tutoriel Epic a été téléchargée et son contenu inspecté. Elle contient les assets Starfish et Emil, avec leurs maillages squelettiques, leurs animations et leurs matériaux. Son inventaire ne contient ni projet `.uproject` ni niveau `.umap` exécutable. Le tutoriel appelle à créer un projet vide, puis à y préparer le Flesh Asset et la collision. Les dépôts publics examinés ne fournissent pas de scène de référence UE5.9 adaptée à ce test. L’éditeur UE5.9 est absent du Cloud courant. Le premier contrôle sur la machine Windows consiste à ouvrir la scène locale, vérifier le plugin Chaos Flesh installé et confirmer que le volume de référence se déforme avec les ancres immobiles. Le projet peut ensuite rejouer la sonde de comparaison, avec captures au repos, en compression et après retrait.

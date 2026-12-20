@@ -13,7 +13,7 @@ import numpy as np
 from mesh_qualification import qualify_deformation
 from nedo_case import load_case
 from newton_case_runner import NEWTON_VERSION, digest, mechanical_parameters
-from xr_hand_proxy import signed_distance
+from xr_hand_proxy import Capsule, signed_distance
 from xr_press_case import RADIUS, SIZE, isolate_region, press_case, probe_trajectory
 
 
@@ -50,14 +50,37 @@ def prepare_press(steps, cells, probe, case_path, region, contact_point):
     return case
 
 
+def load_sphere_trajectory(path, dt):
+    """Explicit sampled sphere centers in the same SI frame as the proxy."""
+    with Path(path).open(encoding="utf-8-sig") as stream:
+        if stream.readline().strip() != "time_s,x_m,y_m,z_m":
+            raise ValueError("Invalid sphere trajectory header or units")
+        samples = np.loadtxt(stream, delimiter=",", ndmin=2)
+    if (samples.shape[1] != 4 or len(samples) < 2 or not np.isfinite(samples).all()
+            or not np.allclose(samples[:, 0], np.arange(len(samples)) * dt, rtol=0, atol=1e-8)):
+        raise ValueError("Sphere trajectory must cover consecutive fixed time steps from zero")
+    return tuple(Capsule(33, p, p, RADIUS) for p in samples[:, 1:])
+
+
 def run_press_newton(*,steps=120,cells=4,iterations=30,probe="sphere",device_name="cuda:0",
-                     case_path=None,region=None,contact_point=None):
+                     case_path=None,region=None,contact_point=None,trajectory_path=None,
+                     gravity=0.,damping=0.):
     if type(iterations) is not int or iterations<1:
         raise ValueError("Invalid iterations")
+    if not all(np.isfinite(v) and 0 <= v <= np.finfo(np.float32).max for v in (gravity, damping)):
+        raise ValueError("Invalid gravity or viscous damping")
+    if trajectory_path is not None and (case_path is None or probe != "sphere"):
+        raise ValueError("An explicit sphere trajectory requires a prepared proxy and the sphere probe")
     case_hash = digest(case_path) if case_path is not None else None
     c=prepare_press(steps,cells,probe,case_path,region,contact_point)
     if case_path is not None and digest(case_path) != case_hash:
         raise RuntimeError("Proxy file changed while loading")
+    if trajectory_path is not None:
+        trace_hash = digest(trajectory_path)
+        c["probes"] = load_sphere_trajectory(trajectory_path, c["dt"])
+        if digest(trajectory_path) != trace_hash:
+            raise RuntimeError("Sphere trajectory changed while loading")
+        steps = len(c["probes"]) - 1
     if md.version("newton")!=NEWTON_VERSION:
         raise RuntimeError(f"Require reviewed Newton {NEWTON_VERSION}")
     import newton
@@ -65,7 +88,7 @@ def run_press_newton(*,steps=120,cells=4,iterations=30,probe="sphere",device_nam
     wp.init()
     device=wp.get_device(device_name)
     x,m,t,free,dt=(c[k] for k in ("rest","mass","indices","free","dt"))
-    b=newton.ModelBuilder(up_axis=newton.Axis.Y,gravity=wp.vec3(0.,0.,0.))
+    b=newton.ModelBuilder(up_axis=newton.Axis.Y,gravity=wp.vec3(0.,-float(gravity),0.))
     for i,p in enumerate(x):
         idx=b.add_particle(pos=wp.vec3(*map(float,p)),vel=wp.vec3(0.,0.,0.),
                            mass=float(m[i]) if free[i] else 0.,radius=.0005)
@@ -74,7 +97,8 @@ def run_press_newton(*,steps=120,cells=4,iterations=30,probe="sphere",device_nam
     mu = np.broadcast_to(c["mu"], (len(t),))
     lame = np.broadcast_to(c["lame"], (len(t),))
     for ids, shear, first_lame in zip(t, mu, lame):
-        if b.add_tetrahedron(*map(int,ids),k_mu=float(shear),k_lambda=float(first_lame),k_damp=0.)<=0:
+        if b.add_tetrahedron(*map(int,ids),k_mu=float(shear),k_lambda=float(first_lame),
+                             k_damp=float(damping))<=0:
             raise RuntimeError("Rejected rest tetrahedron")
     if not np.array_equal(b.tet_indices,t):
         raise RuntimeError("Tet identity changed")
@@ -163,6 +187,10 @@ def run_press_newton(*,steps=120,cells=4,iterations=30,probe="sphere",device_nam
                 case_sha256=case_hash,frame="right_handed_y_up_m",
                 friction=False,dat=False,qualified_for_runtime=False,history=history,
                 note="Native sampled particle-shape contacts; not full-surface or CCD qualification. Candidate count is not actual force.")
+    if gravity or damping or trajectory_path is not None:
+        report.update(gravity_m_s2=[0.,-float(gravity),0.], damping_pa_s=float(damping), iterations=iterations)
+    if trajectory_path is not None:
+        report["trajectory_sha256"] = trace_hash
     return np.stack(frames),t,report
 
 
@@ -177,11 +205,15 @@ if __name__=="__main__":
     p.add_argument("--case",type=Path,help="Prepared posed tetrahedral proxy in right-handed Y-up meters")
     p.add_argument("--region",type=int,help="Only allow deformation of nodes owned by this region")
     p.add_argument("--contact-point",type=float,nargs=3,metavar=("X","Y","Z"),
-                   help="Surface point in proxy meters for a probe approaching from +Y")
+                   help="Surface reference point in proxy meters, with default probe approach from +Y")
+    p.add_argument("--sphere-trajectory",type=Path,help="CSV of fixed-step sphere centers in proxy meters")
+    p.add_argument("--gravity",type=float,default=0.,help="Gravity along -Y in m/s²")
+    p.add_argument("--damping",type=float,default=0.,help="Uniform viscous tetrahedron damping in Pa·s")
     a=p.parse_args()
     frames,tets,r=run_press_newton(steps=a.steps,cells=a.cells,iterations=a.iterations,probe=a.probe,
                                  device_name=a.device,case_path=a.case,region=a.region,
-                                 contact_point=a.contact_point)
+                                 contact_point=a.contact_point,trajectory_path=a.sphere_trajectory,
+                                 gravity=a.gravity,damping=a.damping)
     a.out.mkdir(parents=True,exist_ok=False)
     np.savez(a.out/"press.npz",positions=frames,tets=tets,times=np.arange(len(frames))*r["dt"])
     (a.out/"report.json").write_text(json.dumps(r,indent=2,allow_nan=False)+"\n")
