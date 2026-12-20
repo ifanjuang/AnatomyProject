@@ -27,6 +27,17 @@ Dans le proxy actuel, la classification mécanique du Baker regroupe notamment l
 
 [Audit des briques anatomiques et plan de détail par région](../../../docs/research/ANATOMY_REGION_REUSE.md)
 
+### Fermeté, récupération élastique et volume
+
+| Propriété observable | Mesure et réglage |
+|---|---|
+| **Fermeté** | Déplacement pour une même force et une même direction, ou pente locale de la courbe force-déplacement. Dépend du matériau, de l’épaisseur, des ancrages et de la pose de départ. Le module de Young est une entrée du matériau. |
+| **Récupération élastique** | Part de la déformation qui disparaît au relâchement. Mesurer l’écart à la forme de référence stabilisée sous la même gravité. Le matériau élastique de base du pilote retrouve son repos après le transitoire, à la précision du solveur. |
+| **Amortissement** | Décroissance des oscillations après le relâchement. Un amortissement élevé peut prolonger le retour quand le système devient suramorti. |
+| **Préservation du volume** | Mesurer le gonflement latéral et la variation de volume pendant la charge. L’entrée actuelle prend un coefficient de Poisson commun à tout le cas et permet déjà de faire varier le module de Young par tétraèdre. Avec Poisson fixe, changer Young fait varier la résistance au cisaillement et à la compression volumique ensemble. |
+
+Construire des gradients de propriétés autour des supports rigides. Par exemple, raccorder les tissus mobiles de la poitrine à la paroi thoracique et ceux de la hanche au bassin par des transitions continues. Pour le muscle, la comparaison doit préciser la direction de charge. Le champ directionnel du dépôt sert de référence, et le pilote Newton actuel emploie des matériaux isotropes. Pour chaque zone, définir les propriétés du matériau et les ancrages à partir de leurs propres observations ou de priors déclarés. [Contrat matériaux](nedo_case.py) · [Champ de tissus](tissue_field.py) · [Transitions](material_field.py)
+
 ## Mesures du pilote
 
 Comparer la position stabilisée sous gravité, le pic de déplacement, l’oscillation après relâchement et la dérive des points fixes. Déplacer la sonde au centre puis près d’une attache. Pour le visage, mesurer aussi la distance au support rigide et l’éventuelle traversée locale. Pour les cheveux, vérifier les racines, le contact avec la tête et les épaules et le retour après un mouvement contrôlé. Les réglages du bloc synthétique servent à caractériser le solveur. Un réglage par personne demande une mesure indépendante.
@@ -44,6 +55,18 @@ Le runner sans contact accepte `--gravity 9.81` et les coefficients de région, 
 | Même relâchement, à 600 Pa·s dans la seule zone 20 | La zone 20 revient sans dépassement positif sur 500 ms et garde un écart de 0,054 mm à la fin. Le dépassement dans la zone voisine passe de 0,41 à 0,10 mm, du fait du couplage mécanique. |
 
 Ces coefficients volontairement contrastés illustrent la réponse du solveur. Le choix du pas, de la résolution et de la proximité des ancrages fait partie de la vérification d’un profil.
+
+### Comparaison de fermeté sous la même charge
+
+Sur le même bloc de 760 tétraèdres, chaque variante reçoit sa propre charge de gravité de 9,81 m/s². La densité de 1 000 kg/m³, le coefficient de Poisson de 0,4, le coefficient visqueux de 40 Pa·s, la topologie et les ancrages restent identiques. Chaque calcul comporte 240 pas à 300 Hz sous charge, puis 240 pas sans gravité à partir de la configuration chargée quasi stationnaire et à vitesse initiale nulle.
+
+| Module de Young du bloc | Affaissement vertical moyen de la zone 20 à la fin de la charge |
+|---|---:|
+| 20 kPa dans les deux zones | 0,694 mm |
+| 20 kPa en zone 10, 40 kPa en zone 20 | 0,364 mm |
+| Transition continue de 20 à 40 kPa entre X = 40 et 80 mm | 0,365 mm |
+
+Le changement de module réduit l’affaissement de la zone 20 d’environ 47 % dans ce montage. Les trois variantes retrouvent leur repos à la précision numérique de l’essai après retrait de la charge, avec une dérive des points d’ancrage inférieure à 4 nm. La transition donne un affaissement moyen proche de la frontière abrupte dans ce montage. Cet indicateur ne qualifie pas les contraintes locales à l’interface. Les modules testés sont des valeurs synthétiques.
 
 ## État du test natif Chaos Flesh
 
