@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from mechanical_protocols import make_case
-from newton_case_runner import mechanical_parameters
+from newton_case_runner import mechanical_parameters, regional_damping
 from xpbd_case_runner import simulate
 
 
@@ -41,6 +41,14 @@ class MechanicalProtocolTests(unittest.TestCase):
         np.testing.assert_allclose(mu*(3*lam+2*mu)/(lam+mu),c["young"])
         np.testing.assert_allclose(lam/(2*(lam+mu)),c["poisson"])
         self.assertTrue((m>0).all())
+
+    def test_newton_damping_is_keyed_by_region(self):
+        regions = np.array([4, 7, 4, 9])
+        np.testing.assert_array_equal(regional_damping(regions, {4: 5., 7: 20.}),
+                                      [5., 20., 5., 0.])
+        for coefficients in ({8: 1.}, {4: -1.}, {4: np.inf}):
+            with self.subTest(coefficients=coefficients), self.assertRaises(ValueError):
+                regional_damping(regions, coefficients)
 
     def test_xpbd_small_amplitude_protocols(self):
         for name in ("compression","shear","flexion","release"):
