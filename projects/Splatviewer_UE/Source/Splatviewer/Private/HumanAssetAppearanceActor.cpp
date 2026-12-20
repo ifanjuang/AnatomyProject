@@ -529,3 +529,35 @@ void AHumanAssetAppearanceActor::UpdateSplatPlacement()
         LastSplatPlacement = Current;
     }
 }
+
+FSplatActiveAssetInfo AHumanAssetAppearanceActor::GetActiveAssetInfo() const
+{
+    FSplatActiveAssetInfo Info;
+    Info.Path=LoadedAppearancePath;
+    Info.GeometryEngine=GeometryEngine;
+    Info.Warning=LastWarning;
+    Info.Error=LastError;
+    Info.SourceScale=RuntimeAsset.GetGlobalScaleFactor();
+    Info.DisplayScale=GetActorScale3D();
+    if (SplatRenderer)
+    {
+        const auto Status=SplatRenderer->GetStatus();
+        Info.Representation=ESplatActiveRepresentation::AppearanceSplat;
+        Info.Backend=SplatRenderer->GetBackendName().ToString();
+        Info.State=Status.State;
+        if (Info.Error.IsEmpty()) Info.Error=Status.Error;
+        Info.SplatCount=Status.SplatCount;
+        Info.CpuBytes=Status.CpuResidentBytes;
+        Info.GpuBytes=Status.GpuResidentBytes;
+    }
+    else if (State==EHumanAssetAppearanceState::Ready && MeshComponent && MeshComponent->IsVisible())
+    {
+        Info.Representation=ESplatActiveRepresentation::ObservedMesh;
+        Info.Backend=TEXT("DynamicMesh (vertex colours)");
+        Info.State=ESplatLoadState::Ready; // mesh constructed; no native GPU qualification
+    }
+    else if (State==EHumanAssetAppearanceState::Failed) Info.State=ESplatLoadState::Failed;
+    else if (State==EHumanAssetAppearanceState::Loading) Info.State=ESplatLoadState::Loading;
+    if (State==EHumanAssetAppearanceState::Failed) Info.State=ESplatLoadState::Failed;
+    return Info;
+}

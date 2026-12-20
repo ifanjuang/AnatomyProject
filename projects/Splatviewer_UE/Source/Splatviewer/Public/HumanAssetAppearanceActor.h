@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SapiensAppearanceRuntimeAsset.h"
+#include "SplatActiveAssetInfo.h"
 #include "HumanAssetAppearanceActor.generated.h"
 
 class UDynamicMeshComponent;
@@ -65,6 +66,8 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Human Asset|Appearance")
     int64 GetLoadGeneration() const { return static_cast<int64>(LoadGeneration); }
+
+    FSplatActiveAssetInfo GetActiveAssetInfo() const;
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Human Asset|Appearance")
     TObjectPtr<USceneComponent> SceneRoot;

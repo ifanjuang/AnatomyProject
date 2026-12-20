@@ -376,3 +376,26 @@ runtime tests have not been run; a render-thread fence is still used for
 command lifetime independently of the GPU fence. Stereo activation and
 allocator-level retirement/residency remain separate work.
 Reference: Epic FRHIGPUFence::Poll documentation.
+
+## Active asset inspector (experimental)
+
+Opening the library also opens a separate context panel. Directory selection
+and active resource are independent: the inspector shows submitted / ready /
+failed state, any pending foreground frame, actual .sapp representation,
+scale, sequence controls, payload and cache estimates. No sidecar is activated.
+Materials/lighting/MetaHuman/SPTEX/DLSS indicate unavailable until connected.
+No source files or physics state are modified. Manual playback and frame
+selection still use the existing asynchronous / synchronous paths.
+
+Desktop: Tab opens/closes library and inspector; I toggles inspector
+independently. VR: B opens/closes the paired menu; A switches joystick focus
+between the open panels (A still plays/pauses with menus closed). Right-stick
+click executes the focused action. Left-stick click keeps "open current" in
+library focus, otherwise toggles inspector. Both panels require neutral stick
+after a menu/focus change, and block rig navigation while either is open.
+Pointer/slider interaction and actual VR visual layout remain unqualified.
+
+See [AppearanceRenderingPlan.md](AppearanceRenderingPlan.md) for the audited
+GBuffer candidates and rendering-only scope. GaussFX and StarLightGS can be
+prepared as isolated candidate projects through PrepareRenderer.ps1; they do
+not yet implement the packaged external-file viewer interface.

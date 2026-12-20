@@ -134,6 +134,7 @@ void ASplatLabGameMode::StartPlay() {
   if (!Renderer->BeginLoad(Request)) {
    UE_LOG(LogTemp,Error,TEXT("Splat lab load failed: %s"),*Renderer->GetStatus().Error);
   } else {
+   DirectSplatPath=Request.AbsolutePath;
    Placement=Request.Placement; bPlacementAvailable=true; bPendingAutoFace=bAutoFace;
    UE_LOG(LogTemp,Display,TEXT("Splat lab import accepted; GPU readiness not verified"));
   }
@@ -147,6 +148,7 @@ void ASplatLabGameMode::EndPlay(const EEndPlayReason::Type Reason) {
  DeferredFrameIndex=INDEX_NONE; DeferredFolder=FSplatFolderAsset{}; NeighborQueue.Reset();
  bSpeculativePending=false; SpeculativePath.Reset();
  CurrentFrameIndex=INDEX_NONE;
+ DirectSplatPath.Reset();
  CurrentFolderAsset=FSplatFolderAsset{};
 
  if (AppearanceActor) {
@@ -231,7 +233,7 @@ bool ASplatLabGameMode::SubmitFolderFrame(const FSplatFolderAsset& Folder,int32 
  }
  if (!Renderer->BeginLoad(Request)) {
   Error=Renderer->GetStatus().Error;
-  if (!AppearanceActor) { bPlacementAvailable=false; bPendingAutoFace=false; CurrentFrameIndex=INDEX_NONE; }
+  if (!AppearanceActor) { bPlacementAvailable=false; bPendingAutoFace=false; CurrentFrameIndex=INDEX_NONE; DirectSplatPath.Reset(); }
   return false;
  }
  if (bNewAsset) { CurrentFolderAsset=Folder; PlaybackRate=Folder.FPS>0?Folder.FPS:DefaultPlaybackRate; bPendingAutoFace=bAutoFace; }
@@ -246,6 +248,7 @@ void ASplatLabGameMode::CommitFolderFrame(int32 FrameIndex,const FTransform& New
   AppearanceActor->Destroy();
   AppearanceActor=nullptr;
  }
+ DirectSplatPath.Reset();
  Placement=NewPlacement;
  bPlacementAvailable=true;
  CurrentFrameIndex=FrameIndex;
@@ -385,7 +388,7 @@ void ASplatLabGameMode::UpdateAutoFace() {
  if (!Renderer->GetActiveCenter(Center)) { bPendingAutoFace=false; return; }
  auto* PC=GetWorld()?GetWorld()->GetFirstPlayerController():nullptr;
  if (!PC || !PC->IsLocalController() || !PC->GetPawn()) return;
- if (auto* Library=Cast<ASplatLibraryController>(PC); Library && Library->IsLibraryOpen()) return;
+ if (auto* Library=Cast<ASplatLibraryController>(PC); Library && Library->IsAnyPanelOpen()) return;
  if (auto* XR=Cast<ASplatXRPawn>(PC->GetPawn())) {
   if (XR->FaceAssetCenter(Center)) bPendingAutoFace=false;
   return;
@@ -448,4 +451,53 @@ bool ASplatLabGameMode::DrainNeighborPrefetch() {
   return false; // poll any newly started foreground job on the next tick
  }
  return true;
+}
+
+FSplatActiveAssetInfo ASplatLabGameMode::GetActiveAssetInfo() const {
+ check(IsInGameThread());
+ FSplatActiveAssetInfo Info;
+ if (AppearanceActor) Info=AppearanceActor->GetActiveAssetInfo();
+ else if (Renderer) {
+  const auto Status=Renderer->GetStatus();
+  Info.State=Status.State; Info.Error=Status.Error;
+  Info.Backend=Renderer->GetBackendName().ToString();
+  Info.CacheBytes=Renderer->GetPreparedCacheBytes();
+  if (bPlacementAvailable && (Status.State==ESplatLoadState::Submitted || Status.State==ESplatLoadState::Ready)) {
+   Info.SplatCount=Status.SplatCount; Info.GpuBytes=Status.GpuResidentBytes; Info.CpuBytes=Status.CpuResidentBytes;
+   Info.DisplayScale=Placement.GetScale3D();
+   if (CurrentFolderAsset.Frames.IsValidIndex(CurrentFrameIndex)) {
+    Info.Representation=CurrentFolderAsset.Frames.Num()>1?ESplatActiveRepresentation::PlySequence:ESplatActiveRepresentation::StaticPly;
+    Info.Path=CurrentFolderAsset.Frames[CurrentFrameIndex];
+    Info.FrameIndex=CurrentFrameIndex; Info.FrameCount=CurrentFolderAsset.Frames.Num();
+    Info.SourceScale=CurrentFolderAsset.SourceScale;
+    Info.bAppearanceCandidate=!CurrentFolderAsset.AppearanceCandidate.IsEmpty();
+    Info.bPhysicsCandidate=!CurrentFolderAsset.PhysicsCandidate.IsEmpty();
+    Info.FPS=PlaybackRate; Info.bPlaying=Playback.bPlaying;
+    Info.bCanPlayback=Info.IsSequence() && bAsyncFolderImport && Renderer->CanPrepareAsync();
+   } else if (!DirectSplatPath.IsEmpty()) {
+    Info.Representation=ESplatActiveRepresentation::StaticPly;
+    Info.Path=DirectSplatPath; Info.FrameIndex=0; Info.FrameCount=1;
+   }
+  }
+ }
+ Info.bPending=IsFolderLoadPending();
+ if (DeferredFrameIndex!=INDEX_NONE && DeferredFolder.Frames.IsValidIndex(DeferredFrameIndex))
+  Info.PendingPath=DeferredFolder.Frames[DeferredFrameIndex];
+ else if (PendingFrameIndex!=INDEX_NONE) {
+  const auto& Folder=bPendingNewAsset?PendingFolder:CurrentFolderAsset;
+  if (Folder.Frames.IsValidIndex(PendingFrameIndex)) Info.PendingPath=Folder.Frames[PendingFrameIndex];
+ }
+ Info.bCanTransform=bPlacementAvailable && Info.Representation!=ESplatActiveRepresentation::None &&
+  (Info.State==ESplatLoadState::Ready || Info.State==ESplatLoadState::Submitted) && !Info.bPending;
+ return Info;
+}
+
+bool ASplatLabGameMode::AdjustActiveScale(double Factor) {
+ if (!FMath::IsFinite(Factor) || Factor<=0. || !GetActiveAssetInfo().bCanTransform) return false;
+ FTransform T; uint64 Id=0;
+ if (!TryGetPlacement(T,Id)) return false;
+ const FVector S=T.GetScale3D()*Factor;
+ if (S.ContainsNaN() || S.GetMin()<.01 || S.GetMax()>100.) return false;
+ T.SetScale3D(S);
+ return ApplyPlacement(T);
 }

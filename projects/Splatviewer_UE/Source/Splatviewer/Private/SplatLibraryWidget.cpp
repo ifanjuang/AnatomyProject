@@ -89,14 +89,7 @@ TSharedRef<SWidget> USplatLibraryWidget::RebuildWidget() {
   AddButton(Right,TEXT("Open selection"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::OpenSelected);
   AddButton(Right,TEXT("Open current folder"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::OpenCurrent);
   AddButton(Right,TEXT("Add / remove favorite"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::ToggleFavorite);
-  AddButton(Right,TEXT("Previous frame"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::PreviousFrame);
-  AddButton(Right,TEXT("Next frame"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::NextFrame);
-  if (!bVR) {
-   AddButton(Right,TEXT("Play / Stop"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::TogglePlayback);
-   AddButton(Right,TEXT("FPS +"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::IncreaseFPS);
-   AddButton(Right,TEXT("FPS -"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::DecreaseFPS);
-  }
-  if (bVR) AddText(Main,16)->SetText(FText::FromString(TEXT("B: close | Right stick left/right: select | up: parent | down: enter folder | click: open | X: favorite | Y: favorites | Left stick click: open current")));
+  if (bVR) AddText(Main,16)->SetText(FText::FromString(TEXT("B: close | A: switch inspector focus | Right stick left/right: select | up: parent | down: enter folder | click: open | X: favorite | Y: favorites | Left stick click: open current / toggle inspector when focused")));
   Status=AddText(Main,16);
   AddButton(Main,TEXT("Cancel preparation"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::CancelPreparation);
   AddButton(Main,TEXT("Close"))->OnClicked.AddDynamic(this,&USplatLibraryWidget::ClosePanel);
@@ -136,13 +129,6 @@ void USplatLibraryWidget::RefreshView() {
  } else if (!Path.IsEmpty()) {
   Info=Model->HasDirectPly(Path)?Error:TEXT("Folder");
   if (!IFileManager::Get().DirectoryExists(*Path)) Info=TEXT("Folder unavailable");
- }
- if (const auto* Mode=GetWorld()?GetWorld()->GetAuthGameMode<ASplatLabGameMode>():nullptr) {
-  const FSplatFolderAsset& Loaded=Mode->GetCurrentFolderAssetRef();
-  if (Mode->GetCurrentFrameIndex()!=INDEX_NONE)
-   Info+=FString::Printf(TEXT("\n\nSubmitted: %s\nFrame %d / %d"),*FPaths::GetCleanFilename(Loaded.Directory),
-      Mode->GetCurrentFrameIndex()+1,Loaded.Frames.Num());
-  Info+=FString::Printf(TEXT("\nTarget FPS: %.2f | CPU cache: %.1f MiB"),Mode->GetPlaybackFPS(),Mode->GetPreparedCacheBytes()/(1024.*1024.));
  }
  Details->SetText(FText::FromString(Info));
  SetPreviewPath(Preview);
@@ -190,7 +176,7 @@ void USplatLibraryWidget::StepFrame(int32 Delta) {
 }
 void USplatLibraryWidget::PreviousFrame() { StepFrame(-1); }
 void USplatLibraryWidget::NextFrame() { StepFrame(1); }
-void USplatLibraryWidget::ClosePanel() { if (auto* C=Cast<ASplatLibraryController>(GetOwningPlayer())) C->ToggleLibrary(); }
+void USplatLibraryWidget::ClosePanel() { if (auto* C=Cast<ASplatLibraryController>(GetOwningPlayer())) C->HideLibrary(); }
 
 void USplatLibraryWidget::ReportFolderLoadResult(const FString& Message) { SetStatus(Message); RefreshView(); }
 void USplatLibraryWidget::CancelPreparation() {
