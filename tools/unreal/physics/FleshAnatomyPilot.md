@@ -106,6 +106,45 @@ La sortie doit être un nouveau dossier. Ouvrir `torso_preview.ply` comme mailla
 
 Les modules de Young représentent des réglages illustratifs de résistance à la déformation. Le contrôle porte sur la surface. Le passage au volume demande de reporter les poids sur les tétraèdres avec des ancrages distincts pour le thorax et le bassin, puis de mesurer l’affaissement et le retour après pression sous la même gravité. La validation de ce comportement reste à effectuer sur une reconstruction et dans Chaos Flesh.
 
+### Poitrine et fessiers par morphologie
+
+Le profil `gs.torso_landmarks.v2` ajoute quatre enveloppes localisées, modifiables indépendamment à gauche et à droite. Chaque enveloppe est définie par un centre dans le repère du proxy et trois demi-axes en mètres, dans l’ordre latéral, vertical et avant-arrière du torse. Son poids décroît progressivement jusqu’à zéro à sa limite. Le champ interdit qu’une enveloppe traverse le plan médian ou change de côté avant/arrière. La poitrine reste sur le torse. Chaque fessier est autorisé à se prolonger vers sa cuisse pour représenter le raccord inférieur. Les distances et l’étendue doivent être revues pour chaque pose et morphologie, en particulier en position assise. Sur le gabarit neutre MHR LOD2, les quatre empreintes ont respectivement 37, 37, 73 et 73 sommets à poids positif.
+
+Pour utiliser ce profil avec la même commande, garder les six repères `marks_m` du format précédent, renseigner l’empreinte du proxy à contrôler, prendre le schéma `gs.torso_landmarks.v2` et ajouter `envelopes`. Le `core_fraction` règle la part centrale de chaque enveloppe à poids plein. Les coordonnées suivantes servent d’exemple sur le gabarit neutre.
+
+```json
+"envelopes": {
+  "left_breast":  {"center_m": [ 0.085, 1.30,  0.134], "radii_m": [0.074, 0.095, 0.085], "core_fraction": 0.46},
+  "right_breast": {"center_m": [-0.085, 1.30,  0.134], "radii_m": [0.074, 0.095, 0.085], "core_fraction": 0.46},
+  "left_glute":   {"center_m": [ 0.103, 0.939, -0.100], "radii_m": [0.098, 0.140, 0.120], "core_fraction": 0.45},
+  "right_glute":  {"center_m": [-0.103, 0.939, -0.100], "radii_m": [0.098, 0.140, 0.120], "core_fraction": 0.45}
+}
+```
+
+Dans `young_kpa`, remplacer `left_chest` et `right_chest` par `left_breast` et `right_breast`, puis ajouter `left_glute`, `right_glute`, `left_upper_leg` et `right_upper_leg`. Renseigner les mêmes clés dans `density_kg_m3` et `damping_pa_s` si ces deux champs optionnels sont utilisés. Dans le NPZ v2, `material_mask` couvre le torse et les hauts de cuisse au sens du Baker. `torso_mask` garde le masque du torse. Vérifier les quatre valeurs de `localized_vertices` et inspecter la continuité à la limite du masque de chaque cuisse dans le PLY. Le lissage de l’enveloppe ne supprime pas les limites de classification du Baker.
+
+| Facteur | Application au volume de simulation |
+|---|---|
+| **Morphologie et appuis profonds** | Pour la poitrine, placer l’attache profonde sur la paroi thoracique et répartir le soutien le long du contour, avec une transition vers le sternum, l’aisselle et le pli sous-mammaire. Pour les fessiers, utiliser le bassin et le fémur proximal comme supports, puis raccorder progressivement au sacrum, au côté de la hanche et au pli inférieur. La position et la surface des attaches changent avec la personne et la pose. |
+| **Distance au support** | Le NPZ exporte `core_depth_m` à partir de la couche interne estimée du Baker et `rig_anchor_distance_m` à partir des centres articulaires pondérés par le skinning, si ces données existent. Pour établir une distance à l’os, relever la distance à une surface rigide appariée et vérifier la direction locale des attaches. La distance ne détermine pas seule la fermeté. |
+| **Masse et fermeté** | La masse de chaque tétraèdre se calcule par densité × volume au repos. Deux formes de même matériau peuvent donc avoir des masses et des réponses différentes. Régler la fermeté intrinsèque par le module de Young, puis mesurer la fermeté apparente par le déplacement sous une même force. La profondeur du tissu, sa forme et ses ancrages changent aussi cette mesure. |
+| **Retour, rebond et contact** | Mesurer le retour vers le repos sous gravité et la décroissance des oscillations séparément. Pour les fessiers, vérifier aussi la compression en position assise, le frottement et le déplacement latéral du tissu. Le soutien d’un vêtement et l’appui sur un siège sont des contraintes à part entière. |
+
+Les champs surfaciques restent des priors de simulation. Une reconstruction vêtue permet de contrôler le contour observé, avec incertitude sur le relief couvert, les tissus profonds et leurs propriétés. Une mesure de pression ou une séquence de relâchement à part est nécessaire pour estimer les paramètres du sujet. Les quatre zones sont prévues pour des tissus passifs sur un squelette figé.
+
+### Effet mesuré de la profondeur et de la masse
+
+Quatre blocs synthétiques de section 60 × 60 mm, chacun avec 48 tétraèdres, ont été testés sur CPU dans Newton VBD 1.8.0. Pour reproduire le montage, prendre `compression_case(steps=300, cells=2)`, ajuster sa hauteur à 30 ou 60 mm, fixer uniquement sa face `Y = 0`, choisir une région uniforme et appliquer la gravité suivant −Y. Le pas est de 1/300 s, le coefficient de Poisson de 0,4 et le coefficient visqueux de 40 Pa·s. Le tableau donne le déplacement vertical moyen de la face libre après 1 seconde. La base a dérivé de moins de 2 nm.
+
+| Épaisseur | Densité | Masse totale | Module de Young | Affaissement |
+|---:|---:|---:|---:|---:|
+| 30 mm | 1 000 kg/m³ | 108 g | 20 kPa | 0,157 mm |
+| 60 mm | 1 000 kg/m³ | 216 g | 20 kPa | 0,661 mm |
+| 60 mm | 1 200 kg/m³ | 259 g | 20 kPa | 0,792 mm |
+| 60 mm | 1 000 kg/m³ | 216 g | 40 kPa | 0,332 mm |
+
+Le premier changement augmente simultanément la profondeur libre et le volume de tissu. Les deux autres variantes isolent la densité et le module de Young, à géométrie fixe. Ce montage contrôle la compression axiale sous le poids propre. Le test anatomique doit aussi mesurer le cisaillement, le déplacement latéral et la réponse au relâchement autour des attaches prévues.
+
 ## État du test natif Chaos Flesh
 
 L’archive officielle du tutoriel Epic a été téléchargée et son contenu inspecté. Elle contient les assets Starfish et Emil, avec leurs maillages squelettiques, leurs animations et leurs matériaux. Son inventaire ne contient ni projet `.uproject` ni niveau `.umap` exécutable. Le tutoriel appelle à créer un projet vide, puis à y préparer le Flesh Asset et la collision. Les dépôts publics examinés ne fournissent pas de scène de référence UE5.9 adaptée à ce test. L’éditeur UE5.9 est absent du Cloud courant. Le premier contrôle sur la machine Windows consiste à ouvrir la scène locale, vérifier le plugin Chaos Flesh installé et confirmer que le volume de référence se déforme avec les ancres immobiles. Le projet peut ensuite rejouer la sonde de comparaison, avec captures au repos, en compression et après retrait.
