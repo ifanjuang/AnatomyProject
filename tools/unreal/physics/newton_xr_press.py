@@ -55,7 +55,7 @@ def run_press_newton(*,steps=120,cells=4,iterations=30,probe="sphere",device_nam
     model.soft_contact_kd=0.
     model.soft_contact_mu=0.
     pipeline=newton.CollisionPipeline(model,soft_contact_max=max(1024,4*len(x)),
-                                      soft_contact_margin=.001,soft_contact_gap=.003,
+                                      soft_contact_gap=.003,
                                       verify_buffers=True)
     contacts=pipeline.contacts()
     solver=newton.solvers.SolverVBD(model,iterations=iterations,
