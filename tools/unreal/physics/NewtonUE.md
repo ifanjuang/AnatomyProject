@@ -37,6 +37,21 @@ Linux x64, Python 3.12.14, Newton 1.8.0, Warp 1.20.0. Pour les deux essais, les 
 
 Ces nombres décrivent le volume synthétique et ses réglages. La validation de tissus humains, l’exécution CUDA, la compilation UE5.9 et le rejeu dans le viewer restent des étapes à réaliser.
 
+## Contact local avec articulations figées
+
+Le runner régional travaille dans la pose de départ. Le fichier `gs.nedo_tet_case.v1` doit fournir le volume déjà tétraédrique en mètres, repère direct Y vers le haut, ses régions par élément, ses matériaux et ses ancrages. La pose initiale doit être identique au repos fourni, avec des vitesses nulles et des cibles d’ancrage constantes. Pour la région choisie, un nœud partagé avec une autre région reste figé. La sonde suit l’axe Y depuis le point de surface indiqué dans ce même repère. Le diagnostic exige au moins un candidat au contact sur un nœud mobile et vérifie la dérive des points fixes à chaque pas.
+
+Depuis la racine du dépôt, avec l’environnement Newton isolé et un répertoire de sortie neuf.
+
+```powershell
+python tools/unreal/physics/newton_xr_press.py --device cpu --probe capsule --region 1 --out contact-region-test
+python tools/unreal/physics/newton_xr_press.py --device cpu --probe capsule --case proxy-pose.npz --region 1 --contact-point 0.045 0.06 0.03 --out contact-proxy
+```
+
+Le premier appel utilise deux zones synthétiques. Pour le second, les coordonnées sont celles du cas de vérification. Pour un autre proxy, utiliser son ID de région et son point de surface. Le Baker fournit les enveloppes et les régions MHR. La préparation d’un volume tétraédrique compatible et de ses ancrages reste nécessaire pour un sujet réel.
+
+Sur CPU, le proxy synthétique chargé par fichier à deux régions et deux raideurs termine **120 pas**. Le déplacement maximal est de **5,02 mm** dans la zone mobile. La dérive des nœuds figés, y compris ceux de la zone voisine, est inférieure à **3 nm**. Le même essai avec une plaque superficielle figée termine la trajectoire mais échoue au contrôle de contact sur nœud mobile. Les sorties `press.npz` et `report.json` restent des diagnostics hors ligne.
+
 ## Chemin d’intégration
 
 1. **Qualifier le worker Windows.** Utiliser un environnement isolé et relever versions, pilote et GPU. Lancer `qualify_environment.py newton`, puis le même cas XPBD/Newton et la même trajectoire de capsule. Comparer les erreurs d’ancrage, la pénétration de la sonde, les inversions de tétraèdres et le comportement pendant le retrait. Les lois constitutives diffèrent. Comparer les grandeurs observables et utiliser les mesures de temps de bout en bout pour estimer un budget interactif. [Cas commun](NeDO.md#native-newton-reference-and-additional-loading-protocols)
