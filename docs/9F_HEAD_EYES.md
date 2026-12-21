@@ -301,3 +301,45 @@ Une identité GNM est ajustée sur chaque photo seule. Les têtes sont alignées
 | 4 | 3 | 2,19 | 2,18 | 2 sur 3 |
 
 Avec deux photos restantes il n'y a rien à écarter : le vote est alors une moyenne. Le gain ne se voit que sur un seul sujet, celui qui a cinq photos. Il n'est donc pas activé par défaut.
+
+## Lumière par photo et peau commune
+
+Chaque photo reçoit sa propre lumière (neuf harmoniques sphériques par couleur). À partir de quatre photos, la peau est commune : teinte accordée entre les photos, grain pris sur la meilleure. Écart de couleur moyen (Lab) entre la photo et le rendu, simple gain de teinte puis lumière par photo :
+
+| Sujet | Gain simple | Lumière par photo |
+|---|---|---|
+| 1 | 10,2 | 5,5 |
+| 2 | 12,5 | 5,3 |
+| 3 | 10,5 | 7,7 |
+| 4 | 12,7 | 9,9 |
+
+La peau commune baisse encore l'écart des deux sujets qui ont assez de photos : 8,16 → 7,45 (sujet 1) et 8,78 → 7,65 (sujet 3). La mesure porte sur les photos utilisées, pas sur des photos cachées.
+
+## Correction de forme par Sapiens2, au choix
+
+Le relief Sapiens2 de chaque photo est aligné sur la tête, et l'écart le long de la normale est moyenné entre les photos, réduit là où elles se contredisent, lissé et borné à 5 mm. L'utilisateur choisit la force de 0 à 100 % ; 0 % par défaut. La correction part aussi dans l'export.
+
+Essai : la correction est calculée sans une photo, puis comparée au relief Sapiens2 de cette photo (écart moyen en mm).
+
+| Sujet | 0 % | 50 % | 100 % |
+|---|---|---|---|
+| 1 | 0,85 | 0,66 | 0,67 |
+| 2 | 0,85 | 0,59 | 0,59 |
+| 3 | 0,91 | 0,78 | 0,84 |
+| 4 | 0,85 | 0,79 | 0,92 |
+
+Autour de 50 % est le meilleur compromis. L'essai montre que les reliefs Sapiens2 s'accordent d'une photo à l'autre, pas qu'ils sont justes. Le nez est exclu : la correction l'aplatissait et éloignait ses repères de la photo dans la plupart des vues.
+
+## Yeux : iris de référence, pupille, voile
+
+- Le dessin de l'iris vient de huit iris réels ; la teinte reste celle des photos. L'utilisateur peut changer d'iris, de couleur et de taille de pupille.
+- La pupille passe de 0,32 à 0,38 du rayon de l'iris, valeur fixe : sa mesure sur photo variait de 0,20 à 0,54 pour une même personne.
+- L'iris paraissait trop clair à cause de la couche de cornée, qui ajoutait un voile gris uniforme, et non à cause de sa texture. Seuls les reflets francs restent.
+- Le bord de l'iris est fondu sur environ un dixième du rayon.
+- Le pli de la paupière est repéré et protégé du retrait des cils peints.
+
+## Méthode du pilote GNM, essayée sur quatre sujets
+
+**Couleur de l'œil réservée au globe : reprise.** La segmentation compte l'œil dans la peau. La projection posait donc du blanc et de l'iris sur la paupière, surtout au coin interne. L'ouverture de la photo, élargie de 1,2 % de la distance entre les pupilles, est maintenant exclue pour les texels de peau : 2 400 à 3 200 texels par photo en 1024.
+
+**Ouverture des paupières sur le maillage : non reprise.** Le recouvrement (IoU) entre le globe visible et le contour de la photo est de 0,72 à 0,86 sur les vues principales. Une ouverture propre à chaque photo l'améliore. Une ouverture commune, choisie sans la photo jugée, le laisse en moyenne au même niveau, et le dégrade pour l'œil droit du sujet 3 (0,62 → 0,50) : l'ouverture change avec l'expression. La méthode convient à une tête faite d'une seule photo.
