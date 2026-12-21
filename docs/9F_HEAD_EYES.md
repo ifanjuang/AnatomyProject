@@ -114,7 +114,10 @@ L'œil est donc trop ouvert et trop incliné sur ce sujet, et son iris bicolore 
   dominante. Elle est gardée, et les trous prennent la couleur du même côté.
 - **Faux pli dans le blanc.** Le fond remonte près des paupières pour ne pas laisser de trou ; éclairé tel quel, il
   dessinait un pli. Il est maintenant éclairé comme une sphère lisse.
-- **Cils du bas.** Plus courts (2,2 à 3,2 mm), deux fois moins denses et plus fins : choix visuel.
+- **Cils du haut.** La courbure faisait rentrer les pointes jusqu'à 1,5 mm dans la peau. Elle est réduite, la longueur
+  passe à 6,4 mm au moins, les cils s'ouvrent vers le coin extérieur et une ligne sombre couvre leur racine.
+- **Cils du bas.** Ils pointaient vers l'objectif et ne se voyaient pas de face. Ils descendent maintenant le long de la
+  peau (3,4 à 4,4 mm), moins denses que ceux du haut. Longueurs et densités sont un choix visuel, pas une mesure.
 
 Les parties générales sont dans `tools/head_eyes/rest_gaze.py`. Mesures sur l'image affichée (droit / gauche) :
 
@@ -142,6 +145,8 @@ masques de profondeur du maillage.
   maquillés ; elle n'est pas bloquante.
 - Sourcil caché par une mèche : non jugé, la teinte de l'autre est utilisée.
 - Le pli de la paupière supérieure manque encore de relief.
+- Le coin intérieur manque de caroncule en relief, et le coin extérieur est coupé net au lieu d'être recouvert par la paupière du haut.
+- Les cils du bas commencent trop brusquement côté nez.
 - En rendu éclairé, l'iris paraît plus sombre qu'en rendu sans éclairage ajouté.
 - Le sujet 3 a servi à corriger la règle de choix des photos : il n'est plus un contrôle indépendant.
 - En rendu éclairé, le blanc de l'œil reste un peu gris, surtout sous la paupière supérieure.
