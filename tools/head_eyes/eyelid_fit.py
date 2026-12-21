@@ -42,6 +42,34 @@ def solve_offsets(views, *, prior=(0.5, 0.5, 60.0), scale=0.008, max_offset=0.00
     return offsets * np.minimum(1, max_offset / np.maximum(length, 1e-12))
 
 
+def view_gap(view, offsets=None):
+    """Mean landmark gap of a view, as a share of the eye distance."""
+    error = view["error"]
+    if offsets is not None:
+        error = error - np.einsum("kij,kj->ki", view["jacobian"], offsets)
+    return float(np.linalg.norm(error, axis=1).mean() / view["eye_distance"])
+
+
+def select_views(views, main, *, ratio=1.5):
+    """Indices of the usable views: the main photo, and those whose gap is not an outlier.
+
+    The main photo is never dropped, since the result is judged on it.
+    """
+    gaps = [view_gap(v) for v in views]
+    return [i for i, gap in enumerate(gaps) if i == main or gap < ratio * np.median(gaps)]
+
+
+def choose_strength(views, offsets, *, tolerance=0.002, steps=11):
+    """Share of the offsets, 0 to 1, that helps overall without clearly hurting one view."""
+    weights, before = [v["weight"] for v in views], np.array([view_gap(v) for v in views])
+
+    def score(strength):
+        after = np.array([view_gap(v, strength * offsets) for v in views])
+        return np.average(after, weights=weights) + 2 * max(0.0, (after - before).max() - tolerance)
+
+    return float(min(np.linspace(0, 1, steps), key=score))
+
+
 def smooth_field(vertex_count, faces, free, landmark_faces, barycentric, offsets, *, hold=8.0):
     """Smoothest displacement of the free vertices that carries the landmark offsets."""
     faces, free = np.asarray(faces, int), np.flatnonzero(free)

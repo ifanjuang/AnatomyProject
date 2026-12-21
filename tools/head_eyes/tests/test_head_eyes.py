@@ -63,6 +63,24 @@ def test_offsets_are_shared_and_one_bad_photo_is_ignored():
     assert np.linalg.norm(eyelid_fit.solve_offsets(good, prior=(1e-3, 1e-3, 1.0), max_offset=0.001), axis=1).max() <= 0.001 + 1e-9
 
 
+def test_outlier_view_is_dropped_but_never_the_main_photo():
+    points = np.array([[-0.03, 0, 0.09], [0.03, 0.002, 0.09], [0.0, 0.004, 0.1]])
+    offset = np.array([0.0006, 0.0015, 0.0])
+    views = [view(points, offset, a) for a in (-0.3, 0.0, 0.25)] + [view(points, offset, 0.1, noise=40.0)]
+    assert eyelid_fit.select_views(views, main=0) == [0, 1, 2]
+    assert eyelid_fit.select_views(views, main=3) == [0, 1, 2, 3]
+
+
+def test_strength_is_full_when_views_agree_and_low_when_one_gets_worse():
+    points = np.array([[-0.03, 0, 0.09], [0.03, 0.002, 0.09], [0.0, 0.004, 0.1]])
+    offset = np.array([0.0, 0.002, 0.0])
+    same = [view(points, offset, a) for a in (-0.2, 0.2)]
+    field = np.tile(offset, (3, 1))
+    assert eyelid_fit.choose_strength(same, field) == 1
+    opposite = [view(points, offset, 0.0), view(points, -offset, 0.0)]
+    assert eyelid_fit.choose_strength(opposite, field) < 0.5
+
+
 def test_field_carries_landmarks_and_leaves_fixed_vertices():
     n = 9
     grid = np.arange(n * n).reshape(n, n)
