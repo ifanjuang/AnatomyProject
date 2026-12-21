@@ -1,0 +1,24 @@
+name: Head eyes CPU
+on:
+  pull_request:
+    paths:
+      - 'tools/head_eyes/**'
+      - '.github/workflows/head-eyes-cpu.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/head_eyes/**'
+      - '.github/workflows/head-eyes-cpu.yml'
+permissions:
+  contents: read
+jobs:
+  head-eyes-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install numpy==2.3.5 scipy==1.17.0 pytest==9.0.2 opencv-python-headless==4.11.0.86
+      - run: python -m pytest -q tools/head_eyes/tests

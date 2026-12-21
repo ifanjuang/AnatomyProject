@@ -1,0 +1,195 @@
+# 9F — Yeux de la tête : contour, coin interne, iris, contrôle
+
+Statut : expérimental. Réglé sur deux sujets, puis corrigé après un troisième ; noms et
+images non versionnés. Le code générique est
+dans [tools/head_eyes](../tools/head_eyes/README.md) ; le rendu, le maillage et les couches
+de cils restent dans le worker externe. Les flags `metric_validated`,
+`independent_view_validated`, `geometry_published` et `F_ready` restent à `false`.
+
+## Causes trouvées
+
+| Défaut visible | Cause | Correction |
+|---|---|---|
+| Repères posés à côté de l'œil sur certaines photos | détection sur la photo entière, qui glisse | 12 recadrages serrés, tête redressée, médiane, deux passes |
+| Paupières trop basses | la forme de base ne suit pas exactement le contour | un déplacement 3D par repère, commun à toutes les photos, plafonné à 3 mm, puis champ lisse sur la peau |
+| Œil trop rond et trop court | le globe ne va pas jusqu'au coin interne et la peau le bouche | l'ouverture suit le contour jusqu'aux deux coins ; une couche ajoute le blanc et la caroncule |
+| Recalage qui éloigne la photo principale | trop de photos écartées, dont la principale | la photo principale est toujours gardée, seules les photos nettement hors du lot sont écartées, et le dosage baisse si une photo est dégradée |
+| Blanc de l'œil trop vif, regard fixe | pas d'ombre de la paupière ni des cils | ombre dégradée sur le globe, plus forte en haut |
+| Iris trop sombre | clarté plafonnée lors du retrait des reflets | rapport iris / blanc de l'œil mesuré sur la photo |
+| Sourcils et cils trop noirs et réguliers | couleur, longueur et densité fixes | teinte du sourcil relative à la peau voisine ; longueur et densité des cils lues sur la photo |
+
+## Valeurs mesurées
+
+Décalage des repères corrigé, en % de la distance entre les coins externes des yeux, sur
+sept photos : 3,9 ; 3,3 ; 1,3 ; quatre photos entre 0,3 et 0,4. Dispersion entre
+recadrages : 0,2 à 0,7 %.
+
+Rendu comparé à la photo principale avec la même caméra, sans éclairage ajouté (œil droit / œil gauche) :
+
+| Mesure | Sujet 1 avant | Sujet 1 après | Sujet 2 avant | Sujet 2 après | Sujet 3 avant | Sujet 3 après |
+|---|---:|---:|---:|---:|---:|---:|
+| Largeur de l'ouverture bouchée par la peau | 20 / 17 % | 0 / 0 % | 21 / 21 % | 0 / 0 % | 20 / 18 % | 0 / 0 % |
+| Largeur du contour | −2,6 / −3,4 % | −0,4 / −1,5 % | −0,7 / −0,8 % | −0,5 / +0,3 % | −3,9 / −0,4 % | −1,1 / +1,1 % |
+| Hauteur du contour | +3,9 / −3,1 % | +1,1 / −5,2 % | +3,1 / +2,0 % | −0,9 / −0,3 % | +5,7 / +4,6 % | +0,5 / +0,7 % |
+| Inclinaison | +1,6 / −1,4° | +0,1 / 0,0° | +1,1 / −1,0° | +0,8 / −0,6° | −0,6 / +0,3° | −0,2 / +0,3° |
+| Clarté de l'iris / blanc | −11 / 0 % | −19 / +2 % | −60 / −57 % | −8 / −6 % | +17 / +23 % | −7 / +15 % |
+| Clarté du sourcil / peau | +5 / −19 % | +28 / −1 % | +12 / +7 % | +19 % / caché | −23 / −35 % | +12 / −2 % |
+
+Recalage du sujet 3 sur les repères (écart moyen des paupières, en % de la distance entre les yeux), photo
+principale en premier :
+
+| Version | Photo 1 | Photo 2 | Photo 3 | Photo 4 | Photo 5 |
+|---|---:|---:|---:|---:|---:|
+| Avant recalage | 0,84 | 1,01 | 2,47 | 2,33 | 4,21 |
+| Première règle (photos 3 et 5 seules gardées) | 1,94 | 2,06 | 0,79 | 3,56 | 5,12 |
+| Règle actuelle (photo 5 écartée) | 0,55 | 0,53 | 2,22 | 1,68 | 4,61 |
+
+La photo principale du sujet 2 a changé entre les deux versions, car les repères corrigés
+modifient ce choix : ses colonnes avant et après ne sont pas mesurées sur la même photo. Le
+0 % d'ouverture bouchée après correction vient de la construction de la couche des coins ;
+il vérifie sa présence, pas sa ressemblance.
+
+## Deuxième passe : iris coupé et raccords de couleur
+
+L'iris paraissait trop petit. Mesuré par un cercle sur son bord, son rayon était déjà juste à 5 % près :
+c'est le haut qui était caché.
+
+| Défaut visible | Cause | Correction |
+|---|---|---|
+| Haut de l'iris coupé à plat | la couche de blanc des coins passait devant l'iris | cette couche porte la même image que le globe |
+| Bande claire entre cils et œil | bord de paupière rose posé dans l'ouverture | ligne sombre à la racine des cils, hors de l'ouverture |
+| Trait noir sous un seul œil en rendu éclairé | triangles de l'œil miroir vus de dos | `orient_faces` les retourne vers leur normale |
+| Taches aux tempes et traits au bord de la photo | un seul gain de couleur et un fondu de 6 pixels | `blend_photo` : rapport de couleur lisse, prolongé au-delà du bord |
+| Peau trop jaune sur deux sujets | la texture photo venait d'une autre vue que le contrôle | la photo principale de la forme est utilisée partout |
+
+Mesures après cette passe (œil droit / œil gauche), sur la même photo que la colonne « après » plus haut :
+
+| Mesure | Sujet 1 | Sujet 2 | Sujet 3 |
+|---|---:|---:|---:|
+| Rayon de l'iris | +2 / +4 % | +6 / +2 % | +2 / +2 % |
+| Clarté de l'iris / blanc | −26 / −7 % | −13 / −17 % | −10 / +1 % |
+| Hauteur du contour | +10 / +5 % | +3 / +10 % | +6 / +9 % |
+| Inclinaison | −0,2 / 0,0° | −0,8 / +1,6° | −0,8 / +0,7° |
+| Clarté du sourcil / peau | +8 / −17 % | −10 % / caché | +4 / −2 % |
+
+La hauteur dépasse volontairement le contour détecté : le bord supérieur est relevé de 0,3 mm, car le
+détecteur le place sous la limite visible de l'iris. Cette valeur a été réglée à l'œil sur les trois sujets.
+
+## Troisième passe : jonction entre la paupière et l'œil
+
+Les bandes plates posées devant l'œil sont remplacées par une surface continue, hors du dépôt pour l'instant :
+
+- coupe du bord : peau, arête arrondie (0,28 mm de relief), puis contact avec le globe ; 0,62 mm visibles en bas, 0,3 mm en haut ;
+- couleur continue : peau, muqueuse rose, puis creux sombre au contact ; en haut, ligne sombre à la racine des cils ;
+- un seul fond opaque dans l'ouverture, avec la même image que le globe, ce qui supprime la couture ;
+- l'image du globe est lue le long du regard de la photo principale (à 70 %), sinon l'iris s'évase sous la paupière ;
+- ombre de contact effacée en 1 à 2 mm, blanc plus rosé vers les coins, petits vaisseaux, ligne humide irrégulière visible seulement en rendu éclairé.
+
+La position du bord vient des photos ; son relief, ses vaisseaux et sa ligne humide sont plausibles, pas mesurés.
+Les dimensions sont réglées à l'œil. Si le regard change plus tard, ce fond doit être recalculé.
+
+## Sujet de contrôle
+
+Le sujet 4 n'a servi à aucun réglage. Résultat après la troisième passe, sans rien ajuster (œil droit / œil gauche) :
+
+| Mesure | Sujet 4 | Seuil |
+|---|---:|---:|
+| Largeur du contour | −5 / −1 % | 8 % |
+| Hauteur du contour | **+17 / +21 %** | 15 % |
+| Inclinaison | **−4,3 / +3,2°** | 2,5° |
+| Rayon de l'iris | +3 / +8 % | 10 % |
+| Clarté de l'iris / blanc | +8 / **−26 %** | 25 % |
+| Clarté du sourcil / peau | −16 / −16 % | 25 % |
+
+L'œil est donc trop ouvert et trop incliné sur ce sujet, et son iris bicolore sort d'une seule teinte.
+
+## Quatrième passe : causes trouvées et corrections
+
+- **Ouverture.** Le contour est juste avec l'expression de la photo (+4 %), mais la tête affichée est au repos, et
+  le repos invente une ouverture plus grande. Le repos reprend maintenant l'ouverture de la photo principale.
+- **Yeux presque fermés.** Une photo dont l'ouverture est sous 18 % de la largeur ne sert plus au recalage.
+- **Regard.** Le repos regardait droit devant. Chaque globe vise maintenant l'iris de la photo. Un écart de plus de
+  4° entre les deux yeux est traité comme un globe mal centré : déplacement latéral de 1,6 mm au plus.
+- **Iris bicolore.** Une grande zone claire et colorée était effacée comme un reflet, puis remplie avec la teinte
+  dominante. Elle est gardée, et les trous prennent la couleur du même côté.
+- **Faux pli dans le blanc.** Le fond remonte près des paupières pour ne pas laisser de trou ; éclairé tel quel, il
+  dessinait un pli. Il est maintenant éclairé comme une sphère lisse.
+- **Cils du haut.** La courbure faisait rentrer les pointes jusqu'à 1,5 mm dans la peau. Elle est réduite, la longueur
+  passe à 6,4 mm au moins, les cils s'ouvrent vers le coin extérieur et une ligne sombre couvre leur racine.
+- **Cils du bas.** Ils pointaient vers l'objectif et ne se voyaient pas de face. Ils descendent maintenant le long de la
+  peau (3,4 à 4,4 mm), moins denses que ceux du haut. Longueurs et densités sont un choix visuel, pas une mesure.
+- **Coins de l'œil.** Les deux paupières se rejoignent en pointe. Le coin intérieur reçoit une caroncule rose en
+  relief ; au coin extérieur, la paupière du haut se prolonge de 1,6 mm par-dessus celle du bas.
+- **Pli de la paupière du haut.** Il est cherché sur la photo principale : ligne plus sombre que ses deux côtés, près
+  de l'anneau du détecteur, racine des cils exclue. Il est ensuite gravé dans la normal map (creux et bourrelet).
+  Sa position est mesurée ; sa profondeur (0,45 mm) est un choix visuel. Le maillage ne change pas : la silhouette
+  de profil reste lisse.
+
+Les parties générales sont dans `tools/head_eyes/rest_gaze.py`. Mesures sur l'image affichée (droit / gauche) :
+
+| Mesure | Sujet 1 | Sujet 2 | Sujet 3 | Sujet 4 | Seuil |
+|---|---:|---:|---:|---:|---:|
+| Largeur du contour, % | 0 / +1 | +2 / +2 | −1 / +2 | −2 / +2 | 8 |
+| Hauteur du contour, % | +8 / +4 | +7 / +9 | +8 / +10 | +9 / +11 | 15 |
+| Inclinaison, ° | −0,1 / −0,1 | −1,1 / +1,3 | −1,4 / +0,9 | −1,7 / +1,3 | 2,5 |
+| Rayon de l'iris, % | +2 / +4 | +6 / +3 | +2 / +4 | +3 / +4 | 10 |
+
+L'œil reste donc un peu trop haut sur les quatre sujets. Le sujet 4 a servi à ces corrections : il n'est plus un
+contrôle indépendant. La teinte mesurée de son iris bicolore dépasse encore le seuil. L'ouverture au repos est celle
+de la photo, pas une ouverture neutre mesurée.
+
+## Cinquième passe : iris, cornée, blanc et photos neuves
+
+- **Fibres de l'iris.** Une photo montre l'iris sur 20 à 90 pixels : assez pour sa couleur, pas pour ses fibres. Un
+  motif calculé (fibres, collerette, petits creux) est posé dessus. Il est plausible, pas mesuré.
+- **Rondeur.** L'image de l'œil était lue en suivant le relief du fond, qui remonte vers les paupières : l'iris se
+  déformait. Elle est lue sur un globe lisse. La pupille est redessinée en cercle.
+- **Deux couches.** Dans la visionneuse, l'iris est un disque en retrait, vu à travers un dôme de cornée (rayon
+  7,8 mm, indice 1,336). De biais, il reste un ovale régulier. Les exports gardent l'iris à plat.
+- **Blanc.** Il prend la teinte du blanc de la photo, sans jamais passer du côté bleu. En rendu éclairé, une part de
+  lumière diffusée évite l'effet gris.
+- **Cils.** Courts côté nez, groupés vers l'extérieur, racine plus dense ; ceux du bas sont plus fins et plus clairs.
+
+Trois photos jamais utilisées pour les réglages (sujets déjà connus) ont montré des défauts que les quatre têtes cachaient :
+
+- sourcils posés au-dessus du vrai sourcil : ils sont maintenant guidés par les repères de la photo ;
+- iris bicolore détecté à tort dans une lumière chaude : écart de teinte de 0,16 à 0,33 pour les faux cas, 0,59 pour le
+  vrai. Le seuil passe de 0,14 à 0,36 ;
+- deux iris de clarté différente quand le visage est à cheval entre ombre et lumière : ils partagent leur couleur, ce qui
+  crée un écart de clarté voulu avec la photo ;
+- un très gros plan, menton et front coupés, fait échouer la génération.
+
+Mesures sur l'image affichée (droit / gauche). « Neuve » : photo unique jamais utilisée. Le quatrième sujet n'a pas pu être
+jugé sur photo neuve.
+
+| Mesure | Sujet 1 | Sujet 2 | Sujet 3 | Sujet 4 | Sujet 1, neuve | Sujet 2, neuve | Seuil |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Largeur, % | −1 / 0 | +2 / +2 | −1 / +1 | −1 / +3 | +4 / +2 | +1 / +3 | 8 |
+| Hauteur, % | +6 / +2 | +6 / +9 | +6 / +9 | +9 / +12 | +13 / +7 | +12 / +12 | 15 |
+| Inclinaison, ° | −0,5 / +0,4 | −1,7 / +2,0 | −1,6 / +1,2 | −1,8 / +1,1 | −0,3 / +0,8 | −0,3 / −0,5 | 2,5 |
+| Rayon de l'iris, % | −1 / +2 | +3 / 0 | −3 / −1 | 0 / +1 | −5 / −2 | −9 / −7 | 10 |
+| Clarté de l'iris, % | −21 / −10 | **−25** / +21 | −18 / +4 | +1 / **−36** | **−25** / +22 | **−45** / **+58** | 25 |
+
+La hauteur des cils dépasse encore son seuil sur les sujets 2, 3 et 4 (+46 à +229 %). Cette mesure suit surtout la
+bande sombre à la racine ; le réglage est visuel.
+
+## Leçon du contrôle
+
+Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les
+écarts de contour restaient sous 4 % alors qu'un cinquième de l'œil était caché. Le
+contrôle combine donc deux mesures : `measure` sur les images et `hidden_opening` sur les
+masques de profondeur du maillage.
+
+## Limites
+
+- Longueur des cils : la mesure sur photo est instable quand ils sont clairsemés ou
+  maquillés ; elle n'est pas bloquante.
+- Sourcil caché par une mèche : non jugé, la teinte de l'autre est utilisée.
+- Le pli de la paupière supérieure est un relief d'éclairage, pas de géométrie.
+- Les cils du bas commencent trop brusquement côté nez.
+- En rendu éclairé, l'iris paraît plus sombre qu'en rendu sans éclairage ajouté.
+- Le sujet 3 a servi à corriger la règle de choix des photos : il n'est plus un contrôle indépendant.
+- En rendu éclairé, les reflets voilent un peu l'iris.
+- La profondeur de l'iris n'existe que dans la visionneuse.
+- L'albédo garde de légers traits au menton et au crâne ; seule la texture photo utilise le nouveau raccord.
+- Le seul sujet indépendant dépassait plusieurs seuils et a depuis servi aux corrections : il n'y a plus de contrôle indépendant.

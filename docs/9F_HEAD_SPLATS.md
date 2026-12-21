@@ -139,5 +139,5 @@ superposés. Non branché.
    Sapiens2 de chaque vue) : c'est la cause restante du nez et du contour.
 2. Optimisation photométrique gsplat multi-photos des surfels accrochés au maillage
    (couleur, taille, faible déplacement), jugée sur les vues non utilisées.
-3. Yeux en maillage (globes et texture d'iris) au lieu des splats Sapiens2.
+3. Yeux en maillage (globes et texture d'iris) au lieu des splats Sapiens2 : voir [9F_HEAD_EYES.md](9F_HEAD_EYES.md).
 4. Coque de cheveux sur le crâne, puis mèches.
