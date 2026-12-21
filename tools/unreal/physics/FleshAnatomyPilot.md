@@ -225,6 +225,18 @@ Le script suivant rejoue les deux cas Newton et écrit `lateral-bulge.csv` avec 
 python tools/unreal/physics/lateral_bulge_benchmark.py --out compression-laterale
 ```
 
+#### Rebond libre après retrait de l’appui
+
+Le bloc synthétique est comprimé de 15 % en 0,40 s, puis maintenu 0,40 s avec les deux faces contraintes. Le calcul de référence utilise 20 kPa, une densité de 1 000 kg/m³, un coefficient de Poisson de 0,48 et un amortissement de 40 Pa·s. Au retrait de la face supérieure, les deux variantes reprennent les mêmes positions et les mêmes vitesses estimées à partir des deux derniers pas du maintien. Seule la base reste fixe. Le relâchement est calculé sans gravité ni collision pendant 0,60 s, à 300 Hz, avec 40 puis 160 Pa·s pour isoler l’effet de l’amortissement.
+
+```powershell
+python tools/unreal/physics/lateral_bulge_benchmark.py --release --out rebond-libre
+```
+
+`release-curves.csv` donne le déplacement vertical moyen de la face libérée par rapport au repos, les deux largeurs à mi-hauteur et le volume total. `release-summary.json` ajoute le dépassement maximal du repos, l’écart final, la vitesse initiale maximale, la plus petite fraction de volume conservée par un tétraèdre et la dérive maximale des attaches. La fraction de volume par tétraèdre révèle une compression locale que le volume total peut masquer. Cet essai Newton CPU prépare une mesure de référence pour Chaos Flesh. L’appui est imposé pendant la compression, puis retiré instantanément. Le contact avec un siège, la morphologie et les tissus propres à un sujet demandent un autre montage.
+
+Au retrait, le bloc est raccourci de 9,00 mm, élargi à 67,34 mm à mi-hauteur et conserve 97,56 % de son volume initial. La vitesse maximale au retrait est de 0,0025 mm/s. À 40 Pa·s, la face libérée dépasse son niveau de repos de 0,075 mm après 40 ms. Aucun dépassement n’est mesuré avec 160 Pa·s. Après 0,60 s, l’écart absolu est inférieur à 0,001 mm dans les deux cas. Pendant le relâchement, le ratio local minimal de volume atteint 90,36 % et 89,80 % respectivement. Les deux calculs passent le contrôle des tétraèdres et des attaches.
+
 ## État du test natif Chaos Flesh
 
 L’archive officielle du tutoriel Epic a été téléchargée et son contenu inspecté. Elle contient les assets Starfish et Emil, avec leurs maillages squelettiques, leurs animations et leurs matériaux. Son inventaire ne contient ni projet `.uproject` ni niveau `.umap` exécutable. Le tutoriel appelle à créer un projet vide, puis à y préparer le Flesh Asset et la collision. Les dépôts publics examinés ne fournissent pas de scène de référence UE5.9 adaptée à ce test. L’éditeur UE5.9 est absent du Cloud courant. Le premier contrôle sur la machine Windows consiste à ouvrir la scène locale, vérifier le plugin Chaos Flesh installé et confirmer que le volume de référence se déforme avec les ancres immobiles. Le projet peut ensuite rejouer la sonde de comparaison, avec captures au repos, en compression et après retrait.
