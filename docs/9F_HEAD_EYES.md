@@ -295,7 +295,7 @@ Une identité GNM est ajustée sur chaque photo seule. Les têtes sont alignées
 
 | Sujet | Photos | Ajustement commun | Vote | Vote meilleur |
 |---|---|---|---|---|
-| 1 | 4 | 1,04 | 1,10 | 0 sur 4 |
+| 1 | 4 | 1,04 | 1,10 | 1 sur 4 |
 | 2 | 3 | 1,01 | 1,05 | 0 sur 3 |
 | 3 | 5 | 2,00 | 1,78 | 5 sur 5 |
 | 4 | 3 | 2,19 | 2,18 | 2 sur 3 |
