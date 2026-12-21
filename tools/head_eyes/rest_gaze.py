@@ -66,7 +66,7 @@ def sphere_normals(points, sample):
     return _unit(np.asarray(points, float) - centre)
 
 
-def two_tone(sectors, white, *, hue=(0.14, 0.22), level=(0.15, 0.25)):
+def two_tone(sectors, white, *, hue=(0.36, 0.46), level=(0.15, 0.25)):
     """0 for a plain iris, 1 for an iris whose colour clearly changes with the side.
 
     ``sectors`` are linear median colours by angle, ``white`` the mean level of the white.

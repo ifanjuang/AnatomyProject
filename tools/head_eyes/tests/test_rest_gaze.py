@@ -46,7 +46,10 @@ def test_raised_rim_is_shaded_like_the_globe():
 
 
 def test_two_tone_iris():
-    green, brown, dark = [0.11, 0.12, 0.10], [0.055, 0.018, 0.006], [0.012, 0.006, 0.005]
+    # green and brown: colour shares measured on a real two-tone iris
+    green, brown, dark = [0.115, 0.112, 0.102], [0.066, 0.011, 0.002], [0.012, 0.006, 0.005]
     assert two_tone([green, green, brown, brown], 0.41) == 1
     assert two_tone([green, np.multiply(green, 0.9)], 0.41) == 0
     assert two_tone([dark, [0.008, 0.008, 0.008]], 0.41) == 0
+    lit, warm = [0.20, 0.17, 0.13], [0.32, 0.14, 0.04]  # one-colour iris in a warm, blurred portrait
+    assert two_tone([lit, warm], 0.41) == 0

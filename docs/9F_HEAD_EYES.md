@@ -138,6 +138,41 @@ L'œil reste donc un peu trop haut sur les quatre sujets. Le sujet 4 a servi à 
 contrôle indépendant. La teinte mesurée de son iris bicolore dépasse encore le seuil. L'ouverture au repos est celle
 de la photo, pas une ouverture neutre mesurée.
 
+## Cinquième passe : iris, cornée, blanc et photos neuves
+
+- **Fibres de l'iris.** Une photo montre l'iris sur 20 à 90 pixels : assez pour sa couleur, pas pour ses fibres. Un
+  motif calculé (fibres, collerette, petits creux) est posé dessus. Il est plausible, pas mesuré.
+- **Rondeur.** L'image de l'œil était lue en suivant le relief du fond, qui remonte vers les paupières : l'iris se
+  déformait. Elle est lue sur un globe lisse. La pupille est redessinée en cercle.
+- **Deux couches.** Dans la visionneuse, l'iris est un disque en retrait, vu à travers un dôme de cornée (rayon
+  7,8 mm, indice 1,336). De biais, il reste un ovale régulier. Les exports gardent l'iris à plat.
+- **Blanc.** Il prend la teinte du blanc de la photo, sans jamais passer du côté bleu. En rendu éclairé, une part de
+  lumière diffusée évite l'effet gris.
+- **Cils.** Courts côté nez, groupés vers l'extérieur, racine plus dense ; ceux du bas sont plus fins et plus clairs.
+
+Trois photos jamais utilisées pour les réglages (sujets déjà connus) ont montré des défauts que les quatre têtes cachaient :
+
+- sourcils posés au-dessus du vrai sourcil : ils sont maintenant guidés par les repères de la photo ;
+- iris bicolore détecté à tort dans une lumière chaude : écart de teinte de 0,16 à 0,33 pour les faux cas, 0,59 pour le
+  vrai. Le seuil passe de 0,14 à 0,36 ;
+- deux iris de clarté différente quand le visage est à cheval entre ombre et lumière : ils partagent leur couleur, ce qui
+  crée un écart de clarté voulu avec la photo ;
+- un très gros plan, menton et front coupés, fait échouer la génération.
+
+Mesures sur l'image affichée (droit / gauche). « Neuve » : photo unique jamais utilisée. Le quatrième sujet n'a pas pu être
+jugé sur photo neuve.
+
+| Mesure | Sujet 1 | Sujet 2 | Sujet 3 | Sujet 4 | Sujet 1, neuve | Sujet 2, neuve | Seuil |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Largeur, % | −1 / 0 | +2 / +2 | −1 / +1 | −1 / +3 | +4 / +2 | +1 / +3 | 8 |
+| Hauteur, % | +6 / +2 | +6 / +9 | +6 / +9 | +9 / +12 | +13 / +7 | +12 / +12 | 15 |
+| Inclinaison, ° | −0,5 / +0,4 | −1,7 / +2,0 | −1,6 / +1,2 | −1,8 / +1,1 | −0,3 / +0,8 | −0,3 / −0,5 | 2,5 |
+| Rayon de l'iris, % | −1 / +2 | +3 / 0 | −3 / −1 | 0 / +1 | −5 / −2 | −9 / −7 | 10 |
+| Clarté de l'iris, % | −21 / −10 | **−25** / +21 | −18 / +4 | +1 / **−36** | **−25** / +22 | **−45** / **+58** | 25 |
+
+La hauteur des cils dépasse encore son seuil sur les sujets 2, 3 et 4 (+46 à +229 %). Cette mesure suit surtout la
+bande sombre à la racine ; le réglage est visuel.
+
 ## Leçon du contrôle
 
 Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les
@@ -154,6 +189,7 @@ masques de profondeur du maillage.
 - Les cils du bas commencent trop brusquement côté nez.
 - En rendu éclairé, l'iris paraît plus sombre qu'en rendu sans éclairage ajouté.
 - Le sujet 3 a servi à corriger la règle de choix des photos : il n'est plus un contrôle indépendant.
-- En rendu éclairé, le blanc de l'œil reste un peu gris, surtout sous la paupière supérieure.
+- En rendu éclairé, les reflets voilent un peu l'iris.
+- La profondeur de l'iris n'existe que dans la visionneuse.
 - L'albédo garde de légers traits au menton et au crâne ; seule la texture photo utilise le nouveau raccord.
 - Le seul sujet indépendant dépassait plusieurs seuils et a depuis servi aux corrections : il n'y a plus de contrôle indépendant.
