@@ -1,5 +1,6 @@
 import unittest
 import numpy as np
+from lateral_bulge_benchmark import release_case
 from mechanical_protocols import make_case
 from newton_case_runner import mechanical_parameters, regional_damping
 from xpbd_case_runner import simulate
@@ -33,6 +34,21 @@ class MechanicalProtocolTests(unittest.TestCase):
         for args in (("bad",),("shear",1),("release",5,2,.8)):
             with self.assertRaises(ValueError):
                 make_case(*args)
+
+    def test_free_rebound_preserves_state_and_keeps_only_the_base_pinned(self):
+        case = make_case("compression", steps=5, cells=2, amplitude=.10)
+        rest = case["rest"]
+        previous, initial = rest.copy(), rest.copy()
+        previous[:, 1] *= .92
+        initial[:, 1] *= .90
+        release = release_case(case, [previous, initial], steps=7)
+
+        expected_base = rest[:, 1] == 0.
+        np.testing.assert_array_equal(release["pinned"], expected_base)
+        np.testing.assert_array_equal(release["initial"], initial)
+        np.testing.assert_allclose(release["velocity"], (initial - previous) / case["dt"])
+        np.testing.assert_array_equal(release["pin_targets"], np.repeat(initial[expected_base][None], 8, axis=0))
+        np.testing.assert_array_equal(release["tets"], case["tets"])
 
     def test_newton_material_parameters(self):
         c=make_case("compression",steps=4,cells=2)
