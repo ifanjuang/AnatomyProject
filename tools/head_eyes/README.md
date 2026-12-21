@@ -1,0 +1,18 @@
+# head_eyes — contour, couleur et contrôle des yeux d'une tête ajustée
+
+Fonctions indépendantes du moteur de forme (FLAME, GNM converti, autre) et des chemins du
+poste. Le worker externe fournit le détecteur de repères, le maillage et le rendu.
+
+| Module | Rôle |
+|---|---|
+| `landmark_refine.py` | reprend les repères du visage sur des recadrages serrés, tête redressée, et garde la médiane |
+| `eyelid_fit.py` | un seul déplacement 3D des repères de paupières, commun à toutes les photos, puis champ lisse sur la peau |
+| `eye_check.py` | mesure l'œil de la photo et celui du rendu avec les mêmes fonctions et signale les écarts |
+
+`eye_check` compare deux images prises avec la même caméra. Il juge l'image affichée, pas les
+repères du maillage. Les seuils sont des réglages de contrôle ; ils ne valident pas une mesure
+métrique.
+
+```bash
+python -m pytest -q tools/head_eyes/tests
+```
