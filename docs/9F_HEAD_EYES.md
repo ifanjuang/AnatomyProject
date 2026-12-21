@@ -343,3 +343,11 @@ Autour de 50 % est le meilleur compromis. L'essai montre que les reliefs Sapiens
 **Couleur de l'œil réservée au globe : reprise.** La segmentation compte l'œil dans la peau. La projection posait donc du blanc et de l'iris sur la paupière, surtout au coin interne. L'ouverture de la photo, élargie de 1,2 % de la distance entre les pupilles, est maintenant exclue pour les texels de peau : 2 400 à 3 200 texels par photo en 1024.
 
 **Ouverture des paupières sur le maillage : non reprise.** Le recouvrement (IoU) entre le globe visible et le contour de la photo est de 0,72 à 0,86 sur les vues principales. Une ouverture propre à chaque photo l'améliore. Une ouverture commune, choisie sans la photo jugée, le laisse en moyenne au même niveau, et le dégrade pour l'œil droit du sujet 3 (0,62 → 0,50) : l'ouverture change avec l'expression. La méthode convient à une tête faite d'une seule photo.
+
+## Couleur de la peau, au choix
+
+GNM ne fournit pas de texture de peau. Trois couleurs sont proposées, à l'écran et dans l'export : l'albédo (photos sans leur lumière, par défaut), la photo directe (sa lumière comprise, aucune autre n'est ajoutée) et un teint uni pour juger la forme.
+
+## Joues et sourire
+
+Sur le sujet 3, les photos souriantes gonflent les joues de 2,5 à 4 mm par rapport au repos ; la seule photo sans sourire, de moins de 0,5 mm. Au milieu de la joue, la correction Sapiens2 demande jusqu'à 1,6 mm de moins. La largeur du visage reste à environ 1 % de la photo là où le bord de la joue est visible : l'excès est surtout dans le bombé, pas dans le contour.
