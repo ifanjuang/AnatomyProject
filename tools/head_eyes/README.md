@@ -20,3 +20,31 @@ métrique.
 ```bash
 python -m pytest -q tools/head_eyes/tests
 ```
+
+## Comparer la ressemblance après transfert MetaHuman
+
+Pour chaque vue, exporter la photo orientée et les deux rendus de tête au même cadrage. Le stade `source` reçoit le rendu de la tête corrigée, par exemple GNM. Le stade `metahuman` reçoit le rendu du visage préparé via **From Template**. Le worker externe donne, pour chaque image, un tableau NPY de 478 repères MediaPipe en coordonnées pixel XY. Utiliser les mêmes conventions de repères et la même caméra pour les trois images. Appliquer l’orientation EXIF avant de produire les images et les repères.
+
+```json
+{
+  "views": [
+    {
+      "id": "face",
+      "eye_appearance": true,
+      "photo": {"image": "photo.png", "landmarks": "photo.npy", "pose": "pose-photo", "camera": "face"},
+      "source": {"image": "gnm.png", "landmarks": "gnm.npy", "pose": "pose-photo", "camera": "face"},
+      "metahuman": {"image": "mh.png", "landmarks": "mh.npy", "pose": "neutre-rig", "camera": "face"}
+    }
+  ]
+}
+```
+
+```powershell
+python tools/head_eyes/metahuman_likeness.py --manifest vues.json --out diagnostic-ressemblance
+```
+
+- Les chemins relatifs partent du dossier du manifeste. Ajouter une entrée pour chaque angle, une fois les images et repères préparés. Chaque paire est mesurée quand ses identifiants de caméra et de pose correspondent. Dans l’exemple, les mesures vers le neutre MetaHuman sont laissées de côté. Pour mesurer la perte de transfert au neutre, utiliser le même neutre sur la tête source et sur MetaHuman. Les identifiants déclarent un appariement vérifié par l’opérateur.
+- Pour les profils et les occultations, ajouter `visible` à chaque stade concerné. Le fichier NPY contient 478 booléens. Sans ce masque, les points à l’intérieur de l’image sont considérés comme visibles. Activer `eye_appearance` pour une vue sans occultation des yeux, avec les deux rendus sans éclairage ajouté. Les mesures d’iris et de sourcil du contrôle 9F sont alors disponibles selon les pixels valides.
+- Pour vérifier une paupière qui couvre le globe, un rendu peut renseigner par exemple `"eye_masks": {"right": {"visible": "oeil-droit-visible.npy", "opening": "oeil-droit-ouverture.npy"}}`. Ces masques de profondeur booléens ont les dimensions de l’image. Le rapport donne la part de la largeur de l’ouverture masquée.
+
+`report.json` sépare l’écart photo → tête corrigée, l’écart photo → MetaHuman et le changement tête corrigée → MetaHuman. Les déplacements par région sont en pixels et, lorsque les deux coins externes sont visibles, en pourcentage de leur distance sur la photo. Les régions comptent seulement les repères visibles dans les deux images. Chaque `view-*.png` juxtapose les trois sources avec leur pose et leur caméra. Les résultats restent des diagnostics d’image à vérifier sur des vues réservées. [Préparation du maillage MetaHuman](../../docs/9G_METAHUMAN_UV.md)
