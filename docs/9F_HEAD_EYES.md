@@ -173,6 +173,23 @@ jugé sur photo neuve.
 La hauteur des cils dépasse encore son seuil sur les sujets 2, 3 et 4 (+46 à +229 %). Cette mesure suit surtout la
 bande sombre à la racine ; le réglage est visuel.
 
+## Sixième passe : la peau autour des yeux
+
+| Défaut | Cause | Correction |
+|---|---|---|
+| Halo sombre au coin de l'œil | les cils noirs de la photo étaient pris pour de l'ombre, puis étalés sur la tempe | cils retirés de la photo projetée **avant** de mesurer la lumière |
+| Traces claires ou orange à la tempe | mèche de cheveux cuite dans la peau | teinte trop éloignée de la peau voisine : retirée et comblée |
+| Deux sourcils superposés | sourcil peint encore visible autour des poils | sourcil peint effacé, voile régulier sous les poils |
+| Bord net sur la paupière en rendu éclairé | le relief lu sur la photo s'arrêtait d'un coup | fondu progressif vers la peau simple |
+
+Un cil part de l'œil, un pli en fait le tour : c'est ce qui permet d'effacer l'un et de garder l'autre.
+
+Limites :
+
+- un trait d'eye-liner au coin de l'œil est effacé avec les cils ;
+- les coutures du nez et les traces de cheveux sur les joues ne sont pas traitées ;
+- sur les deux photos neuves, la hauteur d'œil mesurée passe à +15 à +17 % d'un ou des deux côtés, pour un seuil de 15.
+
 ## Leçon du contrôle
 
 Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les
