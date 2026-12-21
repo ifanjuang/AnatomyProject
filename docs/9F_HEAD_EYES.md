@@ -101,8 +101,33 @@ Le sujet 4 n'a servi à aucun réglage. Résultat après la troisième passe, sa
 | Clarté de l'iris / blanc | +8 / **−26 %** | 25 % |
 | Clarté du sourcil / peau | −16 / −16 % | 25 % |
 
-L'œil est donc trop ouvert et trop incliné sur ce sujet. Quand la couleur de l'iris n'est pas uniforme, la
-texture finale l'uniformise : à corriger.
+L'œil est donc trop ouvert et trop incliné sur ce sujet, et son iris bicolore sort d'une seule teinte.
+
+## Quatrième passe : causes trouvées et corrections
+
+- **Ouverture.** Le contour est juste avec l'expression de la photo (+4 %), mais la tête affichée est au repos, et
+  le repos invente une ouverture plus grande. Le repos reprend maintenant l'ouverture de la photo principale.
+- **Yeux presque fermés.** Une photo dont l'ouverture est sous 18 % de la largeur ne sert plus au recalage.
+- **Regard.** Le repos regardait droit devant. Chaque globe vise maintenant l'iris de la photo. Un écart de plus de
+  4° entre les deux yeux est traité comme un globe mal centré : déplacement latéral de 1,6 mm au plus.
+- **Iris bicolore.** Une grande zone claire et colorée était effacée comme un reflet, puis remplie avec la teinte
+  dominante. Elle est gardée, et les trous prennent la couleur du même côté.
+- **Faux pli dans le blanc.** Le fond remonte près des paupières pour ne pas laisser de trou ; éclairé tel quel, il
+  dessinait un pli. Il est maintenant éclairé comme une sphère lisse.
+- **Cils du bas.** Plus courts (2,2 à 3,2 mm), deux fois moins denses et plus fins : choix visuel.
+
+Les parties générales sont dans `tools/head_eyes/rest_gaze.py`. Mesures sur l'image affichée (droit / gauche) :
+
+| Mesure | Sujet 1 | Sujet 2 | Sujet 3 | Sujet 4 | Seuil |
+|---|---:|---:|---:|---:|---:|
+| Largeur du contour, % | +1 / +1 | +3 / +2 | 0 / +2 | −2 / +2 | 8 |
+| Hauteur du contour, % | +9 / +6 | +7 / +10 | +10 / +12 | +10 / +12 | 15 |
+| Inclinaison, ° | 0,0 / −0,3 | −1,3 / +1,4 | −1,7 / +1,2 | −1,9 / +1,5 | 2,5 |
+| Rayon de l'iris, % | +2 / +4 | +6 / +3 | +2 / +4 | +3 / +4 | 10 |
+
+L'œil reste donc un peu trop haut sur les quatre sujets. Le sujet 4 a servi à ces corrections : il n'est plus un
+contrôle indépendant. La teinte mesurée de son iris bicolore dépasse encore le seuil. L'ouverture au repos est celle
+de la photo, pas une ouverture neutre mesurée.
 
 ## Leçon du contrôle
 
@@ -121,4 +146,4 @@ masques de profondeur du maillage.
 - Le sujet 3 a servi à corriger la règle de choix des photos : il n'est plus un contrôle indépendant.
 - En rendu éclairé, le blanc de l'œil reste un peu gris, surtout sous la paupière supérieure.
 - L'albédo garde de légers traits au menton et au crâne ; seule la texture photo utilise le nouveau raccord.
-- Un seul sujet indépendant a été contrôlé, et il dépasse plusieurs seuils.
+- Le seul sujet indépendant dépassait plusieurs seuils et a depuis servi aux corrections : il n'y a plus de contrôle indépendant.
