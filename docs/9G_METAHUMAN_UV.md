@@ -46,6 +46,18 @@ Le résultat `fit-on-template.obj` conserve l’ordre et les UV du template. Le 
 
 Après export des rendus, comparer la photo, la tête corrigée et MetaHuman avec les mêmes repères et les mêmes vues. Le diagnostic isole la variation lors du transfert et écarte les mesures sur des paires dont la pose ou la caméra diffère. L’ouverture reprise de la photo principale par le correctif 9F doit avoir son propre identifiant de pose quand elle diffère du neutre du rig. [Comparaison de ressemblance](../tools/head_eyes/README.md#comparer-la-ressemblance-après-transfert-metahuman)
 
+### Enregistrer la tête et le corps ensemble
+
+Utiliser deux OBJ de référence Epic issus du même jeu de gabarits tête et corps. Ajuster le gabarit tête sur la tête GNM corrigée au neutre. Pour le corps, utiliser le maillage SAM 3D Body/MHR comme cible de proportions et de points anatomiques visibles, en tenant compte de la pose de la capture. L’ajustement doit produire un corps sur le gabarit Epic dans le repère et les unités de la tête. Vérifier la pose du corps et les deux bords du raccord au cou. L’exporteur prend ces ajustements en entrée.
+
+```powershell
+python metahuman_template_handoff.py --template $epicHead --fit $fittedHead --body-template $epicBody --body-fit $fittedBody --out $handoff
+```
+
+Le dossier contient `head/fit-on-template.obj`, `body/fit-on-template.obj`, deux rapports d’audit et un rapport d’ensemble. Chaque OBJ reprend l’ordre, les faces, le winding et les UV par coin de son propre gabarit. En cas d’ordre différent, fournir la bijection vérifiée avec `--vertex-map` pour la tête ou `--body-vertex-map` pour le corps. Le dossier final est publié localement après les deux audits. Les maillages GNM et SAM 3D Body bruts ont leurs propres topologies et doivent passer par l’ajustement aux gabarits avant cet export.
+
+Dans **MetaHuman Creator → From Template → Mesh Fit**, utiliser les deux OBJ comme sources tête et corps. Le rapport d’export confirme la correspondance topologique aux références fournies. Le raccord du cou, la ressemblance, la pose, le rig et le DNA nécessitent des contrôles dans Unreal. [Mesh Fit tête et corps](https://dev.epicgames.com/documentation/metahuman/metahuman-creator-from-template-tool-in-unreal-engine)
+
 `python -m pytest -q test_topos_adapter.py test_canonical_topology.py test_canonical_uv_reference.py`. Tests synthétiques : rotation et retour, normalisation, quads/cycles, UV de coutures, ordre et winding, mapping bijectif, triangles existants, indices OBJ relatifs et erreurs. Pas de test des véritables modèles/OBJ, pas d'inférence, aucun asset tiers ajouté. F_ready=false.
 
 ## Revue de convergence — inspection du template réel et priorités de qualification (14 décembre 2026)
