@@ -288,3 +288,16 @@ masques de profondeur du maillage.
 - La profondeur de l'iris n'existe que dans la visionneuse.
 - L'albédo garde de légers traits au menton et au crâne ; seule la texture photo utilise le nouveau raccord.
 - Le seul sujet indépendant dépassait plusieurs seuils et a depuis servi aux corrections : il n'y a plus de contrôle indépendant.
+
+## Un modèle par photo, puis un vote : essai
+
+Une identité GNM est ajustée sur chaque photo seule. Les têtes sont alignées, la plus éloignée des autres est écartée, le reste est moyenné. On compare à l'ajustement commun sur une photo cachée (repères rigides du visage, pose recalculée, erreur en % de la largeur du visage).
+
+| Sujet | Photos | Ajustement commun | Vote | Vote meilleur |
+|---|---|---|---|---|
+| 1 | 4 | 1,04 | 1,10 | 0 sur 4 |
+| 2 | 3 | 1,01 | 1,05 | 0 sur 3 |
+| 3 | 5 | 2,00 | 1,78 | 5 sur 5 |
+| 4 | 3 | 2,19 | 2,18 | 2 sur 3 |
+
+Avec deux photos restantes il n'y a rien à écarter : le vote est alors une moyenne. Le gain ne se voit que sur un seul sujet, celui qui a cinq photos. Il n'est donc pas activé par défaut.
