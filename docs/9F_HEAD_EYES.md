@@ -200,6 +200,74 @@ Limites :
 
 Une vraie différence entre les deux côtés (rougeur, tache étendue) est atténuée aussi.
 
+## Nez
+
+- **Forme.** Les ailes, la base et la pointe sont calées sur les repères de toutes les photos, avec un seul déplacement
+  (5 mm au plus, profondeur tenue). Écart aux repères sur la photo principale : 2,3–3,2 % avant, 0,6–1,2 % après,
+  en pourcentage de l'écart entre les yeux.
+- **Dos du nez.** Le calage sur repères tient la profondeur : un nez droit pouvait rester creux. Une photo tournée d'au
+  moins 40° donne le contour. Sujet 3 : écart moyen 3,5 mm avant, 1,6 mm après lissage (échelle du modèle, une seule
+  photo). Les sujets 1, 2 et 4 n'ont pas de profil lisible : leur dos du nez reste une estimation.
+- **Couleur.** Le grain ajoutait des traînées rouges et vertes : sa teinte et sa clarté sont bornées.
+- **Pli de l'aile.** L'ombre de la photo peignait un second bord à côté du relief, dans la couleur et dans la carte de
+  relief. Les deux sont aplanies autour du pli ; pores et narines restent.
+
+Un côté du nez dans l'ombre sur toutes les photos (sujet 4) reste plus sombre.
+
+## Contour du visage et lèvres
+
+Front, joues, mâchoire et menton suivent le bord du visage dans toutes les photos à la fois : un seul déplacement lisse,
+en partie symétrique, 5 mm au plus. Yeux, nez, oreilles et lèvres sont tenus. Un bord caché par les cheveux ne compte pas.
+
+`held_out.py` cache une photo à la fois. Écart moyen du contour sur la photo cachée, en mm (échelle du modèle) :
+
+| Sujet | Avant | Après | Photos lisibles |
+|---|---|---|---|
+| 1 | 3,4 | 2,1 | 4 |
+| 2 | 3,5 | 2,3 | 3 |
+| 3 | 2,1 | 1,4 | 5 |
+| 4 | 2,1 | 1,4 | 2 |
+
+La force est choisie sur ces mêmes photos cachées : le gain réel peut être un peu plus faible. La pose de chaque photo
+n'est pas recalculée.
+
+Les lèvres suivent la même règle avec les repères. La correction tient pour les sujets 2, 3 et 4 ; elle est refusée pour
+le sujet 1.
+
+Volume contrôlé avec le relief que Sapiens2 lit sur chaque photo, jamais utilisé pour ce calage (cheveux exclus, écart
+quadratique en mm, avant puis après) : sujet 1 1,33 puis 1,31 ; sujet 2 1,62 puis 1,60 ; sujet 3 3,28 puis 3,32 ; sujet 4
+2,34 puis 2,26. Le volume n'est donc ni dégradé ni nettement amélioré. Sapiens2 lit partout un nez moins avancé, y compris
+pour le sujet 3 dont le profil confirme l'avancée : ce n'est pas une vérité de référence. Le nez du sujet 4 reste incertain.
+
+## Cheveux en mèches
+
+Un modèle externe (SAFE-Hair) propose environ 24 000 mèches à partir d'une photo. Elles sont posées sur la tête par les
+repères des yeux et du nez, puis leur contour est calé sur celui des cheveux de la photo.
+
+| Sujet | Haut avant | Haut après | Côtés avant | Côtés après |
+|---|---|---|---|---|
+| 1 | −4,8 % | +0,2 % | −12,5 % | −0,1 % |
+| 2 | −7,7 % | −0,8 % | +1,2 % | +0,2 % |
+| 3 | +4,5 % | +0,5 % | −6,9 % | −0,2 % |
+| 4 | +3,4 % | −0,1 % | −0,4 % | +0,1 % |
+
+Écart moyen du contour, en pourcentage du rayon, sur la photo qui a servi au calage : ce n'est pas un contrôle
+indépendant. L'arrière n'est vu sur aucune de ces photos : forme et couleur y sont devinées.
+
+`groom_alembic.py` écrit le fichier pour Unreal. Vérifié une fois dans l'éditeur 5.9 en ligne de commande : 24 140 mèches
+et 511 guides reçus. L'attache à un MetaHuman et le rendu dans Unreal ne sont pas vérifiés.
+
+`hair_adjust.py` règle la coiffure sans toucher à l'original : teinture, teinte, saturation, clarté, épaisseur, frisottis,
+longueur et nombre de segments, avec trois courbes de Bézier de la racine à la pointe (épaisseur, frisottis, clarté).
+L'aperçu et le fichier Unreal suivent les mêmes formules. Une mèche rallongée est prolongée vers le bas : c'est une
+invention, pas une mesure.
+
+## Expression : comparer à la bonne
+
+Une tête au repos paraît moins ressemblante qu'une photo souriante, même quand sa forme est juste : comparer avec
+l'expression mesurée sur la photo affichée. Le fondu qui immobilise le cou doit suivre la distance au cou, pas une hauteur :
+la nuque monte plus haut que la bouche, et un seuil de hauteur figeait tout le bas du visage.
+
 ## Leçon du contrôle
 
 Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les

@@ -70,3 +70,21 @@ def even_skin(colour, mirrored, *, symmetry=0.85, tint=0.8, level=0.25):
     hue, middle_hue = balanced - grey, middle - middle.mean()
     result = middle.mean() + (grey - middle.mean()) * (1 - level) + middle_hue + (hue - middle_hue) * (1 - tint)
     return result - np.median((result - colour).reshape(-1, colour.shape[-1]), axis=0)
+
+
+def flatten_painted_edge(normal_map, weight, sigma):
+    """Retire d'une carte de relief (vecteurs unitaires) les formes plus larges que `sigma` là où `weight` vaut 1.
+
+    Une ombre de photo lue comme du relief dessine un second bord à côté du vrai ; les pores restent.
+    """
+    weight = np.asarray(weight, float)[..., None]
+    fine = normal_map - ndi.gaussian_filter(normal_map, (sigma, sigma, 0))
+    result = normal_map * (1 - weight) + (np.array([0.0, 0.0, 1.0]) + fine) * weight
+    return result / np.maximum(np.linalg.norm(result, axis=-1, keepdims=True), 1e-9)
+
+
+def bounded_grain(log_detail, bright=0.16, dark=0.45, tint=0.07):
+    """Borne le grain de peau (log RVB) : la couleur varie peu et le clair moins que le sombre."""
+    level = log_detail.mean(-1, keepdims=True)
+    limit = lambda x, k: k * np.tanh(x / k)  # noqa: E731
+    return np.where(level > 0, limit(level, bright), limit(level, dark)) + limit(log_detail - level, tint)

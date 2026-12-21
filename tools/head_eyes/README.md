@@ -9,7 +9,10 @@ poste. Le worker externe fournit le détecteur de repères, le maillage et le re
 | `eyelid_fit.py` | un seul déplacement 3D des repères de paupières, commun à toutes les photos, puis champ lisse sur la peau |
 | `rest_gaze.py` | donne à la tête au repos l'ouverture et le regard d'une photo ; recentre les globes ; repère un iris bicolore |
 | `iris_detail.py` | ajoute des fibres plausibles à l'iris, redessine la pupille en cercle, donne au blanc la teinte de la photo sans bleu, lit l'œil sur un globe lisse |
-| `skin_cleanup.py` | cils peints dans la peau, comblement par la peau voisine, fondu du relief au bord de la zone vue, grain sans trait entre deux photos, lumière colorée réduite |
+| `skin_cleanup.py` | cils peints dans la peau, comblement par la peau voisine, fondu du relief au bord de la zone vue, grain sans trait entre deux photos, lumière colorée réduite, grain borné, faux bord aplani dans le relief |
+| `groom_alembic.py` | écrit des mèches dans un fichier Alembic pour l'importeur Groom d'Unreal Engine 5 |
+| `nose_ridge.py` | avancée du dos du nez lue sur le contour d'une photo de profil |
+| `held_out.py` | choisit la force d'une correction de forme en cachant une photo à la fois |
 | `eye_check.py` | mesure l'œil de la photo et celui du rendu avec les mêmes fonctions et signale les écarts |
 | `photo_blend.py` | pose une photo projetée sur la texture complète sans raccord visible ; remet à l'endroit les triangles d'un œil miroir |
 
