@@ -118,14 +118,20 @@ L'œil est donc trop ouvert et trop incliné sur ce sujet, et son iris bicolore 
   passe à 6,4 mm au moins, les cils s'ouvrent vers le coin extérieur et une ligne sombre couvre leur racine.
 - **Cils du bas.** Ils pointaient vers l'objectif et ne se voyaient pas de face. Ils descendent maintenant le long de la
   peau (3,4 à 4,4 mm), moins denses que ceux du haut. Longueurs et densités sont un choix visuel, pas une mesure.
+- **Coins de l'œil.** Les deux paupières se rejoignent en pointe. Le coin intérieur reçoit une caroncule rose en
+  relief ; au coin extérieur, la paupière du haut se prolonge de 1,6 mm par-dessus celle du bas.
+- **Pli de la paupière du haut.** Il est cherché sur la photo principale : ligne plus sombre que ses deux côtés, près
+  de l'anneau du détecteur, racine des cils exclue. Il est ensuite gravé dans la normal map (creux et bourrelet).
+  Sa position est mesurée ; sa profondeur (0,45 mm) est un choix visuel. Le maillage ne change pas : la silhouette
+  de profil reste lisse.
 
 Les parties générales sont dans `tools/head_eyes/rest_gaze.py`. Mesures sur l'image affichée (droit / gauche) :
 
 | Mesure | Sujet 1 | Sujet 2 | Sujet 3 | Sujet 4 | Seuil |
 |---|---:|---:|---:|---:|---:|
-| Largeur du contour, % | +1 / +1 | +3 / +2 | 0 / +2 | −2 / +2 | 8 |
-| Hauteur du contour, % | +9 / +6 | +7 / +10 | +10 / +12 | +10 / +12 | 15 |
-| Inclinaison, ° | 0,0 / −0,3 | −1,3 / +1,4 | −1,7 / +1,2 | −1,9 / +1,5 | 2,5 |
+| Largeur du contour, % | 0 / +1 | +2 / +2 | −1 / +2 | −2 / +2 | 8 |
+| Hauteur du contour, % | +8 / +4 | +7 / +9 | +8 / +10 | +9 / +11 | 15 |
+| Inclinaison, ° | −0,1 / −0,1 | −1,1 / +1,3 | −1,4 / +0,9 | −1,7 / +1,3 | 2,5 |
 | Rayon de l'iris, % | +2 / +4 | +6 / +3 | +2 / +4 | +3 / +4 | 10 |
 
 L'œil reste donc un peu trop haut sur les quatre sujets. Le sujet 4 a servi à ces corrections : il n'est plus un
@@ -144,8 +150,7 @@ masques de profondeur du maillage.
 - Longueur des cils : la mesure sur photo est instable quand ils sont clairsemés ou
   maquillés ; elle n'est pas bloquante.
 - Sourcil caché par une mèche : non jugé, la teinte de l'autre est utilisée.
-- Le pli de la paupière supérieure manque encore de relief.
-- Le coin intérieur manque de caroncule en relief, et le coin extérieur est coupé net au lieu d'être recouvert par la paupière du haut.
+- Le pli de la paupière supérieure est un relief d'éclairage, pas de géométrie.
 - Les cils du bas commencent trop brusquement côté nez.
 - En rendu éclairé, l'iris paraît plus sombre qu'en rendu sans éclairage ajouté.
 - Le sujet 3 a servi à corriger la règle de choix des photos : il n'est plus un contrôle indépendant.
