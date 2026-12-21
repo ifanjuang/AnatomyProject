@@ -75,6 +75,35 @@ Mesures après cette passe (œil droit / œil gauche), sur la même photo que la
 La hauteur dépasse volontairement le contour détecté : le bord supérieur est relevé de 0,3 mm, car le
 détecteur le place sous la limite visible de l'iris. Cette valeur a été réglée à l'œil sur les trois sujets.
 
+## Troisième passe : jonction entre la paupière et l'œil
+
+Les bandes plates posées devant l'œil sont remplacées par une surface continue, hors du dépôt pour l'instant :
+
+- coupe du bord : peau, arête arrondie (0,28 mm de relief), puis contact avec le globe ; 0,62 mm visibles en bas, 0,3 mm en haut ;
+- couleur continue : peau, muqueuse rose, puis creux sombre au contact ; en haut, ligne sombre à la racine des cils ;
+- un seul fond opaque dans l'ouverture, avec la même image que le globe, ce qui supprime la couture ;
+- l'image du globe est lue le long du regard de la photo principale (à 70 %), sinon l'iris s'évase sous la paupière ;
+- ombre de contact effacée en 1 à 2 mm, blanc plus rosé vers les coins, petits vaisseaux, ligne humide irrégulière visible seulement en rendu éclairé.
+
+La position du bord vient des photos ; son relief, ses vaisseaux et sa ligne humide sont plausibles, pas mesurés.
+Les dimensions sont réglées à l'œil. Si le regard change plus tard, ce fond doit être recalculé.
+
+## Sujet de contrôle
+
+Le sujet 4 n'a servi à aucun réglage. Résultat après la troisième passe, sans rien ajuster (œil droit / œil gauche) :
+
+| Mesure | Sujet 4 | Seuil |
+|---|---:|---:|
+| Largeur du contour | −5 / −1 % | 8 % |
+| Hauteur du contour | **+17 / +21 %** | 15 % |
+| Inclinaison | **−4,3 / +3,2°** | 2,5° |
+| Rayon de l'iris | +3 / +8 % | 10 % |
+| Clarté de l'iris / blanc | +8 / **−26 %** | 25 % |
+| Clarté du sourcil / peau | −16 / −16 % | 25 % |
+
+L'œil est donc trop ouvert et trop incliné sur ce sujet. Quand la couleur de l'iris n'est pas uniforme, la
+texture finale l'uniformise : à corriger.
+
 ## Leçon du contrôle
 
 Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les
@@ -90,6 +119,6 @@ masques de profondeur du maillage.
 - Le pli de la paupière supérieure manque encore de relief.
 - En rendu éclairé, l'iris paraît plus sombre qu'en rendu sans éclairage ajouté.
 - Le sujet 3 a servi à corriger la règle de choix des photos : il n'est plus un contrôle indépendant.
-- En rendu éclairé, le blanc de l'œil reste un peu gris.
+- En rendu éclairé, le blanc de l'œil reste un peu gris, surtout sous la paupière supérieure.
 - L'albédo garde de légers traits au menton et au crâne ; seule la texture photo utilise le nouveau raccord.
-- Aucune photo de contrôle indépendante n'a encore servi à juger ces réglages.
+- Un seul sujet indépendant a été contrôlé, et il dépasse plusieurs seuils.
