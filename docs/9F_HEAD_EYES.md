@@ -187,8 +187,18 @@ Un cil part de l'œil, un pli en fait le tour : c'est ce qui permet d'effacer l'
 Limites :
 
 - un trait d'eye-liner au coin de l'œil est effacé avec les cils ;
-- les coutures du nez et les traces de cheveux sur les joues ne sont pas traitées ;
 - sur les deux photos neuves, la hauteur d'œil mesurée passe à +15 à +17 % d'un ou des deux côtés, pour un seuil de 15.
+
+## Septième passe : la peau du visage
+
+- **Coutures entre photos.** Le grain de peau était calculé après la fusion : chaque frontière entre deux photos donnait
+  un trait. Il est maintenant mesuré photo par photo, puis fondu.
+- **Lumière colorée.** Les grandes taches lilas ou jaunes et la moitié sombre du visage viennent de l'éclairage. Les
+  deux côtés sont rapprochés et la teinte adoucie, sauf sur les lèvres, les yeux et les sourcils. La couleur moyenne ne
+  change pas : une photo très chaude donne toujours une peau trop orange.
+- **Mèches fines.** Les traits longs et fins des joues et des tempes sont effacés, pas ceux du centre du visage.
+
+Une vraie différence entre les deux côtés (rougeur, tache étendue) est atténuée aussi.
 
 ## Leçon du contrôle
 
