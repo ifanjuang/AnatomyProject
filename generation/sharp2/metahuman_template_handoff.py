@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
@@ -58,11 +59,55 @@ def prepare(template, fit, out, *, vertex_map=None):
     return report
 
 
+def prepare_character(head_template, head_fit, body_template, body_fit, out, *,
+                      head_vertex_map=None, body_vertex_map=None):
+    """Package separately audited head and body fits for MetaHuman Mesh Fit."""
+    out = Path(out)
+    if out.exists():
+        raise FileExistsError(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".metahuman-", dir=out.parent) as tmp:
+        staging = Path(tmp) / "character"
+        head = prepare(head_template, head_fit, staging / "head", vertex_map=head_vertex_map)
+        body = prepare(body_template, body_fit, staging / "body", vertex_map=body_vertex_map)
+        if head["source_sha256"]["template"] == body["source_sha256"]["template"]:
+            raise ValueError("head and body require distinct reference templates")
+        report = {
+            "schema": "sharp2.metahuman_character_handoff/1",
+            "status": "template_topology_audited",
+            "parts": {
+                name: {"mesh": f"{name}/fit-on-template.obj", "report": f"{name}/report.json",
+                       "mesh_sha256": part["output_sha256"]}
+                for name, part in (("head", head), ("body", body))
+            },
+            "neck_seam_qualified": False,
+            "rig_qualified": False,
+            "anatomical_binding_qualified": False,
+            "geometry_published": False,
+            "F_ready": False,
+        }
+        (staging / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        if out.exists():
+            raise FileExistsError(out)
+        staging.rename(out)
+    return report
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--template", required=True, help="Local licensed reference OBJ")
-    parser.add_argument("--fit", required=True, help="Already aligned corresponding candidate OBJ")
+    parser.add_argument("--template", required=True, help="Local licensed reference OBJ (head for paired export)")
+    parser.add_argument("--fit", required=True, help="Already aligned corresponding OBJ (head for paired export)")
     parser.add_argument("--vertex-map", help="Audited candidate-to-template bijection as NPY")
+    parser.add_argument("--body-template", help="Local licensed body reference OBJ")
+    parser.add_argument("--body-fit", help="Already aligned body OBJ corresponding to its template")
+    parser.add_argument("--body-vertex-map", help="Audited body candidate-to-template bijection as NPY")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(prepare(args.template, args.fit, args.out, vertex_map=args.vertex_map), indent=2))
+    if bool(args.body_template) != bool(args.body_fit) or (args.body_vertex_map and not args.body_template):
+        parser.error("paired export requires both --body-template and --body-fit")
+    if args.body_template:
+        report = prepare_character(args.template, args.fit, args.body_template, args.body_fit, args.out,
+                                   head_vertex_map=args.vertex_map, body_vertex_map=args.body_vertex_map)
+    else:
+        report = prepare(args.template, args.fit, args.out, vertex_map=args.vertex_map)
+    print(json.dumps(report, indent=2))
