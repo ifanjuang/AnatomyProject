@@ -257,6 +257,17 @@ indépendant. L'arrière n'est vu sur aucune de ces photos : forme et couleur y 
 `groom_alembic.py` écrit le fichier pour Unreal. Vérifié une fois dans l'éditeur 5.9 en ligne de commande : 24 140 mèches
 et 511 guides reçus. L'attache à un MetaHuman et le rendu dans Unreal ne sont pas vérifiés.
 
+`hair_adjust.py` règle la coiffure sans toucher à l'original : teinture, teinte, saturation, clarté, épaisseur, frisottis,
+longueur et nombre de segments, avec trois courbes de Bézier de la racine à la pointe (épaisseur, frisottis, clarté).
+L'aperçu et le fichier Unreal suivent les mêmes formules. Une mèche rallongée est prolongée vers le bas : c'est une
+invention, pas une mesure.
+
+## Expression : comparer à la bonne
+
+Une tête au repos paraît moins ressemblante qu'une photo souriante, même quand sa forme est juste : comparer avec
+l'expression mesurée sur la photo affichée. Le fondu qui immobilise le cou doit suivre la distance au cou, pas une hauteur :
+la nuque monte plus haut que la bouche, et un seuil de hauteur figeait tout le bas du visage.
+
 ## Leçon du contrôle
 
 Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les
