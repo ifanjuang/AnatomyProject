@@ -350,4 +350,14 @@ GNM ne fournit pas de texture de peau. Trois couleurs sont proposées, à l'écr
 
 ## Joues et sourire
 
-Sur le sujet 3, les photos souriantes gonflent les joues de 2,5 à 4 mm par rapport au repos ; la seule photo sans sourire, de moins de 0,5 mm. Au milieu de la joue, la correction Sapiens2 demande jusqu'à 1,6 mm de moins. La largeur du visage reste à environ 1 % de la photo là où le bord de la joue est visible : l'excès est surtout dans le bombé, pas dans le contour.
+Sur le sujet 3, les photos souriantes gonflent les joues de 2,5 à 5 mm par rapport au repos. Sapiens2 ne trouve pourtant pas d'excès qui suive le sourire : sur les vues lisibles des quatre sujets, la corrélation entre le gonflement et l'écart demandé est de 0,06. Aucune correction du sourire n'est donc ajoutée.
+
+## Contour de chaque élément, photo contre rendu
+
+Le même analyseur de visage lit la photo et le rendu pris avec la même caméra ; les contours sont comparés élément par élément. Sur la vue de face du sujet 1 : yeux 0,4 mm, lèvres 0,6 mm, sourcils 0,6 à 1,1 mm, visage 1,4 mm. Trois causes de perte de ressemblance ont été trouvées :
+
+- **Visage trop étroit.** Les bords touchés par les cheveux étaient ignorés. Or une peau visible hors du maillage prouve que celui-ci est trop étroit ; l'inverse ne prouve rien. Ces points comptent maintenant, dans ce seul sens. L'écart de contour baisse sur 13 photos cachées sur 15, et la force reste choisie en cachant une photo à la fois.
+- **Peau trop lisse.** L'accord entre photos effaçait plis, rougeurs et grains de beauté. La photo principale compte maintenant trois fois plus.
+- **Queue des sourcils coupée** quand elle est pâle dans la texture : sa longueur vient des repères de la photo.
+
+L'analyseur voyait aussi le nez 3 mm trop étroit. Les repères des ailes le situent à 0,5 mm près : c'est le pli de l'aile, effacé de la texture, qui trompait la mesure. La forme n'est pas changée.
