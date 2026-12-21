@@ -26,6 +26,8 @@ python -m pytest -q tools/head_eyes/tests
 
 ## Correction des paupières et de la texture sur le pilote GNM
 
+[Recette détaillée et réglages du pilote](GNM_PILOTE_METHODE.md)
+
 Deux défauts se superposaient. La peau du maillage masquait une partie du globe visible sur la photo. En parallèle, la projection de la photo reportait du blanc de l’œil et de l’iris sur la peau. Le pilote local a corrigé la forme et la projection séparément.
 
 1. **Mesurer l’ouverture sans texture.** Affiner les repères 2D avec le travail 9F et former un polygone par œil à partir des contours supérieur et inférieur. Garder la pose et la caméra du portrait fixes. Rasteriser séparément la peau et chaque globe, puis comparer leurs profondeurs pour isoler le globe visible. Écarter la cornée transparente de ce calcul. Comparer les masques par leur intersection divisée par leur union (IoU), œil par œil.
