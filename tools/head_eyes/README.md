@@ -9,8 +9,8 @@ poste. Le worker externe fournit le détecteur de repères, le maillage et le re
 | `eyelid_fit.py` | un seul déplacement 3D des repères de paupières, commun à toutes les photos, puis champ lisse sur la peau |
 | `eye_check.py` | mesure l'œil de la photo et celui du rendu avec les mêmes fonctions et signale les écarts |
 
-`eye_check` compare deux images prises avec la même caméra. Il juge l'image affichée, pas les
-repères du maillage. Les seuils sont des réglages de contrôle ; ils ne valident pas une mesure
+`eye_check.measure` compare deux images prises avec la même caméra. Il juge l'image affichée, pas les
+repères du maillage. `hidden_opening` complète ce contrôle quand la peau bouche le coin de l'œil. Les seuils sont des réglages de contrôle ; ils ne valident pas une mesure
 métrique.
 
 ```bash

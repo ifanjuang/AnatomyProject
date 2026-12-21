@@ -69,6 +69,19 @@ def measure(image, landmarks):
     return result
 
 
+def hidden_opening(eye_visible, opening):
+    """Share of the lid opening width covered by skin, in percent (0 = fully open).
+
+    Both masks come from a frontal depth render of the mesh. A landmark detector guesses
+    the eye corner even where skin covers it, so ``measure`` alone misses this defect.
+    """
+    eye, whole = np.asarray(eye_visible, bool), np.asarray(opening, bool)
+    columns = whole.any(0)
+    if not columns.any():
+        raise ValueError("Empty lid opening")
+    return float(100 * (1 - (eye & whole).any(0).sum() / columns.sum()))
+
+
 def compare(photo, render, limits=LIMITS):
     """Signed gaps per eye and the list of those above their limit."""
     gaps, alerts = {}, []

@@ -134,3 +134,14 @@ def test_brow_behind_hair_is_not_judged():
     photo = eye_check.measure(image, points)
     assert photo["left"]["brow_hidden"] and not photo["right"]["brow_hidden"]
     assert "brow_tone_pct" not in eye_check.compare(photo, eye_check.measure(*face()))[0]["left"]
+
+
+def test_skin_over_the_eye_corner_is_measured():
+    opening = np.zeros((40, 100), bool)
+    opening[10:30, 10:90] = True
+    eye = opening.copy()
+    eye[:, 70:] = False
+    assert eye_check.hidden_opening(eye, opening) == pytest.approx(25)
+    assert eye_check.hidden_opening(opening, opening) == 0
+    with pytest.raises(ValueError):
+        eye_check.hidden_opening(eye, np.zeros_like(opening))
