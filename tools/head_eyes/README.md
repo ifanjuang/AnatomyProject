@@ -8,6 +8,7 @@ poste. Le worker externe fournit le détecteur de repères, le maillage et le re
 | `landmark_refine.py` | reprend les repères du visage sur des recadrages serrés, tête redressée, et garde la médiane |
 | `eyelid_fit.py` | un seul déplacement 3D des repères de paupières, commun à toutes les photos, puis champ lisse sur la peau |
 | `rest_gaze.py` | donne à la tête au repos l'ouverture et le regard d'une photo ; recentre les globes ; repère un iris bicolore |
+| `iris_detail.py` | ajoute des fibres plausibles à l'iris, redessine la pupille en cercle, donne au blanc la teinte de la photo sans bleu, lit l'œil sur un globe lisse |
 | `eye_check.py` | mesure l'œil de la photo et celui du rendu avec les mêmes fonctions et signale les écarts |
 | `photo_blend.py` | pose une photo projetée sur la texture complète sans raccord visible ; remet à l'endroit les triangles d'un œil miroir |
 
