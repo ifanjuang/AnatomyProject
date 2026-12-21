@@ -214,6 +214,31 @@ Une vraie différence entre les deux côtés (rougeur, tache étendue) est atté
 
 Un côté du nez dans l'ombre sur toutes les photos (sujet 4) reste plus sombre.
 
+## Contour du visage et lèvres
+
+Front, joues, mâchoire et menton suivent le bord du visage dans toutes les photos à la fois : un seul déplacement lisse,
+en partie symétrique, 5 mm au plus. Yeux, nez, oreilles et lèvres sont tenus. Un bord caché par les cheveux ne compte pas.
+
+`held_out.py` cache une photo à la fois. Écart moyen du contour sur la photo cachée, en mm (échelle du modèle) :
+
+| Sujet | Avant | Après | Photos lisibles |
+|---|---|---|---|
+| 1 | 3,4 | 2,1 | 4 |
+| 2 | 3,5 | 2,3 | 3 |
+| 3 | 2,1 | 1,4 | 5 |
+| 4 | 2,1 | 1,4 | 2 |
+
+La force est choisie sur ces mêmes photos cachées : le gain réel peut être un peu plus faible. La pose de chaque photo
+n'est pas recalculée.
+
+Les lèvres suivent la même règle avec les repères. La correction tient pour les sujets 2, 3 et 4 ; elle est refusée pour
+le sujet 1.
+
+Volume contrôlé avec le relief que Sapiens2 lit sur chaque photo, jamais utilisé pour ce calage (cheveux exclus, écart
+quadratique en mm, avant puis après) : sujet 1 1,33 puis 1,31 ; sujet 2 1,62 puis 1,60 ; sujet 3 3,28 puis 3,32 ; sujet 4
+2,34 puis 2,26. Le volume n'est donc ni dégradé ni nettement amélioré. Sapiens2 lit partout un nez moins avancé, y compris
+pour le sujet 3 dont le profil confirme l'avancée : ce n'est pas une vérité de référence. Le nez du sujet 4 reste incertain.
+
 ## Cheveux en mèches
 
 Un modèle externe (SAFE-Hair) propose environ 24 000 mèches à partir d'une photo. Elles sont posées sur la tête par les
