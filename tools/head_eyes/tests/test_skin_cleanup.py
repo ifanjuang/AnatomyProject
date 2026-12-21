@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from skin_cleanup import fade_relief, fill_from_neighbours, radial_strokes  # noqa: E402
+from skin_cleanup import even_skin, fade_relief, fill_from_neighbours, fuse_detail, radial_strokes  # noqa: E402
 
 
 def test_lash_is_found_and_fold_is_kept():
@@ -41,3 +41,18 @@ def test_relief_has_no_step_at_the_edge():
     assert np.abs(np.diff(result[20, :, 0])).max() < 0.08
     assert np.allclose(result[20, 5], [0.6, 0, 0.8])
     assert np.allclose(np.linalg.norm(result, axis=-1), 1)
+
+
+def test_photo_border_leaves_no_line():
+    left, right = np.full((60, 120, 3), 0.6), np.full((60, 120, 3), 0.2)
+    weight = np.zeros((60, 120))
+    weight[:, :70] = 1
+    detail = fuse_detail([left, right], [weight, np.fliplr(weight)])
+    assert np.abs(detail - 1).max() < 1e-6
+
+
+def test_one_sided_shadow_is_reduced_and_average_kept():
+    side = np.tile(np.linspace(-0.3, 0.3, 41)[None, :, None], (5, 1, 3))
+    result = even_skin(side, side[:, ::-1])
+    assert np.ptp(result) < 0.2 * np.ptp(side)
+    assert np.isclose(np.median(result), np.median(side), atol=0.01)
