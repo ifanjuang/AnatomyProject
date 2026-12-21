@@ -7,6 +7,7 @@ param(
  [switch]$WithGpuStaticCache,
  [switch]$WithDeformationLab,
  [switch]$WithRadixBridge,
+ [switch]$WithFleshInteraction,
  [string]$PythonExe='python'
 )
 $ErrorActionPreference='Stop'
@@ -43,6 +44,9 @@ New-Item -ItemType Directory -Path $plugins | Out-Null
 if ($WithDeformationLab) {
  Copy-Item -LiteralPath (Join-Path $source 'Plugins/SplatDeformationLab') -Destination $plugins -Recurse
 }
+if ($WithFleshInteraction) {
+ Copy-Item -LiteralPath (Join-Path $source 'Plugins/AnatomyFleshRig') -Destination $plugins -Recurse
+}
 $pluginDest=Join-Path $plugins $descriptor[0].BaseName
 New-Item -ItemType Directory -Path $pluginDest | Out-Null
 Get-ChildItem -LiteralPath $pluginSource -Force | Where-Object { $_.Name -notin @('.git','Binaries','Intermediate','Saved','DerivedDataCache') } | Copy-Item -Destination $pluginDest -Recurse -Force
@@ -69,6 +73,9 @@ $p=Get-Content $projectFile -Raw | ConvertFrom-Json
 $p.Plugins=@($p.Plugins | Where-Object Name -ne $descriptor[0].BaseName)+@([pscustomobject]@{Name=$descriptor[0].BaseName;Enabled=$true})
 if ($WithDeformationLab) {
  $p.Plugins=@($p.Plugins | Where-Object Name -ne 'SplatDeformationLab')+@([pscustomobject]@{Name='SplatDeformationLab';Enabled=$true})
+}
+if ($WithFleshInteraction) {
+ $p.Plugins=@($p.Plugins | Where-Object Name -ne 'AnatomyFleshRig')+@([pscustomobject]@{Name='AnatomyFleshRig';Enabled=$true})
 }
 [IO.File]::WriteAllText($projectFile,($p | ConvertTo-Json -Depth 20),[Text.UTF8Encoding]::new($false))
 $c | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $dest 'candidate.json') -Encoding UTF8
