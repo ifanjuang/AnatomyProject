@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import eye_check  # noqa: E402
 import eyelid_fit  # noqa: E402
+import metahuman_likeness as likeness  # noqa: E402
 from landmark_refine import refine_landmarks  # noqa: E402
 
 
@@ -163,3 +165,61 @@ def test_skin_over_the_eye_corner_is_measured():
     assert eye_check.hidden_opening(opening, opening) == 0
     with pytest.raises(ValueError):
         eye_check.hidden_opening(eye, np.zeros_like(opening))
+
+
+@pytest.fixture
+def likeness_view(tmp_path):
+    image, points = face()
+    mouth_indices = list(likeness.REGIONS["mouth"])
+    mouth_angles = np.linspace(0, 2 * np.pi, len(mouth_indices), endpoint=False)
+    points[mouth_indices] = 350 + np.c_[40 * np.cos(mouth_angles), 10 * np.sin(mouth_angles)]
+    assert cv2.imwrite(str(tmp_path / "face.png"), cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+    view = {"id": "front", "eye_appearance": True}
+    for stage, offset in (("photo", 0), ("source", 3), ("metahuman", 12)):
+        shifted = points.copy()
+        shifted[mouth_indices] += [0, offset]
+        np.save(tmp_path / f"{stage}.npy", shifted)
+        view[stage] = {"pose": "same", "camera": "front", "image": "face.png", "landmarks": f"{stage}.npy"}
+    return view
+
+
+def test_likeness_separates_photo_error_transfer_and_eye_occlusion(tmp_path, likeness_view):
+    opening = np.zeros((700, 700), bool)
+    opening[280:320, 160:280] = True
+    visible = opening.copy()
+    visible[:, 250:] = False
+    np.save(tmp_path / "opening.npy", opening)
+    np.save(tmp_path / "visible.npy", visible)
+    likeness_view["metahuman"]["eye_masks"] = {"right": {"visible": "visible.npy", "opening": "opening.npy"}}
+    manifest = tmp_path / "views.json"
+    manifest.write_text(json.dumps({"views": [likeness_view]}), encoding="utf-8")
+    out = tmp_path / "out"
+    report = likeness.evaluate(manifest, out)
+    view = report["views"][0]
+    pairs = view["pairs"]
+    for name, distance in (("photo_to_source", 3), ("photo_to_metahuman", 12), ("source_to_metahuman", 9)):
+        assert pairs[name]["regions"]["mouth"]["median_px"] == distance
+        assert pairs[name]["eyes"]["alerts"] == []
+    assert view["stages"]["metahuman"]["hidden_opening_pct"]["right"] == pytest.approx(25)
+    assert not report["rig_qualified"]
+    assert cv2.imread(str(out / view["preview"])).shape[:2] == (682, 1920)
+    with pytest.raises(FileExistsError):
+        likeness.evaluate(manifest, out)
+
+
+def test_likeness_does_not_score_unmatched_poses_or_hidden_landmarks(tmp_path, likeness_view):
+    likeness_view["photo"]["pose"] = "photographed_expression"
+    mask = np.ones(478, bool)
+    mask[list(likeness.REGIONS["eye_left"])] = False
+    np.save(tmp_path / "visibility.npy", mask)
+    likeness_view["metahuman"]["visible"] = "visibility.npy"
+    result, _ = likeness.compare_view(likeness_view, tmp_path)
+    pairs = result["pairs"]
+    assert pairs["photo_to_source"] == {"status": "different_pose"}
+    transfer = pairs["source_to_metahuman"]
+    assert transfer["regions"]["eye_left"]["compared_landmarks"] == 0
+    assert "median_px" not in transfer["regions"]["eye_left"]
+    assert transfer["eyes"] == {"status": "unavailable"}
+    likeness_view["metahuman"]["camera"] = "unmatched_profile"
+    result, _ = likeness.compare_view(likeness_view, tmp_path)
+    assert result["pairs"]["source_to_metahuman"] == {"status": "different_camera"}

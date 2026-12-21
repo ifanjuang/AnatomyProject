@@ -7,6 +7,8 @@ This is the sole active viewer target; the historical Unity project is retained 
 
 The proposed desktop comparison starts with one photograph and one 3D asset with a matched camera, using the existing Unlit reference mode. The comparison modes, camera behavior and acceptance checks are described in the [Atelier 3D interface decisions](../../docs/ATELIER_3D_UI.md). The optional [Newton integration](../../tools/unreal/physics/NewtonUE.md) starts with offline replay of a deformable proxy.
 
+Le [template Chaos Flesh UE 5.9](Plugins/AnatomyFleshRig/README.md) fournit un acteur expérimental pour choisir une pose fixe ou un clip squelettique, puis déplacer une sonde de contact. MetaHuman peut fournir le squelette du corps si le volume Flesh et le clip ciblent le même rig.
+
 ## Qualification order
 1. guwinston/UEGaussianSplatting: current reference renderer and direct external PLY path.
 2. Epic Gaussian Splat Asset: audit the actual installed UE5.9 plugin; editor import alone is not runtime loading.

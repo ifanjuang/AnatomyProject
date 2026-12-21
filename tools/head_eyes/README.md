@@ -23,3 +23,42 @@ métrique.
 ```bash
 python -m pytest -q tools/head_eyes/tests
 ```
+
+## Correction des paupières et de la texture sur le pilote GNM
+
+Deux défauts se superposaient. La peau du maillage masquait une partie du globe visible sur la photo. En parallèle, la projection de la photo reportait du blanc de l’œil et de l’iris sur la peau. Le pilote local a corrigé la forme et la projection séparément.
+
+1. **Mesurer l’ouverture sans texture.** Affiner les repères 2D avec le travail 9F et former un polygone par œil à partir des contours supérieur et inférieur. Garder la pose et la caméra du portrait fixes. Rasteriser séparément la peau et chaque globe, puis comparer leurs profondeurs pour isoler le globe visible. Écarter la cornée transparente de ce calcul. Comparer les masques par leur intersection divisée par leur union (IoU), œil par œil.
+2. **Ouvrir les paupières sur le maillage.** Tester d’abord le champ lisse de `eyelid_fit.py` à partir de correspondances entre les contours 2D. Sur ce GNM, certaines amplitudes de cette adaptation repliaient des triangles. Le pilote a retenu un déplacement vertical progressif des sommets de peau autour de chaque œil, plus fort au milieu et atténué aux coins, converti des pixels vers les unités du maillage avec la profondeur et la focale. Choisir une amplitude qui améliore les deux IoU et rejeter les variantes qui retournent un triangle déplacé ou réduisent trop son aire. Reporter le déplacement dans le repère du maillage au repos par une rotation locale et y vérifier aussi les triangles.
+3. **Réserver la couleur de l’œil au globe.** Reprojeter la photo sur le maillage corrigé avec les contrôles de visibilité de `observed_uv_bake.bake_mesh_only`. Dilater les polygones d’ouverture de 2 px pour exclure leur voisinage du prélèvement de peau. Pour l’intérieur de chaque globe, éroder son polygone de 1 px et prélever uniquement dans la zone restante de l’œil correspondant. Cette marge réduit les mélanges au bord lors du prélèvement bilinéaire.
+4. **Raccorder les texels manquants.** Au bord de l’ouverture, prolonger la couleur voisine sur le globe avant de la fondre vers une teinte neutre. Un remplissage uniforme jusqu’au bord créait un filet clair le long de la paupière. Conserver les couleurs observées et leur masque. Les vues en argile, en texture observée et en texture complète permettent de contrôler séparément la forme, la provenance de la couleur et le raccord.
+
+Le chevauchement avec le contour de la photo a augmenté pour les deux yeux sur la vue de face du pilote. Les vues à ±45° servent à l’inspection du volume et des raccords. La mesure utilise la photo qui a servi à la correction. La fidélité sur une autre photo, le contact paupière–globe, les clignements et la conservation de la forme après transfert MetaHuman restent à vérifier. Les scripts d’adaptation GNM ont été exécutés dans le pilote local. Le dépôt fournit les briques 9F et les outils de contrôle, et cette section documente leur adaptation.
+
+## Comparer la ressemblance après transfert MetaHuman
+
+Pour chaque vue, exporter la photo orientée et les deux rendus de tête au même cadrage. Le stade `source` reçoit le rendu de la tête corrigée, par exemple GNM. Le stade `metahuman` reçoit le rendu du visage préparé via **From Template**. Le worker externe donne, pour chaque image, un tableau NPY de 478 repères MediaPipe en coordonnées pixel XY. Utiliser les mêmes conventions de repères et la même caméra pour les trois images. Appliquer l’orientation EXIF avant de produire les images et les repères.
+
+```json
+{
+  "views": [
+    {
+      "id": "face",
+      "eye_appearance": true,
+      "photo": {"image": "photo.png", "landmarks": "photo.npy", "pose": "pose-photo", "camera": "face"},
+      "source": {"image": "gnm.png", "landmarks": "gnm.npy", "pose": "pose-photo", "camera": "face"},
+      "metahuman": {"image": "mh.png", "landmarks": "mh.npy", "pose": "neutre-rig", "camera": "face"}
+    }
+  ]
+}
+```
+
+```powershell
+python tools/head_eyes/metahuman_likeness.py --manifest vues.json --out diagnostic-ressemblance
+```
+
+- Les chemins relatifs partent du dossier du manifeste. Ajouter une entrée pour chaque angle, une fois les images et repères préparés. Chaque paire est mesurée quand ses identifiants de caméra et de pose correspondent. Dans l’exemple, les mesures vers le neutre MetaHuman sont laissées de côté. Pour mesurer la perte de transfert au neutre, utiliser le même neutre sur la tête source et sur MetaHuman. Les identifiants déclarent un appariement vérifié par l’opérateur.
+- Pour les profils et les occultations, ajouter `visible` à chaque stade concerné. Le fichier NPY contient 478 booléens. Sans ce masque, les points à l’intérieur de l’image sont considérés comme visibles. Activer `eye_appearance` pour une vue sans occultation des yeux, avec les deux rendus sans éclairage ajouté. Les mesures d’iris et de sourcil du contrôle 9F sont alors disponibles selon les pixels valides.
+- Pour vérifier une paupière qui couvre le globe, un rendu peut renseigner par exemple `"eye_masks": {"right": {"visible": "oeil-droit-visible.npy", "opening": "oeil-droit-ouverture.npy"}}`. Ces masques de profondeur booléens ont les dimensions de l’image. Le rapport donne la part de la largeur de l’ouverture masquée.
+
+`report.json` sépare l’écart photo → tête corrigée, l’écart photo → MetaHuman et le changement tête corrigée → MetaHuman. Les déplacements par région sont en pixels et, lorsque les deux coins externes sont visibles, en pourcentage de leur distance sur la photo. Les régions comptent seulement les repères visibles dans les deux images. Chaque `view-*.png` juxtapose les trois sources avec leur pose et leur caméra. Les résultats restent des diagnostics d’image à vérifier sur des vues réservées. [Préparation du maillage MetaHuman](../../docs/9G_METAHUMAN_UV.md)
