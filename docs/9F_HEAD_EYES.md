@@ -200,6 +200,38 @@ Limites :
 
 Une vraie différence entre les deux côtés (rougeur, tache étendue) est atténuée aussi.
 
+## Nez
+
+- **Forme.** Les ailes, la base et la pointe sont calées sur les repères de toutes les photos, avec un seul déplacement
+  (5 mm au plus, profondeur tenue). Écart aux repères sur la photo principale : 2,3–3,2 % avant, 0,6–1,2 % après,
+  en pourcentage de l'écart entre les yeux.
+- **Dos du nez.** Le calage sur repères tient la profondeur : un nez droit pouvait rester creux. Une photo tournée d'au
+  moins 40° donne le contour. Sujet 3 : écart moyen 3,5 mm avant, 1,6 mm après lissage (échelle du modèle, une seule
+  photo). Les sujets 1, 2 et 4 n'ont pas de profil lisible : leur dos du nez reste une estimation.
+- **Couleur.** Le grain ajoutait des traînées rouges et vertes : sa teinte et sa clarté sont bornées.
+- **Pli de l'aile.** L'ombre de la photo peignait un second bord à côté du relief, dans la couleur et dans la carte de
+  relief. Les deux sont aplanies autour du pli ; pores et narines restent.
+
+Un côté du nez dans l'ombre sur toutes les photos (sujet 4) reste plus sombre.
+
+## Cheveux en mèches
+
+Un modèle externe (SAFE-Hair) propose environ 24 000 mèches à partir d'une photo. Elles sont posées sur la tête par les
+repères des yeux et du nez, puis leur contour est calé sur celui des cheveux de la photo.
+
+| Sujet | Haut avant | Haut après | Côtés avant | Côtés après |
+|---|---|---|---|---|
+| 1 | −4,8 % | +0,2 % | −12,5 % | −0,1 % |
+| 2 | −7,7 % | −0,8 % | +1,2 % | +0,2 % |
+| 3 | +4,5 % | +0,5 % | −6,9 % | −0,2 % |
+| 4 | +3,4 % | −0,1 % | −0,4 % | +0,1 % |
+
+Écart moyen du contour, en pourcentage du rayon, sur la photo qui a servi au calage : ce n'est pas un contrôle
+indépendant. L'arrière n'est vu sur aucune de ces photos : forme et couleur y sont devinées.
+
+`groom_alembic.py` écrit le fichier pour Unreal. Vérifié une fois dans l'éditeur 5.9 en ligne de commande : 24 140 mèches
+et 511 guides reçus. L'attache à un MetaHuman et le rendu dans Unreal ne sont pas vérifiés.
+
 ## Leçon du contrôle
 
 Un détecteur de repères devine le coin de l'œil même quand la peau le recouvre : les

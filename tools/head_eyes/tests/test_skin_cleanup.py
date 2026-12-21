@@ -4,7 +4,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from skin_cleanup import even_skin, fade_relief, fill_from_neighbours, fuse_detail, radial_strokes  # noqa: E402
+from skin_cleanup import (  # noqa: E402
+    bounded_grain,
+    even_skin,
+    fade_relief,
+    fill_from_neighbours,
+    flatten_painted_edge,
+    fuse_detail,
+    radial_strokes,
+)
 
 
 def test_lash_is_found_and_fold_is_kept():
@@ -56,3 +64,23 @@ def test_one_sided_shadow_is_reduced_and_average_kept():
     result = even_skin(side, side[:, ::-1])
     assert np.ptp(result) < 0.2 * np.ptp(side)
     assert np.isclose(np.median(result), np.median(side), atol=0.01)
+
+
+def test_painted_edge_is_flattened_and_pores_stay():
+    x = np.arange(200.0)
+    edge = 0.5 * np.exp(-((x - 100) / 12) ** 2)
+    pores = 0.05 * np.sin(x * 2.5)
+    normal = np.zeros((60, 200, 3))
+    normal[..., 0] = edge + pores
+    normal[..., 2] = np.sqrt(1 - normal[..., 0] ** 2)
+    result = flatten_painted_edge(normal, np.ones((60, 200)), 3)
+    assert abs(result[30, 90:110, 0].mean()) < 0.1
+    assert result[30, 20:60, 0].std() > 0.8 * pores[20:60].std()
+    assert np.allclose(flatten_painted_edge(normal, np.zeros((60, 200)), 3), normal)
+
+
+def test_grain_keeps_dark_spots_and_limits_tint():
+    red_streak = bounded_grain(np.array([[0.4, -0.2, -0.2]]))
+    assert np.ptp(red_streak) < 0.15
+    assert bounded_grain(np.full((1, 3), -0.3)).mean() < -0.25
+    assert bounded_grain(np.full((1, 3), 0.5)).mean() < 0.17
