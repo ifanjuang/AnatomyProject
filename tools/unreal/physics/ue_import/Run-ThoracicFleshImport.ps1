@@ -73,8 +73,15 @@ Set-Content -LiteralPath (Join-Path $hostSource 'AnatomyFleshHost.cpp') -Encodin
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, AnatomyFleshHost, "AnatomyFleshHost");
 '@
 
-& $build AnatomyFleshHostEditor Win64 Development "-Project=$project" -WaitMutex | Out-Host
-if ($LASTEXITCODE -ne 0) { throw "Unreal Build Tool failed ($LASTEXITCODE). Host: $work" }
+$buildLog = Join-Path $work 'UBT.log'
+Push-Location -LiteralPath (Split-Path -LiteralPath $build)
+try {
+    & $build AnatomyFleshHostEditor Win64 Development "-Project=$project" -WaitMutex "-Log=$buildLog" | Out-Host
+    $buildExit = $LASTEXITCODE
+} finally {
+    Pop-Location
+}
+if ($buildExit -ne 0) { throw "Unreal build failed ($buildExit). Host: $work. UBT log if created: $buildLog" }
 
 $common = @($project, '-run=AnatomyFleshImport', '-FleshInput=flesh-input.json',
     '-FleshPackage=/Game/Diagnostics/ThoracicFixedWall', '-unattended', '-nop4', '-nosplash', '-nullrhi', '-stdout')

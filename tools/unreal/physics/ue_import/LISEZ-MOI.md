@@ -14,6 +14,8 @@ $run = Join-Path 'Q:\GS_Tools\TESTS\Outputs' ('FleshImport-' + (Get-Date -Format
 
 Le script crée et compile un projet C++ de contrôle indépendant. Il lance `UnrealEditor-Cmd` une première fois pour créer et sauver `/Game/Diagnostics/ThoracicFixedWall`, puis une seconde fois pour relire l’asset depuis le disque. Chaque lancement produit son propre rapport dans le dossier du projet.
 
+En cas d’échec de compilation, lire `UBT.log` dans le dossier du projet de contrôle. Si `Build.bat` s’arrête avant le démarrage d’UnrealBuildTool, le détail figure dans la sortie PowerShell.
+
 - `import.json` vérifie la collection en mémoire et consigne la sauvegarde.
 - `readback.json` vérifie les **343 sommets**, les **1 296 tétraèdres ordonnés** et les **49 indices cinématiques** de l’asset rouvert. Plus précisément, les coordonnées sont comparées aux valeurs attendues après conversion au format float32 de la collection. `passed: true` confirme cette correspondance.
 - `Content/Diagnostics/ThoracicFixedWall.uasset` est le volume à utiliser dans le projet de contrôle pour monter l’essai sur la gravité et le retrait de la sonde.
