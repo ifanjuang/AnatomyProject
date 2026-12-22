@@ -1,15 +1,21 @@
-"""Modeles Sapiens2 du projet, un seul endroit. Tout en 5B, en bf16 (13 Go, ~1 s par photo), sauf le detourage : aucune 5B publiee.
+"""Modeles Sapiens2 du projet, un seul endroit. Tout en 5B, sauf le detourage : aucune 5B publiee.
+Corps du reseau en bf16, tetes de sortie en float32 : en bf16 la profondeur sort en marches de 2 a 4 mm (16 Go, ~1,5 s par photo).
 Deux 5B ne tiennent pas ensemble sur 24 Go : charger, tout calculer, puis liberer()."""
 MODELES = {'pointmap': ('facebook/sapiens2-pointmap-5b', '75ccdf5a89f5d7e75c498dfd08c4b333a56a11ec', 'AutoModelForPointmapEstimation'),
            'normales': ('facebook/sapiens2-normal-5b', '898f7c3a0273d3132028789d242257a0aa87314e', 'AutoModelForNormalEstimation'),
            'detourage': ('facebook/sapiens2-matting-1b', '88b79074a58a0e2bb5befc00a237488c43cd94da', 'AutoModelForImageMatting'),
            'seg': ('facebook/sapiens2-seg-5b', '47b971713694b520460b7afcec0f233ef696916f', 'AutoModelForSemanticSegmentation')}
-SIGNATURE = ' '.join(f'{k}={v[0]}' for k, v in MODELES.items())      # change de modele : l'atelier recalcule
+SIGNATURE = ' '.join(f'{k}={v[0]}' for k, v in MODELES.items()) + ' tetes=float32'      # change de modele : l'atelier recalcule
 def charge(quoi):
     """(processeur, reseau, type des nombres)"""
     import torch, transformers as T
     mid, rev, cls = MODELES[quoi]; dt = torch.bfloat16 if mid.endswith('-5b') else torch.float32
-    return T.AutoImageProcessor.from_pretrained(mid, revision=rev), getattr(T, cls).from_pretrained(mid, revision=rev, dtype=dt).eval().to('cuda'), dt
+    net = getattr(T, cls).from_pretrained(mid, revision=rev, dtype=dt).eval().to('cuda')
+    if dt != torch.float32:
+        f32 = lambda x: x.float() if torch.is_tensor(x) and x.is_floating_point() else type(x)(map(f32, x)) if type(x) in (list, tuple) else x
+        for n, c in net.named_children():
+            if n != 'model': c.float().register_forward_pre_hook(lambda _, a, k: (f32(a), {q: f32(v) for q, v in k.items()}), with_kwargs=True)
+    return T.AutoImageProcessor.from_pretrained(mid, revision=rev), net, dt
 def points(m, im):
     """carte de points (h, w, 3) d'une image PIL"""
     import torch

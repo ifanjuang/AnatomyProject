@@ -74,5 +74,6 @@ def test_sapiens2_en_5b():
     finally: sys.path.pop(0)
     assert {k for k, v in m.MODELES.items() if not v[0].endswith('-5b')} == {'detourage'}
     assert all(k in m.SIGNATURE for k in m.MODELES)
+    assert 'float32' in m.SIGNATURE          # tetes en bf16 : profondeur en marches de 2 a 4 mm
     ailleurs = [p.name for p in (RACINE / 'tete').glob('*.py') if p.name != 'sapiens2_modeles.py' and 'facebook/sapiens2-' in p.read_text(encoding='utf-8')]
     assert not ailleurs, ailleurs
