@@ -30,6 +30,12 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 
 Les versions génériques et testées du raccord et du menton sont dans `tools/head_body` et `tools/head_eyes`.
 
+## Modèles Sapiens2
+
+`tete/sapiens2_modeles.py` est le seul endroit qui choisit les modèles : pointmap, normales et segmentation en 5B (bf16, environ 13 Go, chargées l'une après l'autre), détourage en 1B faute de version 5B. Une tête calculée avec d'autres modèles est refaite au calcul suivant.
+
+Mesuré sur 17 photos de cinq sujets : les normales 5B reconnaissent mieux la personne d'une photo à l'autre (12/17 contre 8/17) ; la pointmap 5B n'est pas meilleure que la 1B.
+
 ## À fournir soi-même
 
 Absents du dépôt : poids des modèles (FLAME, GNM, Pixel3DMM, Sapiens2, SAM-3D-Body, SAFE-Hair, face-alignment…), leurs environnements Python,

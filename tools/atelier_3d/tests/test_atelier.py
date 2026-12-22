@@ -65,3 +65,14 @@ def test_curseurs_par_zone(tmp_path):
     assert [e for e, _ in zones.etapes(tmp_path)] == ['contour', 'menton', 'levres']
     np.savez(tmp_path / 'cam_tete_repos_avant_levres.npz', Xc=np.zeros((2, 3)))
     assert [e for e, _ in zones.etapes(tmp_path)] == ['contour', 'levres', 'menton']
+
+
+def test_sapiens2_en_5b():
+    """un seul fichier choisit les modeles ; tout en 5B sauf le detourage, qui n'existe pas en 5B"""
+    sys.path.insert(0, str(RACINE / 'tete'))
+    try: import sapiens2_modeles as m
+    finally: sys.path.pop(0)
+    assert {k for k, v in m.MODELES.items() if not v[0].endswith('-5b')} == {'detourage'}
+    assert all(k in m.SIGNATURE for k in m.MODELES)
+    ailleurs = [p.name for p in (RACINE / 'tete').glob('*.py') if p.name != 'sapiens2_modeles.py' and 'facebook/sapiens2-' in p.read_text(encoding='utf-8')]
+    assert not ailleurs, ailleurs

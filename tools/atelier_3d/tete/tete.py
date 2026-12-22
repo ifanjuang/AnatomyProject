@@ -199,7 +199,13 @@ def stage(label, done, cmd_for):
     else: _stage0(label, done, cmd_for)
 stage('FLAME (forme et camera)', lambda n: 'cam.npz', rdf_cmd)
 stage('MediaPipe (reperes)', lambda n: 'mp.json', lambda jf: [F / 'venv-mp/Scripts/python.exe', '-I', T / 'mp_vue.py', jf])
+sys.path.insert(0, str(T)); from sapiens2_modeles import SIGNATURE as SAPIENS2
+for n in views:                                                   # calcul fait avec un autre modele Sapiens2 : on refait, et les projections qui en dependent
+    ms = RAW / n / 'sapiens2.txt'
+    if (RAW / n / f'seg_{n}.npz').exists() and (not ms.exists() or ms.read_text() != SAPIENS2):
+        for p_ in (RAW / n / f'seg_{n}.npz', RAW / n / 'v5_bake_H_auto.npz', INT / f'{who}-bake' / n / 'v5_bake_H_auto.npz', RAW / n / 'meches.txt'): p_.unlink(missing_ok=True)
 stage('Sapiens2 (peau, profondeur)', lambda n: f'seg_{n}.npz', lambda jf: [W, '-I', T / 'sapiens.py', jf])
+for n in views: (RAW / n / 'sapiens2.txt').write_text(SAPIENS2)
 MAPS.mkdir(parents=True, exist_ok=True)
 def note_photo(n):
     """photo principale : la plus de face, assez grande, yeux ouverts, bouche fermee (reperes MediaPipe)"""
@@ -456,8 +462,8 @@ if any(det.values()) or dc.exists():
 vue_c = forme_principale if P3D else master                      # cheveux et corps : la photo dont la camera sert au rendu (camr)
 if C['cheveux']:
     cz, marque = MAPS / 'cheveux.npz', MAPS / 'cheveux.txt'
-    if not cz.exists() or not marque.exists() or marque.read_text() != vue_c:
-        say('cheveux (Sapiens2)'); run([W, '-I', T / 'cheveux_extrait.py', views[vue_c], RAW / vue_c / 'cam.npz', cz]); marque.write_text(vue_c)
+    if not cz.exists() or not marque.exists() or marque.read_text() != f'{vue_c} {SAPIENS2}':
+        say('cheveux (Sapiens2)'); run([W, '-I', T / 'cheveux_extrait.py', views[vue_c], RAW / vue_c / 'cam.npz', cz]); marque.write_text(f'{vue_c} {SAPIENS2}')
     rend['CHEVEUX'] = '1'
 if C.get('gnm'):
     GD = R / 'gnm'; GD.mkdir(exist_ok=True)
