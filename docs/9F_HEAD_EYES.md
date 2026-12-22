@@ -288,3 +288,96 @@ masques de profondeur du maillage.
 - La profondeur de l'iris n'existe que dans la visionneuse.
 - L'albédo garde de légers traits au menton et au crâne ; seule la texture photo utilise le nouveau raccord.
 - Le seul sujet indépendant dépassait plusieurs seuils et a depuis servi aux corrections : il n'y a plus de contrôle indépendant.
+
+## Un modèle par photo, puis un vote : essai
+
+Une identité GNM est ajustée sur chaque photo seule. Les têtes sont alignées, la plus éloignée des autres est écartée, le reste est moyenné. On compare à l'ajustement commun sur une photo cachée (repères rigides du visage, pose recalculée, erreur en % de la largeur du visage).
+
+| Sujet | Photos | Ajustement commun | Vote | Vote meilleur |
+|---|---|---|---|---|
+| 1 | 4 | 1,04 | 1,10 | 1 sur 4 |
+| 2 | 3 | 1,01 | 1,05 | 0 sur 3 |
+| 3 | 5 | 2,00 | 1,78 | 5 sur 5 |
+| 4 | 3 | 2,19 | 2,18 | 2 sur 3 |
+
+Avec deux photos restantes il n'y a rien à écarter : le vote est alors une moyenne. Le gain ne se voit que sur un seul sujet, celui qui a cinq photos. Il n'est donc pas activé par défaut.
+
+## Lumière par photo et peau commune
+
+Chaque photo reçoit sa propre lumière (neuf harmoniques sphériques par couleur). À partir de quatre photos, la peau est commune : teinte accordée entre les photos, grain pris sur la meilleure. Écart de couleur moyen (Lab) entre la photo et le rendu, simple gain de teinte puis lumière par photo :
+
+| Sujet | Gain simple | Lumière par photo |
+|---|---|---|
+| 1 | 10,2 | 5,5 |
+| 2 | 12,5 | 5,3 |
+| 3 | 10,5 | 7,7 |
+| 4 | 12,7 | 9,9 |
+
+La peau commune baisse encore l'écart des deux sujets qui ont assez de photos : 8,16 → 7,45 (sujet 1) et 8,78 → 7,65 (sujet 3). La mesure porte sur les photos utilisées, pas sur des photos cachées.
+
+## Correction de forme par Sapiens2, au choix
+
+Le relief Sapiens2 de chaque photo est aligné sur la tête, et l'écart le long de la normale est moyenné entre les photos, réduit là où elles se contredisent, lissé et borné à 5 mm. L'utilisateur choisit la force de 0 à 100 % ; 0 % par défaut. La correction part aussi dans l'export.
+
+Essai : la correction est calculée sans une photo, puis comparée au relief Sapiens2 de cette photo (écart moyen en mm).
+
+| Sujet | 0 % | 50 % | 100 % |
+|---|---|---|---|
+| 1 | 0,85 | 0,66 | 0,67 |
+| 2 | 0,85 | 0,59 | 0,59 |
+| 3 | 0,91 | 0,78 | 0,84 |
+| 4 | 0,85 | 0,79 | 0,92 |
+
+Autour de 50 % est le meilleur compromis. L'essai montre que les reliefs Sapiens2 s'accordent d'une photo à l'autre, pas qu'ils sont justes. Le nez est exclu : la correction l'aplatissait et éloignait ses repères de la photo dans la plupart des vues.
+
+## Yeux : iris de référence, pupille, voile
+
+- Le dessin de l'iris vient de huit iris réels ; la teinte reste celle des photos. L'utilisateur peut changer d'iris, de couleur et de taille de pupille.
+- La pupille passe de 0,32 à 0,38 du rayon de l'iris, valeur fixe : sa mesure sur photo variait de 0,20 à 0,54 pour une même personne.
+- L'iris paraissait trop clair à cause de la couche de cornée, qui ajoutait un voile gris uniforme, et non à cause de sa texture. Seuls les reflets francs restent.
+- Le bord de l'iris est fondu sur environ un dixième du rayon.
+- Le pli de la paupière est repéré et protégé du retrait des cils peints.
+
+## Méthode du pilote GNM, essayée sur quatre sujets
+
+**Couleur de l'œil réservée au globe : reprise.** La segmentation compte l'œil dans la peau. La projection posait donc du blanc et de l'iris sur la paupière, surtout au coin interne. L'ouverture de la photo, élargie de 1,2 % de la distance entre les pupilles, est maintenant exclue pour les texels de peau : 2 400 à 3 200 texels par photo en 1024.
+
+**Ouverture des paupières sur le maillage : non reprise.** Le recouvrement (IoU) entre le globe visible et le contour de la photo est de 0,72 à 0,86 sur les vues principales. Une ouverture propre à chaque photo l'améliore. Une ouverture commune, choisie sans la photo jugée, le laisse en moyenne au même niveau, et le dégrade pour l'œil droit du sujet 3 (0,62 → 0,50) : l'ouverture change avec l'expression. La méthode convient à une tête faite d'une seule photo.
+
+## Couleur de la peau, au choix
+
+GNM ne fournit pas de texture de peau. Trois couleurs sont proposées, à l'écran et dans l'export : l'albédo (photos sans leur lumière, par défaut), la photo directe (sa lumière comprise, aucune autre n'est ajoutée) et un teint uni pour juger la forme.
+
+## Joues et sourire
+
+Sur le sujet 3, les photos souriantes gonflent les joues de 2,5 à 5 mm par rapport au repos. Sapiens2 ne trouve pourtant pas d'excès qui suive le sourire : sur les vues lisibles des quatre sujets, la corrélation entre le gonflement et l'écart demandé est de 0,06. Aucune correction du sourire n'est donc ajoutée.
+
+## Contour de chaque élément, photo contre rendu
+
+Le même analyseur de visage lit la photo et le rendu pris avec la même caméra ; les contours sont comparés élément par élément. Sur la vue de face du sujet 1 : yeux 0,4 mm, lèvres 0,6 mm, sourcils 0,6 à 1,1 mm, visage 1,4 mm. Trois causes de perte de ressemblance ont été trouvées :
+
+- **Visage trop étroit.** Les bords touchés par les cheveux étaient ignorés. Or une peau visible hors du maillage prouve que celui-ci est trop étroit ; l'inverse ne prouve rien. Ces points comptent maintenant, dans ce seul sens. L'écart de contour baisse sur 13 photos cachées sur 15, et la force reste choisie en cachant une photo à la fois.
+- **Peau trop lisse.** L'accord entre photos effaçait plis, rougeurs et grains de beauté. La photo principale compte maintenant trois fois plus.
+- **Queue des sourcils coupée** quand elle est pâle dans la texture : sa longueur vient des repères de la photo.
+
+L'analyseur voyait aussi le nez 3 mm trop étroit. Les repères des ailes le situent à 0,5 mm près : c'est le pli de l'aile, effacé de la texture, qui trompait la mesure. La forme n'est pas changée.
+
+## Trois juges indépendants, puis le menton
+
+Le calage de la forme suit déjà les repères MediaPipe à moins d'un demi-pixel : ils ne peuvent pas juger le résultat. Trois juges qui ne servent pas au calage ont été comparés sur cinq sujets (17 photos) :
+
+- **DenseMarks** retrouve chaque point de peau sur les autres photos ; on vérifie que la 3D le place au même endroit. Haut de la pommette : 0,9 à 1,2 % de l'écart entre les yeux sur les cinq sujets, soit moins de 1 mm. Une correction de la hauteur des pommettes ne se justifie donc pour aucun sujet.
+- **face-alignment** (68 points) sur la photo, contre les mêmes points de la 3D : yeux, nez et bouche à 1–3 %. Les sourcils (2 à 6 %) et le bout du nez (9 %) sont décalés sur tous les sujets dans le même sens : le juge et la 3D ne définissent pas ces points au même endroit. Ces zones ne sont jamais corrigées.
+- **Deep-MVLM** place ses repères sur la 3D seule (erreur propre de 6 à 10 mm). Il confirme le sens des écarts, pas leur valeur.
+
+Le menton est la seule zone où des juges s'accordent sur un écart : sur les sujets 1 et 5, le menton de la photo est plus bas que celui de la 3D.
+
+**Correction du menton.** Un seul déplacement vertical du bas du visage, commun à toutes les photos (`chin_height.py`). Il n'est appliqué que si au moins deux photos lisibles sont d'accord sur le sens de l'écart, et si chaque photo cachée à tour de rôle est améliorée par la valeur tirée des autres. Résultat : sujet 5, −2,75 mm (écart 5,6 % → 0,3 %) ; sujet 3, +1,75 mm (3,3 % → 0,5 %). Sujets 1, 2 et 4 : inchangés (photos en désaccord, ou photo cachée non améliorée).
+
+**Pas d'aller-retour entre corrections.** Pour chaque zone (menton, mâchoire, joues, nez, lèvres), on a mesuré le déplacement de chaque étape de forme (paupières, nez, dos du nez, contour, lèvres, menton). Sur les cinq sujets, aucune étape ne défait ce qu'une autre a fait : aucun déplacement de plus de 0,5 mm en sens inverse d'une étape précédente.
+
+**Dans l'interface.** Un bouton lance le juge : tableau des écarts par zone, accord entre photos, et chaque photo avec les repères du juge et ceux de la 3D en traits fins. Un curseur règle la hauteur du menton ; sa valeur de départ est celle que le juge a validée.
+
+## Raccord tête–corps
+
+`tools/head_body/neck_join.py` raccorde la tête sur un corps au repos : jointure oblique sous la mâchoire, cou du corps posé sur le col de la tête (jusqu'à 5 mm dessous, jamais au-dessus), col de la tête rangé sous la peau du corps plus bas. Le corps reste debout ; seule la tête penche.
