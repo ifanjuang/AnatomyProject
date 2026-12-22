@@ -361,3 +361,23 @@ Le même analyseur de visage lit la photo et le rendu pris avec la même caméra
 - **Queue des sourcils coupée** quand elle est pâle dans la texture : sa longueur vient des repères de la photo.
 
 L'analyseur voyait aussi le nez 3 mm trop étroit. Les repères des ailes le situent à 0,5 mm près : c'est le pli de l'aile, effacé de la texture, qui trompait la mesure. La forme n'est pas changée.
+
+## Trois juges indépendants, puis le menton
+
+Le calage de la forme suit déjà les repères MediaPipe à moins d'un demi-pixel : ils ne peuvent pas juger le résultat. Trois juges qui ne servent pas au calage ont été comparés sur cinq sujets (17 photos) :
+
+- **DenseMarks** retrouve chaque point de peau sur les autres photos ; on vérifie que la 3D le place au même endroit. Haut de la pommette : 0,9 à 1,2 % de l'écart entre les yeux sur les cinq sujets, soit moins de 1 mm. Une correction de la hauteur des pommettes ne se justifie donc pour aucun sujet.
+- **face-alignment** (68 points) sur la photo, contre les mêmes points de la 3D : yeux, nez et bouche à 1–3 %. Les sourcils (2 à 6 %) et le bout du nez (9 %) sont décalés sur tous les sujets dans le même sens : le juge et la 3D ne définissent pas ces points au même endroit. Ces zones ne sont jamais corrigées.
+- **Deep-MVLM** place ses repères sur la 3D seule (erreur propre de 6 à 10 mm). Il confirme le sens des écarts, pas leur valeur.
+
+Le menton est la seule zone où des juges s'accordent sur un écart : sur les sujets 1 et 5, le menton de la photo est plus bas que celui de la 3D.
+
+**Correction du menton.** Un seul déplacement vertical du bas du visage, commun à toutes les photos (`chin_height.py`). Il n'est appliqué que si au moins deux photos lisibles sont d'accord sur le sens de l'écart, et si chaque photo cachée à tour de rôle est améliorée par la valeur tirée des autres. Résultat : sujet 5, −2,75 mm (écart 5,6 % → 0,3 %) ; sujet 3, +1,75 mm (3,3 % → 0,5 %). Sujets 1, 2 et 4 : inchangés (photos en désaccord, ou photo cachée non améliorée).
+
+**Pas d'aller-retour entre corrections.** Pour chaque zone (menton, mâchoire, joues, nez, lèvres), on a mesuré le déplacement de chaque étape de forme (paupières, nez, dos du nez, contour, lèvres, menton). Sur les cinq sujets, aucune étape ne défait ce qu'une autre a fait : aucun déplacement de plus de 0,5 mm en sens inverse d'une étape précédente.
+
+**Dans l'interface.** Un bouton lance le juge : tableau des écarts par zone, accord entre photos, et chaque photo avec les repères du juge et ceux de la 3D en traits fins. Un curseur règle la hauteur du menton ; sa valeur de départ est celle que le juge a validée.
+
+## Raccord tête–corps
+
+`tools/head_body/neck_join.py` raccorde la tête sur un corps au repos : jointure oblique sous la mâchoire, cou du corps posé sur le col de la tête (jusqu'à 5 mm dessous, jamais au-dessus), col de la tête rangé sous la peau du corps plus bas. Le corps reste debout ; seule la tête penche.

@@ -14,6 +14,7 @@ poste. Le worker externe fournit le détecteur de repères, le maillage et le re
 | `nose_ridge.py` | avancée du dos du nez lue sur le contour d'une photo de profil |
 | `held_out.py` | choisit la force d'une correction de forme en cachant une photo à la fois |
 | `eye_check.py` | mesure l'œil de la photo et celui du rendu avec les mêmes fonctions et signale les écarts |
+| `chin_height.py` | hauteur du menton calée sur plusieurs photos par un juge de repères indépendant ; consensus des photos et photo cachée avant de bouger |
 | `photo_blend.py` | pose une photo projetée sur la texture complète sans raccord visible ; remet à l'endroit les triangles d'un œil miroir |
 
 `eye_check.measure` compare deux images prises avec la même caméra. Il juge l'image affichée, pas les
