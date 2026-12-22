@@ -92,7 +92,7 @@ def tete(nom):
         with VERROU: subprocess.run([W, '-I', '-X', 'utf8', str(T / 'sapiens_visu.py'), str(R)], capture_output=True, env=ENV)
     sapiens = json.loads(sv.read_text(encoding='utf-8'))['planches'] if sv.exists() else []
     if (st / 'sapiens_brut.splat').exists(): couches.append({'nom': 'Sapiens2 brut (photo principale, sans calage)', 'type': 'splat', 'url': f'/tetes/{nom}/studio/sapiens_brut.splat'})
-    ej = st / 'expressions.json'; se = [T / 'expressions.py', T / 'sapiens_forme.py', st / f'{nom}.glb', camr, *(R / 'cils').glob('*.glb')]      # curseurs d'expression ; un echec n'empeche pas d'ouvrir la tete
+    ej = st / 'expressions.json'; se = [T / 'expressions.py', T / 'sapiens_forme.py', T / 'zones.py', st / f'{nom}.glb', camr, *(R / 'cils').glob('*.glb')]      # curseurs d'expression ; un echec n'empeche pas d'ouvrir la tete
     if not ej.exists() or ej.stat().st_mtime < max(x.stat().st_mtime for x in se if x.exists()):
         with VERROU: re_ = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'expressions.py'), str(R)], capture_output=True, text=True, encoding='utf-8', env=ENV)
         if re_.returncode: ej.unlink(missing_ok=True); print('expressions :', re_.stderr[-400:], flush=True)
@@ -161,7 +161,7 @@ def exporter(nom, j):
           'echelle': [float(x) for x in j.get('echelle', [1, 1, 1])], 'rotation_deg': [float(x) for x in j.get('rotation_deg', [0, 0, 0])],
           'translation_m': [float(x) for x in j.get('translation_m', [0, 0, 0])], 'unite': 'cm' if j.get('unite') == 'cm' else 'm'}
     rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie') else 'albedo'
-    ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); rg['expression'] = {k: min(1., max(0., float(v))) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v) > 0}
+    ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); from zones import borne; rg['expression'] = {k: borne(k, float(v)) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v)}
     if not all(map(math.isfinite, rg['echelle'] + rg['rotation_deg'] + rg['translation_m'])): raise ValueError('valeurs non finies')
     with VERROU:
         r = subprocess.run([W, '-I', str(T / 'export_tete.py'), str(R), nom, str(camr), json.dumps(rg)], capture_output=True, text=True, env=ENV)

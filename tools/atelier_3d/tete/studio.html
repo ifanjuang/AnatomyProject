@@ -125,7 +125,7 @@ const SECTIONS = { 'Expression': ['resultat', 'export', 1], 'Couches': ['resulta
   if (ecran === 'export') { $('exprCurseurs').style.display = 'none'; pan.insertBefore(blocs['Export'], blocs['Expression']); }
   if (ecran) { pan.querySelector('h1').style.display = 'none'; $('tete').style.display = 'none'; } }
 const cle = () => 'studio:' + donnees.nom;
-function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w > 0)), peau, t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
+function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau, t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
 function reprendre() { try { return JSON.parse(localStorage.getItem(cle())) || {}; } catch { return {}; } }
 const FORMATS = ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'];
 const canvas = $('c'), cadre = $('cadre'), zone = $('zone'), img = $('photo');
@@ -223,7 +223,7 @@ async function chargerExpressions(e) {
   $('exprPhoto').innerHTML = '<option value="">aucune</option>'; $('exprCurseurs').innerHTML = '';
   for (const m of e.morphs) {
     if (m.groupe === 'photo') { $('exprPhoto').add(new Option(m.nom, m.nom)); continue; }
-    const l = document.createElement('label'), i = document.createElement('input'); i.type = 'range'; i.min = 0; i.max = 1; i.step = 0.01; i.value = 0; i.dataset.morph = m.nom;
+    const l = document.createElement('label'), i = document.createElement('input'); i.type = 'range'; i.min = m.nom === 'zone yeux' ? -.5 : m.nom.startsWith('zone ') ? -1 : 0; i.max = m.nom.startsWith('zone ') ? .5 : 1; i.step = 0.01; i.value = 0; i.dataset.morph = m.nom;
     const t = m.nom.replace('ecarq', 'écarq'); l.append(t[0].toUpperCase() + t.slice(1), i); i.oninput = () => { poids[m.nom] = +i.value; appliquerExpression(); }; $('exprCurseurs').append(l);
   }
 }
@@ -500,7 +500,7 @@ $('exporter').onclick = async () => {
   if (!donnees) return;
   if (vueActive) { $('vue').value = ''; choisirVue(''); }
   const corps = { formats: [...document.querySelectorAll('#formats input:checked')].map(x => x.value), unite: document.querySelector('input[name=unite]:checked').value,
-                  echelle: tete.scale.toArray(), rotation_deg: [tete.rotation.x, tete.rotation.y, tete.rotation.z].map(deg), translation_m: tete.position.toArray(), expression: Object.fromEntries(Object.entries(poids).filter(([, w]) => w > 0)) };
+                  echelle: tete.scale.toArray(), rotation_deg: [tete.rotation.x, tete.rotation.y, tete.rotation.z].map(deg), translation_m: tete.position.toArray(), expression: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)) };
   if (!corps.formats.length) { etat('coche au moins un format.'); return; }
   etat('export en cours...');
   const r = await fetch('/api/export/' + encodeURIComponent(donnees.nom), { method: 'POST', body: JSON.stringify(corps) }); const j = await r.json();

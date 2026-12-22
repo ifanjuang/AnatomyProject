@@ -13,9 +13,10 @@ from menton import LF, LB
 ZONES = {'yeux': (list(range(36, 48)), True), 'bouche': (list(range(48, 68)), True), 'nez (narines)': ([31, 32, 33, 34, 35], True),
          'menton': ([8], True), 'sourcils': (list(range(17, 27)), False), 'bout du nez': ([30], False)}
 R_ = Path(sys.argv[1]); R, raw, fo, rg = dossiers(R_.name)
+import zones as _zo; DZ = _zo.decalage(R, json.loads(sys.argv[2])) if len(sys.argv) > 2 else None      # curseurs de forme de l'atelier : on juge la tete affichee
 vues = [v for v in fo['vues'] if (raw / v / 'cam_tete.npz').exists()]; E, M = [], {}
 for v in vues:
-    d = np.load(raw / v / 'cam_tete.npz'); u = proj(d['Xc'].astype(np.float64), d['K'].astype(np.float64)); m = (LB[:, :, None] * u[F[LF]]).sum(1); ph = chemin_photo(rg, v, R_.name)
+    d = np.load(raw / v / 'cam_tete.npz'); u = proj(_zo.applique(d['Xc'].astype(np.float64), DZ), d['K'].astype(np.float64)); m = (LB[:, :, None] * u[F[LF]]).sum(1); ph = chemin_photo(rg, v, R_.name)
     if ph is None: continue
     M[v] = m; E.append([v, str(ph), *[float(x) for x in (*m.min(0), *m.max(0))]])
 ej, sj = raw / 'juge_entree.json', raw / 'juge_points.json'; ej.write_text(json.dumps(E), encoding='utf-8')
@@ -50,7 +51,7 @@ for v, p in P.items():                                                   # juge 
 reliefs = {}                                                             # 3D contre relief Sapiens2 : rouge sort, bleu rentre
 import concurrent.futures as _cf
 def _rel(v):
-    f = C_ / f'relief_{v}.jpg'; r = subprocess.run([sys.executable, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'relief_juge.py'), str(R), v, str(f)], capture_output=True, text=True)
+    f = C_ / f'relief_{v}.jpg'; r = subprocess.run([sys.executable, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'relief_juge.py'), str(R), v, str(f), *sys.argv[2:3]], capture_output=True, text=True)
     return v, (f'/tetes/{R_.name}/controle/{f.name}' if not r.returncode else None)
 with _cf.ThreadPoolExecutor(3) as ex:
     for v, u in ex.map(_rel, [v for v in M if (raw / v / 'sapiens_raw_0.npz').exists()]):

@@ -165,9 +165,16 @@ function iris() {
     + liste('Couleur', [['photo', 'Celle des photos'], ['iris', 'Celle de l’iris choisi']], yeux.couleur, v => changeYeux({ couleur: v })) + ctl(`<div class="o"><label for="#ID">Pupille</label><input type="range" id="#ID" min="20" max="60" value="${Math.round(yeux.pupille * 100)}"><output>${Math.round(yeux.pupille * 100)}%</output></div>`, e => { e.oninput = () => e.nextElementSibling.value = e.value + '%'; e.onchange = () => changeYeux({ pupille: e.value / 100 }); }) + '</details>';
 }
 q('g').addEventListener('click', e => { const b = e.target.closest('[data-iris]'); if (b) changeYeux({ iris: b.dataset.iris }); });
+const glissiere = n => [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === n);
+const ZONES = [['zone front', 'Front'], ['zone yeux', 'Contour des yeux'], ['zone nez', 'Nez'], ['zone levres', 'Lèvres'], ['zone bas du visage', 'Joues, mâchoire, menton']];
+function zones() {                       // une correction de forme par zone : 100 % = telle que calculee, 0 % = retiree
+  const M = libre && St()?.expr?.()?.morphs || [], L = ZONES.filter(([n]) => M.some(m => m.nom === n)); if (!L.length) return '<h2>Forme</h2>' + (libre && M.length ? '<p class="s">Pas de correction par zone sur cette tête : relance un calcul pour les avoir.</p>' : '');
+  return '<h2>Forme, zone par zone</h2>' + L.map(([n, t]) => { const i = glissiere(n); return curs(t, Math.round(100 * (1 + (St().poids()[n] || 0))), 100, v => { i.value = v / 100 - 1; i.oninput(); }, n === 'zone yeux' ? 50 : 0, 150, 5, '%'); }).join('')
+    + bouton('Tout remettre à 100 %', () => { for (const [n] of L) { const i = glissiere(n); i.value = 0; i.oninput(); } panneau(); }) + '<p class="s">100 % : correction calculée. 0 % : retirée (les yeux s’arrêtent à 50 %, sinon la paupière se décolle). Double-clic sur un curseur : retour à 100 %.</p>';
+}
 function sapiens() {                     // forme GNM corrigee par Sapiens2, a doser ; part dans l'export comme le reste
-  const m = libre && St()?.expr?.()?.morphs.find(m => m.groupe === 'forme'); if (!m) return ''; const i = [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === m.nom);
-  return '<h2>Forme</h2>' + curs('Correction Sapiens2', Math.round(100 * (St().poids()[m.nom] || 0)), 0, v => { i.value = v / 100; i.oninput(); }, 0, 100, 5, '%') + '<p class="s">0 % : forme GNM seule. Le réglage est gardé et part dans l’export.</p>';
+  const m = libre && St()?.expr?.()?.morphs.find(m => m.nom === 'correction Sapiens2'); if (!m) return zones(); const i = glissiere(m.nom);
+  return zones() + curs('Correction Sapiens2', Math.round(100 * (St().poids()[m.nom] || 0)), 0, v => { i.value = v / 100; i.oninput(); }, 0, 100, 5, '%') + '<p class="s">0 % : sans Sapiens2. Les réglages de forme sont gardés et partent dans l’export. La texture suit la peau, elle n’est pas recalculée.</p>';
 }
 let juge = null;                         // dernier resultat du juge independant (face-alignment)
 function juger() {
@@ -175,7 +182,7 @@ function juger() {
   const I = juge ? Object.entries(juge.images).map(([v, u], i) => bouton('Photo ' + (i + 1), () => { carte = { url: u + '?' + Date.now(), nom: 'Juge : photo en vert, 3D en magenta' }; aff.mode = 'duo'; scene(); })).join('') : '';
   const Rl = juge?.reliefs ? Object.entries(juge.reliefs).map(([v, u], i) => bouton('Relief ' + (i + 1), () => { carte = { url: u + '?' + Date.now(), nom: 'Sapiens2 : rouge = la 3D sort, bleu = elle rentre (±4 mm)' }; aff.mode = 'duo'; scene(); })).join('') : '';
   const m = juge?.menton_applique_mm ?? 0;
-  return '<h2>Juge</h2>' + bouton(juge ? 'Relancer le juge' : 'Lancer le juge (face-alignment)', essaie(async () => { avis('Juge en cours…'); juge = await poste('/api/juge/' + url(qui), {}); avis('Juge fini : écarts par zone ci-dessous.'); const u = Object.values(juge.images)[0]; if (u) { carte = { url: u + '?' + Date.now(), nom: 'Juge : photo en vert, 3D en magenta' }; aff.mode = 'duo'; } panneau(); scene(); }))
+  return '<h2>Juge</h2>' + bouton(juge ? 'Relancer le juge' : 'Lancer le juge (face-alignment)', essaie(async () => { avis('Juge en cours…'); juge = await poste('/api/juge/' + url(qui), { expression: { ...St().poids() } }); avis('Juge fini : écarts par zone ci-dessous.'); const u = Object.values(juge.images)[0]; if (u) { carte = { url: u + '?' + Date.now(), nom: 'Juge : photo en vert, 3D en magenta' }; aff.mode = 'duo'; } panneau(); scene(); }))
     + (juge ? `<table class="s"><tr><th>Zone</th><th>Écart</th><th>Accord</th><th>Corrigeable</th></tr>${Z}</table><p class="s">Écart en part de l’écart entre les yeux ; + = plus bas sur la photo que sur la 3D.</p>` + I + Rl + '<p class="s">Relief : écart à Sapiens2 après alignement ; indique où regarder, ne mesure pas.</p>'
       + curs('Menton (mm)', m, juge.menton_applique_mm ?? 0, v => { clearTimeout(juge.t); juge.t = setTimeout(essaie(async () => { avis('Menton : ' + v + ' mm…'); const r = await poste('/api/menton/' + url(qui), { mm: +v }); avis(r.texte); juge.menton_applique_mm = +v; await choisir(qui); }), 700); }, -6, 6, .25, ' mm')
       + '<p class="s">Valeur de départ : celle que le juge a validée (photo cachée). La texture suit au prochain calcul.</p>' : '');
@@ -194,9 +201,9 @@ const surMesure = { f: ['glb'], u: 'm', e: 1 };
 const EXPORTS = { Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
 function liens(L) { const f = q('fi'); if (f) f.innerHTML = L.length ? '<h2>Fichiers, clique pour télécharger</h2>' + L.map(x => `<a href="${E(x.url)}" download="${E(x.nom)}">${E(x.nom)} (${x.mo} Mo)</a>`).join('') : ''; }
 const exporte = essaie(async () => {
-  avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui)); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
+  avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().peau(), expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w > 0)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().peau(), expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal

@@ -22,6 +22,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Ancienne interface Gradio | `tete/ui_tete.py` |
 | Enchaînement | `tete/tete.py`, `config.json`, aides dans `scripts/` |
 | Forme | `gnm_fit.py`, `gnm_flame.py`, `forme_p3d.py`, `paupieres.py`, `nez_forme.py`, `nez_dos.py`, `visage_contour.py`, `menton.py`, `levres_forme.py`, `sapiens_forme.py` |
+| Curseurs de forme | `zones.py` : une dose par zone (front, yeux, nez, lèvres, bas du visage), 100 % = correction calculée ; suivie par la vue 3D, le juge et les exports |
 | Peau, yeux, cheveux | `peau_commune.py`, `peau_detail.py`, `bake_vue.py`, `iris_*.py`, `cils.py`, `groom.py`, `meches3d.py`, `coiffure.py` |
 | Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre) |
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |

@@ -51,3 +51,17 @@ def test_noms_locaux_importables():
     """tout module importe sans etre installe ni standard doit etre un fichier du depot ou un outil externe connu"""
     ici = {p.stem for p in PY} | {p.stem for p in RACINE.parents[1].glob('generation/sharp2/*.py')}
     assert {'chemins', 'cheveux_3d', 'corps_3d', 'observed_uv_bake', 'mhr_evidence', 'camera_contract'} <= ici
+
+
+def test_curseurs_par_zone(tmp_path):
+    """bornes des curseurs, et ordre menton / levres lu dans les copies"""
+    np = __import__('pytest').importorskip('numpy'); __import__('pytest').importorskip('scipy')
+    sys.path.insert(0, str(RACINE / 'tete'))
+    try: import zones
+    finally: sys.path.pop(0)
+    assert zones.borne('zone nez', -9) == -1 and zones.borne('zone nez', 9) == .5 and zones.borne('zone yeux', -9) == -.5
+    assert zones.borne('correction Sapiens2', -1) == 0 and zones.borne('sourire', 9) == 1
+    for e in ('contour', 'menton', 'levres'): np.savez(tmp_path / f'cam_tete_repos_avant_{e}.npz', Xc=np.zeros((2, 3)), **({'menton': 0.} if e == 'levres' else {}))
+    assert [e for e, _ in zones.etapes(tmp_path)] == ['contour', 'menton', 'levres']
+    np.savez(tmp_path / 'cam_tete_repos_avant_levres.npz', Xc=np.zeros((2, 3)))
+    assert [e for e, _ in zones.etapes(tmp_path)] == ['contour', 'levres', 'menton']

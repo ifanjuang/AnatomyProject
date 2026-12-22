@@ -75,6 +75,12 @@ if __name__ == '__main__':
     if REG.get('mm') is not None: h = float(np.clip(float(REG['mm']), -REG['max_mm'], REG['max_mm'])); raison = f'choisi par l utilisateur (propose {propose:+.2f} mm)'
     for v in vues:
         for n in ('cam_tete', 'cam_tete_repos'):
+            al = raw / v / f'{n}_avant_levres.npz'
+            if al.exists() and 'menton' in np.load(al).files:              # levres calees apres le menton : on ajoute seulement la difference, aux deux copies
+                X = np.load(av(v, n))['Xc'].astype(np.float64)
+                for f in (al, raw / v / f'{n}.npz'):
+                    c = dict(np.load(f)); c['Xc'] = (c['Xc'].astype(np.float64) + bouge(X, W, h) - bouge(X, W, float(c['menton']))).astype(np.float32); c['uv'] = proj(c['Xc'].astype(np.float64), c['K'].astype(np.float64)).astype(np.float32); c['menton'] = np.float32(h); np.savez(f, **c)
+                continue
             c = dict(np.load(av(v, n))); X = c['Xc'].astype(np.float64); c['Xc'] = bouge(X, W, h).astype(np.float32); c['uv'] = proj(c['Xc'].astype(np.float64), c['K'].astype(np.float64)).astype(np.float32); c['menton'] = np.float32(h); np.savez(raw / v / f'{n}.npz', **c)
     rp = dict(deplacement_mm=round(h, 2), propose_mm=round(propose, 2), raison=raison, accord=round(float(accord), 2), ecart_pct_avant={v: round(e, 2) for v, e in e0.items()}, ecart_pct_apres={s['v']: round(ecart(s, bouge(s['X'], W, h)), 2) for s in lus}, photo_cachee=cache)
     (raw / 'menton.json').write_text(json.dumps(rp, indent=1), encoding='utf-8')

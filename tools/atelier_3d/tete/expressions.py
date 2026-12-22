@@ -134,6 +134,10 @@ def principal(R):
         cs = correction(R, V)
         if cs is not None: morphs.append(('correction Sapiens2', 'forme', dehors(V + cs[0]) - V, None))
     except Exception as e_: print('correction Sapiens2 :', e_)
+    try:                                                                 # une correction par zone : poids -1 = retiree, 0 = telle que calculee
+        import zones
+        for n, d in zones.champs(raw / pr, V, R0).items(): morphs.append((n, 'forme', V - dehors(V - d), None))
+    except Exception as e_: print('zones :', e_)
     Fp = F; no = lambda P: (lambda t: (lambda fn: (lambda N: N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12))(sum(np.stack([np.bincount(Fp[:, k], fn[:, c], 5023) for c in range(3)], 1) for k in range(3))))(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])))(P[Fp]); N0 = no(V); sg = np.sign((N0 * (V - V.mean(0))).sum()); arbre = cKDTree(V); liste, tout = [], []
     couches = {'maillage': R / 'studio' / f'{nom}.glb', **{k: glb / f'{k}.glb' for k in ('cils', 'sourcils', 'paupiere', 'larme')}}; attache = {}; pi = np.where(peau)[0]; ap = cKDTree(V[pi])
     for k, p in couches.items():

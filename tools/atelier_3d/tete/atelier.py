@@ -171,7 +171,7 @@ class A(S.H):
                 nom = nom_ok(s[2]); p = une_photo(lit()['photo']); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'controle_photo.py'), str(S.SORTIE / nom), nom, str(p)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout if not r.returncode else r.stdout + r.stderr).strip()[-800:], 'image': f'/tetes/{nom}/controle/{p.stem}.jpg'})
             if s[:2] == ['api', 'juge'] and len(s) == 3:          # juge independant : valeurs par zone, sans rien changer
-                nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'juge.py'), str(S.SORTIE / nom)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'juge.py'), str(S.SORTIE / nom), json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: raise ValueError('juge : ' + (r.stdout + r.stderr).strip()[-300:])
                 return self.envoie(200, json.loads(r.stdout.strip().splitlines()[-1]))
             if s[:2] == ['api', 'menton'] and len(s) == 3:         # hauteur du menton choisie au curseur (mm) ; null = valeur proposee par le juge
@@ -182,7 +182,7 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'menton.py'), str(raw), str(R), json.dumps({'mm': mm})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
             if s[:2] == ['api', 'metahuman'] and len(s) == 3:
-                nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
+                nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom, json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
                 return self.envoie(200, {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nom}/metahuman/{f.name}'} for f in sorted(M.glob('*.glb'))] if M.exists() and not r.returncode else []})
             self.envoie(404, {'erreur': 'introuvable'})
         except Exception as e: self.envoie(400 if isinstance(e, ValueError) else 500, {'erreur': str(e) or type(e).__name__})
