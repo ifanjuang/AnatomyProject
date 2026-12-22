@@ -1,0 +1,194 @@
+"""Atelier 3D : l'interface HTML de l'outil (maquette v2). usage : atelier.bat, ou atelier.py [port=8780]  (worker, -I)  puis http://127.0.0.1:8780/
+Reprend le studio 3D (studio_serveur.py) et ajoute : photos deposees, generation par tete.py, journal, controle, export MetaHuman. 127.0.0.1 seulement, rien d'Internet.
+GET  /api/personnes                  tetes finies, plus recente d'abord        GET /api/personne/<nom>   photos et reglages d'une tete
+GET  /api/etat?depuis=n              calcul en cours, lignes du journal        GET /api/journal/<nom>    GET /api/vignette?chemin=
+POST /api/depot/<nom>/<fichier>      photo (octets bruts)                      POST /api/chemins {texte}
+POST /api/generer {nom, photos, options}   POST /api/arreter   POST /api/controle/<nom> {photo}   POST /api/metahuman/<nom>"""
+import sys, io, json, re, subprocess, threading, time
+from pathlib import Path
+from urllib.parse import unquote, urlparse, parse_qs
+from PIL import Image, ImageOps
+T = Path(__file__).parent; sys.path.insert(0, str(T))
+import studio_serveur as S, coiffure, yeux_choix
+from focale_exif import focale as f_exif
+
+PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
+# seuls reglages que la page peut changer : le reste vient de config.json
+CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
+        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
+COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
+TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
+
+
+def nom_ok(n):
+    n = S.nettoie(str(n or '').strip())
+    if not n: raise ValueError('nom vide')
+    return n[:60]
+
+
+def une_photo(c):
+    p = Path(str(c).strip().strip('"')).resolve()
+    if p.suffix.lower() not in IMG or not p.is_file(): raise ValueError(f'photo introuvable : {c}')
+    return p
+
+
+def decrit(p, role='Tête', focale='auto'):
+    try: q, msg = f_exif(p)
+    except Exception: q, msg = None, 'EXIF illisible'
+    with Image.open(p) as im: l, h = ImageOps.exif_transpose(im).size
+    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': f"{q['f_px']:.0f} px" if q else None, 'exif_note': '' if q else msg, 'role': role, 'focale': focale}
+
+
+def options(rg):
+    o = {k: rg.get(k, CFG.get(k, True if t is bool else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
+
+
+def personne(nom):
+    R = S.SORTIE / nom; rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8')); ph, vus = [], set(); fx = {str(k).lower(): str(v) for k, v in (rg.get('focales') or {}).items()}; pr = None
+    try: pr = json.loads((R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216' / 'forme.json').read_text(encoding='utf-8'))['principale']
+    except (OSError, KeyError, ValueError): pass
+    corps = {Path(c).resolve() for c in rg.get('photos_corps') or []}
+    for v in rg.get('vues') or {}:
+        c = S.chemin_photo(rg, v, nom)
+        if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
+    ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
+    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+            'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+
+
+def valide(j):
+    """options de la page -> config de tete.py ; tout ce qui n'est pas dans la liste est refuse"""
+    o = {}
+    for k, v in (j or {}).items():
+        if k == 'couleur': o[k] = {a: min(max(float(b), COUL[a][0]), COUL[a][1]) for a, b in v.items() if a in COUL and float(b) != {'temperature': 6500, 'saturation': 1, 'gamma': 1}.get(a, 0)}
+        elif k not in CLES: raise ValueError(f'reglage inconnu : {k}')
+        elif CLES[k] is bool: o[k] = bool(v)
+        elif CLES[k] is float: o[k] = min(max(float(v), 0.), 20. if k == 'coque_cheveux_mm' else 2.)
+        elif str(v) in CLES[k]: o[k] = int(v) if k == 'texture' and v != 'auto' else str(v)
+        else: raise ValueError(f'valeur refusee pour {k}')
+    return o
+
+
+def generer(j):
+    nom = nom_ok(j.get('nom')); L = [(une_photo(p['chemin']), p) for p in j.get('photos', [])]; tete_ = [(p, d) for p, d in L if d.get('role') in ('Tête', 'Tête + corps')]; corps = [p for p, d in L if d.get('role') in ('Corps', 'Tête + corps')]
+    if not tete_: raise ValueError('il faut au moins une photo avec le rôle Tête')
+    o = valide(j.get('options'))
+    if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
+    if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
+    d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
+    pr = next((p for p, x in tete_ if x.get('principale')), None)
+    cmd = [S.W, '-I', '-u', str(T / 'tete.py'), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
+    if pr: cmd += ['--principale', pr.name]
+    for p, x in tete_:
+        f = str(x.get('focale', 'auto')).strip().lower()
+        if f == 'exif' or re.fullmatch(r'\d{2,6}(\.\d+)?', f): cmd += ['--focale', f'{p.name}={f}']
+    if o.get('corps'):
+        for p in corps: cmd += ['--photo-corps', str(p)]
+    with VT:
+        if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, cwd=str(T.parent), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        TACHE.update(p=p, nom=nom, lignes=[], fini=False, code=None, debut=time.time(), arret=False)
+    def lire():
+        for l in p.stdout: TACHE['lignes'].append(l.rstrip())
+        TACHE.update(code=p.wait(), fini=True)
+    threading.Thread(target=lire, daemon=True).start(); return {'ok': True, 'nom': nom}
+
+
+def arreter():
+    p = TACHE['p']
+    if TACHE['fini'] or not p: return {'ok': False}
+    TACHE['arret'] = True; subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True); return {'ok': True}      # le calcul lance ici, avec ses etapes en cours
+
+
+class A(S.H):
+    def local(self):
+        """refuse une page web exterieure qui viserait ce serveur (nom d'hote detourne ou requete croisee)"""
+        ok = {f'{h}:{self.server.server_address[1]}' for h in ('127.0.0.1', 'localhost')}; o = self.headers.get('Origin')
+        return self.headers.get('Host') in ok and (o is None or urlparse(o).netloc in ok)
+
+    def do_GET(self):
+        if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
+        u = urlparse(self.path); s = unquote(u.path).strip('/').split('/'); q = parse_qs(u.query)
+        try:
+            if u.path == '/': return self.envoie(200, (T / 'atelier.html').read_bytes(), S.TYPES['.html'])
+            if u.path in ('/atelier.js', '/atelier.css'): return self.envoie(200, (T / u.path[1:]).read_bytes(), S.TYPES[Path(u.path).suffix])
+            if s == ['api', 'coiffures']: f = coiffure.VIG / 'index.json'; return self.envoie(200, {'liste': json.loads(f.read_text()) if f.exists() else [], 'defaut': coiffure.DEFAUT})
+            if s[0] == 'coiffures' and len(s) == 2 and re.fullmatch(r'\d+\.jpg', s[1]): return self.envoie(200, (coiffure.VIG / s[1]).read_bytes(), 'image/jpeg')
+            if s[0] == 'iris' and len(s) == 2 and re.fullmatch(r'[0-7]\.jpg', s[1]): return self.envoie(200, (T / 'iris_refs' / s[1]).read_bytes(), 'image/jpeg')
+            if s[:2] == ['api', 'yeux'] and len(s) == 3: return self.envoie(200, yeux_choix.lire(S.SORTIE / nom_ok(s[2])))
+            if s == ['api', 'defaut']: return self.envoie(200, {**options(CFG), 'peau': True, 'texture': '2048'})
+            if s == ['api', 'personnes']:
+                L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and (p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists()]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
+            if s[:2] == ['api', 'personne'] and len(s) == 3: return self.envoie(200, personne(nom_ok(s[2])))
+            if s == ['api', 'etat']:
+                n = int(q.get('depuis', ['0'])[0]); return self.envoie(200, {'nom': TACHE['nom'], 'fini': TACHE['fini'], 'code': TACHE['code'], 'arret': TACHE.get('arret', False), 'secondes': int(time.time() - TACHE['debut']) if TACHE['debut'] else 0, 'total': len(TACHE['lignes']), 'lignes': TACHE['lignes'][n:]})
+            if s[:2] == ['api', 'journal'] and len(s) == 3:
+                f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
+            if s == ['api', 'vignette']:
+                im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
+            if s[0] == 'tetes' and len(s) == 4 and s[2] in ('controle', 'metahuman'):
+                p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
+        except Exception as e: return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
+        super().do_GET()
+
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length', 0) or 0)
+        if not self.local() or n > 200_000_000: self.close_connection = True; return self.envoie(403, {'erreur': 'refuse'})
+        s = unquote(self.path).strip('/').split('/')
+        if s[:2] == ['api', 'export']: return super().do_POST()
+        try:
+            b = self.rfile.read(n); lit = lambda: json.loads(b or b'{}')
+            if s[:2] == ['api', 'depot'] and len(s) == 4:
+                f = Path(s[3]).name
+                if Path(f).suffix.lower() not in IMG: raise ValueError('format non pris en charge : ' + f)
+                with Image.open(io.BytesIO(b)) as im: im.verify()
+                f = re.sub(r'[^\w.\- ()]', '_', f); d = PHOTOS / nom_ok(s[2]); d.mkdir(parents=True, exist_ok=True); p = d / f; i = 1
+                while p.exists() and p.read_bytes() != b: p = d / f'{Path(f).stem}_{i}{Path(f).suffix}'; i += 1
+                if not p.exists(): p.write_bytes(b)
+                return self.envoie(200, decrit(p.resolve()))
+            if s == ['api', 'chemins']: return self.envoie(200, [decrit(une_photo(l)) for l in lit().get('texte', '').splitlines() if l.strip()])
+            if s == ['api', 'generer']: return self.envoie(200, generer(lit()))
+            if s == ['api', 'arreter']: return self.envoie(200, arreter())
+            if s[:2] == ['api', 'coiffure'] and len(s) == 3:      # reglages : gardes, et cheveux.abc refait
+                R = S.SORTIE / nom_ok(s[2]); r = coiffure.valide(lit())
+                if not (R / 'cheveux' / 'meches.npz').exists(): raise ValueError('pas encore de cheveux en mèches')
+                with VC: coiffure.garder(R, reglages=r); coiffure.exporte(R)
+                return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'coiffer'] and len(s) == 3:       # change de coiffure
+                src = str(lit()['source'])
+                if not re.fullmatch(r'photo|usc:\d+', src): raise ValueError('coiffure inconnue')
+                R = S.SORTIE / nom_ok(s[2])
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'groom.py'), str(R), src], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'yeux'] and len(s) == 3:          # iris choisi : les yeux sont refaits, le reste ne bouge pas
+                R = S.SORTIE / nom_ok(s[2]); v = yeux_choix.valide(lit())
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] and TACHE['nom'] == R.name: raise ValueError('un calcul est en cours pour cette personne')
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'yeux_choix.py'), str(R), json.dumps(v)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'controle'] and len(s) == 3:
+                nom = nom_ok(s[2]); p = une_photo(lit()['photo']); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'controle_photo.py'), str(S.SORTIE / nom), nom, str(p)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout if not r.returncode else r.stdout + r.stderr).strip()[-800:], 'image': f'/tetes/{nom}/controle/{p.stem}.jpg'})
+            if s[:2] == ['api', 'juge'] and len(s) == 3:          # juge independant : valeurs par zone, sans rien changer
+                nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'juge.py'), str(S.SORTIE / nom)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                if r.returncode: raise ValueError('juge : ' + (r.stdout + r.stderr).strip()[-300:])
+                return self.envoie(200, json.loads(r.stdout.strip().splitlines()[-1]))
+            if s[:2] == ['api', 'menton'] and len(s) == 3:         # hauteur du menton choisie au curseur (mm) ; null = valeur proposee par le juge
+                nom = nom_ok(s[2]); R = S.SORTIE / nom; mm = lit().get('mm')
+                if mm is not None: mm = float(mm)
+                if not TACHE['fini'] and TACHE['nom'] == nom: raise ValueError('un calcul est en cours pour cette personne')
+                _, raw, _, _ = S.dossiers(nom)
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'menton.py'), str(raw), str(R), json.dumps({'mm': mm})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'metahuman'] and len(s) == 3:
+                nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
+                return self.envoie(200, {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nom}/metahuman/{f.name}'} for f in sorted(M.glob('*.glb'))] if M.exists() and not r.returncode else []})
+            self.envoie(404, {'erreur': 'introuvable'})
+        except Exception as e: self.envoie(400 if isinstance(e, ValueError) else 500, {'erreur': str(e) or type(e).__name__})
+
+
+if __name__ == '__main__':
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8780
+    class Serveur(S.ThreadingHTTPServer): request_queue_size = 128; daemon_threads = True; allow_reuse_address = False
+    print(f'atelier : http://127.0.0.1:{port}/', flush=True); Serveur(('127.0.0.1', port), A).serve_forever()

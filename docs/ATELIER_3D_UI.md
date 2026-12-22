@@ -54,3 +54,5 @@ Réutiliser le chargement d’assets et de frames du viewer desktop et son rendu
 - Vérifier le cadrage après changement de mode, de panneau et de taille de fenêtre, y compris sur portable. Comparer les modes 3D disponibles au même angle.
 - Vérifier qu’une caméra estimée est signalée et qu’une paire sans caméra exploitable ouvre le côte à côte.
 - Sur un asset avec corps, mettre en évidence le raccord au cou avec un cadrage identique entre versions et vérifier le contenu annoncé à l’export.
+
+Le code de l’atelier local est dans [tools/atelier_3d](../tools/atelier_3d/README.md).

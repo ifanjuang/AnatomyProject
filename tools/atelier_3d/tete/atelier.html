@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atelier 3D</title>
+<link rel="stylesheet" href="/atelier.css">
+</head>
+<body>
+<div id="app">
+  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button id="bj">Journal</button></header>
+  <aside><div id="g"></div><div id="a"></div></aside>
+  <main>
+    <div id="z">
+      <div id="grille" hidden></div>
+      <div id="b" hidden><div class="seg" id="mode"></div><span class="sp"></span><div class="seg" id="aspect"></div><button id="aff">Affichage</button></div>
+      <div id="pop"></div>
+      <figure id="ph" hidden></figure>
+      <figure id="td" hidden><iframe id="s3" title="Vue 3D"></iframe><figcaption id="leg"></figcaption></figure>
+      <div id="mel" hidden><input type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Mélange photo et 3D"></div>
+    </div>
+    <div id="f"></div>
+  </main>
+</div>
+<div id="avis" role="status" hidden></div>
+<dialog id="dj"><div class="dt"><h1>Journal</h1><button id="djf">Fermer</button></div><pre></pre></dialog>
+<dialog id="dq"><p></p><div class="dt"><button id="dqn">Garder l’actuel</button><button id="dqo" class="p">Recalculer</button></div></dialog>
+<input type="file" id="fic" accept="image/*" multiple hidden>
+<script type="module" src="/atelier.js"></script>
+</body>
+</html>

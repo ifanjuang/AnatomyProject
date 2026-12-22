@@ -1,0 +1,11 @@
+# photos, sorties et donnees tirees des modeles : jamais dans le depot
+ui_photos/
+tmp/
+sorties/
+*.npz
+*.npy
+*.glb
+*.mp4
+*.jpg
+*.png
+!tete/iris_refs/[0-7].jpg

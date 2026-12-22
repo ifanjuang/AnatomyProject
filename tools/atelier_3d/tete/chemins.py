@@ -1,0 +1,27 @@
+"""Emplacements des outils et ressources externes, a un seul endroit. Chaque valeur peut etre remplacee par une variable
+d'environnement ; ATELIER_RACINE donne la racine commune, TETE_<CLE> une valeur seule (ex. TETE_FLAME_ZIPS). Aucune photo ni sortie ici."""
+import os
+from pathlib import Path
+CODE = Path(__file__).resolve().parents[1].as_posix()                       # dossier qui contient tete/ et scripts/
+RAC = os.environ.get('ATELIER_RACINE', Path(CODE).parent.as_posix()).replace('\\', '/').rstrip('/')   # racine des outils externes, des modeles et des sorties
+_S = Path(CODE).parents[1] / 'generation' / 'sharp2'
+SHARP2 = os.environ.get('TETE_SHARP2', _S.as_posix() if _S.is_dir() else RAC + '/AnatomyProject-9F/generation/sharp2')
+VCVARS = os.environ.get('TETE_VCVARS', 'C:/Program Files/Microsoft Visual Studio/18/Community/VC/Auxiliary/Build/vcvars64.bat')
+CUDA = os.environ.get('TETE_CUDA', os.environ.get('CUDA_PATH', 'C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.8')).replace('\\', '/')
+EDGE = os.environ.get('TETE_EDGE', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
+_D = {
+    'FACE3D': (RAC + '/Face3D'),
+    'FLAME_ZIPS': (RAC + '/FLAME/zips'),
+    'FLAME_ASSETS': (RAC + '/Face3D/RealDenseFace/weights/flame/flame_assets.npz'),
+    'P3D_TRAVAIL': (RAC + '/Face3D/p3d_work'),
+    'P3D_PYTHON': (RAC + '/Face3D/venv-p3d/Scripts/python.exe'),
+    'WORKER_PYTHON': (RAC + '/AnatomyProject-9F/generation/sharp2/.sharp2-worker/Scripts/python.exe'),
+    'MP_PYTHON': (RAC + '/Face3D/venv-mp/Scripts/python.exe'),
+    'TMP': (RAC + '/Face3D/tmp'),
+    'FA_PYTHON': (RAC + '/DenseMarks/venv/Scripts/python.exe'),
+    'FA_PKGS': (RAC + '/FaceAlign/pkgs'),
+    'FLAME_LMK68': (RAC + '/Face3D/MICA/data/FLAME2020/landmark_embedding.npy'),
+}
+CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
+WORKER = CH['WORKER_PYTHON']
+SORTIE = os.environ.get('TETE_SORTIE', RAC + '/TESTS/Outputs/tetes')

@@ -1,0 +1,16 @@
+diff --git a/utils3d/utils3d.py b/utils3d/utils3d.py
+index e2c3041..ecbbdc3 100644
+--- a/utils3d/utils3d.py
++++ b/utils3d/utils3d.py
+@@ -118,9 +118,9 @@ class Utils3D:
+                 lines = vtk.vtkCellArray()
+ 
+                 lines.InsertNextCell(2)
+-                pid = points.InsertNextPoint(p_wc_s)
++                pid = points.InsertNextPoint(p_wc_s.ravel().tolist())
+                 lines.InsertCellPoint(pid)
+-                pid = points.InsertNextPoint(p_wc_e)
++                pid = points.InsertNextPoint(p_wc_e.ravel().tolist())
+                 lines.InsertCellPoint(pid)
+ 
+                 pd.SetPoints(points)
