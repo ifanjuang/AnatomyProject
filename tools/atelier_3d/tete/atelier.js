@@ -37,20 +37,31 @@ let essaiOuvre = 0;
 const aMeches = () => St()?.donnees?.()?.couches?.some(c => c.meches);
 async function meches(moi) { while (moi === essaiOuvre && aMeches()) { if (St()?.cheveux?.reglages()) { if (etape === 3) panneau(); return; } await attends(200); } }      // les meches arrivent apres le visage
 async function ouvre(n) {
-  const moi = ++essaiOuvre, t0 = Date.now(); libre = false; q('s3').src = `/studio.html?ecran=nu&tete=${url(n)}&t=${t0}`;
+  const moi = ++essaiOuvre, t0 = Date.now(); libre = false; cachees = null; q('s3').src = `/studio.html?ecran=nu&tete=${url(n)}&t=${t0}`;
   while (moi === essaiOuvre && Date.now() - t0 < 90000) { await attends(200); try { if (St()?.pret() && St().donnees()?.nom === n) { libre = true; meches(moi); return true; } } catch { /* page en cours de chargement */ } }
   return false;
 }
 function zoomVisage(v) {                      // environ 40 cm de haut autour du visage
   if (!v) return 4; const cote = v.K[0][0] * .4 / Math.hypot(...v.position); return Math.min(10, Math.max(1, Math.round(2 * Math.min(...v.taille) / cote) / 2));
 }
-let vuePosee = '';
+let vuePosee = '', cachees = null;
+function avatar(v) {                      // l'avatar photo remplace la tete : les autres couches sont cachees, puis remises comme elles etaient
+  if (v && !cachees && couche('avatar photo')) { cachees = [...D('couches').querySelectorAll('input')].filter(e => e.checked); for (const e of cachees) { e.checked = false; e.onchange({ target: e }); } voir('avatar photo', true); }
+  else if (!v && cachees) { voir('avatar photo', false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
+}
+let enAvatar = false;
+const faitAvatar = essaie(async () => {
+  if (enAvatar) return; enAvatar = true; const n = qui; panneau(); avis('Avatar photo en cours, deux à quatre minutes…');
+  try { const r = await poste('/api/avatar/' + url(n)); if (!r.ok) throw Error(r.texte); if (qui !== n) return; per.avatar = true; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; if (aff.mode === 'seul') aff.mode = 'duo'; if (!etape) etape = 1; } avis('Avatar photo prêt.'); }
+  finally { enAvatar = false; panneau(); scene(); }
+});
 function vue3d() {
   const d = St()?.donnees?.(); if (!libre || !d) return; const v = d.vues[aff.vue], photo = aff.mode !== 'seul' && v?.url, melange = q('mel').firstElementChild.value;
   W().document.body.classList.toggle('sansphoto', aff.mode === 'duo'); D('zoom').value = zoomVisage(v); D('opaTete').value = aff.mode === 'sur' ? melange : 1;
   if (photo) met('vue', String(aff.vue)); else if (vuePosee !== '') met('vue', '');
   vuePosee = photo ? String(aff.vue) : ''; D('c').style.clipPath = aff.mode === 'rideau' ? `inset(0 0 0 ${melange * 100}%)` : 'none';
-  const r = aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
+  avatar(aff.aspect === 'avatar');
+  const r = aff.aspect === 'avatar' ? 'pbr' : aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
   St().redimensionner(); St().accord(accordAuto && !!photo); cadrePhoto(); if (expAuto) expression(photo ? v.photo : '');
 }
 function expression(n) {                 // la 3D prend l'expression de la photo montree : un visage au repos ressemble moins
@@ -72,7 +83,7 @@ function scene() {
   q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode);
   if (photos) { q('pop').style.display = 'none'; grille(); film(); return; }
   seg('mode', [['duo', 'Photo + 3D'], ['seul', '3D seule'], ['sur', 'Superposé'], ['rideau', 'Rideau']], aff.mode, k => { aff.mode = k; carte = null; });
-  seg('aspect', [['pbr', 'Rendu'], ['unlit', 'Texture'], ['argile', 'Argile'], ['aretes', 'Arêtes']], aff.aspect, k => aff.aspect = k);
+  seg('aspect', [['pbr', 'Rendu'], ['unlit', 'Texture'], ['argile', 'Argile'], ['aretes', 'Arêtes'], ...(libre && couche('avatar photo') ? [['avatar', 'Avatar photo']] : [])], aff.aspect, k => aff.aspect = k);
   q('leg').textContent = !libre ? 'Chargement de la 3D…' : aff.mode === 'seul' ? 'Glisse pour tourner, molette pour zoomer' : '3D, même angle'; film(); vue3d();
 }
 q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete', e.target.value); else D('c').style.clipPath = `inset(0 0 0 ${e.target.value * 100}%)`; };
@@ -198,7 +209,7 @@ function maps() {
     const f = L.find(x => x.nom === k + '.png'); return f ? bouton(`<img src="${E(f.url)}" alt="">${t}`, () => { carte = { url: f.url, nom: t + ', ' + f.info, k }; aff.mode = 'duo'; panneau(); scene(); }, carte?.k === k ? 'on' : '') : ''; }).join('') + '</div>';
 }
 const surMesure = { f: ['glb'], u: 'm', e: 1 };
-const EXPORTS = { Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
+const EXPORTS = { 'Avatar photo': ['Nuage de points (splats) PLY et SPLAT', { f: ['splats_ply', 'splat'], u: 'm' }], Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
 function liens(L) { const f = q('fi'); if (f) f.innerHTML = L.length ? '<h2>Fichiers, clique pour télécharger</h2>' + L.map(x => `<a href="${E(x.url)}" download="${E(x.nom)}">${E(x.nom)} (${x.mo} Mo)</a>`).join('') : ''; }
 const exporte = essaie(async () => {
   avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
@@ -248,7 +259,8 @@ const PANNEAUX = [
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
     + ctl('<div class="z" id="#ID">Déposer des photos<br>ou cliquer pour choisir</div>', depose)
     + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); })
-    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps')
+    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps') + O('avatar_photo', 'Avatar photo')
+    + (per && !occupe() ? `<h2>Avatar photo</h2><p class="s">Tête complète très ressemblante, avec la lumière des photos. À regarder : pas de maillage, pas de rééclairage.</p>` + bouton(enAvatar ? 'En cours…' : per.avatar ? 'Refaire l’avatar photo' : 'Créer l’avatar photo', faitAvatar, 'w', enAvatar || !tache.fini) : '')
     + plus(OL('couleur_photos', 'Couleur des photos', [['non', 'Inchangée'], ['peau', 'Peau harmonisée'], ['hvd', 'Blanc auto'], ['hvd+peau', 'Blanc auto + peau']])
       + ctl(`<p class="s" style="margin:12px 0 4px">Chemins sur le disque, un par ligne</p><textarea id="#ID" rows="3" aria-label="Chemins de photos">${E(chemins)}</textarea>`, e => e.oninput = () => chemins = e.value)
       + bouton('Ajouter ces chemins', essaie(async () => { const L = await poste('/api/chemins', { texte: chemins }); chemins = ''; range(L); }))
@@ -264,13 +276,13 @@ const PANNEAUX = [
   () => cheveux(),
   () => '<h1>Corps</h1><p class="s">À partir des photos marquées « Corps ».</p>' + (per?.corps ? bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); }) : '<p>Pas encore de corps pour cette personne.</p>')
     + calcul(O('corps', 'Fabriquer le corps')) + '<p class="s" style="margin-top:14px">Proportions approximatives. Sous les habits, une sous-couche grise unie.</p>',
-  () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
+  () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Avatar photo' || per?.avatar).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
     + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>'];
 function pied() {
   const n = modifs(), ici = occupe(), occ = !tache.fini; let h;
   if (ici) h = 'Tu peux regarder une autre personne pendant le calcul.' + bouton('Arrêter', essaie(() => poste('/api/arreter')));
   else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, 'p', !t || occ); }
-  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> tête${mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
+  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Avatar photo' ? 'avatar photo, sans maillage' : 'tête'}${choixExp === 'Avatar photo' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Avatar photo' ? 'Exporter l’avatar photo' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
   else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton('Recalculer', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
     : '<b>À jour.</b> Aucun calcul en attente.' + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');
   q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
@@ -294,7 +306,7 @@ function va(j) {
 }
 async function personnes() { const L = await api('/api/personnes'); q('qui').innerHTML = `<option value="${NEUF}">Nouvelle personne</option>` + L.map(n => `<option>${E(n)}</option>`).join(''); q('qui').value = L.includes(qui) ? qui : NEUF; return L; }
 async function choisir(n) {
-  qui = n; q('qui').value = n; carte = null; mat = { ...MAT0 }; aff = { mode: 'duo', aspect: 'pbr', vue: 0 }; vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
+  qui = n; q('qui').value = n; carte = null; if (choixExp === 'Avatar photo') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'duo', aspect: 'pbr', vue: 0 }; vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
   if (n === NEUF) { per = null; nom = !tache.fini ? tache.nom : ''; ph = []; opt = structuredClone(defaut); opt0 = structuredClone(defaut); libre = false; essaiOuvre++; q('s3').src = 'about:blank'; va(0); return; }
   const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per = p; nom = n; ph = structuredClone(p.photos); opt = structuredClone(p.options); opt0 = structuredClone(p.options); ph0 = signe(ph); va(etape);
   if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { avis('La vue 3D ne répond pas.'); return; }

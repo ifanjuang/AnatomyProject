@@ -77,3 +77,13 @@ def test_sapiens2_en_5b():
     assert 'float32' in m.SIGNATURE          # tetes en bf16 : profondeur en marches de 2 a 4 mm
     ailleurs = [p.name for p in (RACINE / 'tete').glob('*.py') if p.name != 'sapiens2_modeles.py' and 'facebook/sapiens2-' in p.read_text(encoding='utf-8')]
     assert not ailleurs, ailleurs
+
+
+def test_avatar_photo_reste_une_option():
+    lit = lambda f: (RACINE / 'tete' / f).read_text(encoding='utf-8')
+    assert json.loads(lit('config.json'))['avatar_photo'] is False
+    assert "'avatar_photo'" in lit('atelier.py') and "'avatar_photo.splat'" in lit('studio_serveur.py')
+    # une tete refaite sans l'option ne garde pas l'avatar de l'ancienne
+    assert "(R / 'splats' / 'avatar_photo.ply').unlink" in lit('tete.py')
+    # couleurs bornees et dessin en 16 bits, sinon la peau vire au rose et au vert
+    assert '.clamp(0, 1)' in lit('avatar_detail.py') and 'THREE.HalfFloatType' in lit('studio.html')

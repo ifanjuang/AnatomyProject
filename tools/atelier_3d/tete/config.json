@@ -2,7 +2,7 @@
   "forme": "gnm",
   "relief": 1.0,
   "nez": false,
-  "nez_forme": true, "nez_dos": true, "visage_contour": true, "menton": true, "levres_forme": true, "groom": true,
+  "nez_forme": true, "nez_dos": true, "visage_contour": true, "menton": true, "levres_forme": true, "groom": true, "avatar_photo": false,
   "mediane": false,
   "peau": false,
   "visionneuse": true,
