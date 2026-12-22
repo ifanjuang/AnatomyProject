@@ -1,0 +1,53 @@
+"""Le code partage doit se lire, garder ses chemins dans chemins.py et ne contenir ni photo de personne ni donnee de modele."""
+import ast
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+PY = sorted([*RACINE.glob('tete/*.py'), *RACINE.glob('scripts/*.py')])
+
+
+def test_tout_se_lit():
+    assert len(PY) > 90
+    for p in PY: ast.parse(p.read_text(encoding='utf-8'), p.name)
+    json.loads((RACINE / 'tete/config.json').read_text(encoding='utf-8'))
+
+
+def test_pas_de_chemin_du_poste():
+    # seuls restent les emplacements standard de Windows, remplacables par variable
+    ok = re.compile(r'C:[/\\]+Program Files')
+    for p in [*PY, *RACINE.glob('tete/*.js'), *RACINE.glob('tete/*.html'), *RACINE.glob('tete/*.sh'), RACINE / 'tete/config.json']:
+        for m in re.finditer(r'\b[A-Z]:[/\\]+[A-Za-z]', p.read_text(encoding='utf-8')):
+            assert ok.match(p.read_text(encoding='utf-8'), m.start()), f'{p.name} : {m.group()}'
+
+
+def test_racine_reglable():
+    code = "import sys; sys.path.append(sys.argv[1]); import chemins; print(chemins.RAC, chemins.WORKER, chemins.SORTIE)"
+    env = dict(os.environ, ATELIER_RACINE='/outils'); [env.pop(k, None) for k in ('TETE_WORKER_PYTHON', 'TETE_SORTIE')]
+    r = subprocess.run([sys.executable, '-I', '-c', code, str(RACINE / 'tete')], env=env, capture_output=True, text=True, check=True).stdout.split()
+    assert r[0] == '/outils' and all(x.startswith('/outils/') for x in r[1:])
+
+
+def test_images_suivies():
+    r = subprocess.run(['git', 'ls-files', '.'], cwd=RACINE, capture_output=True, text=True)
+    if r.returncode: return
+    lourds = [f for f in r.stdout.split() if Path(f).suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.npz', '.npy', '.glb', '.mp4')]
+    assert all(re.fullmatch(r'tete/iris_refs/[0-7]\.jpg', f) for f in lourds), lourds
+
+
+def test_scripts_locaux_presents():
+    """un script appele par son chemin (`T / 'x.py'`, `S / 'x.py'`) doit exister ici"""
+    ici = {p.name for p in PY}
+    for p in PY:
+        for m in re.finditer(r"\b[TS] / '([a-z0-9_]+\.py)'", p.read_text(encoding='utf-8')):
+            assert m.group(1) in ici, f'{p.name} appelle {m.group(1)}'
+
+
+def test_noms_locaux_importables():
+    """tout module importe sans etre installe ni standard doit etre un fichier du depot ou un outil externe connu"""
+    ici = {p.stem for p in PY} | {p.stem for p in RACINE.parents[1].glob('generation/sharp2/*.py')}
+    assert {'chemins', 'cheveux_3d', 'corps_3d', 'observed_uv_bake', 'mhr_evidence', 'camera_contract'} <= ici

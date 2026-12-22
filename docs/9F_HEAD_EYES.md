@@ -374,7 +374,9 @@ Le menton est la seule zone où des juges s'accordent sur un écart : sur les su
 
 **Correction du menton.** Un seul déplacement vertical du bas du visage, commun à toutes les photos (`chin_height.py`). Il n'est appliqué que si au moins deux photos lisibles sont d'accord sur le sens de l'écart, et si chaque photo cachée à tour de rôle est améliorée par la valeur tirée des autres. Résultat : sujet 5, −2,75 mm (écart 5,6 % → 0,3 %) ; sujet 3, +1,75 mm (3,3 % → 0,5 %). Sujets 1, 2 et 4 : inchangés (photos en désaccord, ou photo cachée non améliorée).
 
-**Pas d'aller-retour entre corrections.** Pour chaque zone (menton, mâchoire, joues, nez, lèvres), on a mesuré le déplacement de chaque étape de forme (paupières, nez, dos du nez, contour, lèvres, menton). Sur les cinq sujets, aucune étape ne défait ce qu'une autre a fait : aucun déplacement de plus de 0,5 mm en sens inverse d'une étape précédente.
+**Limites de cette correction.** La limite de rotation des photos lisibles est passée de 0,6 à 0,8 après un premier essai qui écartait le sujet 5 faute de photos ; elle n'a pas été vérifiée sur un sujet neuf. Le sujet 5 n'a que deux photos lisibles : la preuve y est faible. Sur le sujet 3, quatre photos sur cinq vont dans le même sens.
+
+**Allers-retours entre corrections.** Contrôle par sommet sur les étapes de forme (paupières, nez, dos du nez, contour, lèvres, menton) : il y en a, petits et localisés. Sujet 3 : le contour reprend jusqu'à 1,0 mm aux paupières (11 sommets sur 751). Sujet 4 : les lèvres reprennent jusqu'à 0,7 mm au contour (3 sommets par zone). Aucun sur les sujets 1, 2 et 5. Le contour atteint par ailleurs son plafond de 5 mm sur les sujets 3 et 4. Un premier contrôle, fait sur des moyennes par zone, ne voyait rien de tout cela.
 
 **Dans l'interface.** Un bouton lance le juge : tableau des écarts par zone, accord entre photos, et chaque photo avec les repères du juge et ceux de la 3D en traits fins. Un curseur règle la hauteur du menton ; sa valeur de départ est celle que le juge a validée.
 

@@ -1,0 +1,39 @@
+diff --git a/src/pixel3dmm/tracking/tracker.py b/src/pixel3dmm/tracking/tracker.py
+index 6fd4e6a..cceafff 100644
+--- a/src/pixel3dmm/tracking/tracker.py
++++ b/src/pixel3dmm/tracking/tracker.py
+@@ -440,6 +440,7 @@ class Tracker(object):
+ 
+ 
+         init_f = 2000 * self.config.size/512
++        if self.config.get('fl_fixe', 0.0) > 0: init_f = float(self.config.fl_fixe) * self.config.size   # Face3D : focale imposee (cote du recadrage = 1)
+         self.focal_length = torch.tensor([[init_f/self.config.size]]).float().to(self.device)
+         self.principal_point = torch.tensor([[0, 0]]).float().to(self.device)
+         self.focal_length.requires_grad = True
+@@ -537,7 +538,7 @@ class Tracker(object):
+         # params.append({'params': [self.focal_length, self.principal_point], 'lr': 0.01*lr_scale, 'name': ['camera_params']})
+         #if not self.config.load_intr:
+         if not freeze_cam:
+-            params.append({'params': [self.focal_length], 'lr': self.config.lr_f * lr_scale_id_related, 'name': ['camera_params']})
++            params.append({'params': [self.focal_length], 'lr': self.config.lr_f * lr_scale_id_related * (0. if self.config.get('fl_fixe', 0.0) > 0 else 1.), 'name': ['camera_params']})
+             params.append({'params': [self.principal_point], 'lr': self.config.lr_pp * lr_scale_id_related, 'name': ['camera_params']})
+ 
+         return params
+@@ -605,7 +606,7 @@ class Tracker(object):
+                   ]
+ 
+         if is_first_frame:
+-            params.append({'params': [self.focal_length], 'lr': 0.02})
++            params.append({'params': [self.focal_length], 'lr': 0. if self.config.get('fl_fixe', 0.0) > 0 else 0.02})
+             params.append({'params': [self.principal_point], 'lr': 0.0001})
+ 
+         optimizer = torch.optim.Adam(params)
+@@ -1033,7 +1034,7 @@ class Tracker(object):
+                 {'params': [self.shape], 'lr': self.config.lr_id * 1.0, 'name': ['shape']}
+             ]
+             if self.config.global_camera:
+-                params_global.append({'params': [self.focal_length], 'lr': self.config.lr_f * 1.0,
++                params_global.append({'params': [self.focal_length], 'lr': self.config.lr_f * (0. if self.config.get('fl_fixe', 0.0) > 0 else 1.0),
+                                'name': ['camera_params']})
+                 params_global.append({'params': [self.principal_point], 'lr': self.config.lr_pp * 1.0,
+                                'name': ['camera_params']})
