@@ -4,6 +4,7 @@
 #include "SplatFolderAsset.h"
 #include "SplatSequenceClock.h"
 #include "ISplatStreamingRenderer.h"
+#include "SplatActiveAssetInfo.h"
 #include "SplatLabGameMode.generated.h"
 
 class ISplatStreamingRenderer;
@@ -30,6 +31,8 @@ public:
  UFUNCTION(BlueprintPure, Category="Splatviewer|Playback") bool IsPlaying() const { return Playback.bPlaying; }
  UFUNCTION(BlueprintPure, Category="Splatviewer|Playback") double GetPlaybackFPS() const { return PlaybackRate; }
  int64 GetPreparedCacheBytes() const;
+ FSplatActiveAssetInfo GetActiveAssetInfo() const;
+ bool AdjustActiveScale(double Factor);
  bool IsFolderLoadPending() const { return PendingFrameIndex!=INDEX_NONE || DeferredFrameIndex!=INDEX_NONE; }
  UFUNCTION(BlueprintCallable, Category="Splatviewer|Library") bool CancelFolderLoad();
  UFUNCTION(BlueprintPure, Category="Splatviewer|Library")
@@ -65,6 +68,7 @@ private:
  FSplatFolderAsset PendingFolder;
  int32 PendingFrameIndex=INDEX_NONE;
  bool bPendingNewAsset=false;
+ FString DirectSplatPath;
  FSplatFolderAsset CurrentFolderAsset;
  int32 CurrentFrameIndex=INDEX_NONE;
  FTransform Placement=FTransform::Identity;

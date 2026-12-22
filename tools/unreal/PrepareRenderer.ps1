@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
- [Parameter(Mandatory)][ValidateSet('guwinston','opensplat4d','nanogs')][string]$Candidate,
+ [Parameter(Mandatory)][ValidateSet('guwinston','opensplat4d','nanogs','gaussfx','starlightgs')][string]$Candidate,
  [Parameter(Mandatory)][string]$LabRoot,
  [switch]$WithBindingMapping,
  [switch]$WithAsyncPreparation,

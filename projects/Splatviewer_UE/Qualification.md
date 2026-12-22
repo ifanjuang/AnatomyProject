@@ -79,3 +79,11 @@ transport on a real asset. V4: native hand contacts/physical solver. V5:
 adaptive anatomy and learned solver only after reference measurements.
 Use the same asymmetric fixtures, SH0/SH3 assets, cameras and 1–10M splat
 scenes across candidates. Record runtime capability as not_run until tested.
+
+### UE5.9 release / context panel and relighting discovery — 2026-12-20
+
+UE5.9 release is now the next target. Earlier Preview records remain historical.
+See AppearanceRenderingPlan.md for pinned GaussFX/StarLightGS source audit,
+optional candidate labs and inspector acceptance criteria. No upgrade or
+activation of the shipped Guwinston renderer, no new physics integration, and
+no native compile or Quest qualification performed by this source-only phase.

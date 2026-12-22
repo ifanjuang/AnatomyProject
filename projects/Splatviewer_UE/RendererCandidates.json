@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "engineTarget": "5.9 Preview",
+  "engineTarget": "5.9 release (native qualification pending)",
   "candidates": [
     {
       "id": "guwinston",
@@ -25,6 +25,22 @@
       "pluginPath": "Plugins/NanoGS",
       "license": "MIT",
       "role": "baseline"
+    },
+    {
+      "id": "gaussfx",
+      "repository": "https://github.com/cyberhirsch/GaussFX-Renderer.git",
+      "commit": "6ca75cfe250038a27e6be1307e556212c3dd7c32",
+      "pluginPath": "GaussFX",
+      "license": "MIT plus embedded StarLightGS notice",
+      "role": "experimental GBuffer / depth / velocity (editor lab only)"
+    },
+    {
+      "id": "starlightgs",
+      "repository": "https://github.com/CoSTAR-National-Lab/starlightgs.git",
+      "commit": "c75e514fa5f0fc08cfe50667fc2ef111bcf8d415",
+      "pluginPath": ".",
+      "license": "MIT; audit ThirdParty notices before redistribution",
+      "role": "experimental trained material attributes / GBuffer (editor lab only)"
     }
   ]
 }
