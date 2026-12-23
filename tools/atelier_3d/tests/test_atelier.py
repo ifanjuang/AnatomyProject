@@ -128,3 +128,30 @@ def test_calques_refuse_ce_qui_n_est_pas_prevu(tmp_path):
     assert not (tmp_path / 'textures').exists() or not list((tmp_path / 'textures').rglob('*.png'))
     t.garder_calques(tmp_path, j()); e = t.lire_calques(tmp_path)
     assert e['calques'][0]['op'] == 100 and (tmp_path / 'textures/choix/calques.png').exists()
+
+
+def test_versions_reviennent_exactement(tmp_path):
+    v = _outil('versions'); R = tmp_path / 'tete'
+    for f, c in (('reglages.json', '{}'), ('textures/albedo.png', 'a'), ('travail/x/forme.json', 'f'), ('studio/jete.txt', 's')): (R / f).parent.mkdir(parents=True, exist_ok=True); (R / f).write_text(c)
+    lit = lambda: {p.relative_to(R).as_posix(): (p.read_text(), p.stat().st_mtime_ns) for p in v._fichiers(R)}
+    avant = lit(); i = v.garder(R, 'une', False, {'peau': 'photo'})
+    (R / 'textures/albedo.png').write_text('autre'); (R / 'neuf.txt').write_text('n'); (R / 'travail/x/forme.json').unlink(); apres = lit()
+    assert v.remettre(R, i)['peau'] == 'photo' and lit() == avant and not (R / 'studio').exists()
+    v.remettre(R, v.liste(R)[0]['id']); assert lit() == apres          # et l'etat d'avant le retour n'est pas perdu
+    for k in range(9): v.garder(R, str(k), True)
+    L = v.liste(R); assert sum(x['auto'] for x in L) == v.AUTOS and any(x['id'] == i for x in L)      # celles de l'utilisateur restent
+
+
+def test_version_incomplete_ne_change_rien(tmp_path):
+    import pytest; v = _outil('versions'); R = tmp_path / 'tete'; R.mkdir(); (R / 'a.txt').write_text('1'); i = v.garder(R, 'une'); (R / 'a.txt').write_text('2')
+    for o in (R / 'versions/objets').iterdir(): o.unlink()
+    with pytest.raises(ValueError): v.remettre(R, i)
+    assert (R / 'a.txt').read_text() == '2'
+
+
+def test_recalcul_garde_une_version_et_la_peinture(tmp_path):
+    code = (RACINE / 'tete/atelier.py').read_text(encoding='utf-8'); assert code.index("'Avant le recalcul'") < code.index('subprocess.Popen(cmd')
+    t = _outil('textures_choix'); O = tmp_path / 'textures/choix'; O.mkdir(parents=True)
+    for f in ('brute.png', 'calques.png', 'masque_0.png'): (O / f).write_bytes(b'x')
+    (O / 'calques.json').write_text('{"detail": 6, "calques": [{"src": "photo"}]}'); t.effacer(tmp_path)
+    assert sorted(p.name for p in O.iterdir()) == ['calques.json', 'masque_0.png'] and t.lire_calques(tmp_path)['a_refaire'] is True

@@ -18,7 +18,7 @@ export function comparer({ tete, maillage, champ }) {
     G = new THREE.Group(); U.map.value = o.userData.modes.pbr.map || o.userData.modes.pbr.userData.orig.map; U.seuil.value = seuil; U.avecTexture.value = texture ? 1 : 0;
     gA.setAttribute('ecart', new THREE.BufferAttribute(e, 1)); gB.setAttribute('ecart', gA.attributes.ecart);
     if (mode === 'deux') { G.add(new THREE.Mesh(gA, mA), new THREE.Mesh(gB, mB)); } else { G.add(new THREE.Mesh(gA, mE)); gB.dispose(); }
-    G.traverse(x => { x.frustumCulled = false; }); o.parent.add(G); G.position.copy(o.position); G.quaternion.copy(o.quaternion); G.scale.copy(o.scale); o.visible = false; etat = { moyen: k ? s / k : 0, sort: m, rentre: -r }; return etat;
+    G.traverse(x => { x.frustumCulled = false; }); tete.add(G); G.position.copy(o.position); G.quaternion.copy(o.quaternion); G.scale.copy(o.scale); o.visible = false; etat = { moyen: k ? s / k : 0, sort: m, rentre: -r }; return etat;
   }
   return { montre, fermer, actif: () => !!G, COULEURS };
 }

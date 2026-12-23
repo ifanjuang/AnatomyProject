@@ -63,4 +63,4 @@ if __name__ == '__main__':
         else:
             s, a, x = C[i]; total = total + x; b |= dict(source=s, dose=round(a, 2), raison='amélioré', cache=round(float(g.mean()), 2)); regl[f'zone {z}' if s in ('calculee', 'brute') else formes.nom(s, z)] = round(a - 1 if s in ('calculee', 'brute') else a, 2)
         j = i if b['raison'] == 'amélioré' else 0; b['apres'] = [None if not np.isfinite(E[j][:, q]).any() else round(float(np.nanmean(E[j][:, q])), 2) for q in (0, 1)]; bilan[z] = b
-    print(json.dumps({'zones': bilan, 'reglages': regl}, ensure_ascii=False))
+    s = json.dumps({'zones': bilan, 'reglages': regl, 'selon': sys.argv[2] if len(sys.argv) > 2 else 'deux'}, ensure_ascii=False); (dossiers(R.name)[1] / 'juge_auto.json').write_text(s, encoding='utf-8'); print(s)

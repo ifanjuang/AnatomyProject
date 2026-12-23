@@ -121,7 +121,7 @@ def tete(nom):
             mv_ = pr                                                     # la photo principale de forme : celle que le controle et la camera par defaut comparent
             subprocess.run([W, '-I', str(T / 'texture_photo.py'), str(raw), str(al_), str(ph_), mv_], capture_output=True, env=ENV)
         if ph_.exists(): maps['photo'] = f'/tetes/{nom}/studio/{ph_.name}'
-        import textures_choix; maps['choix'] = textures_choix.possibles(R); maps['calques'] = textures_choix.lire_calques(R)      # autres textures de peau, au choix
+        import textures_choix; maps['choix'] = textures_choix.possibles(R); maps['calques'] = textures_choix.lire_calques(R); maps['minis'] = {'albedo': (st / f'{nom}_albedo.png').as_posix(), 'photo': (st / f'{nom}_photo.png').as_posix(), **{c['cle']: (R / 'textures/choix' / f"{c['cle']}.png").as_posix() for c in maps['choix'] if c['url']}}      # autres textures de peau, au choix
         for k in ('specular', 'sss'):
             if (tx / f'{k}.png').exists():
                 d_ = st / f'{nom}_{k}.png'
@@ -202,7 +202,7 @@ class H(BaseHTTPRequestHandler):
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
-            if u in ('/calques.js', '/comparer.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
+            if u in ('/calques.js', '/comparer.js', '/zones3d.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])
@@ -211,7 +211,7 @@ class H(BaseHTTPRequestHandler):
             if s[:2] == ['api', 'photo'] and len(s) == 4:
                 b = photo(s[2], s[3]); return self.envoie(200, b, 'image/jpeg') if b else self.envoie(404, {'erreur': 'photo introuvable'})
             if s[0] == 'web3d': p = dans(WEB, '/'.join(s[1:]))
-            elif s[0] == 'tetes' and len(s) >= 3 and s[2] in ('studio', 'export', 'textures', 'gnm', 'cils', 'cheveux', 'corps'): p = dans(SORTIE, '/'.join(s[1:]))
+            elif s[0] == 'tetes' and len(s) >= 3 and s[2] in ('studio', 'export', 'textures', 'gnm', 'cils', 'cheveux', 'corps') or s[0] == 'tetes' and len(s) == 4 and s[2] == 'versions' and s[3].endswith('.jpg'): p = dans(SORTIE, '/'.join(s[1:]))
             else: p = None
             if not p: return self.envoie(404, {'erreur': 'introuvable'})
             return self.envoie(200, p.read_bytes(), TYPES.get(p.suffix.lower(), 'application/octet-stream'))

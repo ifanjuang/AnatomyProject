@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, formes
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, formes, versions
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -43,6 +43,12 @@ def options(rg):
     o = {k: rg.get(k, CFG.get(k, True if t is bool else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
 
 
+def juge_auto(R):
+    """dernier reglage automatique, s'il a ete fait sur la forme actuelle"""
+    try: j = next(R.glob('travail/9F-bake-uv-*/juge_auto.json')); return json.loads(j.read_text(encoding='utf-8')) if j.stat().st_mtime >= (j.parent / 'forme.json').stat().st_mtime else None
+    except (StopIteration, OSError, ValueError): return None
+
+
 def personne(nom):
     R = S.SORTIE / nom; rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8')); ph, vus = [], set(); fx = {str(k).lower(): str(v) for k, v in (rg.get('focales') or {}).items()}; pr = None
     try: pr = json.loads((R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216' / 'forme.json').read_text(encoding='utf-8'))['principale']
@@ -53,7 +59,7 @@ def personne(nom):
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
-            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'fondu': formes.fondu(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
 def valide(j):
@@ -75,6 +81,9 @@ def generer(j):
     o = valide(j.get('options'))
     if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
+    if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
+    if (S.SORTIE / nom / 'reglages.json').exists():                       # jamais de recalcul sans pouvoir revenir en arriere
+        with VC: versions.garder(S.SORTIE / nom, 'Avant le recalcul', True, j.get('etat'), j.get('image'))
     d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
     pr = next((p for p, x in tete_ if x.get('principale')), None)
     cmd = [S.W, '-I', '-u', str(T / 'tete.py'), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
@@ -166,6 +175,17 @@ class A(S.H):
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 (R / 'fondu.json').write_text(json.dumps({'mm': min(max(float(lit()['mm']), 2.), 40.)}))
                 return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'versions'] and len(s) == 3:      # garder, remettre ou supprimer une version
+                R = S.SORTIE / nom_ok(s[2]); j = lit(); a = j.get('action')
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] and TACHE['nom'] == R.name: raise ValueError('un calcul est en cours pour cette personne')
+                with VC:
+                    if a == 'garder': r = {'id': versions.garder(R, j.get('nom') or 'Version gardée', False, j.get('etat'), j.get('image'))}
+                    elif a == 'remettre':
+                        with S.VERROU: r = {'etat': versions.remettre(R, str(j.get('id')), j.get('etat'), j.get('image'))}
+                    elif a == 'supprimer': versions.supprimer(R, str(j.get('id'))); r = {}
+                    else: raise ValueError('action inconnue')
+                return self.envoie(200, {**r, 'versions': versions.liste(R)})
             if s[:2] == ['api', 'calques'] and len(s) == 3:       # melange de textures peint dans la page
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'textures/albedo.png').exists(): raise ValueError('personne inconnue')

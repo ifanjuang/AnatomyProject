@@ -26,7 +26,7 @@ export function calques({ zones, renderer, scene, camera, canvas, orbit, maillag
   const passe = (m, cible, s = sq) => { const c = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; if (m) quad.material = m; renderer.setRenderTarget(cible); renderer.render(s, cam); renderer.setRenderTarget(c); renderer.autoClear = ac; };
   const remplir = (cible, x) => { const c = renderer.getRenderTarget(), k = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(); renderer.setRenderTarget(cible); renderer.setClearColor(new THREE.Color().setRGB(x, x, x, THREE.LinearSRGBColorSpace), 1); renderer.clear(); renderer.setRenderTarget(c); renderer.setClearColor(k, a); };
   const copier = (de, vers) => { mS.uniforms.t.value = de; mS.uniforms.srgb.value = 0; passe(mS, vers); };
-  let N = 0, A, B, fin, base = null, L = [], actif = -1, no = 0, detail = 6, annule = [], voir = false;
+  let N = 0, A, B, fin, base = null, L = [], actif = -1, no = 0, detail = 6, voir = false, avant = null, avantTrait = null; const tous = new Set();      // avant : appele avant chaque changement (historique) ; tous : masques vivants
   const pinceau = { fondu: 12, outil: '', taille: 12, doux: 60, force: 100, miroir: false };
 
   function compose(masqueVu = voir) {
@@ -40,9 +40,13 @@ export function calques({ zones, renderer, scene, camera, canvas, orbit, maillag
     detail = etat?.detail ?? 6; for (const c of etat?.calques || []) { const s = src.find(x => x.cle === c.src); if (!s) continue; ajouter(s, c, false); if (c.masque) { const t = await chargeTex(c.masque, false); if (t) { t.flipY = false; copier(t, L.at(-1).masque); t.dispose(); } } }
     actif = L.length - 1; compose(); return fin.texture;
   }
-  function ajouter(s, o = {}, dessiner = true) { s.tex.generateMipmaps = true; s.tex.minFilter = THREE.LinearMipmapLinearFilter; s.tex.needsUpdate = true; const c = { id: ++no, src: s.cle, tex: s.tex, mode: MODES[o.mode] ? o.mode : 'normal', op: o.op ?? 100, vu: o.vu ?? true, masque: rt(TM, THREE.UnsignedByteType, false) }; c.plein = !o.masque; remplir(c.masque, 1); L.push(c); actif = L.length - 1; if (dessiner) compose(); }
-  function fermer() { pinceau.outil = ''; anneau.visible = false; for (const c of L) c.masque.dispose(); for (const x of annule) x.rt.dispose(); for (const x of [A, B, fin]) x?.dispose(); L = []; annule = []; base = null; actif = -1; }
-  function garderMasque() { const c = L[actif]; if (!c) return; const x = rt(TM, THREE.UnsignedByteType, false); copier(c.masque.texture, x); annule.push({ id: c.id, rt: x }); if (annule.length > 12) annule.shift().rt.dispose(); }
+  const masqueNeuf = () => { const x = rt(TM, THREE.UnsignedByteType, false); tous.add(x); return x; };
+  function memoire() { return base && { detail, actif, L: L.map(c => ({ ...c, zones: c.zones && new Set(c.zones) })) }; }
+  function rappeler(m) { if (!base || !m) return; detail = m.detail; actif = m.actif; L = m.L.map(c => ({ ...c, zones: c.zones && new Set(c.zones) })); compose(); }
+  function menage(memoires) { const u = new Set(L.map(c => c.masque)); for (const m of memoires) for (const c of m?.L || []) u.add(c.masque); for (const x of tous) if (!u.has(x)) { x.dispose(); tous.delete(x); } }
+  function ajouter(s, o = {}, dessiner = true) { if (dessiner) avant?.('calque'); s.tex.generateMipmaps = true; s.tex.minFilter = THREE.LinearMipmapLinearFilter; s.tex.needsUpdate = true; const c = { id: ++no, src: s.cle, tex: s.tex, mode: MODES[o.mode] ? o.mode : 'normal', op: o.op ?? 100, vu: o.vu ?? true, masque: masqueNeuf() }; c.plein = !o.masque; remplir(c.masque, 1); L.push(c); actif = L.length - 1; if (dessiner) compose(); }
+  function fermer() { pinceau.outil = ''; anneau.visible = false; for (const x of tous) x.dispose(); tous.clear(); for (const x of [A, B, fin]) x?.dispose(); L = []; base = null; actif = -1; }
+  function garderMasque() { const c = L[actif]; if (!c) return; avant?.('masque'); const x = masqueNeuf(); copier(c.masque.texture, x); const v = c.masque; c.masque = x; return v; }
   // zone du visage ajoutee ou retiree du masque ; un masque encore plein repart de zero
   const mZ = v => new THREE.ShaderMaterial({ uniforms: { f: { value: Math.max(.6, pinceau.fondu) } }, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: v ? THREE.MaxEquation : THREE.AddEquation, blendSrc: v ? THREE.OneFactor : THREE.ZeroFactor, blendDst: v ? THREE.OneFactor : THREE.OneMinusSrcColorFactor, vertexShader: 'attribute float zone; varying float z; void main() { z = zone; gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }', fragmentShader: 'uniform float f; varying float z; void main() { float d = (z * 255.0 - 128.0) / 3.0; gl_FragColor = vec4(vec3(1.0 - smoothstep(-0.5 * f, 0.5 * f, d)), 1.0); }' });
   function dessineZone(c, nom, met) {
@@ -50,17 +54,15 @@ export function calques({ zones, renderer, scene, camera, canvas, orbit, maillag
     t.frustumCulled = false; s.add(t); passe(null, c.masque, s); t.material.dispose(); return true;
   }
   const refaire = c => { remplir(c.masque, 0); for (const n of c.zones) dessineZone(c, n, true); };      // zones voisines : pas de creux entre elles
-  function fondu(v) { pinceau.fondu = v; const c = L[actif]; if (c?.zones?.size && !c.peint) { refaire(c); compose(); } }
+  function fondu(v) { const c = L[actif], f = c?.zones?.size && !c.peint; if (f) garderMasque(); pinceau.fondu = v; if (f) { refaire(c); compose(); } }
   function zone(nom) {
     const c = L[actif]; if (!c || !zones?.(nom)) return; garderMasque(); const ote = c.zones?.has(nom), neuf = c.plein; if (neuf) remplir(c.masque, 0); c.peint = !neuf && (c.peint || !c.zones); c.plein = false; c.zones ||= new Set(); if (ote) c.zones.delete(nom); else c.zones.add(nom);
     if (c.peint) dessineZone(c, nom, !ote); else refaire(c); compose();
   }
   function masque(quoi) {
     const c = L[actif]; if (!c) return;
-    c.zones = null; c.peint = false; c.plein = quoi === 'tout';
-    if (quoi === 'annuler') { const x = annule.pop(); if (!x) return; const d = L.find(k => k.id === x.id); if (d) copier(x.rt.texture, d.masque); x.rt.dispose(); return compose(); }
-    garderMasque(); if (quoi === 'tout') remplir(c.masque, 1); else if (quoi === 'rien') remplir(c.masque, 0);
-    else { const x = annule.at(-1).rt, m = mat('uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = vec4(1.0 - texture2D(t, v).rgb, 1.0); }', { t: x.texture }); passe(m, c.masque); m.dispose(); }
+    const v = garderMasque(); c.zones = null; c.peint = false; c.plein = quoi === 'tout'; if (quoi === 'tout') remplir(c.masque, 1); else if (quoi === 'rien') remplir(c.masque, 0);
+    else { const m = mat('uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = vec4(1.0 - texture2D(t, v).rgb, 1.0); }', { t: v.texture }); passe(m, c.masque); m.dispose(); }
     compose();
   }
   // --- pinceau
@@ -92,7 +94,7 @@ export function calques({ zones, renderer, scene, camera, canvas, orbit, maillag
     dernier = h.p; compose();
   }
   const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
-  canvas.addEventListener('pointerdown', e => { if (!pinceau.outil || e.button) return; const h = touche(e); if (!h) return; stop(e); trait = true; dernier = null; orb = orbit.enabled; orbit.enabled = false; canvas.setPointerCapture(e.pointerId); garderMasque(); peindre(h); }, true);      // hors de la tete : la souris tourne la vue
+  canvas.addEventListener('pointerdown', e => { if (!pinceau.outil || e.button) return; const h = touche(e); if (!h) return; stop(e); if (avantTrait?.() === false) return; trait = true; dernier = null; orb = orbit.enabled; orbit.enabled = false; canvas.setPointerCapture(e.pointerId); garderMasque(); peindre(h); }, true);      // hors de la tete : la souris tourne la vue
   canvas.addEventListener('pointermove', e => { if (!pinceau.outil) return; const h = touche(e); montreAnneau(h); if (!trait) return; stop(e); if (h) peindre(h); else dernier = null; }, true);
   for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => { if (!trait) return; trait = false; dernier = null; orbit.enabled = orb; surFin?.(); }, true);
   let surFin = null;
@@ -102,10 +104,10 @@ export function calques({ zones, renderer, scene, camera, canvas, orbit, maillag
   }
   return {
     plat: v => { if (v !== undefined && v !== plat.actif) { plat.actif = v; anneau.visible = anneauP.visible = false; orbit.enabled = !v; } return plat.actif && !!maillage(); }, dessinePlat,
-    MODES, ouvrir, fermer, ajouter, masque, zone, fondu, aZone: n => !!L[actif]?.zones?.has(n), pinceau, ouvert: () => !!base, texture: () => fin?.texture, actif: i => { if (i !== undefined) { actif = i; compose(); } return actif; }, detail: v => { if (v !== undefined) { detail = v; compose(); } return detail; }, voir: v => { voir = v; compose(); },
+    MODES, ouvrir, fermer, ajouter, masque, zone, fondu, aZone: n => !!L[actif]?.zones?.has(n), pinceau, ouvert: () => !!base, texture: () => fin?.texture, actif: i => { if (i !== undefined) { actif = i; compose(); } return actif; }, detail: v => { if (v !== undefined) { avant?.('detail'); detail = v; compose(); } return detail; }, voir: v => { voir = v; compose(); },
     outil: o => { pinceau.outil = o; if (!o) anneau.visible = anneauP.visible = false; compose(); }, finTrait: f => surFin = f, liste: () => L.map(({ id, src, mode, op, vu }) => ({ id, src, mode, op, vu })),
-    regle: (i, o) => { Object.assign(L[i], o); compose(); }, source: (i, s) => { s.tex.generateMipmaps = true; s.tex.minFilter = THREE.LinearMipmapLinearFilter; s.tex.needsUpdate = true; L[i].src = s.cle; L[i].tex = s.tex; compose(); },
-    retirer: i => { L.splice(i, 1)[0].masque.dispose(); actif = Math.min(actif, L.length - 1); compose(); }, bouger: (i, d) => { const j = i + d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; if (actif === i) actif = j; else if (actif === j) actif = i; compose(); },
+    estPlein: i => !!L[i ?? actif]?.plein, memoire, rappeler, menage, avant: f => avant = f, avantTrait: f => avantTrait = f, regle: (i, o) => { avant?.('regle' + i + Object.keys(o)); Object.assign(L[i], o); compose(); }, source: (i, s) => { avant?.('source'); s.tex.generateMipmaps = true; s.tex.minFilter = THREE.LinearMipmapLinearFilter; s.tex.needsUpdate = true; L[i].src = s.cle; L[i].tex = s.tex; compose(); },
+    retirer: i => { avant?.('retirer'); L.splice(i, 1); actif = Math.min(actif, L.length - 1); compose(); }, bouger: (i, d) => { const j = i + d; if (j < 0 || j >= L.length) return; avant?.('bouger'); [L[i], L[j]] = [L[j], L[i]]; if (actif === i) actif = j; else if (actif === j) actif = i; compose(); },
     exporte: () => { compose(false); const r = { image: image(fin, N, true), etat: { detail, calques: L.map(c => ({ src: c.src, mode: c.mode, op: c.op, vu: c.vu, masque: image(c.masque, TM, false) })) } }; compose(); return r; },
   };
 }

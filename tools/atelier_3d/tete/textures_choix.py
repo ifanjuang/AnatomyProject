@@ -31,9 +31,16 @@ def possibles(R):
 
 
 def lire_calques(R):
-    """melange fait dans l'atelier (calques.js) ; perdu si la tete est refaite"""
+    """melange fait dans l'atelier (calques.js). Apres un recalcul il ne reste que les masques : a_refaire, la page le recompose sur la nouvelle texture"""
     j = R / 'textures/choix/calques.json'
-    return json.loads(j.read_text(encoding='utf-8')) if j.exists() and (R / 'textures/choix/calques.png').exists() else None
+    if not j.exists() or not json.loads(j.read_text(encoding='utf-8'))['calques']: return None
+    return {**json.loads(j.read_text(encoding='utf-8')), 'a_refaire': not (R / 'textures/choix/calques.png').exists()}
+
+
+def effacer(R):
+    """tete refaite : ses autres textures ne vont plus ; la peinture (masques) est gardee"""
+    for f in (R / 'textures/choix').glob('*'):
+        if f.name != 'calques.json' and not f.name.startswith('masque_'): f.unlink()
 
 
 def garder_calques(R, j):
