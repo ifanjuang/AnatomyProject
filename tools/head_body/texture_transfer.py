@@ -82,6 +82,32 @@ def frame(normal, tu, tv):
     return np.stack([a, b, normal], 1)
 
 
+def interpolate(bary, values, faces, index, chunk=500_000):
+    """somme pondérée des trois coins values[faces[index]], par lots pour borner la mémoire."""
+    out = np.empty((len(index), values.shape[-1]))
+    for k in range(0, len(index), chunk):
+        part = slice(k, k + chunk)
+        out[part] = np.einsum("ij,ijk->ik", bary[part], values[faces[index[part]]])
+    return out
+
+
+def reproject(value, source_frame, target_frame, source_directx=False, target_directx=False, chunk=500_000):
+    """normales tangentes 0..255 : repère source (frame, triangles) vers repère cible, modifiées sur place.
+
+    source_frame et target_frame rendent les repères (n, 3, 3) du lot demandé.
+    """
+    for k in range(0, len(value), chunk):
+        part = slice(k, k + chunk)
+        n = value[part] / 127.5 - 1
+        if source_directx:
+            n[:, 1] = -n[:, 1]
+        world = np.einsum("ni,nij->nj", n, source_frame(part))
+        n = unit(np.einsum("nij,nj->ni", target_frame(part), world))
+        if target_directx:
+            n[:, 1] = -n[:, 1]
+        value[part] = (n + 1) * 127.5
+
+
 def correspondence(source, source_faces, target, target_faces, target_uv, size, pairs, distance, chunk=20_000):
     """pour chaque pixel couvert de la cible : triangle source, barycentriques, poids et repères."""
     placed = place(source, target, pairs)[0]
@@ -89,9 +115,10 @@ def correspondence(source, source_faces, target, target_faces, target_uv, size, 
     pixel = np.flatnonzero(owner.ravel() >= 0)
     face = owner.ravel()[pixel]
     b = bary.reshape(-1, 3)[pixel]
-    normals = vertex_normals(target, target_faces)
-    point = (b[..., None] * target[target_faces[face]]).sum(1)
-    normal = unit((b[..., None] * normals[target_faces[face]]).sum(1))
+    del owner, bary
+    point = interpolate(b, target, target_faces, face)
+    normal = unit(interpolate(b, vertex_normals(target, target_faces), target_faces, face))
+    del b
     corners = placed[source_faces]
     tree = cKDTree(corners.mean(1))
     d = np.empty(len(pixel))
@@ -173,14 +200,19 @@ def main(argv=None):
 
     source_tile = tiles(UV)
     number = 1001 + source_tile[:, 0] + 10 * source_tile[:, 1]
-    uv = (c["bary"][..., None] * (UV - source_tile[:, None])[c["hit"]]).sum(1)
+    corner = np.arange(3 * len(F)).reshape(-1, 3)  # les UV sont par coin, pas par sommet
+    uv = interpolate(c["bary"], (UV - source_tile[:, None]).reshape(-1, 2), corner, c["hit"])
     if a.normale:
         smooth = vertex_normals(c["placed"], F)
-        source_normal = unit((c["bary"][..., None] * smooth[F[c["hit"]]]).sum(1))
+        source_normal = unit(interpolate(c["bary"], smooth, F, c["hit"]))
         su, sv = tangents(c["placed"], F, UV)
-        source_frame = frame(source_normal, su[c["hit"]], sv[c["hit"]])
         tu, tv = tangents(W, G, target_uv)
-        target_frame = frame(c["normal"], tu[c["face"]], tv[c["face"]])
+
+        def source_frame(part):
+            return frame(source_normal[part], su[c["hit"][part]], sv[c["hit"][part]])
+
+        def target_frame(part):
+            return frame(c["normal"][part], tu[c["face"][part]], tv[c["face"][part]])
 
     report = {}
     for is_normal, job in jobs:
@@ -192,14 +224,7 @@ def main(argv=None):
             value[here], found[here] = sample(image, uv[here]), True
         weight = c["weight"] * found
         if is_normal:
-            n = value / 127.5 - 1
-            if a.source_directx:
-                n[:, 1] = -n[:, 1]
-            world = (n[:, :, None] * source_frame).sum(1)
-            n = unit((target_frame * world[:, None]).sum(2))
-            if a.sortie_directx:
-                n[:, 1] = -n[:, 1]
-            value = (n + 1) * 127.5
+            reproject(value, source_frame, target_frame, a.source_directx, a.sortie_directx)
         neutral = np.array([128., 128., 255.]) if is_normal else np.zeros(3)
         if len(job) == 3:
             back = Image.open(job[2]).convert("RGB").resize((size, size), Image.BICUBIC)
@@ -209,7 +234,10 @@ def main(argv=None):
         flat = out.reshape(-1, 3)
         under = flat[c["pixel"]] if len(job) == 3 else np.where(weight[:, None] > 0, value, neutral)
         alpha = weight[:, None] if len(job) == 3 else (weight > 0)[:, None].astype(float)
-        flat[c["pixel"]] = under * (1 - alpha) + value * alpha
+        mixed = under * (1 - alpha) + value * alpha
+        if is_normal:  # un fondu de deux normales n'est plus de longueur 1
+            mixed = (unit(mixed / 127.5 - 1) + 1) * 127.5
+        flat[c["pixel"]] = mixed
         mask = np.zeros(size * size)
         mask[c["pixel"]] = weight
         mask = mask.reshape(size, size)

@@ -37,4 +37,4 @@ python tools/head_body/texture_transfer.py tete.obj metahuman.obj --paires paire
 - `--sortie-directx` : normales pour Unreal. L’atelier les produit en convention OpenGL.
 - Couleur et rugosité sont recopiées sans conversion de teint ni de matériau ; l’éclairage présent dans les photos reste.
 
-Vérifié sur maillages synthétiques seulement. Temps mesuré sur 4 cœurs avec deux cartes, 10 000 faces source et 48 000 faces cible : environ 15 s en 1024, 2 min 30 et 10 Go de mémoire en 4096.
+Vérifié sur maillages synthétiques seulement. Temps mesuré sur 4 cœurs avec deux cartes, 10 000 faces source et 48 000 faces cible : environ 15 s en 1024, 2 min 30 et 8 Go de mémoire en 4096.
