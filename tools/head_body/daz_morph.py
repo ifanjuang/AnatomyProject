@@ -22,9 +22,11 @@ import json
 from pathlib import Path
 
 import numpy as np
+from scipy import sparse
+from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from neck_join import similarity, unit, vertex_normals
+from neck_join import laplacian, similarity, unit, vertex_normals
 
 
 def read_mesh(path, uv=False):
@@ -135,21 +137,77 @@ def closest_on_triangles(p, t):
     return bary, np.sqrt(dist)
 
 
-def place(source, target, pairs=None):
-    """pose `source` sur `target` par les paires : positions, échelle et rotation de la similitude."""
-    if pairs is None:
-        return source, 1.0, np.eye(3)
-    i, j = np.asarray(pairs, int).reshape(-1, 2).T
-    if len(i) < 4:
-        raise ValueError("au moins quatre paires")
-    scale, R, shift = similarity(source[i], target[j])
-    placed = scale * source @ R + shift
-    return warp(placed, placed[i], target[j]), scale, R
+def boundary_edges(faces):
+    """arêtes portées par un seul triangle."""
+    e = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), 1)
+    edges, count = np.unique(e, axis=0, return_counts=True)
+    return edges[count == 1]
 
 
-def transfer(base, base_faces, deltas, target, target_faces, pairs=None, distance=0.02, candidates=24):
+def fit(source, source_faces, target, target_faces, pairs=None, passes=24):
+    """colle `source` sur la surface de `target` par un déplacement lisse, de plus en plus souple.
+
+    Repris de la correspondance GNM de l'atelier (gnm_flame.py). Les sommets doublés aux coutures d'UV sont
+    soudés le temps du calcul. Les bords des deux maillages n'attirent rien.
+    """
+    points, weld = np.unique(source, axis=0, return_inverse=True)
+    weld = weld.ravel()
+    faces = weld[source_faces]
+    n = len(points)
+    stiffness = laplacian(faces, n)
+    corners = target[target_faces]
+    tree = cKDTree(corners.mean(1))
+    open_source = np.zeros(n, bool)
+    open_source[boundary_edges(faces)] = True
+    # bords de la cible, soudée de même : triangle et côté opposé à chaque coin
+    _, target_weld = np.unique(target, axis=0, return_inverse=True)
+    welded = target_weld.ravel()[target_faces]
+    border = {tuple(e) for e in boundary_edges(welded)}
+    open_side = np.array([[tuple(sorted((f[(k + 1) % 3], f[(k + 2) % 3]))) in border for k in range(3)]
+                          for f in welded])
+    anchor = sparse.csr_matrix((n, n))
+    goal = np.zeros((n, 3))
+    if pairs is not None:
+        i, j = np.asarray(pairs, int).reshape(-1, 2).T
+        B = sparse.coo_matrix((np.ones(len(i)), (np.arange(len(i)), weld[i])), shape=(len(i), n)).tocsr()
+        anchor = B.T @ B
+        goal = B.T @ (target[j] - points[weld[i]])
+    size = np.linalg.norm(np.ptp(target, axis=0))
+    moved = points.copy()
+    for k, stiff in enumerate(np.geomspace(30, .15, passes)):
+        d, bary, face = nearest(corners, moved, vertex_normals(moved, faces), tree=tree, cosine=.4)
+        on_border = ((bary < 1e-6) & open_side[face]).any(1)
+        ok = (d < size * max(.1 * .85 ** k, .01)) & ~on_border & ~open_source
+        aim = (bary[..., None] * corners[face]).sum(1) - points
+        pull = 20 * max(.82 ** k, .1)
+        system = (sparse.diags(ok + 1e-6) + stiff * stiffness + pull * anchor).tocsc()
+        right = ok[:, None] * np.nan_to_num(aim) + 1e-6 * (moved - points) + pull * goal
+        moved = points + splu(system).solve(right)
+    return moved[weld]
+
+
+def place(source, target, pairs=None, faces=None):
+    """pose `source` sur `target` : positions, échelle et rotation de la similitude.
+
+    Les paires donnent la similitude puis une déformation douce. Avec faces=(source, cible), la surface est
+    ensuite ajustée progressivement (voir fit).
+    """
+    scale, R, placed = 1.0, np.eye(3), source
+    if pairs is not None:
+        i, j = np.asarray(pairs, int).reshape(-1, 2).T
+        if len(i) < 4:
+            raise ValueError("au moins quatre paires")
+        scale, R, shift = similarity(source[i], target[j])
+        placed = scale * source @ R + shift
+        placed = warp(placed, placed[i], target[j])
+    if faces is not None:
+        placed = fit(placed, faces[0], target, faces[1], pairs)
+    return placed, scale, R
+
+
+def transfer(base, base_faces, deltas, target, target_faces, pairs=None, distance=0.02, candidates=24, adjust=False):
     """déplacements à ajouter aux sommets de la cible, et poids (0 à 1) de chaque sommet."""
-    placed, scale, R = place(base, target, pairs)
+    placed, scale, R = place(base, target, pairs, (base_faces, target_faces) if adjust else None)
     corners = placed[base_faces]
     d, bary, face = nearest(corners, target, vertex_normals(target, target_faces), candidates)
     weight = fade(d, distance * np.linalg.norm(np.ptp(target, axis=0)))
@@ -157,14 +215,14 @@ def transfer(base, base_faces, deltas, target, target_faces, pairs=None, distanc
     return moved * weight[:, None], weight
 
 
-def nearest(corners, points, normals, candidates=24, tree=None):
+def nearest(corners, points, normals, candidates=24, tree=None, cosine=0.0):
     """triangle de même orientation le plus proche de chaque point : distance, barycentriques, indice."""
     k = min(candidates, len(corners))
     tree = tree or cKDTree(corners.mean(1))
     near = tree.query(points, k=k)[1].reshape(len(points), k)
     bary, dist = closest_on_triangles(points[:, None], corners[near])
     face_normal = unit(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]))
-    dist = np.where((face_normal[near] * normals[:, None]).sum(-1) > 0, dist, np.inf)
+    dist = np.where((face_normal[near] * normals[:, None]).sum(-1) > cosine, dist, np.inf)
     best = dist.argmin(1)
     row = np.arange(len(points))
     return dist[row, best], bary[row, best], near[row, best]
@@ -200,6 +258,7 @@ def main(argv=None):
     ap.add_argument("sortie")
     ap.add_argument("--morph", action="append", required=True, metavar="FICHIER[=DOSAGE]")
     ap.add_argument("--paires")
+    ap.add_argument("--ajuster", action="store_true", help="ajuste la base sur la surface de la cible (formes différentes)")
     ap.add_argument("--distance", type=float, default=0.02)
     ap.add_argument("--unites", type=float, default=1.0, help="unités de la base OBJ par centimètre (.dsf)")
     a = ap.parse_args(argv)
@@ -210,7 +269,7 @@ def main(argv=None):
         name, sep, dose = item.rpartition("=")
         deltas += read_morph(name, base, a.unites) * float(dose) if sep else read_morph(item, base, a.unites)
     pairs = np.loadtxt(a.paires, dtype=int, ndmin=2) if a.paires else None
-    moved, weight = transfer(base, base_faces, deltas, target, target_faces, pairs, a.distance)
+    moved, weight = transfer(base, base_faces, deltas, target, target_faces, pairs, a.distance, adjust=a.ajuster)
     if not (weight > 0).any():
         raise SystemExit("les maillages ne se recouvrent pas : vérifier les unités ou fournir --paires")
     write_obj(a.cible, target + moved, a.sortie)

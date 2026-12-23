@@ -108,9 +108,9 @@ def reproject(value, source_frame, target_frame, source_directx=False, target_di
         value[part] = (n + 1) * 127.5
 
 
-def correspondence(source, source_faces, target, target_faces, target_uv, size, pairs, distance, chunk=20_000):
+def correspondence(source, source_faces, target, target_faces, target_uv, size, pairs, distance, adjust=False, chunk=20_000):
     """pour chaque pixel couvert de la cible : triangle source, barycentriques, poids et repères."""
-    placed = place(source, target, pairs)[0]
+    placed = place(source, target, pairs, (source_faces, target_faces) if adjust else None)[0]
     owner, bary = rasterize(target_uv, np.arange(len(target_faces)), size)
     pixel = np.flatnonzero(owner.ravel() >= 0)
     face = owner.ravel()[pixel]
@@ -158,6 +158,7 @@ def main(argv=None):
     ap.add_argument("--carte", action="append", nargs="+", default=[], metavar="FICHIER")
     ap.add_argument("--normale", action="append", nargs="+", default=[], metavar="FICHIER")
     ap.add_argument("--paires")
+    ap.add_argument("--ajuster", action="store_true", help="ajuste la source sur la surface de la cible (formes différentes)")
     ap.add_argument("--uv-de")
     ap.add_argument("--materiaux-source", help="noms usemtl gardés, séparés par des virgules")
     ap.add_argument("--tuile-cible", type=int, default=1001)
@@ -194,7 +195,7 @@ def main(argv=None):
     local_uv = np.where(in_tile[:, None, None], target_uv - wanted, -10.0)  # hors tuile : hors image
     pairs = np.loadtxt(a.paires, dtype=int, ndmin=2) if a.paires else None
     size = a.taille
-    c = correspondence(V, F, W, G, local_uv, size, pairs, a.distance)
+    c = correspondence(V, F, W, G, local_uv, size, pairs, a.distance, a.ajuster)
     if not (c["weight"] > 0).any():
         raise SystemExit("les maillages ne se recouvrent pas : vérifier les unités ou fournir --paires")
 

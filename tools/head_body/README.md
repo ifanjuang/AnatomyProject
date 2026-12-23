@@ -38,3 +38,9 @@ python tools/head_body/texture_transfer.py tete.obj metahuman.obj --paires paire
 - Couleur et rugosité sont recopiées sans conversion de teint ni de matériau ; l’éclairage présent dans les photos reste.
 
 Vérifié sur maillages synthétiques seulement. Temps mesuré sur 4 cœurs avec deux cartes, 10 000 faces source et 48 000 faces cible : environ 15 s en 1024, 2 min 30 et 8 Go de mémoire en 4096.
+
+## Recalage : paires et `--ajuster`
+
+`daz_morph.py` et `texture_transfer.py` posent la source sur la cible avec `--paires`. Donner **au moins dix paires réparties** (yeux, nez, bouche, menton, sommet, côtés) : avec cinq, la déformation extrapole mal. Deux topologies fixes (FLAME, MetaHuman) n’ont besoin que d’un fichier, réutilisable pour toutes les personnes.
+
+`--ajuster` colle ensuite la source sur la surface de la cible par un déplacement lisse (méthode de `gnm_flame.py`). Sur les maillages d’essai aux proportions différentes, l’erreur de correspondance passe de 1,6 à 1,3 mm ; quand les formes se superposent déjà, il n’apporte rien. Désactivé par défaut.
