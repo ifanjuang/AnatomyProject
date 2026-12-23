@@ -1,0 +1,63 @@
+"""Les serveurs locaux refusent une page web exterieure : nom d'hote detourne (DNS rebinding) ou requete croisee."""
+import http.client, os, pickle, socket, subprocess, sys, time, zipfile
+from pathlib import Path
+import pytest
+
+TETE = Path(__file__).resolve().parents[1] / 'tete'
+
+
+def port_libre():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def requete(port, chemin, methode='GET', **entetes):
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+    try:
+        c.request(methode, chemin, body=b'{}' if methode == 'POST' else None, headers=entetes)
+        return c.getresponse().status
+    finally:
+        c.close()
+
+
+@pytest.fixture(params=['studio_serveur.py', 'atelier.py', 'serveur_local.py'])
+def serveur(request, tmp_path):
+    # le studio lit les zones FLAME au demarrage : une archive vide suffit ici
+    (tmp_path / 'FLAME' / 'zips').mkdir(parents=True)
+    with zipfile.ZipFile(tmp_path / 'FLAME' / 'zips' / 'FLAME_masks.zip', 'w') as z:
+        z.writestr('masks.pkl', pickle.dumps({}))
+    (tmp_path / 'index.html').write_text('<p>essai</p>', encoding='utf-8')
+    port = port_libre()
+    args = [str(tmp_path), str(port)] if request.param == 'serveur_local.py' else [str(port)]
+    env = dict(os.environ, ATELIER_RACINE=str(tmp_path), TETE_SORTIE=str(tmp_path))
+    p = subprocess.Popen([sys.executable, str(TETE / request.param), *args], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        fin = time.time() + 30
+        while True:
+            if p.poll() is not None:
+                pytest.fail(p.stderr.read().decode(errors='replace')[-800:])
+            try:
+                socket.create_connection(('127.0.0.1', port), timeout=1).close()
+                break
+            except OSError:
+                assert time.time() < fin, 'serveur muet'
+                time.sleep(.1)
+        yield request.param, port
+    finally:
+        p.kill()
+        p.wait()
+
+
+def test_page_locale_acceptee(serveur):
+    _, port = serveur
+    assert requete(port, '/') == 200
+    assert requete(port, '/', Host=f'localhost:{port}', Origin=f'http://localhost:{port}') == 200
+
+
+@pytest.mark.parametrize('entetes', [{'Host': 'exemple.test'}, {'Origin': 'http://exemple.test'}, {'Origin': 'null'}])
+def test_page_exterieure_refusee(serveur, entetes):
+    nom, port = serveur
+    assert requete(port, '/', **entetes) == 403
+    if nom != 'serveur_local.py':  # lecture seule : pas de POST
+        assert requete(port, '/api/export/essai', 'POST', **entetes) == 403

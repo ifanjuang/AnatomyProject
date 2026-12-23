@@ -10,7 +10,8 @@ from cils import unit, glb
 R, nom = Path(sys.argv[1]), sys.argv[2]; CO, O = R / 'corps', R / 'metahuman'
 if not (CO / 'corps.json').exists(): sys.exit('pas de corps pour cette tete : relancer avec --corps')
 O.mkdir(exist_ok=True); J = json.loads((CO / 'corps.json').read_text()); D = np.array(J['rotation']); B = np.load(CO / 'corps.npz'); FD = np.load(chemins.CH['FLAME_ASSETS']); fF, uF = FD['faces'].astype(int), FD['uv_faces'].astype(int)
-H = np.load(CO / 'tete_col.npz'); Vt, dep = H['V'] @ D.T, H['deplacement']; Vc, fc = B['V'] @ D.T, B['f'].astype(int); sol = np.array([0, Vc[np.unique(fc), 1].min(), 0]); Vt, Vc = Vt - sol, Vc - sol      # pieds au sol
+import zones; DZ = zones.decalage(R, json.loads(sys.argv[3])) if len(sys.argv) > 3 else None      # curseurs de forme de l'atelier, sans les expressions
+H = np.load(CO / 'tete_col.npz'); Vt, dep = (H['V'] + (0 if DZ is None else DZ)) @ D.T, H['deplacement']; Vc, fc = B['V'] @ D.T, B['f'].astype(int); sol = np.array([0, Vc[np.unique(fc), 1].min(), 0]); Vt, Vc = Vt - sol, Vc - sol      # pieds au sol
 def normales(V, f): t = V[f]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); N = np.zeros_like(V); [np.add.at(N, f[:, k], n) for k in range(3)]; return unit(N)
 if ((normales(Vt, fF)) * (Vt - Vt.mean(0))).sum(1).mean() < 0: fF, uF = fF[:, ::-1], uF[:, ::-1]
 g = (dep < .0015)[fF].all(1); fH, uH = fF[g], uF[g]                     # sans le col range sous la peau : le cou s'arrete a la jointure

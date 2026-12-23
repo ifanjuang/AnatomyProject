@@ -11,21 +11,23 @@ L = [sys.executable, '-X', 'utf8', str(Path(__file__).resolve().parents[1] / 'sc
 def run(*a):
     r = subprocess.run(L + list(a), capture_output=True, text=True, encoding='utf-8', errors='replace')
     with open(B / 'essais.log', 'a', encoding='utf-8') as f: f.write(r.stdout + r.stderr)
-def prep(cle, photo):
-    d = B / 'input' / f'm_{cle}'; w = PP / f'm_{cle}'
+def prep(cle, photo, marge=0.):
+    n = f'm_{cle}' + ('_marge' if marge else ''); d = B / 'input' / n; w = PP / n
     if (w / 'p3dmm/uv_map/00000.png').exists() and (w / 'seg_og/00000.png').exists(): return w
     from PIL import Image, ImageOps
     shutil.rmtree(w, ignore_errors=True); shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
-    ImageOps.exif_transpose(Image.open(photo)).convert('RGB').save(d / 'photo.png')
-    run('run_cropping.py', '--video_or_images_path', d.as_posix()); run('run_facer_segmentation.py', '--video_name', f'm_{cle}')
-    for t in ('normals', 'uv_map'): run('network_inference.py', f'model.prediction_type={t}', f'video_name=m_{cle}')
+    im = ImageOps.exif_transpose(Image.open(photo)).convert('RGB')
+    if marge: b = round(marge * max(im.size)); im = ImageOps.expand(im, b, tuple(im.resize((1, 1)).getpixel((0, 0))))      # visage qui remplit toute la photo : leur detecteur le rate sans bord
+    im.save(d / 'photo.png')
+    run('run_cropping.py', '--video_or_images_path', d.as_posix()); run('run_facer_segmentation.py', '--video_name', n)
+    for t in ('normals', 'uv_map'): run('network_inference.py', f'model.prediction_type={t}', f'video_name={n}')
     return w if (w / 'p3dmm/uv_map/00000.png').exists() and (w / 'seg_og/00000.png').exists() else None
 pre = {}
 for cle, photo in vues:
-    pre[cle] = prep(cle, photo); print('pretraitement', cle, 'ok' if pre[cle] else 'ECHEC', flush=True)
+    pre[cle] = prep(cle, photo) or (prep(cle, photo, .4) if job.get('marge') else None); print('pretraitement', cle, 'ok' if pre[cle] else 'ECHEC', flush=True)
 if job.get('pretraitement_seul'): sys.exit(0 if any(pre.values()) else 'pretraitement echoue')   # normales pour --peau, sans le suivi
 ok = [c for c, _ in vues if pre[c]]
-if not ok or ok[0] != vues[0][0]: sys.exit('Pixel3DMM : photo principale non pretraitee')
+if not ok or ok[0] != vues[0][0] and not job.get('marge'): sys.exit('Pixel3DMM : photo principale non pretraitee')
 w = PP / tag; shutil.rmtree(w, ignore_errors=True)
 for i, n in enumerate(ok):
     for sub in ('cropped', 'seg_og', 'p3dmm/normals', 'p3dmm/uv_map', 'PIPnet_landmarks'):

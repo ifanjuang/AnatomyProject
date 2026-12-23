@@ -7,8 +7,8 @@ from mhr_evidence import raster_envelope
 from studio_serveur import dossiers, chemin_photo
 from PIL import Image, ImageOps
 A = np.load((RAC + r"\Face3D\RealDenseFace\weights\flame\flame_assets.npz")); F = A["faces"].astype(np.int64)
-R_, v, out = sys.argv[1:4]; R, raw, fo, rg = dossiers(os.path.basename(R_.rstrip('/\\')))
-C = np.load(raw / v / 'cam_tete.npz'); X = C['Xc'].astype(float); K = C['K'].astype(float)
+R_, v, out = sys.argv[1:4]; import zones; R, raw, fo, rg = dossiers(os.path.basename(R_.rstrip('/\\')))
+C = np.load(raw / v / 'cam_tete.npz'); X = zones.applique(C['Xc'].astype(float), zones.decalage(R, json.loads(sys.argv[4])) if len(sys.argv) > 4 else None); K = C['K'].astype(float)
 S = np.load(raw / v / 'sapiens_raw_0.npz'); cx, cy = S['crop_xy']; Z = S['points'][..., 2]; ok = (S['alpha'] > .5) & np.isfinite(Z) & (Z > 0); skin = S['seg'] == 3
 k = 2; Z, ok, skin = Z[::k, ::k], ok[::k, ::k], skin[::k, ::k]; h, w = Z.shape
 while h * w > 1_000_000: k *= 2; Z, ok, skin = Z[::2, ::2], ok[::2, ::2], skin[::2, ::2]; h, w = Z.shape

@@ -199,7 +199,13 @@ def stage(label, done, cmd_for):
     else: _stage0(label, done, cmd_for)
 stage('FLAME (forme et camera)', lambda n: 'cam.npz', rdf_cmd)
 stage('MediaPipe (reperes)', lambda n: 'mp.json', lambda jf: [F / 'venv-mp/Scripts/python.exe', '-I', T / 'mp_vue.py', jf])
+sys.path.insert(0, str(T)); from sapiens2_modeles import SIGNATURE as SAPIENS2
+for n in views:                                                   # calcul fait avec un autre modele Sapiens2 : on refait, et les projections qui en dependent
+    ms = RAW / n / 'sapiens2.txt'
+    if (RAW / n / f'seg_{n}.npz').exists() and (not ms.exists() or ms.read_text() != SAPIENS2):
+        for p_ in (RAW / n / f'seg_{n}.npz', RAW / n / 'v5_bake_H_auto.npz', INT / f'{who}-bake' / n / 'v5_bake_H_auto.npz', RAW / n / 'meches.txt'): p_.unlink(missing_ok=True)
 stage('Sapiens2 (peau, profondeur)', lambda n: f'seg_{n}.npz', lambda jf: [W, '-I', T / 'sapiens.py', jf])
+for n in views: (RAW / n / 'sapiens2.txt').write_text(SAPIENS2)
 MAPS.mkdir(parents=True, exist_ok=True)
 def note_photo(n):
     """photo principale : la plus de face, assez grande, yeux ouverts, bouche fermee (reperes MediaPipe)"""
@@ -456,8 +462,8 @@ if any(det.values()) or dc.exists():
 vue_c = forme_principale if P3D else master                      # cheveux et corps : la photo dont la camera sert au rendu (camr)
 if C['cheveux']:
     cz, marque = MAPS / 'cheveux.npz', MAPS / 'cheveux.txt'
-    if not cz.exists() or not marque.exists() or marque.read_text() != vue_c:
-        say('cheveux (Sapiens2)'); run([W, '-I', T / 'cheveux_extrait.py', views[vue_c], RAW / vue_c / 'cam.npz', cz]); marque.write_text(vue_c)
+    if not cz.exists() or not marque.exists() or marque.read_text() != f'{vue_c} {SAPIENS2}':
+        say('cheveux (Sapiens2)'); run([W, '-I', T / 'cheveux_extrait.py', views[vue_c], RAW / vue_c / 'cam.npz', cz]); marque.write_text(f'{vue_c} {SAPIENS2}')
     rend['CHEVEUX'] = '1'
 if C.get('gnm'):
     GD = R / 'gnm'; GD.mkdir(exist_ok=True)
@@ -475,6 +481,7 @@ if C.get('gnm'):
     if (GD / 'gnm.npz').exists():
         rc, o_ = run([W, '-I', '-X', 'utf8', T / 'gnm_texture.py', GD / 'gnm.npz', GD, RAW / cam_g / 'cam_tete_repos.npz', str(int(C.get('gnm_texture', 2048))), RAW], check=False)
         say('  ' + ((o_.strip().splitlines() or ['?'])[-1] if not rc else 'texture GNM impossible : ' + (o_.strip().splitlines() or ['?'])[-1]))
+sys.path.insert(0, str(T)); import splats_choix, textures_choix; splats_choix.effacer(R); textures_choix.effacer(R)      # splats et textures choisis a la demande : ils iraient avec l'ancienne tete
 if C.get('sharp'):
     SP = R / 'splats'; SP.mkdir(exist_ok=True); camS = RAW / master / 'cam_tete.npz'
     jobS = dict(photo=views[master].as_posix(), cam=camS.as_posix(), focale=float(np.load(camS)['K'][0, 0]), sortie=SP.as_posix(),
@@ -568,7 +575,7 @@ if P3D and C.get('pli_paupiere', True):                                 # pli de
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'pli_paupiere.py', RAW, views_orig[forme_principale], tex, '{}', '--neuf'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1] if not rc else '  pli de paupiere : echec, relief garde tel quel')
 CO = R / 'corps'                                                     # corps raccorde a cette tete : un ancien corps ne va plus avec une tete refaite
 if CO.exists():
-    for x in ('corps.glb', 'corps.npz', 'corps.json', 'tete_col.npz', 'tete_albedo.png', *(f'{h}.{e}' for h in ('haut', 'bas', 'chaussures') for e in ('glb', 'npz'))): (CO / x).unlink(missing_ok=True)
+    for x in ('corps.glb', 'corps.npz', 'corps.json', 'tete_col.npz', 'tete_albedo.png', 'corps_specular.png', 'corps_specular_2k.png', 'corps_normal_detail.png', 'corps_couleur_base.png', 'corps_couleur_8k.png', *(f'{h}.{e}' for h in ('haut', 'bas', 'chaussures') for e in ('glb', 'npz'))): (CO / x).unlink(missing_ok=True)
 (R / 'corps.jpg').unlink(missing_ok=True)
 if C['corps']:
     phc = [Path(x) for x in (C.get('photos_corps') or [])] or [views_orig[n] for n in views]; CT = O / 'corps'; CT.mkdir(exist_ok=True); cle = [[x.as_posix(), x.stat().st_size, x.stat().st_mtime_ns] for x in phc if x.is_file()]; mq = CT / 'cle.json'; rc = 0
@@ -582,13 +589,19 @@ if C['corps']:
     if not rc:
         vu_ = json.loads((CT / 'cadre.json').read_text()) if (CT / 'cadre.json').exists() else []
         if vu_ and max(vu_) < 50: say(f'  attention : au mieux {max(vu_)} % du corps dans le cadre, la morphologie sera surtout un corps moyen')
-        say('corps : raccord a la tete et texture'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'corps_construit.py', CT, camr, tex / 'albedo.png', CO, json.dumps({'taille': int(C.get('corps_texture', 4096))})], check=False)
+        ech = {}
+        if C.get('corps_echelle', True):                              # taille du corps : mesuree sur les photos du corps, sinon celle de la tete du modele
+            [(CT / x).unlink(missing_ok=True) for x in ('echelle.json', 'commun.npz')]; rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'corps_echelle.py', CT, camr, 'commun'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:200])
+            if (CT / 'commun.npz').exists(): ech = {'commun': (CT / 'commun.npz').as_posix()}                             # tete et corps regles ensemble
+            elif (CT / 'echelle.json').exists(): ech = {'echelle': json.loads((CT / 'echelle.json').read_text(encoding='utf-8'))['echelle']}      # secours : rapport des distances
+        say('corps : raccord a la tete et texture'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'corps_construit.py', CT, camr, tex / 'albedo.png', CO, json.dumps({'taille': int(C.get('corps_texture', 4096)), **ech})], check=False)
         if rc:
             say('  corps impossible, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1])
             for x in ('corps.json', 'tete_col.npz', 'tete_albedo.png', 'corps.glb'): (CO / x).unlink(missing_ok=True)
         else:
             for l_ in o_.splitlines():
                 if l_.startswith(('tete :', 'raccord')): say('  ' + l_)
+            rc, o_ = run([W, '-I', '-X', 'utf8', T / 'corps_peau.py', CO], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:200])
             run([W, '-I', '-X', 'utf8', T / 'corps_rendu.py', CO, camr, CO / 'tete_albedo.png', R / 'corps.jpg', '0,45,90,180', 'corps'], check=False)
 if C.get('visionneuse', True):
     rc, o_ = run([W, '-I', T / 'visionneuse_export.py', R, who, camr], check=False, **({'VIS_ALB': alb_hd} if alb_hd else {}))
@@ -601,6 +614,9 @@ if C.get('export'):
 if P3D and C.get('groom', True):                                  # cheveux en meches (SAFE-Hair) : couche du studio et Groom Alembic pour Unreal
     say('cheveux en meches (SAFE-Hair)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'groom.py', R], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:300] if not rc else '  cheveux en meches impossibles, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1][:300])
 else: [(R / 'cheveux' / f_).unlink(missing_ok=True) for f_ in ('meches.glb', 'cheveux.abc', 'meches.npz', 'meches.json')]      # d'anciens cheveux n'iraient plus avec une tete refaite
+if P3D and C.get('avatar_photo'):                                 # tete complete en splats, avec la lumiere des photos : a regarder, le maillage reste la sortie a exporter
+    say('avatar photo (FlexAvatar, puis detail des photos)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'avatar_photo.py', R], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:300])
+else: (R / 'splats' / 'avatar_photo.ply').unlink(missing_ok=True); (R / 'studio' / 'avatar_photo.splat').unlink(missing_ok=True)      # il n'irait plus avec une tete refaite
 if P3D and C.get('controle_yeux', True):                          # l'oeil affiche, compare a la photo principale
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'controle_yeux.py', who], check=False); f_ = R / 'controle/controle_yeux.json'
     if rc or not f_.exists() or 'ecarts' not in o_ and '==' not in o_: say('controle des yeux impossible (details : travail/journal.txt)')

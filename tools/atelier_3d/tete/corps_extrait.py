@@ -5,13 +5,12 @@ os.environ.update(HF_HOME=(RAC + '/HuggingFace'), HF_HUB_CACHE=(RAC + '/HuggingF
 import numpy as np, torch
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi
-from transformers import AutoImageProcessor, AutoModelForSemanticSegmentation
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from sapiens2_modeles import charge, zones
 photo, camf, out = sys.argv[1:4]
 img = ImageOps.exif_transpose(Image.open(photo)).convert('RGB'); W, H = img.size
 k = min(1., 1400 / max(W, H)); small = img.resize((int(W * k), int(H * k)), Image.LANCZOS)
-rev = "60cf0b3584d68dccca9adb3b59677b72a5611378"
-sp = AutoImageProcessor.from_pretrained("facebook/sapiens2-seg-1b", revision=rev); sm = AutoModelForSemanticSegmentation.from_pretrained("facebook/sapiens2-seg-1b", revision=rev).eval().to('cuda')
-with torch.inference_mode(): S = sp.post_process_semantic_segmentation(sm(**sp(small, return_tensors='pt').to('cuda')), target_sizes=[(small.height, small.width)])[0]
+sm = charge('seg')
+S = zones(sm, small)
 S = (S.cpu().numpy() if hasattr(S, 'cpu') else np.asarray(S)).astype(np.uint8)
 del sm; torch.cuda.empty_cache()
 C = np.load(camf); u = C['uv'].mean(0) * k

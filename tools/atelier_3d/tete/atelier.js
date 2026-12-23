@@ -4,16 +4,64 @@ const attends = ms => new Promise(r => setTimeout(r, ms));
 async function api(u, o) { const r = await fetch(u, o), j = await r.json().catch(() => ({ erreur: 'réponse illisible' })); if (!r.ok || j.erreur) throw Error(j.erreur || r.status); return j; }
 const poste = (u, j) => api(u, { method: 'POST', body: JSON.stringify(j || {}) });
 let minuterie;
-function avis(t) { q('avis').textContent = t; q('avis').hidden = !t; clearTimeout(minuterie); minuterie = setTimeout(() => q('avis').hidden = true, 9000); }
+function avis(t, b, f) { const a = q('avis'); a.textContent = t; if (b) { const x = document.createElement('button'); x.textContent = b; x.onclick = () => { a.hidden = true; f(); }; a.append(x); } a.hidden = !t; clearTimeout(minuterie); minuterie = setTimeout(() => q('avis').hidden = true, 9000); }
 const essaie = f => async (...a) => { try { return await f(...a); } catch (e) { avis(e.message); } };
 
 const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export'], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
-let aff = { mode: 'duo', aspect: 'pbr', vue: 0 }, tache = { fini: true }, log = [], mat = { ...MAT0 }, choixExp = 'Blender', chemins = '';
+let aff = { mode: 'seul', aspect: 'pbr', vue: 0 }, tache = { fini: true }, log = [], mat = { ...MAT0 }, choixExp = 'Blender', chemins = '';
 let coif = null, courbe = 'epaisseur', filtre = 'tous', expAuto = true, accordAuto = true;
+let niv = localStorage.getItem('atelier-niveau') || 'zone', zone = 'nez', peinture = null;      // niveau : simple, zone, expert ; peinture : null ou la texture a peindre
 const signe = L => JSON.stringify(L.map(p => [p.chemin, p.role, p.focale, !!p.principale]));
 
+// --- historique : un etat = curseurs, peau, maps et calques ; tout changement garde d'abord l'etat d'avant
+let H = [], R_ = [], dernierGeste = '', tGeste = 0, muet = false;
+const MAPS = ['normal', 'roughness', 'specular', 'sss'], forme_ = p => Object.fromEntries(Object.entries(p).filter(([k, w]) => w && (k.startsWith('zone ') || k.startsWith('mix ') || k === 'correction Sapiens2')));
+const memo = () => ({ poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), poils: St().poils(), cal: St().calques.memoire() });
+const menage = () => St().calques.menage([...H, ...R_].map(m => m.cal));
+function pousse(geste = '') {               // geste : un curseur qu'on fait glisser ne compte qu'une fois
+  if (muet || !libre) return; const t = performance.now(); if (geste && geste === dernierGeste && t - tGeste < 900) { tGeste = t; return; } dernierGeste = geste; tGeste = t; H.push(memo()); R_ = []; if (H.length > 60) H.shift(); menage(); entete();
+}
+async function applique(m) {
+  muet = true;
+  try {
+    const p = St().poids(), autres = Object.fromEntries(Object.entries(p).filter(([k]) => !(k.startsWith('zone ') || k.startsWith('mix ') || k === 'correction Sapiens2'))); St().posePoids({ ...autres, ...m.poids }); for (const k of MAPS) if (St().maps(k) !== m.maps[k]) St().maps(k, m.maps[k]);
+    if (m.teint) St().teint(m.teint); if (m.poils) St().poils(m.poils);
+    if (m.cal && St().calques.ouvert()) { St().calques.rappeler(m.cal); gardeCalques(); } if (m.peau !== St().quellePeau()) await posePeau(m.peau);
+  } finally { muet = false; }
+}
+const annuler = essaie(async () => { if (!H.length || !libre) return; dernierGeste = ''; R_.push(memo()); await applique(H.pop()); panneau(); scene(); }), retablir = essaie(async () => { if (!R_.length || !libre) return; dernierGeste = ''; H.push(memo()); await applique(R_.pop()); panneau(); scene(); });
+function entete() { q('an').disabled = !H.length || !libre || etape === 0; q('re').disabled = !R_.length || !libre || etape === 0; q('ver').disabled = !per || occupe(); q('avant').hidden = !H.length || !libre || q('td').hidden || !!peinture || ['avatar', 'plat', 'cmp'].includes(aff.aspect); }
+let etatAvant = null;
+for (const [t, v] of [['pointerdown', 1], ['pointerup', 0], ['pointerleave', 0], ['pointercancel', 0]]) q('avant').addEventListener(t, essaie(async () => { if (v && !etatAvant && H.length) { etatAvant = memo(); await applique(H.at(-1)); } else if (!v && etatAvant) { const m = etatAvant; etatAvant = null; await applique(m); } }));
+q('avant').onkeydown = e => { if (e.key === ' ' && !e.repeat) q('avant').dispatchEvent(new Event('pointerdown')); }; q('avant').onkeyup = e => { if (e.key === ' ') q('avant').dispatchEvent(new Event('pointerup')); }; q('avant').oncontextmenu = e => e.preventDefault();
+q('an').onclick = () => annuler(); q('re').onclick = () => retablir();
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !(e.target.matches?.('textarea,input:not([type=range]):not([type=checkbox])'))) { const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? retablir() : annuler(); } } });
+// --- versions : gardees sur le disque, avant chaque recalcul ou a la demande
+const mini = () => { try { const c = document.createElement('canvas'), i = D('c'); c.width = 200; c.height = 200; const n = Math.min(i.width, i.height); return new Promise(ok => { const m = new Image(); m.onload = () => { const x = c.getContext('2d'); x.fillStyle = '#18181c'; x.fillRect(0, 0, 200, 200); x.drawImage(m, (m.width - n) / 2, (m.height - n) / 2, n, n, 0, 0, 200, 200); ok(c.toDataURL('image/jpeg', .85)); }; m.onerror = () => ok(null); m.src = St().capture(); }); } catch { return null; } };
+const ecran = () => libre ? { poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), poils: St().poils() } : {};
+const quand = t => new Date(t * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+let enVersion = false;
+const agit = essaie(async (action, o = {}) => {
+  if (enVersion) return; enVersion = true; const n = qui; versions();
+  try {
+    if (calqSale && St().calques.ouvert()) await ecritCalques(); const r = await poste('/api/versions/' + url(n), { action, etat: ecran(), image: libre ? await mini() : null, ...o }); if (qui !== n) return; per.versions = r.versions;
+    if (action === 'remettre') { try { localStorage.removeItem('studio:' + n); } catch { /* rien */ } const e = r.etat || {}; await choisir(n); if (qui === n && libre && e.poids) { await applique({ poids: e.poids, peau: e.peau || 'albedo', maps: e.maps || {}, teint: { rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, grain: .5, ...e.teint }, poils: e.poils, cal: null }); H = []; R_ = []; panneau(); scene(); } q('tir').hidden = true; avis('Version remise. L’état d’avant est gardé dans Versions.'); } else avis(action === 'garder' ? 'Version gardée.' : 'Version supprimée.');
+  } finally { enVersion = false; if (!q('tir').hidden) versions(); entete(); }
+});
+function versions() {
+  const L = per?.versions || []; q('tir').hidden = false;
+  q('tir').innerHTML = '<div class="dt"><h1>Versions</h1>' + bouton('Fermer', () => q('tir').hidden = true, '') + '</div><p class="s">Une version est gardée avant chaque recalcul : forme, peau, peinture et splats compris. Les cinq dernières automatiques restent, les tiennes toujours.</p>' + bouton(enVersion ? 'En cours…' : 'Garder l’état actuel', () => agit('garder'), 'p', enVersion || !libre)
+    + (L.length ? L.map(v => `<div class="ve">${v.image ? `<img src="${E(v.image)}" alt="">` : '<span></span>'}<div><b>${E(v.nom)}</b><div class="s">${quand(v.date)}</div><div class="lg">` + bouton('Revenir ici', essaie(async () => { if (await demande(`Revenir à « ${v.nom} » du ${quand(v.date)} ? L’état actuel sera gardé.`, 'Revenir', 'Rester ici')) agit('remettre', { id: v.id }); }), 'w', enVersion) + bouton('Supprimer', essaie(async () => { if (await demande(`Supprimer définitivement « ${v.nom} » du ${quand(v.date)} ?`, 'Supprimer', 'Garder')) agit('supprimer', { id: v.id }); }), 'w', enVersion) + '</div></div></div>').join('') : '<p class="s" style="margin-top:14px">Aucune version pour l’instant.</p>') + bouton('Voir le journal du dernier calcul', () => ouvreJournal()); branche();
+}
+q('ver').onclick = () => q('tir').hidden ? versions() : q('tir').hidden = true;
+
 // --- petits controles : chacun porte son action, attachee apres insertion dans la page
+function splats() {                      // nuage de points : une methode, avec ses corrections ; le maillage ne change pas
+  const L = per.methodes_splats, m = L.find(x => x.cle === methode), f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Très fidèle de face, vide derrière', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange des deux précédentes', match: 'Tête complète, plus floue' }, T_ = { avatar: '2 à 4 min', sapiens: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' };
+  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle]}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
+  return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + `<details ${methode !== 'avatar' || f.some(x => x.cle !== 'avatar') ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A).map(une).join('') + '</details><h2>Corrections de ' + E(m.nom) + '</h2>' + m.fixes.map(x => caseA(x.nom, x.actif, v => x.actif = v)).join('') + bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini) + '<div id="fi"></div>';
+}
 let nCtl = 0; const aBrancher = [];
 const ctl = (h, f) => { const id = 'c' + nCtl++; aBrancher.push([id, f]); return h.replaceAll('#ID', id); };
 const branche = () => { for (const [id, f] of aBrancher.splice(0)) { const e = q(id); if (e) f(e); } };
@@ -37,21 +85,51 @@ let essaiOuvre = 0;
 const aMeches = () => St()?.donnees?.()?.couches?.some(c => c.meches);
 async function meches(moi) { while (moi === essaiOuvre && aMeches()) { if (St()?.cheveux?.reglages()) { if (etape === 3) panneau(); return; } await attends(200); } }      // les meches arrivent apres le visage
 async function ouvre(n) {
-  const moi = ++essaiOuvre, t0 = Date.now(); libre = false; q('s3').src = `/studio.html?ecran=nu&tete=${url(n)}&t=${t0}`;
-  while (moi === essaiOuvre && Date.now() - t0 < 90000) { await attends(200); try { if (St()?.pret() && St().donnees()?.nom === n) { libre = true; meches(moi); return true; } } catch { /* page en cours de chargement */ } }
+  const moi = ++essaiOuvre, t0 = Date.now(); libre = false; cachees = null; q('s3').src = `/studio.html?ecran=nu&tete=${url(n)}&t=${t0}`;
+  while (moi === essaiOuvre && Date.now() - t0 < 90000) { await attends(200); try { if (St()?.pret() && St().donnees()?.nom === n && St().maillagePret()) { libre = true; for (const m of [...H, ...R_]) m.cal = null; brancheTete(); meches(moi); const pv = St().peauVoulue(), mp_ = St().donnees().maps; if (pv === 'calques' ? mp_.calques : pv && pv !== St().quellePeau() && (pv === 'photo' || pv === 'unie' || (mp_.choix || []).some(c => c.cle === pv && c.url))) try { await posePeau(pv); } catch (e) { avis(e.message); } else if (pv && pv !== St().quellePeau()) await St().peau('albedo'); return moi === essaiOuvre; } } catch { /* page en cours de chargement */ } }
   return false;
 }
 function zoomVisage(v) {                      // environ 40 cm de haut autour du visage
   if (!v) return 4; const cote = v.K[0][0] * .4 / Math.hypot(...v.position); return Math.min(10, Math.max(1, Math.round(2 * Math.min(...v.taille) / cote) / 2));
 }
-let vuePosee = '';
+let vuePosee = '', cachees = null;
+const faits = () => (per?.methodes_splats || []).filter(m => m.fait && couche(m.couche)); let splat = 'avatar';
+function montreSplat() { const L = faits(); if (!L.some(m => m.cle === splat)) splat = L[0]?.cle || 'avatar'; const m = L.find(m => m.cle === splat); for (const x of L) voir(x.couche, x === m); voir('complement FLAME', m?.cle === 'sapiens'); }
+function avatar(v) {                      // les splats remplacent la tete : les autres couches sont cachees, puis remises comme elles etaient
+  if (v && cachees) return montreSplat();
+  if (v && faits().length) { cachees = [...D('couches').querySelectorAll('input')].filter(e => e.checked); for (const e of cachees) { e.checked = false; e.onchange({ target: e }); } montreSplat(); }
+  else if (!v && cachees) { for (const m of faits()) voir(m.couche, false); voir('complement FLAME', false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
+}
+let enAvatar = false, methode = 'avatar';
+const faitAvatar = essaie(async () => {
+  if (enAvatar) return; enAvatar = true; const n = qui; const M = per.methodes_splats.find(m => m.cle === methode); panneau(); avis(`Splats ${M.nom} en cours…`);
+  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, fixes: Object.fromEntries(M.fixes.map(f => [f.cle, f.actif])) }); if (!r.ok) throw Error(r.texte); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
+  finally { enAvatar = false; panneau(); scene(); }
+});
+// --- comparer deux formes : chacune a sa couleur, visible la ou elle depasse
+const cmp = { a: 'actuelle', b: 'sapiens', mode: 'ecart', seuil: 2, texture: true }; let bilan = null, imgCmp = 0;
+function poidsDe(s) { const p = { ...St().poids() }; if (s === 'actuelle') return p; for (const m of St().expr().morphs) if (m.groupe === 'forme') p[m.nom] = s === 'brute' && m.nom.startsWith('zone ') ? (m.nom === 'zone yeux' ? -.5 : -1) : m.nom.startsWith(`mix ${s} `) ? 1 : 0; return p; }
+function compare() {
+  const C = St().comparer; if (aff.aspect !== 'cmp') { if (C.actif()) C.fermer(); St().surForme(null); return; }
+  bilan = C.montre({ a: poidsDe(cmp.a), b: poidsDe(cmp.b), mode: cmp.mode, seuil: cmp.seuil, texture: cmp.texture }); legende(); St().surForme(() => { cancelAnimationFrame(imgCmp); imgCmp = requestAnimationFrame(() => { if (aff.aspect === 'cmp' && libre) compare(); }); });
+}
+const mmTxt = v => v.toFixed(1).replace('.', ',') + ' mm';
+function legende() { const e = q('lgc'); if (e && bilan) e.innerHTML = cmp.a === cmp.b ? 'Les deux formes sont les mêmes.' : `<span class="pt" style="background:#ff8a1e"></span>${E(NC()[cmp.a])} dépasse, jusqu’à ${mmTxt(bilan.sort)}<br><span class="pt" style="background:#2f8fff"></span>${E(NC()[cmp.b])} dépasse, jusqu’à ${mmTxt(bilan.rentre)}<br>Écart moyen : ${mmTxt(bilan.moyen)}`; }
+const NC = () => { const M = St().expr().morphs.map(m => m.nom); return Object.fromEntries([['actuelle', 'Forme affichée'], ['calculee', 'Notre forme'], ['brute', 'GNM sans correction'], ...[['sapiens', 'Sapiens2'], ['p3d', 'Pixel3DMM']].filter(([s]) => M.some(n => n.startsWith(`mix ${s} `)))]); };
+function comparaison() {
+  if (aff.aspect !== 'cmp' || !libre || !St().expr()) return ''; const L = Object.entries(NC()), f = k => v => { cmp[k] = v; vue3d(); };
+  return '<div class="k"><h2>Comparer deux formes</h2>' + liste('Orange', L, cmp.a, f('a')) + liste('Bleu', L, cmp.b, f('b')) + liste('Affichage', [['ecart', 'Écart coloré sur la peau'], ['deux', 'Les deux maillages']], cmp.mode, v => { cmp.mode = v; vue3d(); panneau(); }) + (cmp.mode === 'ecart' ? curs('Couleur pleine à', cmp.seuil, 2, f('seuil'), .5, 10, .5, ' mm') + caseA('Montrer la texture dessous', cmp.texture, f('texture')) : '') + '<p class="s" id="lgc" style="margin:8px 0 0"></p></div>';
+}
 function vue3d() {
   const d = St()?.donnees?.(); if (!libre || !d) return; const v = d.vues[aff.vue], photo = aff.mode !== 'seul' && v?.url, melange = q('mel').firstElementChild.value;
   W().document.body.classList.toggle('sansphoto', aff.mode === 'duo'); D('zoom').value = zoomVisage(v); D('opaTete').value = aff.mode === 'sur' ? melange : 1;
   if (photo) met('vue', String(aff.vue)); else if (vuePosee !== '') met('vue', '');
   vuePosee = photo ? String(aff.vue) : ''; D('c').style.clipPath = aff.mode === 'rideau' ? `inset(0 0 0 ${melange * 100}%)` : 'none';
-  const r = aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
-  St().redimensionner(); St().accord(accordAuto && !!photo); cadrePhoto(); if (expAuto) expression(photo ? v.photo : '');
+  avatar(aff.aspect === 'avatar');
+  St().calques.plat(aff.aspect === 'plat');
+  const r = ['avatar', 'plat', 'cmp'].includes(aff.aspect) ? 'pbr' : aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
+  compare();
+  St().redimensionner(); St().accord(accordAuto && !!photo); cadrePhoto(); St().zones?.regle({ actif: etape === 1 && niv !== 'simple' && ['pbr', 'argile', 'unlit'].includes(aff.aspect) && !peinture, zone: etape === 1 && niv !== 'simple' ? zone : null }); if (expAuto) expression(photo ? v.photo : '');
 }
 function expression(n) {                 // la 3D prend l'expression de la photo montree : un visage au repos ressemble moins
   const x = St()?.expr?.(); if (!x) return; if (!x.morphs.some(m => m.groupe === 'photo' && m.nom === n)) n = ''; if (n !== '' && D('exprPhoto').value === n && St().poids()[n]) return; if (n === '' && !Object.values(St().poids()).some(w => w)) return;
@@ -59,29 +137,36 @@ function expression(n) {                 // la 3D prend l'expression de la photo
 }
 function cadrePhoto() {
   const f = q('ph'); if (f.hidden) return;
-  if (carte) { f.innerHTML = `<img src="${E(carte.url)}" alt=""><figcaption>${E(carte.nom)}</figcaption>`; return; }
+  if (carte) { f.innerHTML = `<img src="${E(carte.url)}" alt=""><figcaption>${E(carte.nom)} · touche pour fermer</figcaption>`; return; }
   const c = St()?.cadrage?.(); if (!c) { f.innerHTML = ''; return; }
-  if (f.dataset.url !== c.url || !f.querySelector('.cad')) { f.dataset.url = c.url; f.innerHTML = `<div class="cad"><img alt="" src="${E(c.url)}"></div><figcaption>${E(c.photo)}</figcaption>`; }
+  if (f.dataset.url !== c.url || !f.querySelector('.cad')) { f.dataset.url = c.url; f.innerHTML = `<div class="cad"><img alt="" src="${E(c.url)}"></div><figcaption>${E(c.photo)} · touche pour réduire</figcaption>`; }
   Object.assign(f.querySelector('.cad').style, { width: c.l, height: c.h }); Object.assign(f.querySelector('img').style, c.css);
 }
 new ResizeObserver(() => { if (libre && !q('td').hidden) requestAnimationFrame(vue3d); }).observe(q('td'));
 const seg = (id, L, v, f) => { q(id).innerHTML = L.map(([k, t]) => `<button data-k="${k}" class="${k === v ? 'on' : ''}">${t}</button>`).join(''); q(id).onclick = e => { const k = e.target.dataset.k; if (k) { f(k); scene(); } }; };
 const occupe = () => !tache.fini && tache.nom === nom;
+const VUES = () => { const cmp_ = etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')); return [['a:pbr', 'Rendu'], ['a:argile', 'Forme seule'], ['a:unlit', 'Texture seule'], ...(cmp_ ? [['a:cmp', 'Comparer deux formes']] : []), ...(etape === 2 ? [['a:plat', 'Texture dépliée']] : []), ...(niv === 'expert' ? [['a:aretes', 'Arêtes']] : []), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; };
+function objet(v) { q('avis').hidden = true; if (peinture) finPeinture(); if (v === 'splats') { aff.aspect = 'avatar'; } else if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }
 function scene() {
-  const photos = etape === 0 || !per || occupe();
-  q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode);
-  if (photos) { q('pop').style.display = 'none'; grille(); film(); return; }
-  seg('mode', [['duo', 'Photo + 3D'], ['seul', '3D seule'], ['sur', 'Superposé'], ['rideau', 'Rideau']], aff.mode, k => { aff.mode = k; carte = null; });
-  seg('aspect', [['pbr', 'Rendu'], ['unlit', 'Texture'], ['argile', 'Argile'], ['aretes', 'Arêtes']], aff.aspect, k => aff.aspect = k);
-  q('leg').textContent = !libre ? 'Chargement de la 3D…' : aff.mode === 'seul' ? 'Glisse pour tourner, molette pour zoomer' : '3D, même angle'; film(); vue3d();
+  const photos = etape === 0 || !per || occupe(), sp = aff.aspect === 'avatar', d = St()?.donnees?.();
+  q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode); q('z').classList.toggle('peint', !!peinture); entete();
+  if (photos) { q('pop').style.display = 'none'; q('pip').hidden = q('ou').hidden = true; q('f').hidden = false; grille(); film(); return; }
+  seg('mode', [['tete', 'Tête 3D'], ['splats', 'Splats']], sp ? 'splats' : 'tete', objet);
+  const V = VUES(), v = ['sur', 'rideau'].includes(aff.mode) ? 'm:' + aff.mode : 'a:' + aff.aspect, e = q('vues'); e.hidden = sp || !!peinture && false; e.innerHTML = V.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
+  const p = d?.vues.find(x => x.principale) || d?.vues[0], pp = per.photos.find(x => x.vue === p?.vue); q('pip').hidden = aff.mode !== 'seul' || !pp || !libre; if (pp) { const u = vignette(pp.chemin), i = q('pip').firstElementChild; if (i.getAttribute('src') !== u) i.src = u; }
+  q('f').hidden = aff.mode === 'seul'; q('ou').hidden = !peinture; if (peinture) outils();
+  q('leg').textContent = !libre ? 'Chargement de la 3D…' : sp ? (faits().length ? 'Splats ' + (faits().find(m => m.cle === splat)?.nom || '') : 'Pas encore de splats : crée-les dans le panneau') : aff.aspect === 'plat' ? 'Texture dépliée : molette pour zoomer' : aff.aspect === 'cmp' ? 'Comparaison de deux formes' : aff.mode === 'seul' ? (peinture ? 'Peins sur la tête, glisse à côté pour tourner' : etape === 1 ? 'Touche une zone, glisse pour tourner' : 'Glisse pour tourner, molette pour zoomer') : '3D, même angle'; film(); vue3d();
 }
+q('vues').onchange = e => { const [t, k] = e.target.value.split(':'), c = k === 'cmp' || aff.aspect === 'cmp'; if (t === 'm') { aff.mode = k; carte = null; if (aff.aspect === 'plat' || aff.aspect === 'cmp') aff.aspect = 'pbr'; } else { if (['sur', 'rideau'].includes(aff.mode)) aff.mode = 'seul'; aff.aspect = k; } if (c) { panneau(); if (k === 'cmp') q('g').scrollTop = 0; } scene(); };
+q('pip').onclick = () => { aff.mode = 'duo'; carte = null; if (libre) aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); scene(); };
+q('ph').addEventListener('click', () => { if (carte) { carte = null; panneau(); } aff.mode = 'seul'; scene(); });
 q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete', e.target.value); else D('c').style.clipPath = `inset(0 0 0 ${e.target.value * 100}%)`; };
 let angle = 35, force = 50, champ = 30;
 function lumiere() { const s = St().soleil, r = angle * Math.PI / 180; s.position.set(Math.sin(r) * 1.1, .6, Math.cos(r) * 1.1); s.intensity = 1.4 * force / 50; }
 q('aff').onclick = () => {
   const p = q('pop'); if (p.style.display === 'block') { p.style.display = 'none'; return; }
   p.innerHTML = '<h2>Couches</h2>' + [...(D('couches')?.querySelectorAll('label') || [])].map(l => { const e = l.querySelector('input'); return caseA(E(l.textContent.trim()), e.checked, v => { e.checked = v; e.onchange({ target: e }); panneau(); }); }).join('')
-    + '<h2>Lumière</h2>' + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + curs('Angle', angle, 35, v => { angle = v; lumiere(); }, -90, 90) + curs('Force', force, 50, v => { force = v; lumiere(); })
+    + '<h2>Lumière</h2>' + caseA('Contre-jour, ambiance sombre', !!St()?.ambiance?.(), v => { St().ambiance(v); }) + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + curs('Angle', angle, 35, v => { angle = v; lumiere(); }, -90, 90) + curs('Force', force, 50, v => { force = v; lumiere(); })
     + '<h2>Caméra (3D seule)</h2>' + curs('Champ', champ, 30, v => { champ = v; met('fov', v); }, 5, 90, 1, '°');
   p.style.display = 'block'; branche();
 };
@@ -120,10 +205,10 @@ addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', 
 const QUAL = { rapide: { peau: false, texture: '1024', sr_photos: false }, equilibre: { peau: true, texture: '2048', sr_photos: false }, max: { peau: true, texture: 'auto', sr_photos: true } };
 const qualite = () => Object.keys(QUAL).find(k => Object.entries(QUAL[k]).every(([a, b]) => opt[a] === b)) || 'perso';
 const modifs = () => Object.keys(opt).filter(k => JSON.stringify(opt[k]) !== JSON.stringify(opt0[k])).length + (per && signe(ph) !== ph0 ? 1 : 0);
-const demande = t => new Promise(ok => { const d = q('dq'); d.querySelector('p').textContent = t; let r = false; q('dqo').onclick = () => { r = true; d.close(); }; q('dqn').onclick = () => d.close(); d.onclose = () => ok(r); d.showModal(); });
+const demande = (t, oui = 'Recalculer', non = 'Garder l’actuel') => new Promise(ok => { const d = q('dq'); d.querySelector('p').textContent = t; q('dqo').textContent = oui; q('dqn').textContent = non; let r = false; q('dqo').onclick = () => { r = true; d.close(); }; q('dqn').onclick = () => d.close(); d.onclose = () => ok(r); d.showModal(); });
 const lance = essaie(async () => {
   const n = nom.trim(); if (!n) throw Error('Donne un nom à la personne.'); const j = { nom: n, photos: ph, options: opt }; let r = await poste('/api/generer', j);
-  if (r.existe) { if (!await demande(`Recalculer « ${n} » ? Le résultat actuel sera remplacé.`)) return; r = await poste('/api/generer', { ...j, remplacer: true }); }
+  if (r.existe) { if (!await demande(`Recalculer « ${n} » ? Une version de l’état actuel est gardée. Tes choix de forme et ta peinture sont repris.`)) return; if (libre && calqSale && St().calques.ouvert()) await ecritCalques(); r = await poste('/api/generer', { ...j, remplacer: true, ...(libre && qui === n ? { etat: ecran(), image: await mini() } : {}) }); }
   nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape); suivre();
 });
 const JALONS = [['Photos et focales', /FLAME|MediaPipe|focale|masques/], ['Forme du visage', /^GNM|forme|photo principale|contour|^nez|dos du nez|levres calees|Face Anything/], ['Couleur et peau', /projection|Intrinsic|assemblage|FreeUV|peau|texture|brillance/i], ['Yeux et cils', /cils|yeux|iris|visionneuse|corps/i], ['Cheveux en mèches', /cheveux en meches/], ['Contrôle', /controle des yeux|^fini/]];
@@ -142,13 +227,13 @@ async function suivre() {
   }
 }
 function journal() { const p = q('dj').querySelector('pre'); p.textContent = log.join('\n'); p.scrollTop = p.scrollHeight; }
-q('bj').onclick = essaie(async () => { q('dj').showModal(); if (log.length && tache.nom === nom) return journal(); const p = q('dj').querySelector('pre'); p.textContent = per ? await (await fetch('/api/journal/' + url(qui))).text() : 'Aucun calcul lancé.'; p.scrollTop = p.scrollHeight; });
+const ouvreJournal = essaie(async () => { q('dj').showModal(); if (log.length && tache.nom === nom) return journal(); const p = q('dj').querySelector('pre'); p.textContent = per ? await (await fetch('/api/journal/' + url(qui))).text() : 'Aucun calcul lancé.'; p.scrollTop = p.scrollHeight; });
 q('djf').onclick = () => q('dj').close();
 
 // --- panneaux
 function express() {
   const x = St()?.expr?.(); if (!libre || !x) return ''; const p = St().poids(), sel = x.morphs.find(m => m.groupe === 'photo' && p[m.nom])?.nom || '';
-  return `<details open><summary>Expression</summary>` + caseA('Suivre la photo affichée', expAuto, v => { expAuto = v; if (v) vue3d(); panneau(); }) + ctl(`<div class="o"><label for="#ID">Prendre celle de</label><select id="#ID"><option value="">aucune photo</option>${x.morphs.filter(m => m.groupe === 'photo').map(m => `<option ${m.nom === sel ? 'selected' : ''}>${E(m.nom)}</option>`).join('')}</select></div>`, e => e.onchange = () => { expAuto = false; met('exprPhoto', e.value); panneau(); })
+  return `<details><summary>Expression</summary>` + caseA('Suivre la photo affichée', expAuto, v => { expAuto = v; if (v) vue3d(); panneau(); }) + ctl(`<div class="o"><label for="#ID">Prendre celle de</label><select id="#ID"><option value="">aucune photo</option>${x.morphs.filter(m => m.groupe === 'photo').map(m => `<option ${m.nom === sel ? 'selected' : ''}>${E(m.nom)}</option>`).join('')}</select></div>`, e => e.onchange = () => { expAuto = false; met('exprPhoto', e.value); panneau(); })
     + x.morphs.filter(m => m.groupe !== 'photo' && m.groupe !== 'forme').map(m => curs(E(m.nom[0].toUpperCase() + m.nom.slice(1)), Math.round(100 * (p[m.nom] || 0)), 0, v => { expAuto = false; const i = [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === m.nom); i.value = v / 100; i.oninput(); })).join('')
     + bouton('Visage au repos', () => { expAuto = false; D('exprRaz').click(); panneau(); }) + '</details>';
 }
@@ -165,9 +250,72 @@ function iris() {
     + liste('Couleur', [['photo', 'Celle des photos'], ['iris', 'Celle de l’iris choisi']], yeux.couleur, v => changeYeux({ couleur: v })) + ctl(`<div class="o"><label for="#ID">Pupille</label><input type="range" id="#ID" min="20" max="60" value="${Math.round(yeux.pupille * 100)}"><output>${Math.round(yeux.pupille * 100)}%</output></div>`, e => { e.oninput = () => e.nextElementSibling.value = e.value + '%'; e.onchange = () => changeYeux({ pupille: e.value / 100 }); }) + '</details>';
 }
 q('g').addEventListener('click', e => { const b = e.target.closest('[data-iris]'); if (b) changeYeux({ iris: b.dataset.iris }); });
+const glissiere = n => [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === n);
+const ZM = [['crane', 'Crâne', 'zone crane'], ['front', 'Front', 'zone front'], ['yeux', 'Contour des yeux', 'zone yeux'], ['nez', 'Nez', 'zone nez'], ['pommettes', 'Pommettes', 'zone pommettes'], ['joues', 'Joues', 'zone joues'], ['levres', 'Lèvres', 'zone levres'], ['machoire', 'Mâchoire', 'zone machoire'], ['menton', 'Menton', 'zone menton']];
+const ZONES = ZM.map(([, t, n]) => [n, t]);
+function zones() {                       // une correction de forme par zone : 100 % = telle que calculee, 0 % = retiree
+  const M = libre && St()?.expr?.()?.morphs || [], L = ZONES.filter(([n]) => M.some(m => m.nom === n)); if (!L.length) return '<h2>Forme</h2>' + (libre && M.length ? '<p class="s">Pas de correction par zone sur cette tête : relance un calcul pour les avoir.</p>' : '');
+  return '<h2>Forme, zone par zone</h2>' + L.map(([n, t]) => { const i = glissiere(n); return curs(t, Math.round(100 * (1 + (St().poids()[n] || 0))), 100, v => { i.value = v / 100 - 1; i.oninput(); }, n === 'zone yeux' ? 50 : 0, 150, 5, '%'); }).join('')
+    + bouton('Tout remettre à 100 %', () => { for (const [n] of L) { const i = glissiere(n); i.value = 0; i.oninput(); } panneau(); }) + '<p class="s">100 % : correction calculée. 0 % : retirée (les yeux s’arrêtent à 50 %, sinon la paupière se décolle). Double-clic sur un curseur : retour à 100 %.</p>';
+}
+const NS = { calculee: 'Notre forme', brute: 'GNM sans correction', sapiens: 'Sapiens2', p3d: 'Pixel3DMM' };
+const pose1 = (n, v) => { const i = glissiere(n); if (i) { i.value = v; i.oninput(); } }, sourceDe = (z, n) => { const p = St().poids(); return p[`mix sapiens ${z}`] > 0 ? 'sapiens' : p[`mix p3d ${z}`] > 0 ? 'p3d' : n !== 'zone yeux' && p[n] === -1 ? 'brute' : 'calculee'; };
+function source(z, n, s, dose = 1) { pousse(); muet = true; try { source1(z, n, s, dose); } finally { muet = false; } }
+function source1(z, n, s, dose) { pose1('correction Sapiens2', 0); for (const k of ['sapiens', 'p3d']) pose1(`mix ${k} ${z}`, k === s ? dose : 0); if (s === 'brute') pose1(n, -1); else if ((St().poids()[n] || 0) === -1 || s !== 'calculee') pose1(n, 0); }
+const changeFondu = essaie(async mm => { const n = qui; avis('Fondu entre les zones en cours…'); await poste('/api/fondu/' + url(n), { mm }); if (qui !== n) return; per.fondu = mm; const v = aff.vue; if (await ouvre(n)) { aff.vue = v; vuePosee = ''; } avis('Fondu réglé.'); panneau(); scene(); });
+let enP3d = false;
+const faitP3d = essaie(async () => {
+  if (enP3d) return; enP3d = true; const n = qui; panneau(); avis('Pixel3DMM en cours, quelques minutes…');
+  try { const r = await poste('/api/pixel3dmm/' + url(n), {}); if (!r.ok) throw Error(r.texte); if (qui !== n) return; per.p3d = true; const v = aff.vue; if (await ouvre(n)) { aff.vue = v; vuePosee = ''; } avis('Pixel3DMM prêt : choisis-le zone par zone.'); } finally { enP3d = false; panneau(); scene(); }
+});
+let auto_ = null, enAuto = false, selon = 'deux';
+const reglerAuto = essaie(async () => {     // cherche source et dosage par zone ; seules les zones ou le gain tient sur une photo cachee changent
+  if (enAuto) return; enAuto = true; const n = qui; panneau(); avis('Je compare la tête aux photos…');
+  try { const r = await poste('/api/juge_auto/' + url(n), { selon }); if (qui !== n) return; auto_ = { nom: n, ...r }; per.juge_auto = r; if (Object.values(r.zones).some(b => b.raison === 'amélioré')) pousse(); muet = true;
+    try { for (const [z, b] of Object.entries(r.zones)) if (b.raison === 'amélioré') { const m = ZM.find(x => x[0] === z)[2]; source(z, m, b.source, b.dose); if (b.source === 'calculee') pose1(m, b.dose - 1); } } finally { muet = false; }
+    const k = Object.values(r.zones).filter(b => b.raison === 'amélioré').length; k ? avis(`C’est mieux : ${Object.entries(r.zones).filter(([, b]) => b.raison === 'amélioré').map(([z]) => ZM.find(x => x[0] === z)[1].toLowerCase()).join(', ')}.`, 'Annuler', annuler) : avis('Rien à changer : aucune autre forme n’est plus proche des photos de façon sûre.'); }
+  finally { enAuto = false; panneau(); }
+});
+const FN = { calculee: ['Calée sur les photos', 'Notre forme'], brute: ['Naturelle', 'GNM sans correction'], sapiens: ['D’après le relief', 'Sapiens2'], p3d: ['Autre modèle', 'Pixel3DMM'] };
+const jugement = () => auto_?.nom === qui ? auto_ : per?.juge_auto || null, conseil = z => { const b = jugement()?.zones[z]; return b?.raison === 'amélioré' ? b : null; };
+function etatZone(z, n) { const b = jugement()?.zones[z], c = conseil(z); if (c) return sourceDe(z, n) === c.source ? ['Bien calée', ''] : ['À améliorer', 'mo']; return !b || /une seule photo|non vue/.test(b.raison) ? ['Pas jugée', 'n'] : sourceDe(z, n) === 'calculee' ? ['Bien calée', ''] : ['Ton choix', 'n']; }
+const sourcesDe = (z, n) => { const M = St().expr().morphs, a = x => M.some(m => m.nom === x); return ['calculee', ...(a(n) && z !== 'yeux' ? ['brute'] : []), ...['sapiens', 'p3d'].filter(s => a(`mix ${s} ${z}`))]; };
+const v_ = x => x == null ? '–' : String(x).replace('.', ',');
+let vign = {}, vignDe = null, tourV = 0;
+async function vignettes() {               // dessinees une a une, apres le panneau ; gardees tant que la tete ne change pas
+  const moi = ++tourV, d = St()?.donnees?.(); if (!libre || !d) return; if (vignDe !== d) { vign = {}; vignDe = d; }
+  const pose = (c, i) => { if (!c.isConnected) return; c.width = i.width; c.height = i.height; c.getContext('2d').drawImage(i, 0, 0); c.dataset.ok = 1; };
+  for (const c of q('g').querySelectorAll('canvas[data-f],canvas[data-p]')) {
+    if (moi !== tourV || !libre) return; const { f, z, p } = c.dataset, k = f ? `${z}|${f}` : p;
+    try { if (!vign[k] || p === 'calques') { await attends(0); if (moi !== tourV || !c.isConnected) return; vign[k] = f ? St().zones.vignette(f, formePure(f), z) : { image: await St().vignettePeau(p, d.maps.minis?.[p] && '/api/vignette?chemin=' + url(d.maps.minis[p])) }; } } catch { continue; }
+    const r = vign[k]; if (!r?.image) continue; pose(c, r.image); const t = q('mm-' + f); if (f && t && f !== 'calculee' && sourceDe(z, ZM.find(x => x[0] === z)[2]) !== f) t.textContent = r.mm < .25 ? 'Presque pareille' : niv === 'expert' ? `${mmTxt(r.mm)} en moyenne` : 'Touche pour essayer';
+  }
+}
+const formePure = s => { const p = {}; for (const m of St().expr().morphs) if (m.groupe === 'forme') { const w = s === 'brute' && m.nom.startsWith('zone ') ? (m.nom === 'zone yeux' ? -.5 : -1) : m.nom.startsWith(`mix ${s} `) ? 1 : 0; if (w) p[m.nom] = w; } return p; };
+const jauge = (l, v, d, f, g, mi, ma, pas, u) => ctl(`<div class="cu"><label for="#ID">${l}</label><output>${v}${u}</output><input type="range" id="#ID" min="${mi}" max="${ma}" step="${pas}" value="${v}" title="Double-clic : valeur de départ"></div>`, e => { e.oninput = () => { pousse(g); e.previousElementSibling.value = e.value + u; muet = true; try { f(+e.value); } finally { muet = false; } }; e.ondblclick = () => { e.value = d; e.oninput(); }; });
+const niveaux = () => '<div class="seg niv">' + [['simple', 'Simple'], ['zone', 'Par zone'], ['expert', 'Expert']].map(([k, t]) => bouton(t, () => { niv = k; localStorage.setItem('atelier-niveau', k); if (k !== 'expert' && aff.aspect === 'aretes') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }, k === niv ? 'on' : '')).join('') + '</div>';
+const pretes = () => ph.filter(p => p.role.startsWith('Tête')).length;
+function visageSimple() {
+  const J = jugement(), S = J && Object.values(J.zones).some(b => /une seule photo/.test(b.raison));
+  return '<h1>Le visage ressemble-t-il ?</h1><p class="s">L’outil compare la tête aux photos et ne garde que ce qui la rapproche vraiment.</p>' + bouton(enAuto ? 'Je compare aux photos…' : 'Améliorer automatiquement<small>environ 20 s</small>', reglerAuto, 'p', enAuto || !libre || !tache.fini) + (S ? '<p class="s" style="margin-top:12px">Une seule photo est assez de face pour juger. Ajoute une deuxième vue presque de face pour aller plus loin.</p>' : '')
+    + '<h2>Zone par zone</h2>' + ZM.map(([z, t, n]) => { const [a, c] = etatZone(z, n); return bouton(`<span>${t}</span><span class="et ${c}">${a}</span>`, () => { zone = z; niv = 'zone'; localStorage.setItem('atelier-niveau', niv); q('g').scrollTop = 0; panneau(); scene(); }, 'li'); }).join('');
+}
+function visageZone() {
+  const [z, t, n] = ZM.find(x => x[0] === zone), S = sourcesDe(z, n), s = sourceDe(z, n), p = St().poids(), [a, c] = etatZone(z, n), cs = conseil(z), b = jugement()?.zones[z], k = `mix ${s} ${z}`, x = niv === 'expert';
+  return `<div class="ti"><h1>${t}</h1><span class="et ${c}">${a}</span></div><p class="s">Touche une autre zone sur la tête, ou choisis-la ici.</p><div class="pu">` + ZM.map(([z2, t2, n2]) => bouton(t2, () => { zone = z2; panneau(); scene(); }, (z2 === z ? 'on' : '') + (sourceDe(z2, n2) !== 'calculee' || (p[n2] || 0) ? ' mo' : ''))).join('') + '</div>'
+    + '<h2>Choisis la forme</h2><p class="s"><span class="pt" style="background:#ff8a1e"></span>dépasse <span class="pt" style="background:#2f8fff;margin-left:8px"></span>rentre, par rapport à la forme de départ</p><div class="vi">' + S.map(f => bouton(`<canvas data-f="${f}" data-z="${z}"></canvas>${cs?.source === f ? '<span class="tag">Conseillé</span>' : ''}<b>${FN[f][x ? 1 : 0]}</b><small id="mm-${f}">${s === f ? 'Affichée' : f === 'calculee' ? 'Forme de départ' : 'Touche pour essayer'}</small>`, () => { if (f === s) return; source(z, n, f, cs?.source === f ? cs.dose : 1); avis(`${t} : ${FN[f][x ? 1 : 0].toLowerCase()}.`, 'Annuler', annuler); panneau(); }, f === s ? 'on' : '')).join('')
+    + (per.p3d ? '' : bouton(`<span class="pls">+</span><b>${FN.p3d[x ? 1 : 0]}</b><small>${enP3d ? 'En cours…' : 'À calculer, environ 1 min'}</small>`, faitP3d, '', enP3d || !tache.fini)) + '</div>'
+    + (s === 'sapiens' || s === 'p3d' ? jauge('Intensité', Math.round(100 * (p[k] || 0)), 100, v => pose1(k, v / 100), 'dose' + z, 5, 100, 5, ' %') : s === 'calculee' && St().expr().morphs.some(m => m.nom === n) ? jauge('Intensité de la correction', Math.round(100 * (1 + (p[n] || 0))), 100, v => pose1(n, v / 100 - 1), 'dose' + z, z === 'yeux' ? 50 : 5, 150, 5, ' %') : '')
+    + (z === 'yeux' ? '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + CC('cornee', 'Reflet de l’œil') + CC('bord interne', 'Bord humide des paupières') + iris() : '')
+    + (x && b ? `<p class="s" style="margin-top:10px">Juge : ${E(b.raison)}. Écart ${b.avant.map(v_).join(' et ')} %${b.raison === 'amélioré' ? `, puis ${b.apres.map(v_).join(' et ')} %` : ''} (face-alignment et MediaPipe, en part de l’écart entre les yeux).</p>` : '');
+}
+function visageExpert() {
+  return '<h2>Réglages communs</h2>' + ctl(`<div class="cu"><label for="#ID">Fondu entre les zones</label><output>${per.fondu} mm</output><input type="range" id="#ID" min="2" max="40" value="${per.fondu}" title="Recalculé quand tu lâches le curseur"></div>`, e => { e.oninput = () => e.previousElementSibling.value = e.value + ' mm'; e.onchange = () => changeFondu(+e.value); })
+    + liste('Juges suivis', [['deux', 'Les deux (sûr)'], ['face-alignment', 'face-alignment'], ['mediapipe', 'MediaPipe']], selon, x => { selon = x; }) + bouton(enAuto ? 'Je compare aux photos…' : 'Améliorer automatiquement', reglerAuto, 'w', enAuto || !tache.fini) + bouton('Notre forme partout', () => { pousse(); muet = true; try { for (const [z, , n] of ZM) { source1(z, n, 'calculee', 1); pose1(n, 0); } } finally { muet = false; } panneau(); });
+}
 function sapiens() {                     // forme GNM corrigee par Sapiens2, a doser ; part dans l'export comme le reste
-  const m = libre && St()?.expr?.()?.morphs.find(m => m.groupe === 'forme'); if (!m) return ''; const i = [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === m.nom);
-  return '<h2>Forme</h2>' + curs('Correction Sapiens2', Math.round(100 * (St().poids()[m.nom] || 0)), 0, v => { i.value = v / 100; i.oninput(); }, 0, 100, 5, '%') + '<p class="s">0 % : forme GNM seule. Le réglage est gardé et part dans l’export.</p>';
+  const m = libre && St()?.expr?.()?.morphs.find(m => m.nom === 'correction Sapiens2'); if (!m) return zones(); const i = glissiere(m.nom);
+  return zones() + curs('Correction Sapiens2', Math.round(100 * (St().poids()[m.nom] || 0)), 0, v => { i.value = v / 100; i.oninput(); }, 0, 100, 5, '%') + '<p class="s">0 % : sans Sapiens2. Les réglages de forme sont gardés et partent dans l’export. La texture suit la peau, elle n’est pas recalculée.</p>';
 }
 let juge = null;                         // dernier resultat du juge independant (face-alignment)
 function juger() {
@@ -175,7 +323,7 @@ function juger() {
   const I = juge ? Object.entries(juge.images).map(([v, u], i) => bouton('Photo ' + (i + 1), () => { carte = { url: u + '?' + Date.now(), nom: 'Juge : photo en vert, 3D en magenta' }; aff.mode = 'duo'; scene(); })).join('') : '';
   const Rl = juge?.reliefs ? Object.entries(juge.reliefs).map(([v, u], i) => bouton('Relief ' + (i + 1), () => { carte = { url: u + '?' + Date.now(), nom: 'Sapiens2 : rouge = la 3D sort, bleu = elle rentre (±4 mm)' }; aff.mode = 'duo'; scene(); })).join('') : '';
   const m = juge?.menton_applique_mm ?? 0;
-  return '<h2>Juge</h2>' + bouton(juge ? 'Relancer le juge' : 'Lancer le juge (face-alignment)', essaie(async () => { avis('Juge en cours…'); juge = await poste('/api/juge/' + url(qui), {}); avis('Juge fini : écarts par zone ci-dessous.'); const u = Object.values(juge.images)[0]; if (u) { carte = { url: u + '?' + Date.now(), nom: 'Juge : photo en vert, 3D en magenta' }; aff.mode = 'duo'; } panneau(); scene(); }))
+  return '<h2>Juge, photo par photo</h2>' + bouton(juge ? 'Relancer le juge' : 'Lancer le juge (face-alignment)', essaie(async () => { avis('Juge en cours…'); juge = await poste('/api/juge/' + url(qui), { expression: { ...St().poids() } }); avis('Juge fini : écarts par zone ci-dessous.'); const u = Object.values(juge.images)[0]; if (u) { carte = { url: u + '?' + Date.now(), nom: 'Juge : photo en vert, 3D en magenta' }; aff.mode = 'duo'; } panneau(); scene(); }))
     + (juge ? `<table class="s"><tr><th>Zone</th><th>Écart</th><th>Accord</th><th>Corrigeable</th></tr>${Z}</table><p class="s">Écart en part de l’écart entre les yeux ; + = plus bas sur la photo que sur la 3D.</p>` + I + Rl + '<p class="s">Relief : écart à Sapiens2 après alignement ; indique où regarder, ne mesure pas.</p>'
       + curs('Menton (mm)', m, juge.menton_applique_mm ?? 0, v => { clearTimeout(juge.t); juge.t = setTimeout(essaie(async () => { avis('Menton : ' + v + ' mm…'); const r = await poste('/api/menton/' + url(qui), { mm: +v }); avis(r.texte); juge.menton_applique_mm = +v; await choisir(qui); }), 700); }, -6, 6, .25, ' mm')
       + '<p class="s">Valeur de départ : celle que le juge a validée (photo cachée). La texture suit au prochain calcul.</p>' : '');
@@ -190,13 +338,62 @@ function maps() {
   return '<div class="m">' + bouton('<span class="vide">Photo</span>Photo', () => { carte = null; panneau(); scene(); }, carte ? '' : 'on') + [['albedo', 'Albedo'], ['roughness', 'Rugosité'], ['sss', 'SSS'], ['specular', 'Reflets'], ['normal', 'Relief']].map(([k, t]) => {
     const f = L.find(x => x.nom === k + '.png'); return f ? bouton(`<img src="${E(f.url)}" alt="">${t}`, () => { carte = { url: f.url, nom: t + ', ' + f.info, k }; aff.mode = 'duo'; panneau(); scene(); }, carte?.k === k ? 'on' : '') : ''; }).join('') + '</div>';
 }
+let enTexture = false;
+const assure = async v => {               // calcule la texture d'une methode si elle manque ; rend son adresse
+  const c = (St().donnees().maps.choix || []).find(x => x.cle === v); if (!c || c.url) return c?.url; if (enTexture) throw Error('Une texture est déjà en cours.');
+  enTexture = true; const n = qui; avis('Texture « ' + c.nom + ' » en cours, une dizaine de secondes…'); try { const r = await poste('/api/texture/' + url(n), { methode: v }); if (!r.ok) throw Error(r.texte); if (qui !== n) throw Error('Texture prête.'); c.url = `/tetes/${url(n)}/textures/choix/${v}.png?${Date.now()}`; avis('Texture prête.'); return c.url; } finally { enTexture = false; }
+};
+const branchePeinture = () => { const C = St().calques; C.finTrait(() => { gardeCalques(); panneau(); }); C.avant(() => { if (saute) saute = false; else pousse(); }); C.avantTrait(preTrait); };
+async function posePeau(v) {               // sans historique
+  if (v === 'calques') { for (const c of St().donnees().maps.calques?.calques || []) await assure(c.src); await St().ouvreCalques(); branchePeinture(); if (St().donnees().maps.calques?.a_refaire) { St().donnees().maps.calques.a_refaire = false; gardeCalques(); } return; }
+  if (St().calques.pinceau.outil) St().calques.outil(''); const c = (St().donnees().maps.choix || []).find(x => x.cle === v); if (c) { const u = await assure(v); St().donnees().maps.minis[v] ||= c.chemin; return St().peau(v, { ...c, url: u }); } await St().peau(v);
+}
+const choixPeau = essaie(async v => { if (v === St().quellePeau()) return; const m = memo(); await posePeau(v); if (!muet) { H.push(m); R_ = []; if (H.length > 60) H.shift(); dernierGeste = ''; menage(); } panneau(); scene(); });
+// --- peindre : la texture choisie apparait sous le pinceau ; un calque par texture, cree au premier trait
+let sousPinceau = null, saute = false;      // saute : le calque tout neuf et son premier trait s'annulent ensemble
+function preTrait() {
+  const C = St().calques; if (C.pinceau.outil === 'effacer') return C.liste().length > 0; const L = C.liste(), a = L[C.actif()]; if (a?.src === peinture && !C.estPlein()) return true; const i = L.findLastIndex((c, j) => c.src === peinture && !C.estPlein(j)); if (i >= 0) { C.actif(i); return true; }
+  if (!sousPinceau || sousPinceau.cle !== peinture) { avis('La texture arrive, repasse le pinceau dans un instant.'); return false; } pousse(); muet = true; try { C.ajouter(sousPinceau, { mode: 'normal' }); C.masque('rien'); } finally { muet = false; } saute = true; return true;
+}
+const aPeindre = essaie(async v => { peinture = v; const L = St().calques.liste(), i = L.findLastIndex((c, j) => c.src === v && !St().calques.estPlein(j)); if (i >= 0) St().calques.actif(i); panneau(); sousPinceau = await St().texDe(v, await assure(v)); if (peinture === v) panneau(); });
+const debutPeinture = essaie(async () => {
+  const v = St().quellePeau(), base = v !== 'calques' && v !== 'albedo' && v !== 'unie' ? v : null, m = memo(); await posePeau('calques'); const C = St().calques;
+  muet = true; try { if (base && !C.liste().some(c => c.src === base)) { C.ajouter(await St().texDe(base, await assure(base)), { mode: 'normal' }); gardeCalques(); } } finally { muet = false; } if (v !== 'calques') { H.push(m); R_ = []; }
+  if (aff.aspect !== 'plat') { aff.aspect = 'pbr'; aff.mode = 'seul'; } carte = null; C.outil('peindre'); q('app').classList.add('replie'); q('g').scrollTop = 0; peinture = base === 'photo' ? 'brute' : 'photo'; scene(); await aPeindre(peinture);
+});
+const finPeinture = essaie(async () => { if (!peinture) return; peinture = null; St().calques.outil(''); St().calques.voir(false); St().calques.pinceau.vu = false; if (aff.aspect === 'plat') aff.aspect = 'pbr'; q('app').classList.remove('replie'); panneau(); scene(); await ecritCalques(); if (!St().calques.liste().length) await posePeau('albedo'); panneau(); });
+function outils() {
+  const C = St().calques, P = C.pinceau, o = (k, t, d) => bouton(`<svg viewBox="0 0 24 24"><path d="${d}"/></svg>${t}`, () => { C.outil(k); outils(); }, 'ou' + (P.outil === k ? ' on' : '')), g = (l, k, a, b) => ctl(`<label for="#ID">${l}<input type="range" id="#ID" min="${a}" max="${b}" value="${P[k]}"></label>`, e => e.oninput = () => P[k] = +e.value);
+  q('ou').innerHTML = o('peindre', 'Pinceau', 'M20 4 10 14m-2 0c-3 0-3 4-5 6 4 0 7-1 7-4') + o('effacer', 'Gomme', 'm4 15 9-10 7 6-8 9H7zM9 20h11') + g('Taille', 'taille', 2, 60) + g('Douceur', 'doux', 0, 100) + bouton('Terminé', finPeinture, 'p'); branche();
+}
+// --- calques : la texture normale dessous, puis une texture par calque
+let minCalq, calqSale = false; const NOMS_T = () => Object.fromEntries([['albedo', 'Notre albédo'], ['photo', 'Photo principale'], ...(St().donnees().maps.choix || []).map(c => [c.cle, c.nom])]);
+async function ecritCalques() { clearTimeout(minCalq); calqSale = false; await poste('/api/calques/' + url(qui), St().calques.exporte()); if (q('ec')) q('ec').textContent = 'Mélange enregistré.'; }
+function gardeCalques() { calqSale = true; clearTimeout(minCalq); if (q('ec')) q('ec').textContent = 'Enregistrement…'; const n = qui; minCalq = setTimeout(essaie(async () => { if (qui === n && libre && St().calques.ouvert()) await ecritCalques(); }), 1500); }
+const ajouteCalque = async (v = 'photo') => { const s = await St().texDe(v, await assure(v)); if (!s) throw Error('Cette texture n’existe pas pour cette tête.'); St().calques.ajouter(s, { mode: v === 'photo' ? 'detail' : 'normal' }); gardeCalques(); };
+function peintre() {                     // panneau du mode peinture
+  const C = St().calques, L = C.liste(), a = C.actif(), T_ = NOMS_T(), P = C.pinceau, c = L[a], fait = f => (...x) => { f(...x); gardeCalques(); }, re = f => fait((...x) => { f(...x); setTimeout(panneau); }), prep = f => () => { if (preTrait()) { muet = false; f(); gardeCalques(); setTimeout(panneau); } };
+  return '<h1>Peindre la peau</h1><p class="s">Passe le pinceau sur la tête : la texture choisie apparaît dessous.</p><h2>Texture à peindre</h2><div class="pu">' + Object.keys(T_).map(k => bouton(E(PN[k]?.[0] || T_[k]), () => aPeindre(k), k === peinture ? 'on' : '', enTexture)).join('') + '</div><h2>Remplir une zone d’un coup</h2><div class="pu">' + (St().expr()?.zones ? ZM.map(([z, t]) => bouton(t, prep(() => C.zone(z)), c?.src === peinture && C.aZone(z) ? 'on' : '')).join('') : '') + '</div>' + jauge('Fondu des zones', P.fondu, 12, fait(v => C.fondu(v)), 'fonduC', 0, 40, 1, ' mm')
+    + '<h2>Calques</h2>' + (L.length ? L.map((x, i) => `<div class="kq ${i === a ? 'on' : ''}">` + bouton(`<canvas data-p="${x.src}"></canvas><span>${E(PN[x.src]?.[0] || T_[x.src])}<small>${x.mode === 'normal' ? '' : C.MODES[x.mode] + ', '}${x.op} %${x.vu ? '' : ', caché'}</small></span>`, () => { C.actif(i); peinture = x.src; aPeindre(x.src); }, 'nu') + bouton(x.vu ? 'Cacher' : 'Montrer', re(() => C.regle(i, { vu: !x.vu })), '') + '</div>').reverse().join('') : '<p class="s">Aucun pour l’instant : le premier coup de pinceau en crée un.</p>')
+    + (c ? jauge('Opacité du calque', c.op, 100, fait(v => C.regle(a, { op: v })), 'op' + c.id, 0, 100, 5, ' %') + liste('Mélange', Object.entries(C.MODES), c.mode, re(v => C.regle(a, { mode: v }))) + (['detail', 'couleur'].includes(c.mode) ? jauge('Taille du détail', C.detail(), 6, fait(v => C.detail(v)), 'det', 1, 40, 1, '') : '') + '<div class="lg">' + bouton('Monter', re(() => C.bouger(a, 1)), 'w', a === L.length - 1) + bouton('Descendre', re(() => C.bouger(a, -1)), 'w', !a) + bouton('Retirer', re(() => C.retirer(a))) + '</div><div class="lg">' + [['tout', 'Tout couvrir'], ['rien', 'Vider'], ['inverser', 'Inverser']].map(([k, t]) => bouton(t, re(() => C.masque(k)))).join('') + '</div>' : '')
+    + caseA('Montrer le masque en orange', !!P.vu, v => { P.vu = v; C.voir(v); }) + caseA('Peindre aussi de l’autre côté', P.miroir, v => P.miroir = v) + '<p class="s" id="ec"></p>';
+}
+const PN = { albedo: ['Peau sans ombres', 'À garder pour rééclairer', 'Notre albédo'], photo: ['Photo directe', 'Avec ses ombres', 'Photo principale'], brute: ['Sans retouches', 'Grain d’origine', 'Albédo brut'], photos: ['Toutes les photos', 'Ombres mélangées', 'Toutes les photos'], freeuv: ['Redessinée', 'Régulière, en partie inventée', 'FreeUV'], avatar: ['Lissée', 'Perd des taches de rousseur', 'Depuis l’avatar'], calques: ['Ma peinture', 'Tes calques', 'Mélange de calques'], unie: ['Unie', 'Pour juger la forme', 'Sans texture'] };
+function peau() {
+  if (peinture) return peintre(); const v = St()?.quellePeau?.() || 'albedo', M = St()?.donnees?.()?.maps || {}, x = niv === 'expert', C = M.choix || [], L = ['albedo', ...(M.photo ? ['photo'] : []), ...C.map(c => c.cle), ...(St().calques.liste().length || M.calques ? ['calques'] : []), ...(x ? ['unie'] : [])], ok = k => k === 'calques' ? St().calques.ouvert() : k === 'unie' ? false : M.minis?.[k];
+  return `<h1>La peau</h1><p class="s">Choisis la base${niv === 'simple' ? '.' : ', puis peins là où une autre te plaît mieux.'}</p><div class="vi">` + L.filter(k => niv !== 'simple' || !['photos', 'avatar'].includes(k)).map(k => { const f = C.find(c => c.cle === k), faire = f && !f.url; return bouton((ok(k) ? `<canvas data-p="${k}"></canvas>` : `<span class="pls">${faire ? '+' : ''}</span>`) + (k === 'albedo' ? '<span class="tag">Conseillé</span>' : '') + `<b>${PN[k][x ? 2 : 0]}</b><small>${faire ? 'À calculer, environ 10 s' : v === k ? 'Affichée' : PN[k][1]}</small>`, () => choixPeau(k), v === k ? 'on' : '', enTexture); }).join('') + '</div>'
+    + '<h2>Teint</h2>' + [['rougeur', 'Rougeur', -100], ['bronzage', 'Bronzage', -100], ['duvet', 'Duvet', 0], ['mouille', 'Peau mouillée', 0], ['sueur', 'Sueur', 0], ['grain', 'Grain de peau', 0]].map(([k, l, m]) => jauge(l, Math.round(St().teint()[k] * 100), k === 'grain' ? 50 : 0, w => St().teint({ [k]: w / 100 }), 'teint' + k, m, 100, 5, '')).join('') + '<p class="s">Rougeur et bronzage changent aussi le corps et partent dans l’export. Duvet, eau et sueur : à l’écran seulement. Pour bien les voir : Affichage, puis Contre-jour.</p>'
+    + '<h2>Poils</h2>' + (St().aPoils?.() ? [['visage', 'Visage'], ['bras', 'Bras et cou'], ['jambes', 'Jambes']].map(([k, l]) => jauge(l, Math.round(St().poils()[k] * 100), k === 'jambes' ? 15 : 50, w => St().poils({ [k]: w / 100 }), 'poils' + k, 0, 100, 5, '')).join('') + '<p class="s">De vrais poils, à la couleur des cheveux. L’export Unreal les donne en Groom.</p>' : '<p class="s">Les poils arrivent…</p>')
+    + (x ? '<h2>Maps utilisées</h2>' + [['normal', 'Relief (normal)'], ['roughness', 'Rugosité'], ['specular', 'Reflets'], ['sss', 'Diffusion sous la peau']].map(([k, t]) => caseA(t, St()?.maps?.(k), e => { pousse(); St().maps(k, e); })).join('') + '<p class="s">La texture et les maps cochées partent dans l’export. Touche une map pour la voir en grand.</p>' + maps() + '<h2>Aperçu immédiat</h2>' + [['brut', 'Rugosité'], ['spec', 'Reflets'], ['sss', 'SSS'], ['relief', 'Relief de peau']].map(([k, l]) => curs(l, mat[k], 50, v => { mat[k] = v; St().matiere({ [k]: v / 50 }); pied(); })).join('') + '<p class="s">Pour juger à l’écran : ces quatre curseurs ne changent pas les fichiers.</p>' : '');
+}
 const surMesure = { f: ['glb'], u: 'm', e: 1 };
-const EXPORTS = { Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
+const EXPORTS = { 'Splats': ['Nuage de points affiché, PLY et SPLAT', { f: ['splats_ply', 'splat'], u: 'm' }], Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
 function liens(L) { const f = q('fi'); if (f) f.innerHTML = L.length ? '<h2>Fichiers, clique pour télécharger</h2>' + L.map(x => `<a href="${E(x.url)}" download="${E(x.nom)}">${E(x.nom)} (${x.mo} Mo)</a>`).join('') : ''; }
 const exporte = essaie(async () => {
-  avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui)); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
+  if (St().quellePeau() === 'calques') await ecritCalques();
+  avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().peau(), expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w > 0)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), poils: St().poils(), splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal
@@ -241,61 +438,68 @@ const PANNEAUX = [
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
     + ctl('<div class="z" id="#ID">Déposer des photos<br>ou cliquer pour choisir</div>', depose)
     + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); })
-    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps')
+    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps') + O('avatar_photo', 'Tête en splats (FlexAvatar)')
     + plus(OL('couleur_photos', 'Couleur des photos', [['non', 'Inchangée'], ['peau', 'Peau harmonisée'], ['hvd', 'Blanc auto'], ['hvd+peau', 'Blanc auto + peau']])
       + ctl(`<p class="s" style="margin:12px 0 4px">Chemins sur le disque, un par ligne</p><textarea id="#ID" rows="3" aria-label="Chemins de photos">${E(chemins)}</textarea>`, e => e.oninput = () => chemins = e.value)
       + bouton('Ajouter ces chemins', essaie(async () => { const L = await poste('/api/chemins', { texte: chemins }); chemins = ''; range(L); }))
       + '<p class="s" style="margin-top:12px">Focale : écris « auto », « exif » ou un nombre de pixels sous chaque photo.</p>'),
-  () => '<h1>Visage</h1><p class="s">Ressemble-t-il à la photo ?</p>' + sapiens() + '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + CC('cornee', 'Reflet de l’œil') + CC('bord interne', 'Bord humide des paupières') + iris()
-    + express()
-    + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
-    + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet')) + verifier(),
-  () => '<h1>Peau</h1><p class="s">Clique une map pour la voir à la place de la photo.</p>' + maps() + '<h2>Couleur de la peau</h2>' + liste('Texture', [['albedo', 'Albédo (sans la lumière)'], ['photo', 'Photo directe'], ['unie', 'Unie, sans texture']], St()?.peau?.() || 'albedo', v => { St().peau(v); panneau(); }) + `<p class="s">${{ albedo: 'Les photos, débarrassées de leur lumière. À garder pour éclairer la tête ailleurs.', photo: 'La photo telle quelle, ombres et reflets compris. Rien n’est rajouté dessus.', unie: 'GNM ne fournit pas de texture de peau : teint moyen, pour juger la forme.' }[St()?.peau?.() || 'albedo']} Part aussi dans l’export.</p>` + '<h2>Aperçu immédiat</h2>' + [['brut', 'Rugosité'], ['spec', 'Reflets'], ['sss', 'SSS'], ['relief', 'Relief de peau']].map(([k, l]) => curs(l, mat[k], 50, v => { mat[k] = v; St().matiere({ [k]: v / 50 }); pied(); })).join('')
-    + '<p class="s">Pour juger à l’écran : ces quatre curseurs ne changent pas les fichiers.</p>'
-    + calcul(OL('texture', 'Texture', [['1024', '1K'], ['2048', '2K'], ['4096', '4K'], ['8192', '8K'], ['16384', '16K'], ['auto', 'Auto']]) + O('peau', 'Peau détaillée') + O('sr_photos', 'Super-résolution') + OC('temperature', 'Température', 6500, 3000, 10000, 100) + OC('saturation', 'Saturation', 1, 0, 2, .05) + OC('exposition', 'Exposition', 0, -2, 2, .1))
-    + plus(OC('teinte', 'Teinte', 0, -100, 100, 5) + OC('gamma', 'Gamma', 1, .5, 2, .05) + OC('dominante', 'Dominante', 0, 0, 1, .05) + curs('Kandinsky', opt.kandinsky, 0, v => { opt.kandinsky = v; pied(); }, 0, 1, .05) + O('freeuv', 'Compléter les zones non vues')),
+  () => { if (!libre) return '<h1>Visage</h1><p class="s">Chargement de la 3D…</p>'; const M = St().expr()?.morphs.some(m => m.nom.startsWith('mix ')); if (!M) return '<h1>Visage</h1>' + sapiens() + '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + iris() + express() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
+    + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet'));
+    return niveaux() + comparaison() + (niv === 'simple' ? visageSimple() : visageZone() + (niv === 'expert' ? visageExpert() : '') + express() + (niv === 'expert' ? verifier() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
+    + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet')) : '')); },
+  () => !libre ? '<h1>La peau</h1><p class="s">Chargement de la 3D…</p>' : peinture ? peintre() : niveaux() + peau() + (niv === 'expert' ? calcul(OL('texture', 'Texture', [['1024', '1K'], ['2048', '2K'], ['4096', '4K'], ['8192', '8K'], ['16384', '16K'], ['auto', 'Auto']]) + O('peau', 'Peau détaillée') + O('sr_photos', 'Super-résolution') + OC('temperature', 'Température', 6500, 3000, 10000, 100) + OC('saturation', 'Saturation', 1, 0, 2, .05) + OC('exposition', 'Exposition', 0, -2, 2, .1))
+    + plus(OC('teinte', 'Teinte', 0, -100, 100, 5) + OC('gamma', 'Gamma', 1, .5, 2, .05) + OC('dominante', 'Dominante', 0, 0, 1, .05) + curs('Kandinsky', opt.kandinsky, 0, v => { opt.kandinsky = v; pied(); }, 0, 1, .05) + O('freeuv', 'Compléter les zones non vues')) : ''),
   () => cheveux(),
   () => '<h1>Corps</h1><p class="s">À partir des photos marquées « Corps ».</p>' + (per?.corps ? bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); }) : '<p>Pas encore de corps pour cette personne.</p>')
-    + calcul(O('corps', 'Fabriquer le corps')) + '<p class="s" style="margin-top:14px">Proportions approximatives. Sous les habits, une sous-couche grise unie.</p>',
-  () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
+    + calcul(O('corps', 'Fabriquer le corps') + O('corps_echelle', 'Taille du corps calée sur les photos')) + '<p class="s" style="margin-top:14px">Proportions approximatives. Sous les habits, une sous-couche grise unie.</p>',
+  () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Splats' || faits().length).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
     + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>'];
 function pied() {
-  const n = modifs(), ici = occupe(), occ = !tache.fini; let h;
+  const n = modifs(), ici = occupe(), occ = !tache.fini; let h; entete();
+  if (per && !ici && etape && aff.aspect === 'avatar') { const m = faits().find(m => m.cle === splat); q('a').innerHTML = m ? bouton('Exporter les splats ' + m.nom, essaie(async () => { choixExp = 'Splats'; try { await exporte(); } finally { choixExp = 'Blender'; } }), 'p', !libre) : ''; branche(); return; }
+  if (peinture) { q('a').innerHTML = ''; return; }
   if (ici) h = 'Tu peux regarder une autre personne pendant le calcul.' + bouton('Arrêter', essaie(() => poste('/api/arreter')));
   else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, 'p', !t || occ); }
-  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> tête${mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
+  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Splats' ? 'splats ' + (faits().find(m => m.cle === splat)?.nom || '') + ', sans maillage' : 'tête'}${choixExp === 'Splats' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Splats' ? 'Exporter les splats' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
   else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton('Recalculer', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
-    : '<b>À jour.</b> Aucun calcul en attente.' + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');
-  q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
+    : (etape === 2 && niv !== 'simple' ? bouton('Peindre sur la tête', debutPeinture, 'p', !libre || enTexture) : '<b>À jour.</b> Aucun calcul en attente.') + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');
+  q('a').classList.toggle('calme', !!per && !ici && !n && ![2, 5].includes(etape) && !occ); q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
 }
 function panneau() {
   const g = q('g'), y = g.scrollTop, ici = occupe();
-  q('nav').innerHTML = ETAPES.map((x, j) => `<button data-j="${j}" ${j && (!per || ici) ? 'disabled' : ''} class="${j === etape ? 'on' : ''}">${j + 1}. ${x}</button>`).join(''); q('nav').onclick = e => { const j = e.target.dataset.j; if (j != null) va(+j); };
+  q('nav').innerHTML = ETAPES.map((x, j) => `<button data-j="${j}" ${j && (!per || ici) ? 'disabled' : ''} class="${j === etape && (aff.aspect !== 'avatar' || !etape) ? 'on' : ''}" ${j === etape ? 'aria-current="step"' : ''}>${x}</button>`).join(''); q('nav').onclick = e => { const j = e.target.dataset.j; if (j != null) va(+j); };
   if (ici) {
     const r = rang(), s = tache.secondes || 0;
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. Compte 10 à 20 minutes, cheveux compris.</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / JALONS.length)}%"></div></div><ol>${JALONS.map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    g.innerHTML = PANNEAUX[etape](); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape](); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
-  pied(); g.scrollTop = y;
+  if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }
+  legende(); pied(); g.scrollTop = y; if (!ici && libre) vignettes();
 }
 function va(j) {
-  if (j === 5) aff.mode = 'seul'; else if (j && j < 4 && aff.mode === 'seul') aff.mode = 'duo'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
+  if (peinture) finPeinture(); if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('app').classList.remove('replie'); q('avis').hidden = true; if (j === 5) aff.mode = 'seul'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
+  if (j !== 1 && aff.aspect === 'cmp') aff.aspect = 'pbr';
+  if (j !== 2) { if (aff.aspect === 'plat') aff.aspect = 'pbr'; if (libre && St().calques.pinceau.outil) St().calques.outil(''); }
   etape = j; q('g').scrollTop = 0; history.replaceState(null, '', `#${url(qui)}/${j + 1}`); panneau(); scene();
 }
 async function personnes() { const L = await api('/api/personnes'); q('qui').innerHTML = `<option value="${NEUF}">Nouvelle personne</option>` + L.map(n => `<option>${E(n)}</option>`).join(''); q('qui').value = L.includes(qui) ? qui : NEUF; return L; }
+function brancheTete() {                   // a refaire a chaque ouverture de la 3D
+  St().zones?.regle({ choix: z => { zone = z; q('app').classList.remove('replie'); q('g').scrollTop = 0; panneau(); scene(); }, passe: (z, x, y) => { const b = q('bulle'); b.hidden = !z; if (!z) return; const f = q('s3').getBoundingClientRect(), m = q('z').getBoundingClientRect(); b.textContent = ZM.find(k => k[0] === z)[1]; b.style.left = f.left - m.left + x + 'px'; b.style.top = f.top - m.top + y + 'px'; } });
+}
 async function choisir(n) {
-  qui = n; q('qui').value = n; carte = null; mat = { ...MAT0 }; aff = { mode: 'duo', aspect: 'pbr', vue: 0 }; vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
+  qui = n; q('qui').value = n; carte = null; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'seul', aspect: 'pbr', vue: 0 }; H = []; R_ = []; peinture = null; auto_ = null; q('tir').hidden = true; q('app').classList.remove('replie'); vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
   if (n === NEUF) { per = null; nom = !tache.fini ? tache.nom : ''; ph = []; opt = structuredClone(defaut); opt0 = structuredClone(defaut); libre = false; essaiOuvre++; q('s3').src = 'about:blank'; va(0); return; }
   const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per = p; nom = n; ph = structuredClone(p.photos); opt = structuredClone(p.options); opt0 = structuredClone(p.options); ph0 = signe(ph); va(etape);
   if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { avis('La vue 3D ne répond pas.'); return; }
-  aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); panneau(); scene();
+  aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); brancheTete(); panneau(); scene();
 }
 q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF) etape = 1; return choisir(e.target.value); });
 const defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
 tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(5, Math.max(0, (+h[1] || 2) - 1));
 if (!tache.fini) suivre();
-window.atelier = { etat: () => ({ qui, nom, etape, aff, libre, opt, modifs: modifs(), tache }) };
+q('poi').onclick = () => q('app').classList.toggle('replie');
+window.atelier = { etat: () => ({ niv, zone, peinture, hist: [H.length, R_.length], qui, nom, etape, aff, libre, opt, modifs: modifs(), tache }) };
 await essaie(choisir)(toutes.includes(h[0]) ? h[0] : NEUF);

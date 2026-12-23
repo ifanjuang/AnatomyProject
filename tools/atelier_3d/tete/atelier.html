@@ -7,15 +7,20 @@
 </head>
 <body>
 <div id="app">
-  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button id="bj">Journal</button></header>
-  <aside><div id="g"></div><div id="a"></div></aside>
+  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button class="ic" id="an" aria-label="Annuler" title="Annuler (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.500 8 14M4 9.500h10a5.200 5.200 0 0 1 0 10.400h-3"/></svg></button><button class="ic" id="re" aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500H10a5.200 5.200 0 0 0 0 10.400h3"/></svg></button><button id="ver">Versions</button></header>
+  <aside><button id="poi" aria-label="Replier ou ouvrir le panneau"></button><div id="g"></div><div id="a"></div></aside>
   <main>
     <div id="z">
       <div id="grille" hidden></div>
-      <div id="b" hidden><div class="seg" id="mode"></div><span class="sp"></span><div class="seg" id="aspect"></div><button id="aff">Affichage</button></div>
+      <div id="b" hidden><div class="seg" id="mode"></div><span class="sp"></span><select id="vues" aria-label="Vue"></select><button id="aff">Affichage</button></div>
       <div id="pop"></div>
       <figure id="ph" hidden></figure>
       <figure id="td" hidden><iframe id="s3" title="Vue 3D"></iframe><figcaption id="leg"></figcaption></figure>
+      <button id="pip" hidden aria-label="Photo de référence : touche pour comparer côte à côte"><img alt=""><span>Photo</span></button>
+      <button id="avant" hidden>Maintenir : avant</button>
+      <div id="ou" hidden></div>
+      <div id="bulle" hidden></div>
+      <div id="tir" hidden></div>
       <div id="mel" hidden><input type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Mélange photo et 3D"></div>
     </div>
     <div id="f"></div>
