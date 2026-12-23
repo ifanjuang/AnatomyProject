@@ -6,12 +6,12 @@ import numpy as np, torch
 from pathlib import Path
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi
-from transformers import AutoImageProcessor, AutoModelForSemanticSegmentation
-O = Path(sys.argv[1]); O.mkdir(parents=True, exist_ok=True); rev = '60cf0b3584d68dccca9adb3b59677b72a5611378'; P = {}
-sp = AutoImageProcessor.from_pretrained('facebook/sapiens2-seg-1b', revision=rev); sm = AutoModelForSemanticSegmentation.from_pretrained('facebook/sapiens2-seg-1b', revision=rev).eval().to('cuda')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from sapiens2_modeles import charge, zones
+O = Path(sys.argv[1]); O.mkdir(parents=True, exist_ok=True); P = {}
+sm = charge('seg')
 for i, f in enumerate(sys.argv[2:]):
     im = ImageOps.exif_transpose(Image.open(f)).convert('RGB'); im.thumbnail((2400, 2400), Image.LANCZOS); n = f'p{i}'
-    with torch.inference_mode(): S = sp.post_process_semantic_segmentation(sm(**sp(im, return_tensors='pt').to('cuda')), target_sizes=[(im.height, im.width)])[0]
+    S = zones(sm, im)
     S = (S.cpu().numpy() if hasattr(S, 'cpu') else np.asarray(S)).astype(np.uint8); lb, k = ndi.label(S > 0)
     if not k: print('personne absente :', Path(f).name); continue
     note = ndi.sum(S > 0, lb, range(1, k + 1)) * (ndi.sum(S == 3, lb, range(1, k + 1)) > 50); m = lb == 1 + np.argmax(note); S[~m] = 0; ys, xs = np.nonzero(m)      # la plus grande personne avec un visage

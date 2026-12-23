@@ -8,7 +8,7 @@ from pathlib import Path
 from scipy.spatial import cKDTree
 from scipy.interpolate import PchipInterpolator
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-VERSION = 10
+VERSION = 12
 SD = {'droit': [70, 63, 105, 66, 107, 55, 65, 52, 53, 46], 'gauche': [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]}
 HAUT = {'droit': [173, 157, 158, 159, 160, 161, 246], 'gauche': [398, 384, 385, 386, 387, 388, 466]}
 BAS = {'droit': [155, 154, 153, 145, 144, 163, 7], 'gauche': [382, 381, 380, 374, 373, 390, 249]}
@@ -134,6 +134,14 @@ def principal(R):
         cs = correction(R, V)
         if cs is not None: morphs.append(('correction Sapiens2', 'forme', dehors(V + cs[0]) - V, None))
     except Exception as e_: print('correction Sapiens2 :', e_)
+    try:                                                                 # forme d'un autre moteur, zone par zone
+        import formes
+        for n, d in formes.champs(R, V, morphs[-1][2] if morphs and morphs[-1][0] == 'correction Sapiens2' else None).items(): morphs.append((n, 'forme', dehors(V + d) - V, None))
+    except Exception as e_: print('formes :', e_)
+    try:                                                                 # une correction par zone : poids -1 = retiree, 0 = telle que calculee
+        import zones
+        for n, d in zones.champs(raw / pr, V, R0).items(): morphs.append((n, 'forme', V - dehors(V - d), None))
+    except Exception as e_: print('zones :', e_)
     Fp = F; no = lambda P: (lambda t: (lambda fn: (lambda N: N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12))(sum(np.stack([np.bincount(Fp[:, k], fn[:, c], 5023) for c in range(3)], 1) for k in range(3))))(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])))(P[Fp]); N0 = no(V); sg = np.sign((N0 * (V - V.mean(0))).sum()); arbre = cKDTree(V); liste, tout = [], []
     couches = {'maillage': R / 'studio' / f'{nom}.glb', **{k: glb / f'{k}.glb' for k in ('cils', 'sourcils', 'paupiere', 'larme')}}; attache = {}; pi = np.where(peau)[0]; ap = cKDTree(V[pi])
     for k, p in couches.items():
@@ -181,7 +189,10 @@ def principal(R):
     if bouche is not None:
         ecrire_bouche(st, bouche, lm(V, [13, 14])[:, 2].max()); plan['bouche'] = {'n': len(bouche['P']), 'debut': {}}
         for n, a in Db.items(): ajoute('bouche', n, a)
-    (st / 'expressions.bin').write_bytes(b''.join(tout)); (st / 'expressions.json').write_text(json.dumps({'version': VERSION, 'morphs': [{'nom': n, 'groupe': g_, 'bosse': B is not None, 'max_mm': round(float(np.linalg.norm(D, axis=1).max() * 1000), 1)} for n, g_, D, B in morphs], 'couches': plan}, ensure_ascii=False, indent=1), encoding='utf-8'); np.savez_compressed(st / 'expressions.npz', noms=np.array([m[0] for m in morphs]), D=np.stack([m[2] for m in morphs]).astype(np.float32), B=np.stack([m[3] if m[3] is not None else np.zeros_like(V) for m in morphs]).astype(np.float32))
+    try:                                                                 # distance au bord de chaque zone, un octet par sommet du maillage (128 = le bord, 3 par mm) : masques de texture de l'atelier
+        w = formes.poids_zones(V, distances=True); a = np.stack([w[z] for z in formes.ZONES])[:, attache['maillage'][0][:, 0]]; pos0 = pos; tout.append(np.clip(np.round(a * 3 + 128), 0, 255).astype(np.uint8).tobytes()); zt = {'noms': list(formes.ZONES), 'debut': pos0}
+    except Exception as e_: zt = None; print('zones de texture :', e_)
+    (st / 'expressions.bin').write_bytes(b''.join(tout)); (st / 'expressions.json').write_text(json.dumps({'version': VERSION, 'zones': zt, 'morphs': [{'nom': n, 'groupe': g_, 'bosse': B is not None, 'max_mm': round(float(np.linalg.norm(D, axis=1).max() * 1000), 1)} for n, g_, D, B in morphs], 'couches': plan}, ensure_ascii=False, indent=1), encoding='utf-8'); np.savez_compressed(st / 'expressions.npz', noms=np.array([m[0] for m in morphs]), D=np.stack([m[2] for m in morphs]).astype(np.float32), B=np.stack([m[3] if m[3] is not None else np.zeros_like(V) for m in morphs]).astype(np.float32))
     print('OK expressions :', ', '.join(f'{n} {np.linalg.norm(D, axis=1).max() * 1000:.1f} mm' for n, _, D, _ in morphs))
 
 

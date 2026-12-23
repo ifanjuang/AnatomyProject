@@ -35,6 +35,12 @@ for n, cam in spec_:
     dx, dy = xx - a0[:, 0], yy - a0[:, 1]; b1 = (dx*ac[:, 1] - dy*ac[:, 0]) / dt; b2 = (ab[:, 0]*dy - ab[:, 1]*dx) / dt; b = np.stack([1-b1-b2, b1, b2], 1)[..., None]
     Ns = unit((b * VN[f[fi]]).sum(1)); T = (b * VT[f[fi]]).sum(1); T = unit(T - Ns * (T * Ns).sum(1, keepdims=True)); Bs = np.cross(Ns, T)
     Bs *= np.sign((Bs * (b * VB[f[fi]]).sum(1)).sum(1, keepdims=True))
+    if 'normales' in Sp:                                              # normales Sapiens2 5B, plus fines et plus stables que la pente de la profondeur
+        Ns2 = Sp['normales'].astype(np.float64); nc = unit(np.stack([samp(Ns2[..., c], mx[0], my[0]) for c in range(3)], -1)); w_r = np.ones(vok.sum())
+        for _ in range(8):                                            # petite rotation commune : le modele voit un recadrage, pas la vraie direction de la camera
+            U_, _, Vt = np.linalg.svd((nc[vok] * w_r[:, None]).T @ Ns[vok]); R_ = Vt.T @ np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U_.T))]) @ U_.T
+            w_r = 1 / (1 + (np.degrees(np.arccos(np.clip((nc[vok] @ R_.T * Ns[vok]).sum(1), -1, 1))) / 10) ** 2)
+        nc = nc @ R_.T
     tn = np.stack([(nc * T).sum(1), (nc * Bs).sum(1), np.maximum((nc * Ns).sum(1), .2)], 1); tn = unit(tn)
     spimg = np.asarray(ImageOps.exif_transpose(Image.open(DST + f'spec/{who}/{n}.png')).convert('L'), dtype=np.float32)
     sv = samp(spimg, px[:, 0], px[:, 1])

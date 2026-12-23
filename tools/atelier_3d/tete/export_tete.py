@@ -59,16 +59,21 @@ P, N, UV, I = V[uniq[:, 0]], VN[uniq[:, 0]], uvs[uniq[:, 1]], inv.reshape(-1, 3)
 tex = {k: TX / f'{k}.png' for k in ('albedo', 'normal', 'roughness', 'specular', 'sss') if (TX / f'{k}.png').exists()}
 if COL.exists() and RG.get('corps', True) and (R / 'corps' / 'tete_albedo.png').exists(): tex['albedo'] = R / 'corps' / 'tete_albedo.png'
 if RG.get('peau') == 'photo' and (R / 'studio' / f'{who}_photo.png').exists(): tex['albedo'] = R / 'studio' / f'{who}_photo.png'      # photo directe, sa lumiere comprise
+if (TX / 'choix' / f"{RG.get('peau')}.png").exists(): tex['albedo'] = TX / 'choix' / f"{RG['peau']}.png"      # autre texture choisie dans l'atelier
+if 'maps' in RG:                                                        # maps decochees : ni dans les fichiers ni dans le materiau
+    for k in [k for k in tex if k != 'albedo' and k not in RG['maps']]: del tex[k]; (O / f'{who}_{k}.png').unlink(missing_ok=True)
 fmt = set(RG['formats']); ecrit = []
 
 if 'albedo' in tex:                                                    # zones non vues : couleur vue la plus proche, floutee (comme la visionneuse)
     from scipy import ndimage as ndi
-    al = np.asarray(Image.open(tex['albedo']).convert('RGB'), np.float32); cv_ = al.sum(2) > 8
+    al = np.asarray(Image.open(tex['albedo']).convert('RGB'), np.float32); cv_ = al.sum(2) > 8; bm_ = max(1, cv_.shape[0] // 512); cv_ &= ndi.binary_erosion(cv_, iterations=bm_, border_value=1) | ~ndi.binary_dilation(ndi.binary_opening(cv_, iterations=2 * bm_), iterations=bm_)      # le bord vu est noirci par le lissage : il ne sert pas a remplir le reste
     if (~cv_).any() and cv_.any():
         _, (iy, ix) = ndi.distance_transform_edt(~cv_, return_indices=True); h_, w_ = cv_.shape
         fl_ = ndi.gaussian_filter(al[iy, ix], (h_ / 128, w_ / 128, 0)); al = np.where(cv_[..., None], al, fl_)
     if RG.get('peau') == 'unie': al[:] = np.median(al[cv_], 0) if cv_.any() else (217, 184, 164)      # teint moyen, sans texture
-    Image.fromarray(np.clip(al + .5, 0, 255).astype(np.uint8)).save(O / f'{who}_albedo.png'); tex['albedo'] = O / f'{who}_albedo.png'
+    al = np.clip(al + .5, 0, 255).astype(np.uint8); TN = RG.get('teint') or {}      # rougeur et bronzage choisis dans l'atelier
+    if any(TN.values()): import teint; al = teint.applique(al, **TN, tete=True)
+    Image.fromarray(al).save(O / f'{who}_albedo.png'); tex['albedo'] = O / f'{who}_albedo.png'
 if fmt & {'obj', 'ply', 'usda'}:
     for k, p in tex.items():
         if Path(p) != O / f'{who}_{k}.png': shutil.copy(p, O / f'{who}_{k}.png')
@@ -119,9 +124,19 @@ if 'glb' in fmt:
         b = src.read_bytes(); lj = struct.unpack('<I', b[12:16])[0]; g2 = json.loads(b[20:20 + lj]); bn = b[28 + lj:]; vw = [bn[v['byteOffset']:v['byteOffset'] + v['byteLength']] for v in g2['bufferViews']]; a2 = g2['accessors']
         lis = lambda k: np.frombuffer(vw[a2[k]['bufferView']], np.uint32 if a2[k]['type'] == 'SCALAR' else np.float32).reshape(a2[k]['count'], -1); Mi = np.linalg.inv(M); tri = lis(3).reshape(-1, 3); tri = tri[:, ::-1] if np.linalg.det(M) < 0 else tri
         pr = {'attributes': {'POSITION': accessor((bouge(src.stem, lis(0)) @ M.T + Tt).astype(np.float32), 'VEC3', 5126, 34962), 'NORMAL': accessor(unit(lis(1) @ Mi).astype(np.float32), 'VEC3', 5126, 34962), 'TEXCOORD_0': accessor(np.array(lis(2)), 'VEC2', 5126, 34962)}, 'indices': accessor(np.ascontiguousarray(tri).ravel(), 'SCALAR', 5125, 34963)}
-        t0 = len(textures)
+        t0 = len(textures); TN = RG.get('teint') or {}; dc = R / 'corps' / 'corps_normal_detail.png'
+        if src.stem == 'corps' and dc.exists():                        # grain de peau : 4096 dans le glb, cartes entieres en 8192 a cote
+            Image.MAX_IMAGE_PIXELS = None; sv = lambda k: g2['images'][g2['textures'][k['index']]['source']]['bufferView']; m0 = g2['materials'][0]
+            for k, f in (('normal', dc), ('roughness', R / 'corps' / 'corps_roughness.png'), ('specular', R / 'corps' / 'corps_specular.png')): shutil.copy(f, O / f'{who}_corps_{k}.png')
+            c8 = R / 'corps' / 'corps_couleur_8k.png'
+            if c8.exists(): Image.fromarray(__import__('teint').applique(np.array(Image.open(c8).convert('RGB')), **TN)).save(O / f'{who}_corps_couleur.png')
+            bo = io.BytesIO(); Image.open(dc).resize((4096, 4096), Image.BOX).save(bo, 'PNG'); vw[sv(m0['normalTexture'])] = bo.getvalue(); r8 = np.asarray(Image.open(R / 'corps' / 'corps_roughness.png').convert('L').resize((4096, 4096), Image.BOX)); mr8 = np.zeros((4096, 4096, 3), np.uint8); mr8[..., 1] = r8; bo = io.BytesIO(); Image.fromarray(mr8).save(bo, 'PNG'); vw[sv(m0['pbrMetallicRoughness']['metallicRoughnessTexture'])] = bo.getvalue()
+        if src.stem == 'corps' and any(TN.values()):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
+            import teint; ic = g2['images'][g2['textures'][g2['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']; bo = io.BytesIO(); Image.fromarray(teint.applique(np.array(Image.open(io.BytesIO(vw[ic]))), **TN)).save(bo, 'PNG'); vw[ic] = bo.getvalue()
         for im_ in g2['images']: images.append({'bufferView': add(np.frombuffer(vw[im_['bufferView']], np.uint8)), 'mimeType': 'image/png'}); textures.append({'source': len(images) - 1})
         m2 = g2['materials'][0]; p2 = m2['pbrMetallicRoughness']; p2['baseColorTexture']['index'] += t0; p2['metallicRoughnessTexture']['index'] += t0; m2['normalTexture']['index'] += t0
+        if src.stem == 'corps' and dc.exists():                        # reflets : extension standard, intensite dans l'alpha
+            a8 = Image.open(R / 'corps' / 'corps_specular.png').convert('L').resize((4096, 4096), Image.BOX); m2['extensions'] = {'KHR_materials_specular': {'specularFactor': 1.0, 'specularTexture': {'index': image(Image.merge('RGBA', (a8, a8, a8, a8)))}}}; gl['extensionsUsed'] = ['KHR_materials_specular']
         if src.stem == 'bouche': m2 = {k: v for k, v in m2.items() if k not in ('normalTexture', 'alphaMode')}      # texture en aplats : pas de relief ni de transparence
         gl['materials'].append(m2); pr['material'] = len(gl['materials']) - 1; gl['meshes'].append({'name': src.stem, 'primitives': [pr]}); gl['nodes'].append({'mesh': len(gl['meshes']) - 1, 'name': src.stem}); gl['scenes'][0]['nodes'].append(len(gl['nodes']) - 1)
     gl['buffers'][0]['byteLength'] = sum(len(x) for x in bufs); gl.update({'images': images, 'textures': textures, 'samplers': [{}]} if images else {})
@@ -130,6 +145,15 @@ if 'glb' in fmt:
         g.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bin_))); g.write(struct.pack('<II', len(js), 0x4E4F534A)); g.write(js)
         g.write(struct.pack('<II', len(bin_), 0x004E4942)); g.write(bin_)
     ecrit.append(f'{who}.glb')
+PB = R / 'studio' / 'poils.bin'; QP = RG.get('poils') or {}
+if RG.get('unite') == 'cm' and PB.exists() and any(QP.values()):       # vrais poils pour Unreal : Groom Alembic, memes courbes que poils.js, meme place que le glb
+    import ogawa; a = np.frombuffer(PB.read_bytes(), np.float32).reshape(-1, 16).astype(np.float64); q = np.array([QP.get('visage', 0), QP.get('bras', 0), QP.get('jambes', 0), QP.get('bras', 0)])[a[:, 12].astype(int)]; a = a[(a[:, 11] * 91.7) % 1 <= q]
+    if len(a):
+        t = np.linspace(0, 1, 6)[None, :, None]; r_, n_, s_ = a[:, None, :3], a[:, None, 3:6], a[:, None, 6:9]; Lg = a[:, 9, None, None] * .001; lat = np.cross(a[:, 3:6], a[:, 6:9])[:, None] * (a[:, 11, None, None] - .5) * .7; P_ = (r_ + Lg * (n_ * .42 * (t - .62 * t * t) + s_ * (.45 * t + .5 * t * t) + lat * t * t)) @ M.T + Tt
+        cb = np.array(json.loads((R / 'studio' / 'poils.json').read_text())['couleur']); fin = 1 - np.clip((a[:, 10] - 14) / 45, 0, 1); k_ = (fin * (.6 + .4 * ((a[:, 11] * 13.3) % 1)))[:, None]; cl = cb * .45 + np.array([.62, .42, .25]) * .55; C_ = np.repeat((cb * 1.2 * (1 - k_) + cl * k_)[:, None], 6, 1); lg = (a[:, 10] * 1e-4)[:, None] * (1 - .75 * t[..., 0] ** 2)
+        ogawa.ecrire(O / f'{who}_poils.abc', P_[..., [0, 2, 1]], np.arange(0, len(a), 20), np.zeros((len(a), 2)), lg, np.clip(C_, 0, 1)); ecrit.append(f'{who}_poils.abc')
+        import subprocess; rp = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(Path(__file__).parent / 'poils_cartes.py'), str(R), str(cam)], capture_output=True)      # sens, densite et longueur en textures
+        if not rp.returncode: [shutil.copy(f, O / f'{who}_poils_{f.name}') for f in sorted((R / 'poils').glob('*.png'))]
 if 'usda' in fmt:
     fl = lambda a: ', '.join(f'({", ".join(f"{x:.6f}" for x in r)})' for r in a)
     with open(O / f'{who}.usda', 'w') as u:
@@ -158,7 +182,7 @@ if fmt & {'splats_ply', 'splat'} and SP.exists():
     from plyfile import PlyData
     L = (R0 @ M.T).T                                                     # x_export = L @ (x - o0) + Tt
     for src in sorted(SP.glob('*.ply')):
-        if src.name.endswith('_brut.ply'): continue
+        if src.name.endswith('_brut.ply') or 'splats' in RG and src.stem not in RG['splats']: continue
         v = PlyData.read(str(src))['vertex']; n = len(v)
         Pc = np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64); Pe = vers(Pc)
         s = np.exp(np.stack([v[f'scale_{i}'] for i in range(3)], 1).astype(np.float64)); q = unit(np.stack([v[f'rot_{i}'] for i in range(4)], 1).astype(np.float64))

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import unquote
 from PIL import Image, ImageOps
 
-T = Path(__file__).parent; F = T.parent; WEB = Path((RAC + '/web3d'))
+T = Path(__file__).parent; sys.path.append(str(T)); import acces; F = T.parent; WEB = Path((RAC + '/web3d'))
 W = _ch.WORKER
 SORTIE = Path(json.load(open(T / 'config.json', encoding='utf-8'))['sortie'] or _ch.SORTIE)
 ENV = {**os.environ, 'TEMP': (RAC + r'\tmp'), 'TMP': (RAC + r'\tmp')}
@@ -72,16 +72,24 @@ def tete(nom):
                                capture_output=True, text=True, env=ENV)
             if r.returncode: raise RuntimeError((r.stdout + r.stderr)[-600:])
     couches = [{'nom': 'maillage', 'type': 'glb', 'url': f'/tetes/{nom}/studio/{nom}.glb'}]
-    for f, t in (('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
-        if (st / f).exists(): couches.append({'nom': t, 'type': 'splat', 'url': f'/tetes/{nom}/studio/{f}'})
+    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_match.splat', 'splats MATCH'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
+        if (st / f).exists(): couches.append({'nom': t, 'type': 'splat', 'url': f'/tetes/{nom}/studio/{f}?{int((st / f).stat().st_mtime)}'})
     for k, t in (('cornee', 'cornee (reflet)'), ('coin', 'coins de l oeil (caroncule)'), ('paupiere', 'bord interne des paupieres'), ('larme', 'film de larme'), ('sourcils', 'sourcils'), ('cils', 'cils')):
         g_ = R / 'cils' / f'{k}.glb'
         if g_.exists():
             couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'reflet': k in ('cornee', 'larme'), 'url': f'/tetes/{nom}/cils/{k}.glb?{int(g_.stat().st_mtime)}'}); ij = g_.with_name('coin_iris.json')
             if k == 'coin' and ij.exists(): u_ = lambda n: f'/tetes/{nom}/cils/{n}?{int(ij.stat().st_mtime)}'; couches[-1]['iris'] = {'yeux': json.loads(ij.read_text(encoding='utf-8')), 'fond': u_('coin_fond.png'), 'left': u_('coin_iris_left.png'), 'right': u_('coin_iris_right.png')}
+    cs = R / 'corps' / 'corps_specular_2k.png'
+    if (R / 'corps' / 'corps.glb').exists() and (R / 'corps' / 'corps.npz').exists() and not cs.exists():      # corps d'avant : matiere de peau faite a l'ouverture, une fois
+        with VERROU: rp = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'corps_peau.py'), str(R / 'corps')], capture_output=True, text=True, encoding='utf-8', errors='replace', env=ENV)
+        if rp.returncode: print('matiere du corps :', rp.stderr[-400:], flush=True)
     for k, t in (('corps', 'corps (sous-couche unie)'), ('bas', 'habit : bas'), ('haut', 'habit : haut'), ('chaussures', 'chaussures')):
         g_ = R / 'corps' / f'{k}.glb'
-        if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'corps': True, 'url': f'/tetes/{nom}/corps/{k}.glb?{int(g_.stat().st_mtime)}'})
+        if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'corps': True, **({'specular': f'/tetes/{nom}/corps/{cs.name}?{int(cs.stat().st_mtime)}'} if k == 'corps' and cs.exists() else {}), 'url': f'/tetes/{nom}/corps/{k}.glb?{int(g_.stat().st_mtime)}'})
+    pj = st / 'poils.json'; sp = [T / 'poils.py', camr, T / 'corps_zones.npz', *(R / 'corps').glob('corps.npz'), *(R / 'cheveux').glob('meches.json')]      # vrais poils : refaits si la forme, le corps ou les cheveux changent
+    if not pj.exists() or pj.stat().st_mtime < max(x.stat().st_mtime for x in sp if x.exists()):
+        with VERROU: rp = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'poils.py'), str(R), str(camr)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=ENV)
+        if rp.returncode: pj.unlink(missing_ok=True); print('poils :', rp.stderr[-400:], flush=True)
     g_ = R / 'cheveux' / 'meches.glb'
     if g_.exists():
         import coiffure
@@ -92,7 +100,7 @@ def tete(nom):
         with VERROU: subprocess.run([W, '-I', '-X', 'utf8', str(T / 'sapiens_visu.py'), str(R)], capture_output=True, env=ENV)
     sapiens = json.loads(sv.read_text(encoding='utf-8'))['planches'] if sv.exists() else []
     if (st / 'sapiens_brut.splat').exists(): couches.append({'nom': 'Sapiens2 brut (photo principale, sans calage)', 'type': 'splat', 'url': f'/tetes/{nom}/studio/sapiens_brut.splat'})
-    ej = st / 'expressions.json'; se = [T / 'expressions.py', T / 'sapiens_forme.py', st / f'{nom}.glb', camr, *(R / 'cils').glob('*.glb')]      # curseurs d'expression ; un echec n'empeche pas d'ouvrir la tete
+    ej = st / 'expressions.json'; se = [T / 'expressions.py', T / 'formes.py', R / 'fondu.json', *R.glob('travail/9F-maps-*/*/pixel3dmm.npz'), T / 'sapiens_forme.py', T / 'zones.py', st / f'{nom}.glb', camr, *(R / 'cils').glob('*.glb')]      # curseurs d'expression ; un echec n'empeche pas d'ouvrir la tete
     if not ej.exists() or ej.stat().st_mtime < max(x.stat().st_mtime for x in se if x.exists()):
         with VERROU: re_ = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'expressions.py'), str(R)], capture_output=True, text=True, encoding='utf-8', env=ENV)
         if re_.returncode: ej.unlink(missing_ok=True); print('expressions :', re_.stderr[-400:], flush=True)
@@ -121,6 +129,7 @@ def tete(nom):
             mv_ = pr                                                     # la photo principale de forme : celle que le controle et la camera par defaut comparent
             subprocess.run([W, '-I', str(T / 'texture_photo.py'), str(raw), str(al_), str(ph_), mv_], capture_output=True, env=ENV)
         if ph_.exists(): maps['photo'] = f'/tetes/{nom}/studio/{ph_.name}'
+        import textures_choix; maps['choix'] = textures_choix.possibles(R); maps['calques'] = textures_choix.lire_calques(R); maps['minis'] = {'albedo': (st / f'{nom}_albedo.png').as_posix(), 'photo': (st / f'{nom}_photo.png').as_posix(), **{c['cle']: (R / 'textures/choix' / f"{c['cle']}.png").as_posix() for c in maps['choix'] if c['url']}}      # autres textures de peau, au choix
         for k in ('specular', 'sss'):
             if (tx / f'{k}.png').exists():
                 d_ = st / f'{nom}_{k}.png'
@@ -145,7 +154,7 @@ def tete(nom):
             info += f', {f.stat().st_size / 1e6:.1f} Mo'
             fs.append({'nom': f.name, 'info': info, 'image': f.suffix.lower() in ('.png', '.jpg', '.jpeg'), 'url': f'/tetes/{nom}/{d.name}/{f.name}'})
         if fs: liste.append({'groupe': grp, 'fichiers': fs})
-    return {'corps': json.loads((R / 'corps' / 'corps.json').read_text()) if (R / 'corps' / 'corps.json').exists() else None, 'nom': nom, 'couches': couches, 'expressions': expr, 'maps': maps, 'lumieres': lumieres, 'regards': reg_, 'liste_maps': liste, 'sapiens': sapiens, 'vues': vues, 'transformation': tr,
+    return {'poils': {**json.loads(pj.read_text()), 'url': f'/tetes/{nom}/studio/poils.bin?{int(pj.stat().st_mtime)}'} if pj.exists() else None, 'corps': json.loads((R / 'corps' / 'corps.json').read_text()) if (R / 'corps' / 'corps.json').exists() else None, 'nom': nom, 'couches': couches, 'expressions': expr, 'maps': maps, 'lumieres': lumieres, 'regards': reg_, 'liste_maps': liste, 'sapiens': sapiens, 'vues': vues, 'transformation': tr,
             'note': '' if any(v['url'] for v in vues) else "chemins des photos inconnus pour cette tete (refaire la tete une fois pour les enregistrer)"}
 
 
@@ -160,8 +169,12 @@ def exporter(nom, j):
     rg = {'formats': [f for f in j.get('formats', ['glb']) if f in ('obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat')] or ['glb'],
           'echelle': [float(x) for x in j.get('echelle', [1, 1, 1])], 'rotation_deg': [float(x) for x in j.get('rotation_deg', [0, 0, 0])],
           'translation_m': [float(x) for x in j.get('translation_m', [0, 0, 0])], 'unite': 'cm' if j.get('unite') == 'cm' else 'm'}
-    rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie') else 'albedo'
-    ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); rg['expression'] = {k: min(1., max(0., float(v))) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v) > 0}
+    import textures_choix, splats_choix; rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie', 'calques', *textures_choix.METHODES) else 'albedo'
+    tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
+    pq = j.get('poils') or {}; rg['poils'] = {k: min(1., max(0., float(pq.get(k) or 0))) for k in ('visage', 'bras', 'jambes') if math.isfinite(float(pq.get(k) or 0))}
+    if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
+    if j.get('splats') in splats_choix.METHODES: rg['splats'] = splats_choix.METHODES[j['splats']][1]
+    ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); from zones import borne; rg['expression'] = {k: borne(k, float(v)) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v)}
     if not all(map(math.isfinite, rg['echelle'] + rg['rotation_deg'] + rg['translation_m'])): raise ValueError('valeurs non finies')
     with VERROU:
         r = subprocess.run([W, '-I', str(T / 'export_tete.py'), str(R), nom, str(camr), json.dumps(rg)], capture_output=True, text=True, env=ENV)
@@ -195,10 +208,15 @@ class H(BaseHTTPRequestHandler):
         while v: n = self.wfile.write(v[:1 << 20]); v = v[n:] if n else v[1 << 20:]
         self.wfile.flush()
 
+    def local(self): return acces.local(self.server.server_address[1], self.headers)
+
     def do_GET(self):
+        if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
+            if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
+            if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/poils.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])
@@ -207,7 +225,7 @@ class H(BaseHTTPRequestHandler):
             if s[:2] == ['api', 'photo'] and len(s) == 4:
                 b = photo(s[2], s[3]); return self.envoie(200, b, 'image/jpeg') if b else self.envoie(404, {'erreur': 'photo introuvable'})
             if s[0] == 'web3d': p = dans(WEB, '/'.join(s[1:]))
-            elif s[0] == 'tetes' and len(s) >= 3 and s[2] in ('studio', 'export', 'textures', 'gnm', 'cils', 'cheveux', 'corps'): p = dans(SORTIE, '/'.join(s[1:]))
+            elif s[0] == 'tetes' and len(s) >= 3 and s[2] in ('studio', 'export', 'textures', 'gnm', 'cils', 'cheveux', 'corps') or s[0] == 'tetes' and len(s) == 4 and s[2] == 'versions' and s[3].endswith('.jpg'): p = dans(SORTIE, '/'.join(s[1:]))
             else: p = None
             if not p: return self.envoie(404, {'erreur': 'introuvable'})
             return self.envoie(200, p.read_bytes(), TYPES.get(p.suffix.lower(), 'application/octet-stream'))
@@ -215,6 +233,7 @@ class H(BaseHTTPRequestHandler):
             return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
 
     def do_POST(self):
+        if not self.local(): self.close_connection = True; return self.envoie(403, {'erreur': 'refuse'})
         s = unquote(self.path).strip('/').split('/')
         try:
             if s[:2] == ['api', 'export'] and len(s) == 3:

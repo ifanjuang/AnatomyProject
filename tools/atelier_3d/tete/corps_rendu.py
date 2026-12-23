@@ -11,8 +11,9 @@ im = lambda p: cv2.imread(str(p), -1).astype(np.float32) / 255; L = [('tete', np
 for c in co:
     if (O / f'{c}.npz').exists(): z = np.load(O / f'{c}.npz'); L.append((c, z['V'], z['f'], z['uv'], im(O / f'{c}_couleur.png')))
 ci, si = np.cos(INC), np.sin(INC); RD = np.array([[1, 0, 0], [0, ci, -si], [0, si, ci]]).T; L = [(a, V @ RD.T, *q) for a, V, *q in L]
+_y = np.concatenate([V[:, 1] for _, V, *_ in L]); HAUT, CENTRE = float(np.ptp(_y)), float((_y.max() + _y.min()) / 2)      # tout le corps dans l'image
 def vue(a):
-    a = np.radians(a); Ry = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]]); H, Wd = (1300, 720) if not Z else (900, 900); s, cy = (720., -.68) if not Z else (2000., -.14); zb = np.full((H, Wd), -9.); C = np.full((H, Wd, 3), .16)
+    a = np.radians(a); Ry = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]]); H, Wd = (1300, 720) if not Z else (900, 900); s, cy = (min(720., 1240 / HAUT), CENTRE) if not Z else (2000., -.14); zb = np.full((H, Wd), -9.); C = np.full((H, Wd, 3), .16)
     for nom, V, f, uv, T in L:
         P = V @ Ry; t = V[f]; fn = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); N = np.zeros_like(V); [np.add.at(N, f[:, k], fn) for k in range(3)]; N = unit(N); N *= np.sign((N * (V - V.mean(0))).sum(1).mean()); N = N @ Ry; q = np.stack([P[:, 0] * s + Wd / 2, H / 2 - (P[:, 1] - cy) * s], 1); S = T.shape[0]; nx = N[f]
         for k in range(len(f)):

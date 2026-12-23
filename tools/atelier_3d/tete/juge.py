@@ -13,9 +13,10 @@ from menton import LF, LB
 ZONES = {'yeux': (list(range(36, 48)), True), 'bouche': (list(range(48, 68)), True), 'nez (narines)': ([31, 32, 33, 34, 35], True),
          'menton': ([8], True), 'sourcils': (list(range(17, 27)), False), 'bout du nez': ([30], False)}
 R_ = Path(sys.argv[1]); R, raw, fo, rg = dossiers(R_.name)
+import zones as _zo; DZ = _zo.decalage(R, json.loads(sys.argv[2])) if len(sys.argv) > 2 else None      # curseurs de forme de l'atelier : on juge la tete affichee
 vues = [v for v in fo['vues'] if (raw / v / 'cam_tete.npz').exists()]; E, M = [], {}
 for v in vues:
-    d = np.load(raw / v / 'cam_tete.npz'); u = proj(d['Xc'].astype(np.float64), d['K'].astype(np.float64)); m = (LB[:, :, None] * u[F[LF]]).sum(1); ph = chemin_photo(rg, v, R_.name)
+    d = np.load(raw / v / 'cam_tete.npz'); u = proj(_zo.applique(d['Xc'].astype(np.float64), DZ), d['K'].astype(np.float64)); m = (LB[:, :, None] * u[F[LF]]).sum(1); ph = chemin_photo(rg, v, R_.name)
     if ph is None: continue
     M[v] = m; E.append([v, str(ph), *[float(x) for x in (*m.min(0), *m.max(0))]])
 ej, sj = raw / 'juge_entree.json', raw / 'juge_points.json'; ej.write_text(json.dumps(E), encoding='utf-8')
@@ -35,6 +36,23 @@ for z, (ix, ok) in ZONES.items():
     med = float(np.median(h)); acc = float(np.mean([np.sign(a) == np.sign(med) for a in h]))
     zones[z] = {'hauteur_mediane': round(med, 1), 'accord': round(acc, 2), 'photos': len(h), 'corrigeable': bool(z == 'menton' and ok and len(h) >= 2 and acc >= .67 and abs(med) >= 1.5),
                 'note': '' if ok else 'points definis autrement par le juge et par la 3D : ecart non corrigeable'}
+# meme juge pour chaque forme disponible : quelle source colle le mieux aux photos, zone par zone (jamais applique tout seul)
+SZ = {'yeux': range(36, 48), 'nez': range(27, 36), 'levres': range(48, 68), 'menton': range(7, 10)}; comp, conseil = {}, {}
+nz = R / 'studio' / 'expressions.npz'; noms = list(np.load(nz)['noms']) if nz.exists() else []; Vd = np.load(nz)['D'].astype(np.float64) if noms else None
+def ecarts(D, ix):
+    r = []
+    for v in P:
+        if 'ignoree' in photos[v]: continue
+        d = np.load(raw / v / 'cam_tete.npz'); p = np.array(P[v]); u = proj(_zo.applique(d['Xc'].astype(np.float64), D), d['K'].astype(np.float64)); m = (LB[:, :, None] * u[F[LF]]).sum(1); iod = np.linalg.norm(p[36:42].mean(0) - p[42:48].mean(0)); r.append(float(np.median(np.linalg.norm(p[ix] - m[ix], axis=1)) / iod * 100))
+    return np.array(r)
+for z, ix in SZ.items():
+    base = ecarts(None, list(ix)); comp[z] = {'calculee': round(float(np.median(base)), 2)} if len(base) else {}
+    if not len(base): continue
+    T_ = {'brute': (f'zone {z}', -1.), 'sapiens': (f'mix sapiens {z}', 1.), 'p3d': (f'mix p3d {z}', 1.)}; L_ = []
+    for s, (n, w) in T_.items():
+        if n not in noms or (s == 'brute' and z == 'yeux'): continue
+        e = ecarts(w * Vd[noms.index(n)], list(ix)); comp[z][s] = round(float(np.median(e)), 2); L_.append((float(np.median(base - e)), float(np.mean(e < base)), s))
+    b = max(L_, default=(0, 0, None)); conseil[z] = b[2] if b[0] >= .3 and b[1] >= .67 else 'calculee'      # il faut un gain net, sur au moins deux photos sur trois
 import cv2
 from PIL import Image, ImageOps
 C_ = R / 'controle'; C_.mkdir(exist_ok=True); images = {}
@@ -50,13 +68,13 @@ for v, p in P.items():                                                   # juge 
 reliefs = {}                                                             # 3D contre relief Sapiens2 : rouge sort, bleu rentre
 import concurrent.futures as _cf
 def _rel(v):
-    f = C_ / f'relief_{v}.jpg'; r = subprocess.run([sys.executable, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'relief_juge.py'), str(R), v, str(f)], capture_output=True, text=True)
+    f = C_ / f'relief_{v}.jpg'; r = subprocess.run([sys.executable, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'relief_juge.py'), str(R), v, str(f), *sys.argv[2:3]], capture_output=True, text=True)
     return v, (f'/tetes/{R_.name}/controle/{f.name}' if not r.returncode else None)
 with _cf.ThreadPoolExecutor(3) as ex:
     for v, u in ex.map(_rel, [v for v in M if (raw / v / 'sapiens_raw_0.npz').exists()]):
         if u: reliefs[v] = u
 mj = raw / 'menton.json'; men = json.loads(mj.read_text(encoding='utf-8')) if mj.exists() else None
-out = {'juge': 'face-alignment (68 points)', 'unite': "% de l'ecart entre les yeux ; hauteur > 0 = sur la photo plus bas que la 3D", 'zones': zones, 'photos': photos, 'images': images, 'reliefs': reliefs,
+out = {'comparaison': comp, 'conseil': conseil, 'juge': 'face-alignment (68 points)', 'unite': "% de l'ecart entre les yeux ; hauteur > 0 = sur la photo plus bas que la 3D", 'zones': zones, 'photos': photos, 'images': images, 'reliefs': reliefs,
        'menton_applique_mm': men and men.get('deplacement_mm'), 'menton_raison': men and men.get('raison')}
 (raw / 'juge.json').write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding='utf-8')
 print(json.dumps(out, ensure_ascii=False))

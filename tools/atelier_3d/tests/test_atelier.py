@@ -36,7 +36,7 @@ def test_images_suivies():
     r = subprocess.run(['git', 'ls-files', '.'], cwd=RACINE, capture_output=True, text=True)
     if r.returncode: return
     lourds = [f for f in r.stdout.split() if Path(f).suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.npz', '.npy', '.glb', '.mp4')]
-    assert all(re.fullmatch(r'tete/iris_refs/[0-7]\.jpg', f) for f in lourds), lourds
+    assert all(re.fullmatch(r'tete/(iris_refs/[0-7]\.jpg|corps_zones\.npz)', f) for f in lourds), lourds
 
 
 def test_scripts_locaux_presents():
@@ -51,3 +51,107 @@ def test_noms_locaux_importables():
     """tout module importe sans etre installe ni standard doit etre un fichier du depot ou un outil externe connu"""
     ici = {p.stem for p in PY} | {p.stem for p in RACINE.parents[1].glob('generation/sharp2/*.py')}
     assert {'chemins', 'cheveux_3d', 'corps_3d', 'observed_uv_bake', 'mhr_evidence', 'camera_contract'} <= ici
+
+
+def test_curseurs_par_zone(tmp_path):
+    """bornes des curseurs, et ordre menton / levres lu dans les copies"""
+    np = __import__('pytest').importorskip('numpy'); __import__('pytest').importorskip('scipy')
+    sys.path.insert(0, str(RACINE / 'tete'))
+    try: import zones
+    finally: sys.path.pop(0)
+    assert zones.borne('zone nez', -9) == -1 and zones.borne('zone nez', 9) == .5 and zones.borne('zone yeux', -9) == -.5
+    assert zones.borne('correction Sapiens2', -1) == 0 and zones.borne('sourire', 9) == 1
+    for e in ('contour', 'menton', 'levres'): np.savez(tmp_path / f'cam_tete_repos_avant_{e}.npz', Xc=np.zeros((2, 3)), **({'menton': 0.} if e == 'levres' else {}))
+    assert [e for e, _ in zones.etapes(tmp_path)] == ['contour', 'menton', 'levres']
+    np.savez(tmp_path / 'cam_tete_repos_avant_levres.npz', Xc=np.zeros((2, 3)))
+    assert [e for e, _ in zones.etapes(tmp_path)] == ['contour', 'levres', 'menton']
+
+
+def test_sapiens2_en_5b():
+    """un seul fichier choisit les modeles ; tout en 5B sauf le detourage, qui n'existe pas en 5B"""
+    sys.path.insert(0, str(RACINE / 'tete'))
+    try: import sapiens2_modeles as m
+    finally: sys.path.pop(0)
+    assert {k for k, v in m.MODELES.items() if not v[0].endswith('-5b')} == {'detourage'}
+    assert all(k in m.SIGNATURE for k in m.MODELES)
+    assert 'float32' in m.SIGNATURE          # tetes en bf16 : profondeur en marches de 2 a 4 mm
+    ailleurs = [p.name for p in (RACINE / 'tete').glob('*.py') if p.name != 'sapiens2_modeles.py' and 'facebook/sapiens2-' in p.read_text(encoding='utf-8')]
+    assert not ailleurs, ailleurs
+
+
+def test_avatar_photo_reste_une_option():
+    lit = lambda f: (RACINE / 'tete' / f).read_text(encoding='utf-8')
+    assert json.loads(lit('config.json'))['avatar_photo'] is False
+    assert "'avatar_photo'" in lit('atelier.py') and "'avatar_photo.splat'" in lit('studio_serveur.py')
+    # une tete refaite sans l'option ne garde pas l'avatar de l'ancienne
+    assert "(R / 'splats' / 'avatar_photo.ply').unlink" in lit('tete.py')
+    # couleurs bornees et dessin en 16 bits, sinon la peau vire au rose et au vert
+    assert '.clamp(0, 1)' in lit('avatar_detail.py') and 'THREE.HalfFloatType' in lit('studio.html')
+
+
+def _outil(nom):
+    import importlib
+    sys.path.insert(0, str(RACINE / 'tete'))
+    try: return importlib.import_module(nom)
+    finally: sys.path.pop(0)
+
+
+def test_zones_de_forme_et_fondu():
+    formes, zones = _outil('formes'), _outil('zones')
+
+    noms = set(formes.ZONES)
+    assert noms == {'crane', 'front', 'yeux', 'nez', 'pommettes', 'joues', 'levres', 'machoire', 'menton'}
+    assert set(zones.NOMS) == noms - {'crane'}      # aucune etape ne corrige le crane
+    assert set(formes.BAS) == {'pommettes', 'joues', 'machoire', 'menton'}
+    # un melange se dose de 0 a 1, une correction de -1 a 0,5
+    assert zones.borne('mix p3d nez', 9) == 1 and zones.borne('mix p3d nez', -1) == 0
+
+
+def test_choix_de_splats(tmp_path):
+    s = _outil('splats_choix')
+    assert s.options('avatar', {'detail': False, 'inconnu': True}) == {'detail': False, 'agrandir': True}
+    (tmp_path / 'splats').mkdir(); (tmp_path / 'studio').mkdir()
+    for f in ('tete_match.ply', 'autre.ply'): (tmp_path / 'splats' / f).write_bytes(b'x')
+    (tmp_path / 'splats/choix.json').write_text('{"match": {"miroir": true}}')
+    s.effacer(tmp_path)                       # une tete refaite perd les splats faits a la demande, et rien d'autre
+    assert [p.name for p in (tmp_path / 'splats').iterdir()] == ['autre.ply']
+
+
+def test_calques_refuse_ce_qui_n_est_pas_prevu(tmp_path):
+    import base64, io, pytest; t = _outil('textures_choix')
+    from PIL import Image
+    def png(n):
+        b = io.BytesIO(); Image.new('RGB', (n, n), (9, 8, 7)).save(b, 'PNG'); return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
+    c = dict(src='photo', mode='detail', op=300, vu=1, masque=png(8)); j = lambda **k: {'image': png(16), 'etat': {'detail': 6, 'calques': [{**c, **k}]}}
+    for k in ({'src': '../x'}, {'mode': 'x'}, {'masque': 'x'}):
+        with pytest.raises(ValueError): t.garder_calques(tmp_path, j(**k))
+    assert not (tmp_path / 'textures').exists() or not list((tmp_path / 'textures').rglob('*.png'))
+    t.garder_calques(tmp_path, j()); e = t.lire_calques(tmp_path)
+    assert e['calques'][0]['op'] == 100 and (tmp_path / 'textures/choix/calques.png').exists()
+
+
+def test_versions_reviennent_exactement(tmp_path):
+    v = _outil('versions'); R = tmp_path / 'tete'
+    for f, c in (('reglages.json', '{}'), ('textures/albedo.png', 'a'), ('travail/x/forme.json', 'f'), ('studio/jete.txt', 's')): (R / f).parent.mkdir(parents=True, exist_ok=True); (R / f).write_text(c)
+    lit = lambda: {p.relative_to(R).as_posix(): (p.read_text(), p.stat().st_mtime_ns) for p in v._fichiers(R)}
+    avant = lit(); i = v.garder(R, 'une', False, {'peau': 'photo'})
+    (R / 'textures/albedo.png').write_text('autre'); (R / 'neuf.txt').write_text('n'); (R / 'travail/x/forme.json').unlink(); apres = lit()
+    assert v.remettre(R, i)['peau'] == 'photo' and lit() == avant and not (R / 'studio').exists()
+    v.remettre(R, v.liste(R)[0]['id']); assert lit() == apres          # et l'etat d'avant le retour n'est pas perdu
+    for k in range(9): v.garder(R, str(k), True)
+    L = v.liste(R); assert sum(x['auto'] for x in L) == v.AUTOS and any(x['id'] == i for x in L)      # celles de l'utilisateur restent
+
+
+def test_version_incomplete_ne_change_rien(tmp_path):
+    import pytest; v = _outil('versions'); R = tmp_path / 'tete'; R.mkdir(); (R / 'a.txt').write_text('1'); i = v.garder(R, 'une'); (R / 'a.txt').write_text('2')
+    for o in (R / 'versions/objets').iterdir(): o.unlink()
+    with pytest.raises(ValueError): v.remettre(R, i)
+    assert (R / 'a.txt').read_text() == '2'
+
+
+def test_recalcul_garde_une_version_et_la_peinture(tmp_path):
+    code = (RACINE / 'tete/atelier.py').read_text(encoding='utf-8'); assert code.index("'Avant le recalcul'") < code.index('subprocess.Popen(cmd')
+    t = _outil('textures_choix'); O = tmp_path / 'textures/choix'; O.mkdir(parents=True)
+    for f in ('brute.png', 'calques.png', 'masque_0.png'): (O / f).write_bytes(b'x')
+    (O / 'calques.json').write_text('{"detail": 6, "calques": [{"src": "photo"}]}'); t.effacer(tmp_path)
+    assert sorted(p.name for p in O.iterdir()) == ['calques.json', 'masque_0.png'] and t.lire_calques(tmp_path)['a_refaire'] is True

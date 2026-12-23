@@ -9,14 +9,9 @@ import numpy as np, torch, cv2
 from pathlib import Path
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi
-from transformers import AutoImageProcessor, AutoModelForSemanticSegmentation
-REV = "60cf0b3584d68dccca9adb3b59677b72a5611378"
-sp = AutoImageProcessor.from_pretrained("facebook/sapiens2-seg-1b", revision=REV)
-sm = AutoModelForSemanticSegmentation.from_pretrained("facebook/sapiens2-seg-1b", revision=REV).eval().to("cuda")
-def seg(im):
-    with torch.inference_mode():
-        s = sp.post_process_semantic_segmentation(sm(**sp(im, return_tensors="pt").to("cuda")), target_sizes=[(im.height, im.width)])[0]
-    return (s.cpu().numpy() if hasattr(s, "cpu") else np.asarray(s)).astype(np.uint8)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from sapiens2_modeles import charge, zones
+sm = charge('seg')
+def seg(im): return zones(sm, im)
 def image(j):
     if 'photo' in j: return ImageOps.exif_transpose(Image.open(j['photo'])).convert('RGB')
     cap = cv2.VideoCapture(j['video']); cap.set(1, j['image']); ok, f = cap.read()
