@@ -37,6 +37,9 @@ for _ in range(40): P = s * B[vis] @ r + tr; d, j = tH.query(P); g = d < np.quan
 s_tete = s
 if R.get('echelle'):                                                   # taille mesuree sur les photos (corps_echelle.py) : hauteur calee sur les yeux, profondeur sur le cou (la tete du modele de corps est plus grosse que la notre)
     cou0 = s * K[69] @ r + tr; s = float(R['echelle']); tr = kt[:2].mean(0) - s * K[[1, 2]].mean(0) @ r; tr = tr + np.array([0, 0, ((cou0 - (s * K[69] @ r + tr)) @ r.T)[2]]) @ r
+if R.get('commun'):                                                    # calcul commun (corps_commun.py) : taille et accroche de la tete reglees ensemble sur les photos, tete rigide
+    Zc = np.load(R['commun']); s = float(Zc['commun_taille']); assert np.abs(Zc['commun_points'] - X).max() < 1e-5, 'calcul commun fait avec une autre tete'; k_, r, tr = simil(Zc['commun_tete'].astype(float), H); assert abs(k_ - 1) < .01
+    p_ = np.arctan2(r[1, 2], r[1, 1]); r = np.array([[1, 0, 0], [0, np.cos(p_), np.sin(p_)], [0, -np.sin(p_), np.cos(p_)]]); tr = H.mean(0) - Zc['commun_tete'].astype(float).mean(0) @ r; tr[0] = kt[:2, 0].mean() - s * K[[5, 6, 9, 10], 0].mean()      # corps droit : on ne garde que l'inclinaison avant-arriere
 incl = float(np.degrees(np.arctan2(r[1, 2], r[1, 1]))); H = (H - tr) @ r.T; NH = NH @ r.T; V = s * B; K = s * K; B = V                      # on travaille corps debout : c'est le repere tete (yeux -> levres) qui penche, pas le cou
 print(f'tete : echelle {s:.3f}, repere tete incline de {incl:.1f} deg, ecart median {1000 * np.median(d[g]):.1f} mm ; taille {100 * np.ptp(V[:, 1]):.0f} cm (relative a la tete)')
 # raccord : jointure oblique sous la machoire (nuque plus haute que la gorge). Au-dessus la tete, dessous le corps ; les deux surfaces se croisent la, sans marche

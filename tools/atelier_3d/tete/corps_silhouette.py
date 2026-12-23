@@ -94,22 +94,23 @@ def repos(s, e):
     z = lambda d: torch.zeros(1, d, device=dev)
     with torch.no_grad(): v, k = hd.mhr_forward(z(3), z(3), z(133), z(2 * hd.num_hand_comps), e[None], s[None], z(hd.num_face_comps), return_keypoints=True)
     return v[0].cpu().numpy(), k[0].cpu().numpy()
-L = list(A); bil = dict(reglages=G, photos={n: P[n]['photo'] for n in L}, focales={n: A[n]['f'] / A[n]['hw'][0] for n in L})
-_, _, Xa = ajuste(L, S0, E0, False); bil['avant'] = note(L, S0, E0, Xa);
-with torch.no_grad(): _, k_ = corps(L, S0, E0, Xa); bil['yeux'] = {n: dict(z=float(k_[j][[1, 2], 2].mean()), focale=A[n]['f'] / A[n]['hw'][0], z_cou=float(k_[j][69, 2])) for j, n in enumerate(L)}   # profondeur des yeux du corps commun : sert a l'echelle tete / corps
-if G.get('mode') == 'pose': SORTIE.with_suffix('.json').write_text(json.dumps(bil, indent=1, ensure_ascii=False), encoding='utf-8'); print('OK pose'); sys.exit()
-s1, e1, X1 = ajuste(L, S0, E0, True, Xa); bil['apres'] = note(L, s1, e1, X1)
-if G['controle'] and len(L) > 1:
-    gr = G['groupes'] or [[n] for n in L]; bil['controle'] = {}; formes = []
-    for g in gr:
-        g = [n for n in g if n in L]; R = [n for n in L if n not in g]
-        if not g or not R: continue
-        pr = lambda D_: {k: v[[L.index(n) for n in D_]] for k, v in Xa.items()}
-        sc, ec, _ = ajuste(R, S0, E0, True, pr(R)); _, _, xc = ajuste(g, sc, ec, False, pr(g)); av, ap = note(g, S0, E0, pr(g)), note(g, sc, ec, xc); formes.append(repos(sc, ec)[0])
-        for n in g: bil['controle'][n] = dict(avant=av[n], apres=ap[n]); print('cache', n, 'avant %.2f cm -> apres %.2f cm' % (av[n]['median'], ap[n]['median']), {k: [round(av[n]['parties'][k][0], 2), round(v[0], 2)] for k, v in ap[n]['parties'].items() if k in av[n]['parties']}, flush=True)
-fo = float(G['force']); sf, ef = S0 + fo * (s1 - S0), E0 + fo * (e1 - E0); v, k = repos(sf, ef)
-for n in L: print(n, 'calcul : avant %.2f cm -> apres %.2f cm' % (bil['avant'][n]['median'], bil['apres'][n]['median']), flush=True)
-print('forme bougee', round(float((s1 - S0).norm()), 2), 'proportions', round(float((e1 - E0).norm()), 2), 'taille', round(100 * float(np.ptp(M['V'][:, 1])), 1), '->', round(100 * float(np.ptp(v[:, 1])), 1), 'cm')
-np.savez_compressed(SORTIE, **{**{x: M[x] for x in M.files}, 'V': v, 'kp': k, 'V_avant': M['V'], 'forme': sf.cpu().numpy(), 'echelle': ef.cpu().numpy(), 'part': part}); SORTIE.with_suffix('.json').write_text(json.dumps(bil, indent=1, ensure_ascii=False), encoding='utf-8')
-if G.get('essai'): np.savez_compressed(SORTIE.with_name(SORTIE.stem + '_vues.npz'), faces=F, **images(L, S0, E0, Xa, 'avant'), **images(L, s1, e1, X1, 'apres'), **{f'{n}_hw': A[n]['hw'] for n in L})
-print('OK silhouette')
+if __name__ == '__main__':
+    L = list(A); bil = dict(reglages=G, photos={n: P[n]['photo'] for n in L}, focales={n: A[n]['f'] / A[n]['hw'][0] for n in L})
+    _, _, Xa = ajuste(L, S0, E0, False); bil['avant'] = note(L, S0, E0, Xa);
+    with torch.no_grad(): _, k_ = corps(L, S0, E0, Xa); bil['yeux'] = {n: dict(z=float(k_[j][[1, 2], 2].mean()), focale=A[n]['f'] / A[n]['hw'][0], z_cou=float(k_[j][69, 2])) for j, n in enumerate(L)}   # profondeur des yeux du corps commun : sert a l'echelle tete / corps
+    if G.get('mode') == 'pose': SORTIE.with_suffix('.json').write_text(json.dumps(bil, indent=1, ensure_ascii=False), encoding='utf-8'); print('OK pose'); sys.exit()
+    s1, e1, X1 = ajuste(L, S0, E0, True, Xa); bil['apres'] = note(L, s1, e1, X1)
+    if G['controle'] and len(L) > 1:
+        gr = G['groupes'] or [[n] for n in L]; bil['controle'] = {}; formes = []
+        for g in gr:
+            g = [n for n in g if n in L]; R = [n for n in L if n not in g]
+            if not g or not R: continue
+            pr = lambda D_: {k: v[[L.index(n) for n in D_]] for k, v in Xa.items()}
+            sc, ec, _ = ajuste(R, S0, E0, True, pr(R)); _, _, xc = ajuste(g, sc, ec, False, pr(g)); av, ap = note(g, S0, E0, pr(g)), note(g, sc, ec, xc); formes.append(repos(sc, ec)[0])
+            for n in g: bil['controle'][n] = dict(avant=av[n], apres=ap[n]); print('cache', n, 'avant %.2f cm -> apres %.2f cm' % (av[n]['median'], ap[n]['median']), {k: [round(av[n]['parties'][k][0], 2), round(v[0], 2)] for k, v in ap[n]['parties'].items() if k in av[n]['parties']}, flush=True)
+    fo = float(G['force']); sf, ef = S0 + fo * (s1 - S0), E0 + fo * (e1 - E0); v, k = repos(sf, ef)
+    for n in L: print(n, 'calcul : avant %.2f cm -> apres %.2f cm' % (bil['avant'][n]['median'], bil['apres'][n]['median']), flush=True)
+    print('forme bougee', round(float((s1 - S0).norm()), 2), 'proportions', round(float((e1 - E0).norm()), 2), 'taille', round(100 * float(np.ptp(M['V'][:, 1])), 1), '->', round(100 * float(np.ptp(v[:, 1])), 1), 'cm')
+    np.savez_compressed(SORTIE, **{**{x: M[x] for x in M.files}, 'V': v, 'kp': k, 'V_avant': M['V'], 'forme': sf.cpu().numpy(), 'echelle': ef.cpu().numpy(), 'part': part}); SORTIE.with_suffix('.json').write_text(json.dumps(bil, indent=1, ensure_ascii=False), encoding='utf-8')
+    if G.get('essai'): np.savez_compressed(SORTIE.with_name(SORTIE.stem + '_vues.npz'), faces=F, **images(L, S0, E0, Xa, 'avant'), **images(L, s1, e1, X1, 'apres'), **{f'{n}_hw': A[n]['hw'] for n in L})
+    print('OK silhouette')
