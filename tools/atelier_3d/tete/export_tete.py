@@ -152,6 +152,8 @@ if RG.get('unite') == 'cm' and PB.exists() and any(QP.values()):       # vrais p
         t = np.linspace(0, 1, 6)[None, :, None]; r_, n_, s_ = a[:, None, :3], a[:, None, 3:6], a[:, None, 6:9]; Lg = a[:, 9, None, None] * .001; lat = np.cross(a[:, 3:6], a[:, 6:9])[:, None] * (a[:, 11, None, None] - .5) * .7; P_ = (r_ + Lg * (n_ * .42 * (t - .62 * t * t) + s_ * (.45 * t + .5 * t * t) + lat * t * t)) @ M.T + Tt
         cb = np.array(json.loads((R / 'studio' / 'poils.json').read_text())['couleur']); fin = 1 - np.clip((a[:, 10] - 14) / 45, 0, 1); k_ = (fin * (.6 + .4 * ((a[:, 11] * 13.3) % 1)))[:, None]; cl = cb * .45 + np.array([.62, .42, .25]) * .55; C_ = np.repeat((cb * 1.2 * (1 - k_) + cl * k_)[:, None], 6, 1); lg = (a[:, 10] * 1e-4)[:, None] * (1 - .75 * t[..., 0] ** 2)
         ogawa.ecrire(O / f'{who}_poils.abc', P_[..., [0, 2, 1]], np.arange(0, len(a), 20), np.zeros((len(a), 2)), lg, np.clip(C_, 0, 1)); ecrit.append(f'{who}_poils.abc')
+        import subprocess; rp = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(Path(__file__).parent / 'poils_cartes.py'), str(R), str(cam)], capture_output=True)      # sens, densite et longueur en textures
+        if not rp.returncode: [shutil.copy(f, O / f'{who}_poils_{f.name}') for f in sorted((R / 'poils').glob('*.png'))]
 if 'usda' in fmt:
     fl = lambda a: ', '.join(f'({", ".join(f"{x:.6f}" for x in r)})' for r in a)
     with open(O / f'{who}.usda', 'w') as u:
