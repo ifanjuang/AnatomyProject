@@ -36,7 +36,7 @@ def test_images_suivies():
     r = subprocess.run(['git', 'ls-files', '.'], cwd=RACINE, capture_output=True, text=True)
     if r.returncode: return
     lourds = [f for f in r.stdout.split() if Path(f).suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.npz', '.npy', '.glb', '.mp4')]
-    assert all(re.fullmatch(r'tete/iris_refs/[0-7]\.jpg', f) for f in lourds), lourds
+    assert all(re.fullmatch(r'tete/(iris_refs/[0-7]\.jpg|corps_zones\.npz)', f) for f in lourds), lourds
 
 
 def test_scripts_locaux_presents():
