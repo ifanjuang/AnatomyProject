@@ -104,25 +104,35 @@ def warp(points, source, target):
     return points + kernel(points) @ w[:n] + np.c_[np.ones(len(points)), points] @ w[n:]
 
 
+def dot(a, b):
+    """produit scalaire sur le dernier axe, avec diffusion (bien plus rapide que (a * b).sum(-1))."""
+    return np.einsum("...i,...i->...", a, b)
+
+
 def closest_on_triangles(p, t):
     """point le plus proche de p (..., 3) sur les triangles t (..., 3, 3) : coordonnées barycentriques et distance."""
     a, b, c = t[..., 0, :], t[..., 1, :], t[..., 2, :]
     u, v, w = b - a, c - a, p - a
-    uu, uv, vv = (u * u).sum(-1), (u * v).sum(-1), (v * v).sum(-1)
-    wu, wv = (w * u).sum(-1), (w * v).sum(-1)
+    uu, uv, vv = dot(u, u), dot(u, v), dot(v, v)
+    wu, wv = dot(w, u), dot(w, v)
     d = np.maximum(uu * vv - uv * uv, 1e-30)
     s, r = (vv * wu - uv * wv) / d, (uu * wv - uv * wu) / d
     bary = np.stack([1 - s - r, s, r], -1)
-    dist = np.linalg.norm(p - (bary[..., None] * t).sum(-2), axis=-1)
-    dist = np.where((bary >= 0).all(-1), dist, np.inf)
+    off = w - s[..., None] * u - r[..., None] * v
+    dist = np.where((bary >= 0).all(-1), dot(off, off), np.inf)  # au carré jusqu'au bout
     for i, j in ((0, 1), (1, 2), (2, 0)):
         e = t[..., j, :] - t[..., i, :]
-        k = np.clip(((p - t[..., i, :]) * e).sum(-1) / np.maximum((e * e).sum(-1), 1e-30), 0, 1)
-        q = np.linalg.norm(p - t[..., i, :] - k[..., None] * e, axis=-1)
-        edge = np.zeros_like(bary)
-        edge[..., i], edge[..., j] = 1 - k, k
-        bary, dist = np.where((q < dist)[..., None], edge, bary), np.minimum(q, dist)
-    return bary, dist
+        rel = p - t[..., i, :]
+        k = np.clip(dot(rel, e) / np.maximum(dot(e, e), 1e-30), 0, 1)
+        off = rel - k[..., None] * e
+        q = dot(off, off)
+        closer = q < dist
+        if closer.any():
+            edge = np.zeros_like(bary)
+            edge[..., i], edge[..., j] = 1 - k, k
+            bary = np.where(closer[..., None], edge, bary)
+            dist = np.where(closer, q, dist)
+    return bary, np.sqrt(dist)
 
 
 def place(source, target, pairs=None):

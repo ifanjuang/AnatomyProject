@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -80,7 +82,7 @@ def frame(normal, tu, tv):
     return np.stack([a, b, normal], 1)
 
 
-def correspondence(source, source_faces, target, target_faces, target_uv, size, pairs, distance, chunk=50_000):
+def correspondence(source, source_faces, target, target_faces, target_uv, size, pairs, distance, chunk=20_000):
     """pour chaque pixel couvert de la cible : triangle source, barycentriques, poids et repères."""
     placed = place(source, target, pairs)[0]
     owner, bary = rasterize(target_uv, np.arange(len(target_faces)), size)
@@ -95,9 +97,13 @@ def correspondence(source, source_faces, target, target_faces, target_uv, size, 
     d = np.empty(len(pixel))
     hit = np.empty(len(pixel), int)
     hit_bary = np.empty((len(pixel), 3))
-    for k in range(0, len(pixel), chunk):
-        part = slice(k, k + chunk)
+
+    def find(start):
+        part = slice(start, start + chunk)
         d[part], hit_bary[part], hit[part] = nearest(corners, point[part], normal[part], tree=tree)
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:  # NumPy libère le verrou : un lot par cœur
+        list(pool.map(find, range(0, len(pixel), chunk)))
     weight = fade(d, distance * np.linalg.norm(np.ptp(target, axis=0)))
     return dict(pixel=pixel, face=face, normal=normal, hit=hit, bary=hit_bary, weight=weight, placed=placed)
 
