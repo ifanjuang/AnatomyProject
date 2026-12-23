@@ -28,6 +28,15 @@ def applique(rgb, rougeur=0., bronzage=0., tete=False):                # rgb : u
     d = d[inv.ravel()]
     if tete: y = cv2.resize(cv2.imread(str(T / 'teint_yeux.png'))[..., 2], (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR); d = d * (1 - y.reshape(-1, 1) / 255.)
     r = rgb.copy(); r[..., :3] = (np.clip(srgb(lin(s) * 2. ** d), 0, 1) * 255 + .5).astype(np.uint8).reshape(*rgb.shape[:2], 3); return r
+def applique_carte(rgb, rougeur, bronzage):                            # memes tables, mais un reglage par pixel (cartes h x w)
+    from scipy.ndimage import map_coordinates
+    L = np.frombuffer((T / 'teint_lut.bin').read_bytes(), np.float16).reshape(4, N, N, N, 4).astype(np.float32); r = rgb.copy()
+    for y in range(0, len(rgb), 256):
+        s = rgb[y:y + 256, :, :3].reshape(-1, 3); c = (s[:, ::-1] / 255. * (N - 1)).T.astype(np.float32); d = 0
+        for t, dec in ((rougeur, 0), (bronzage, 2)):
+            t = np.clip(t[y:y + 256].ravel(), -1, 1); a, b = [np.stack([map_coordinates(L[dec + i, ..., k], c, order=1) for k in range(3)], 1) for i in (0, 1)]; w = np.where(t >= 0, (3. ** (t / 2) - 1) / (3 ** .5 - 1), (1 - 3. ** (t / 2)) / (1 - 3 ** -.5))[:, None]; d = d + w * np.where(t[:, None] >= 0, a, b)
+        r[y:y + 256, :, :3] = (np.clip(srgb(lin(s / 255.) * 2. ** d), 0, 1) * 255 + .5).astype(np.uint8).reshape(-1, rgb.shape[1], 3)
+    return r
 if __name__ == '__main__':
     if sys.argv[1] == 'fabrique': fabrique()
     else:

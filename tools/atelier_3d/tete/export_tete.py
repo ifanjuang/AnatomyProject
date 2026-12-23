@@ -128,6 +128,8 @@ if 'glb' in fmt:
         if src.stem == 'corps' and dc.exists():                        # grain de peau : 4096 dans le glb, cartes entieres en 8192 a cote
             Image.MAX_IMAGE_PIXELS = None; sv = lambda k: g2['images'][g2['textures'][k['index']]['source']]['bufferView']; m0 = g2['materials'][0]
             for k, f in (('normal', dc), ('roughness', R / 'corps' / 'corps_roughness.png'), ('specular', R / 'corps' / 'corps_specular.png')): shutil.copy(f, O / f'{who}_corps_{k}.png')
+            c8 = R / 'corps' / 'corps_couleur_8k.png'
+            if c8.exists(): Image.fromarray(__import__('teint').applique(np.array(Image.open(c8).convert('RGB')), **TN)).save(O / f'{who}_corps_couleur.png')
             bo = io.BytesIO(); Image.open(dc).resize((4096, 4096), Image.BOX).save(bo, 'PNG'); vw[sv(m0['normalTexture'])] = bo.getvalue(); r8 = np.asarray(Image.open(R / 'corps' / 'corps_roughness.png').convert('L').resize((4096, 4096), Image.BOX)); mr8 = np.zeros((4096, 4096, 3), np.uint8); mr8[..., 1] = r8; bo = io.BytesIO(); Image.fromarray(mr8).save(bo, 'PNG'); vw[sv(m0['pbrMetallicRoughness']['metallicRoughnessTexture'])] = bo.getvalue()
         if src.stem == 'corps' and any(TN.values()):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
             import teint; ic = g2['images'][g2['textures'][g2['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']; bo = io.BytesIO(); Image.fromarray(teint.applique(np.array(Image.open(io.BytesIO(vw[ic]))), **TN)).save(bo, 'PNG'); vw[ic] = bo.getvalue()
@@ -143,6 +145,13 @@ if 'glb' in fmt:
         g.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(bin_))); g.write(struct.pack('<II', len(js), 0x4E4F534A)); g.write(js)
         g.write(struct.pack('<II', len(bin_), 0x004E4942)); g.write(bin_)
     ecrit.append(f'{who}.glb')
+PB = R / 'studio' / 'poils.bin'; QP = RG.get('poils') or {}
+if RG.get('unite') == 'cm' and PB.exists() and any(QP.values()):       # vrais poils pour Unreal : Groom Alembic, memes courbes que poils.js, meme place que le glb
+    import ogawa; a = np.frombuffer(PB.read_bytes(), np.float32).reshape(-1, 16).astype(np.float64); q = np.array([QP.get('visage', 0), QP.get('bras', 0), QP.get('jambes', 0), QP.get('bras', 0)])[a[:, 12].astype(int)]; a = a[(a[:, 11] * 91.7) % 1 <= q]
+    if len(a):
+        t = np.linspace(0, 1, 6)[None, :, None]; r_, n_, s_ = a[:, None, :3], a[:, None, 3:6], a[:, None, 6:9]; Lg = a[:, 9, None, None] * .001; lat = np.cross(a[:, 3:6], a[:, 6:9])[:, None] * (a[:, 11, None, None] - .5) * .7; P_ = (r_ + Lg * (n_ * .42 * (t - .62 * t * t) + s_ * (.45 * t + .5 * t * t) + lat * t * t)) @ M.T + Tt
+        cb = np.array(json.loads((R / 'studio' / 'poils.json').read_text())['couleur']); fin = 1 - np.clip((a[:, 10] - 14) / 45, 0, 1); k_ = (fin * (.6 + .4 * ((a[:, 11] * 13.3) % 1)))[:, None]; cl = cb * .45 + np.array([.62, .42, .25]) * .55; C_ = np.repeat((cb * 1.2 * (1 - k_) + cl * k_)[:, None], 6, 1); lg = (a[:, 10] * 1e-4)[:, None] * (1 - .75 * t[..., 0] ** 2)
+        ogawa.ecrire(O / f'{who}_poils.abc', P_[..., [0, 2, 1]], np.arange(0, len(a), 20), np.zeros((len(a), 2)), lg, np.clip(C_, 0, 1)); ecrit.append(f'{who}_poils.abc')
 if 'usda' in fmt:
     fl = lambda a: ', '.join(f'({", ".join(f"{x:.6f}" for x in r)})' for r in a)
     with open(O / f'{who}.usda', 'w') as u:
