@@ -55,6 +55,8 @@ Deux sorties différentes, à ne pas mélanger :
 
 FlexAvatar travaille en 512 px. `avatar_detail.py` découpe ensuite les points du visage et y projette les photos, la principale d'abord, jusqu'à 2048 px. Une photo où la tête fait moins de 900 px est agrandie par super-résolution : ce détail-là est deviné. Tout ce que montre la photo principale est repris, une main sous le menton comprise.
 
+**Agrandissement externe, au choix.** Créer un dossier `agrandissement/` dans la tête, puis lancer l’avatar photo : les photos d’entrée sont déposées dans `agrandissement/entrees/`. Les agrandir hors de l’atelier, ranger chaque résultat sous le même nom dans `agrandissement/sorties/`, relancer : il remplace le modèle ×4. Une image de proportions différentes ou trop éloignée de la photo est refusée. Exemple de modèle : [ID4.6_Upscale_lora](https://huggingface.co/Mayradai/ID4.6_Upscale_lora) (ComfyUI, Ideogram 4.6 dev, licence non commerciale). Son détail est inventé : il ne sert qu’à la texture, pas à la forme ni au contrôle de ressemblance. Non essayé avec ce modèle.
+
 L'avatar se crée avec la tête (`"avatar_photo": true`) ou après coup, depuis le bouton Splats. Il ne suit ni les curseurs de forme ni l'expression. Il empile beaucoup de points très transparents : la visionneuse l'affiche en 16 bits par couleur, un lecteur en 8 bits peut teinter la peau en rose ou en vert.
 
 Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et poids FLEX-1), `lflex/` (paquets Python), `sam2/`, `dino/`, `flame_np/flame2020.npz`.
