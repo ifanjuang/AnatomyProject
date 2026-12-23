@@ -575,7 +575,7 @@ if P3D and C.get('pli_paupiere', True):                                 # pli de
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'pli_paupiere.py', RAW, views_orig[forme_principale], tex, '{}', '--neuf'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1] if not rc else '  pli de paupiere : echec, relief garde tel quel')
 CO = R / 'corps'                                                     # corps raccorde a cette tete : un ancien corps ne va plus avec une tete refaite
 if CO.exists():
-    for x in ('corps.glb', 'corps.npz', 'corps.json', 'tete_col.npz', 'tete_albedo.png', *(f'{h}.{e}' for h in ('haut', 'bas', 'chaussures') for e in ('glb', 'npz'))): (CO / x).unlink(missing_ok=True)
+    for x in ('corps.glb', 'corps.npz', 'corps.json', 'tete_col.npz', 'tete_albedo.png', 'corps_specular.png', 'corps_specular_2k.png', 'corps_normal_detail.png', *(f'{h}.{e}' for h in ('haut', 'bas', 'chaussures') for e in ('glb', 'npz'))): (CO / x).unlink(missing_ok=True)
 (R / 'corps.jpg').unlink(missing_ok=True)
 if C['corps']:
     phc = [Path(x) for x in (C.get('photos_corps') or [])] or [views_orig[n] for n in views]; CT = O / 'corps'; CT.mkdir(exist_ok=True); cle = [[x.as_posix(), x.stat().st_size, x.stat().st_mtime_ns] for x in phc if x.is_file()]; mq = CT / 'cle.json'; rc = 0
@@ -601,6 +601,7 @@ if C['corps']:
         else:
             for l_ in o_.splitlines():
                 if l_.startswith(('tete :', 'raccord')): say('  ' + l_)
+            rc, o_ = run([W, '-I', '-X', 'utf8', T / 'corps_peau.py', CO], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:200])
             run([W, '-I', '-X', 'utf8', T / 'corps_rendu.py', CO, camr, CO / 'tete_albedo.png', R / 'corps.jpg', '0,45,90,180', 'corps'], check=False)
 if C.get('visionneuse', True):
     rc, o_ = run([W, '-I', T / 'visionneuse_export.py', R, who, camr], check=False, **({'VIS_ALB': alb_hd} if alb_hd else {}))

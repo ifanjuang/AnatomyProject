@@ -14,7 +14,10 @@ def fabrique():
         d = np.log2(np.clip(np.maximum(P.rend(S.modifie(p, **q)), 1e-4) / k0, .1, 4)).reshape(N, N, N, 3)[..., ::-1] * m; L.append(np.concatenate([d, m], -1))
     (T / 'teint_lut.bin').write_bytes(np.stack(L).astype(np.float16).tobytes()); c = np.zeros((512, 512), np.uint8); D = np.load(chemins.CH['FLAME_ASSETS']); o = np.isin(fo.F, np.concatenate([fo.idx('left_eyeball'), fo.idx('right_eyeball')])).all(1)
     for t in D['uvs'][D['uv_faces'][o]]: cv2.fillConvexPoly(c, np.int32(np.round(np.stack([t[:, 0] * 512, (1 - t[:, 1]) * 512], 1))), 255)
-    cv2.imwrite(str(T / 'teint_yeux.png'), cv2.dilate(c, np.ones((3, 3), np.uint8))); print('OK table de teint')
+    e = np.zeros((512, 512), np.uint8); q = np.isin(fo.F, np.concatenate([fo.idx('left_ear'), fo.idx('right_ear')])).all(1)
+    for t in D['uvs'][D['uv_faces'][q]]: cv2.fillConvexPoly(e, np.int32(np.round(np.stack([t[:, 0] * 512, (1 - t[:, 1]) * 512], 1))), 255)
+    c = cv2.dilate(c, np.ones((3, 3), np.uint8)); cv2.imwrite(str(T / 'teint_yeux.png'), np.dstack([c * 0, cv2.GaussianBlur(e, (0, 0), 3), c]))      # rouge : yeux, vert : oreilles (fines, la lumiere les traverse)
+    print('OK table de teint')
 def poids(t): return (0, (3. ** (t / 2) - 1) / (3 ** .5 - 1)) if t >= 0 else (1, (1 - 3. ** (t / 2)) / (1 - 3 ** -.5))      # l'assombrissement suit a peu pres la racine de la concentration
 def applique(rgb, rougeur=0., bronzage=0., tete=False):                # rgb : uint8 (h, w, 3 ou 4)
     if not rougeur and not bronzage: return rgb
@@ -23,7 +26,7 @@ def applique(rgb, rougeur=0., bronzage=0., tete=False):                # rgb : u
     for t, dec in ((rougeur, 0), (bronzage, 2)):
         if t: i, w = poids(float(np.clip(t, -1, 1))); d = d + w * np.stack([map_coordinates(L[dec + i, ..., k], c, order=1) for k in range(3)], 1)
     d = d[inv.ravel()]
-    if tete: y = cv2.resize(cv2.imread(str(T / 'teint_yeux.png'), 0), (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR); d = d * (1 - y.reshape(-1, 1) / 255.)
+    if tete: y = cv2.resize(cv2.imread(str(T / 'teint_yeux.png'))[..., 2], (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR); d = d * (1 - y.reshape(-1, 1) / 255.)
     r = rgb.copy(); r[..., :3] = (np.clip(srgb(lin(s) * 2. ** d), 0, 1) * 255 + .5).astype(np.uint8).reshape(*rgb.shape[:2], 3); return r
 if __name__ == '__main__':
     if sys.argv[1] == 'fabrique': fabrique()

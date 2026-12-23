@@ -79,9 +79,13 @@ def tete(nom):
         if g_.exists():
             couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'reflet': k in ('cornee', 'larme'), 'url': f'/tetes/{nom}/cils/{k}.glb?{int(g_.stat().st_mtime)}'}); ij = g_.with_name('coin_iris.json')
             if k == 'coin' and ij.exists(): u_ = lambda n: f'/tetes/{nom}/cils/{n}?{int(ij.stat().st_mtime)}'; couches[-1]['iris'] = {'yeux': json.loads(ij.read_text(encoding='utf-8')), 'fond': u_('coin_fond.png'), 'left': u_('coin_iris_left.png'), 'right': u_('coin_iris_right.png')}
+    cs = R / 'corps' / 'corps_specular_2k.png'
+    if (R / 'corps' / 'corps.glb').exists() and (R / 'corps' / 'corps.npz').exists() and not cs.exists():      # corps d'avant : matiere de peau faite a l'ouverture, une fois
+        with VERROU: rp = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'corps_peau.py'), str(R / 'corps')], capture_output=True, text=True, encoding='utf-8', errors='replace', env=ENV)
+        if rp.returncode: print('matiere du corps :', rp.stderr[-400:], flush=True)
     for k, t in (('corps', 'corps (sous-couche unie)'), ('bas', 'habit : bas'), ('haut', 'habit : haut'), ('chaussures', 'chaussures')):
         g_ = R / 'corps' / f'{k}.glb'
-        if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'corps': True, 'url': f'/tetes/{nom}/corps/{k}.glb?{int(g_.stat().st_mtime)}'})
+        if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'corps': True, **({'specular': f'/tetes/{nom}/corps/{cs.name}?{int(cs.stat().st_mtime)}'} if k == 'corps' and cs.exists() else {}), 'url': f'/tetes/{nom}/corps/{k}.glb?{int(g_.stat().st_mtime)}'})
     g_ = R / 'cheveux' / 'meches.glb'
     if g_.exists():
         import coiffure
@@ -203,7 +207,7 @@ class H(BaseHTTPRequestHandler):
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
-            if u in ('/teint_lut.bin', '/teint_yeux.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
+            if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
             if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
