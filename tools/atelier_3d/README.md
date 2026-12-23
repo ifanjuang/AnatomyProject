@@ -24,7 +24,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Forme | `gnm_fit.py`, `gnm_flame.py`, `forme_p3d.py`, `paupieres.py`, `nez_forme.py`, `nez_dos.py`, `visage_contour.py`, `menton.py`, `levres_forme.py`, `sapiens_forme.py` |
 | Curseurs de forme | `zones.py` : une dose par zone (front, yeux, nez, lèvres, bas du visage), 100 % = correction calculée ; suivie par la vue 3D, le juge et les exports |
 | Peau, yeux, cheveux | `peau_commune.py`, `peau_detail.py`, `bake_vue.py`, `iris_*.py`, `cils.py`, `groom.py`, `meches3d.py`, `coiffure.py` |
-| Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre) |
+| Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre), `corps_echelle.py` (taille du corps par rapport à la tête, mesurée sur les photos ; case « Taille du corps calée sur les photos »), `corps_silhouette.py` (pose et caméra réajustées au contour ; le calage de la forme n'est pas activé : sur des photos cachées il n'améliore pas le corps) |
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |

@@ -589,7 +589,11 @@ if C['corps']:
     if not rc:
         vu_ = json.loads((CT / 'cadre.json').read_text()) if (CT / 'cadre.json').exists() else []
         if vu_ and max(vu_) < 50: say(f'  attention : au mieux {max(vu_)} % du corps dans le cadre, la morphologie sera surtout un corps moyen')
-        say('corps : raccord a la tete et texture'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'corps_construit.py', CT, camr, tex / 'albedo.png', CO, json.dumps({'taille': int(C.get('corps_texture', 4096))})], check=False)
+        ech = {}
+        if C.get('corps_echelle', True):                              # taille du corps : mesuree sur les photos du corps, sinon celle de la tete du modele
+            (CT / 'echelle.json').unlink(missing_ok=True); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'corps_echelle.py', CT, camr], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:200])
+            if not rc: ech = {'echelle': json.loads((CT / 'echelle.json').read_text(encoding='utf-8'))['echelle']}
+        say('corps : raccord a la tete et texture'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'corps_construit.py', CT, camr, tex / 'albedo.png', CO, json.dumps({'taille': int(C.get('corps_texture', 4096)), **ech})], check=False)
         if rc:
             say('  corps impossible, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1])
             for x in ('corps.json', 'tete_col.npz', 'tete_albedo.png', 'corps.glb'): (CO / x).unlink(missing_ok=True)
