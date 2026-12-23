@@ -72,7 +72,7 @@ def tete(nom):
                                capture_output=True, text=True, env=ENV)
             if r.returncode: raise RuntimeError((r.stdout + r.stderr)[-600:])
     couches = [{'nom': 'maillage', 'type': 'glb', 'url': f'/tetes/{nom}/studio/{nom}.glb'}]
-    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
+    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_match.splat', 'splats MATCH'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
         if (st / f).exists(): couches.append({'nom': t, 'type': 'splat', 'url': f'/tetes/{nom}/studio/{f}?{int((st / f).stat().st_mtime)}'})
     for k, t in (('cornee', 'cornee (reflet)'), ('coin', 'coins de l oeil (caroncule)'), ('paupiere', 'bord interne des paupieres'), ('larme', 'film de larme'), ('sourcils', 'sourcils'), ('cils', 'cils')):
         g_ = R / 'cils' / f'{k}.glb'
@@ -92,7 +92,7 @@ def tete(nom):
         with VERROU: subprocess.run([W, '-I', '-X', 'utf8', str(T / 'sapiens_visu.py'), str(R)], capture_output=True, env=ENV)
     sapiens = json.loads(sv.read_text(encoding='utf-8'))['planches'] if sv.exists() else []
     if (st / 'sapiens_brut.splat').exists(): couches.append({'nom': 'Sapiens2 brut (photo principale, sans calage)', 'type': 'splat', 'url': f'/tetes/{nom}/studio/sapiens_brut.splat'})
-    ej = st / 'expressions.json'; se = [T / 'expressions.py', T / 'sapiens_forme.py', T / 'zones.py', st / f'{nom}.glb', camr, *(R / 'cils').glob('*.glb')]      # curseurs d'expression ; un echec n'empeche pas d'ouvrir la tete
+    ej = st / 'expressions.json'; se = [T / 'expressions.py', T / 'formes.py', R / 'fondu.json', *R.glob('travail/9F-maps-*/*/pixel3dmm.npz'), T / 'sapiens_forme.py', T / 'zones.py', st / f'{nom}.glb', camr, *(R / 'cils').glob('*.glb')]      # curseurs d'expression ; un echec n'empeche pas d'ouvrir la tete
     if not ej.exists() or ej.stat().st_mtime < max(x.stat().st_mtime for x in se if x.exists()):
         with VERROU: re_ = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'expressions.py'), str(R)], capture_output=True, text=True, encoding='utf-8', env=ENV)
         if re_.returncode: ej.unlink(missing_ok=True); print('expressions :', re_.stderr[-400:], flush=True)
@@ -121,6 +121,7 @@ def tete(nom):
             mv_ = pr                                                     # la photo principale de forme : celle que le controle et la camera par defaut comparent
             subprocess.run([W, '-I', str(T / 'texture_photo.py'), str(raw), str(al_), str(ph_), mv_], capture_output=True, env=ENV)
         if ph_.exists(): maps['photo'] = f'/tetes/{nom}/studio/{ph_.name}'
+        import textures_choix; maps['choix'] = textures_choix.possibles(R); maps['calques'] = textures_choix.lire_calques(R)      # autres textures de peau, au choix
         for k in ('specular', 'sss'):
             if (tx / f'{k}.png').exists():
                 d_ = st / f'{nom}_{k}.png'
@@ -160,7 +161,9 @@ def exporter(nom, j):
     rg = {'formats': [f for f in j.get('formats', ['glb']) if f in ('obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat')] or ['glb'],
           'echelle': [float(x) for x in j.get('echelle', [1, 1, 1])], 'rotation_deg': [float(x) for x in j.get('rotation_deg', [0, 0, 0])],
           'translation_m': [float(x) for x in j.get('translation_m', [0, 0, 0])], 'unite': 'cm' if j.get('unite') == 'cm' else 'm'}
-    rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie') else 'albedo'
+    import textures_choix, splats_choix; rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie', 'calques', *textures_choix.METHODES) else 'albedo'
+    if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
+    if j.get('splats') in splats_choix.METHODES: rg['splats'] = splats_choix.METHODES[j['splats']][1]
     ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); from zones import borne; rg['expression'] = {k: borne(k, float(v)) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v)}
     if not all(map(math.isfinite, rg['echelle'] + rg['rotation_deg'] + rg['translation_m'])): raise ValueError('valeurs non finies')
     with VERROU:
@@ -199,6 +202,7 @@ class H(BaseHTTPRequestHandler):
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
+            if u in ('/calques.js', '/comparer.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])

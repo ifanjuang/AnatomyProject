@@ -481,6 +481,7 @@ if C.get('gnm'):
     if (GD / 'gnm.npz').exists():
         rc, o_ = run([W, '-I', '-X', 'utf8', T / 'gnm_texture.py', GD / 'gnm.npz', GD, RAW / cam_g / 'cam_tete_repos.npz', str(int(C.get('gnm_texture', 2048))), RAW], check=False)
         say('  ' + ((o_.strip().splitlines() or ['?'])[-1] if not rc else 'texture GNM impossible : ' + (o_.strip().splitlines() or ['?'])[-1]))
+sys.path.insert(0, str(T)); import splats_choix; splats_choix.effacer(R); shutil.rmtree(R / 'textures' / 'choix', ignore_errors=True)      # splats et textures choisis a la demande : ils iraient avec l'ancienne tete
 if C.get('sharp'):
     SP = R / 'splats'; SP.mkdir(exist_ok=True); camS = RAW / master / 'cam_tete.npz'
     jobS = dict(photo=views[master].as_posix(), cam=camS.as_posix(), focale=float(np.load(camS)['K'][0, 0]), sortie=SP.as_posix(),

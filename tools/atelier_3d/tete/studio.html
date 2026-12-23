@@ -140,7 +140,9 @@ const spark = new SparkRenderer({ renderer }); scene.add(spark);
 const fin16 = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, colorSpace: THREE.SRGBColorSpace, samples: 4 }); fin16.isXRRenderTarget = true;      // (drapeau three : garder l'encodage sRGB de l'ecran)
 const copie = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: fin16.texture } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform sampler2D t; varying vec2 v; void main() { gl_FragColor = clamp(texture2D(t, v), 0.0, 1.0); }' })); copie.frustumCulled = false;
 const sceneCopie = new THREE.Scene(), camCopie = new THREE.Camera(); sceneCopie.add(copie);
+let vuePlate = null;                         // texture depliee (calques.js) a la place de la tete
 function dessine() {
+  if (vuePlate?.plat()) return vuePlate.dessinePlat();
   if (!Object.values(couches).some(m => m.visible && m instanceof SplatMesh)) return renderer.render(scene, camera);
   const d = renderer.getDrawingBufferSize(new THREE.Vector2()); if (fin16.width !== d.x || fin16.height !== d.y) fin16.setSize(d.x, d.y);
   renderer.setRenderTarget(fin16); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(sceneCopie, camCopie);
@@ -238,6 +240,12 @@ async function chargerExpressions(e) {
 }
 function montrerPoids() { document.querySelectorAll('#exprCurseurs input').forEach(i => i.value = poids[i.dataset.morph] || 0); $('exprPhoto').value = expr.morphs.find(m => m.groupe === 'photo' && poids[m.nom])?.nom || ''; appliquerExpression(); }
 const rejoue = () => { if (expr && Object.values(poids).some(w => w)) appliquerExpression(); };      // une couche arrivee apres le choix de l'expression doit la prendre aussi
+let apresForme = null;                       // la vue « comparer » se refait quand la forme change
+function champDe(p2) {                       // sommets du maillage pour d'autres poids que ceux affiches
+  const g = gTete().geometry, p = expr.couches.maillage, a = (g.userData.repos?.P || g.attributes.position.array).slice(), L = p.n * 3;
+  for (const m of expr.morphs) { const w = p2[m.nom] || 0; if (!w || p.debut[m.nom] === undefined) continue; const d = new Float32Array(expr.b, p.debut[m.nom], L); for (let i = 0; i < L; i++) a[i] += w * d[i]; if (m.bosse && p.debut[m.nom + '~'] !== undefined) { const q = new Float32Array(expr.b, p.debut[m.nom + '~'], L), c = 4 * w * (1 - w); for (let i = 0; i < L; i++) a[i] += c * q[i]; } }
+  return a;
+}
 function appliquerExpression() {
   if (!expr) return;
   for (const [k, p] of Object.entries(expr.couches)) couches[COUCHE_EXPR[k]]?.traverse(o => {
@@ -250,7 +258,7 @@ function appliquerExpression() {
       if (k === 'maillage') { const dn = new Float32Array(expr.b, p.debut[m.nom] + L * 4, L); for (let i = 0; i < L; i++) n[i] += w * dn[i]; } }
     if (k === 'maillage') g.normalizeNormals();
     P.needsUpdate = N.needsUpdate = true; });
-  regarder(); montreBouche(); garder();
+  regarder(); montreBouche(); garder(); apresForme?.();
 }
 // le regard suit l'expression de la photo choisie ; sans photo, droit devant. L'iris (disque du shader) et la cornee tournent autour du centre de chaque globe
 let yeuxU = null;
@@ -333,16 +341,16 @@ function lumiereVue(on) {                    // rend vrai si la photo montree a 
 }
 const avec = new Set(['diffuse', 'normal', 'roughness', 'specular', 'sss']);
 async function preparer(sc, maps) {
-  { const p = reprendre().peau; peau = ['albedo', 'photo', 'unie'].includes(p) ? p : 'albedo'; }
+  { const p = reprendre().peau; peauVoulue = p; peau = ['albedo', 'photo', 'unie'].includes(p) ? p : 'albedo'; }
   const maillages = []; sc.traverse(o => { if (o.isMesh) maillages.push(o); });
-  const [photo, spec, sss] = await Promise.all([maps.photo ? chargeTex(maps.photo, true) : null, maps.specular ? texAlpha(maps.specular) : null, maps.sss ? chargeTex(maps.sss, false) : null]);
+  const choix = {}; for (const c of maps.choix || []) if (c.url) choix[c.cle] = { ...c, tex: null }; const [photo, spec, sss] = await Promise.all([maps.photo ? chargeTex(maps.photo, true) : null, maps.specular ? texAlpha(maps.specular) : null, maps.sss ? chargeTex(maps.sss, false) : null]);
   document.querySelectorAll('.mp').forEach(x => { const manque = (x.value === 'specular' && !spec) || (x.value === 'sss' && !sss);
     x.disabled = manque; x.parentElement.style.opacity = manque ? .4 : 1; x.parentElement.title = manque ? 'map absente pour cette tete' : ''; });
   for (const o of maillages) {
     const m0 = o.material, map = m0.map || null;
     const pbr = new THREE.MeshPhysicalMaterial({ map, normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, roughness: 1, metalness: 0, side: m0.side,
       specularIntensityMap: spec, specularIntensity: spec ? 1 : 0.5, specularColor: new THREE.Color(1, 1, 1), ior: 1.4 });
-    pbr.userData.orig = { map, photo, teint: teintDe(map), normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, specularIntensityMap: spec };
+    pbr.userData.orig = { map, photo, choix, teint: teintDe(map), normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, specularIntensityMap: spec };
     const u = { peauPhoto: { value: 0 }, sssMap: { value: sss }, sssForce: { value: sss ? 0.45 : 0 } }; pbr.userData.sss = u; pbr.defines = { USE_UV: '' };
     pbr.onBeforeCompile = sh => {                // SSS approche : lumiere rouge diffuse qui adoucit les ombres, ponderee par la map SSS (canal rouge)
       Object.assign(sh.uniforms, u);
@@ -406,14 +414,14 @@ async function irisProfond(o, J) {
   regarder(); rendu();
 }
 // couleur de la peau : 'albedo' (photos sans leur lumiere), 'photo' (photo directe, sa lumiere comprise : aucune autre n'est ajoutee), 'unie' (GNM n'a pas de texture de peau : teint moyen, pour juger la forme)
-let peau = 'albedo';
+let peau = 'albedo', peauVoulue = null;
 function teintDe(map) { const c = new THREE.Color(0xd9b8a4); if (!map?.image) return c; const k = document.createElement('canvas'); k.width = k.height = 64; const x = k.getContext('2d', { willReadFrequently: true }); x.drawImage(map.image, 0, 0, 64, 64);
   const d = x.getImageData(0, 0, 64, 64).data, l = []; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60) l.push([d[i], d[i + 1], d[i + 2]]); if (!l.length) return c; return c.setRGB(...[0, 1, 2].map(j => l.map(v => v[j]).sort((a, b) => a - b)[l.length >> 1] / 255), THREE.SRGBColorSpace); }
 const matiere = { brut: 1, spec: 1, relief: 1, sss: 1 };      // dosages d'apercu
 function appliqueMaps() {
   document.querySelectorAll('.mp').forEach(x => { if (x.checked && !x.disabled) avec.add(x.value); else avec.delete(x.value); });
   couches['maillage']?.traverse(o => { const m = o.userData.modes?.pbr; if (!m) return; const g = m.userData.orig;
-    const tx = avec.has('diffuse') && peau !== 'unie', ph = tx && peau === 'photo' && g.photo; m.map = tx ? (ph || g.map) : null; m.userData.sss.peauPhoto.value = ph ? 1 : 0; if (tx) m.color.set(0xffffff); else if (peau === 'unie') m.color.copy(g.teint); else m.color.set(0xd9b8a4);
+    const tx = avec.has('diffuse') && peau !== 'unie', autre = g.choix?.[peau]; let ph = tx && peau === 'photo' && g.photo; if (tx && autre?.tex) ph = autre.lumiere && autre.tex; m.map = tx ? (ph || autre?.tex || g.map) : null; const un = o.userData.modes.unlit; if (un) { un.map = autre?.tex || g.photo || g.map; un.needsUpdate = true; } m.userData.sss.peauPhoto.value = ph ? 1 : 0; if (tx) m.color.set(0xffffff); else if (peau === 'unie') m.color.copy(g.teint); else m.color.set(0xd9b8a4);
     m.normalMap = avec.has('normal') ? g.normalMap : null; m.roughnessMap = avec.has('roughness') ? g.roughnessMap : null; m.roughness = avec.has('roughness') ? 1 : 0.55;
     m.specularIntensityMap = avec.has('specular') ? g.specularIntensityMap : null; m.specularIntensity = avec.has('specular') && g.specularIntensityMap ? 1 : 0.5;
     m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.set(matiere.relief, matiere.relief); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
@@ -522,10 +530,19 @@ $('tete').innerHTML = '<option value="">- choisir une tete -</option>' + liste.m
 $('tete').onchange = e => e.target.value && charger(e.target.value);
 const q = new URLSearchParams(location.search).get('tete');
 if (q && liste.includes(q)) { $('tete').value = q; charger(q); }
-window.studio = { capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids,
+import { calques as faireCalques } from '/calques.js'; import { comparer as faireComparer } from '/comparer.js';
+const gTete = () => { let g; couches['maillage']?.traverse(o => { if (o.userData.modes?.pbr) g ||= o; }); return g; };
+const calq = faireCalques({ renderer, scene, camera, canvas, orbit, maillage: gTete, chargeTex, zones: n => { const z = expr?.zones, i = z?.noms.indexOf(n) ?? -1, k = expr?.couches.maillage?.n; return i < 0 ? null : new Uint8Array(expr.b, z.debut + i * k, k); } });
+vuePlate = calq; const comp = faireComparer({ tete, maillage: gTete, champ: champDe });
+async function texDe(cle, url) {        // texture d'une methode, chargee une fois ; 'albedo' et 'photo' sont deja la
+  const g = gTete().userData.modes.pbr.userData.orig; if (cle === 'albedo') return { cle, tex: g.map }; if (cle === 'photo') return g.photo && { cle, tex: g.photo };
+  if (url && (!g.choix[cle]?.tex || g.choix[cle].url !== url)) g.choix[cle] = { ...g.choix[cle], cle, url, tex: await chargeTex(url, true) }; else if (g.choix[cle] && !g.choix[cle].tex) g.choix[cle].tex = await chargeTex(g.choix[cle].url, true); return g.choix[cle]?.tex && { cle, tex: g.choix[cle].tex };
+}
+async function ouvreCalques() { if (!calq.ouvert()) { const e = donnees.maps.calques, S = [await texDe('albedo')]; for (const c of new Set((e?.calques || []).map(c => c.src))) { const t = await texDe(c); if (t && c !== 'albedo') S.push(t); } await calq.ouvrir(S, e); } gTete().userData.modes.pbr.userData.orig.choix.calques = { tex: calq.texture() }; peau = 'calques'; appliqueMaps(); garder(); }
+window.studio = { comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids,
   accord: v => { accord.actif = v; accord.t = 0; accorder(); }, lumiere: () => LUM.lumOn.value, gainAccord: () => accord.gain && accord.gain.map(Math.exp),
   cheveux: { regle: regleCheveux, reglages: () => cheveux.u && cheveux.r },
-  peau: v => { if (v) { peau = v; appliqueMaps(); garder(); } return peau; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques
+  peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; appliqueMaps(); garder(); }, quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques
 redimensionner(); versChamps();
 // Accord a la photo : meme exposition et meme balance des blancs que la peau de la photo montree (joues, front). Affichage seulement : ni textures ni fichiers.
 document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="accordF" color-interpolation-filters="linearRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg>');
@@ -543,7 +560,7 @@ function accorder() {
   if (R.length < 2) return; const med = [0, 1, 2].map(c => { const t = R.map(q => q[c]).sort((a, b) => a - b), n = t.length; return Math.min(1, Math.max(-1.1, (t[(n - 1) >> 1] + t[n >> 1]) / 2)); });
   accord.gain = accord.gain ? accord.gain.map((v, c) => v + 0.6 * (med[c] - v)) : med; const G = accord.gain.map(v => Math.exp(v).toFixed(4)); document.querySelector('#accordF feColorMatrix').setAttribute('values', `${G[0]} 0 0 0 0 0 ${G[1]} 0 0 0 0 0 ${G[2]} 0 0 0 0 0 1 0`); canvas.style.filter = 'url(#accordF)';
 }
-renderer.setAnimationLoop(t => { if (!vueActive) orbit.update(); dessine(); if ((accord.actif && !LUM.lumOn.value) !== !!accord.gain || t - accord.t > 400) { accord.t = t; accorder(); } });
+renderer.setAnimationLoop(t => { if (!vueActive && !vuePlate?.plat()) orbit.update(); dessine(); if ((accord.actif && !LUM.lumOn.value) !== !!accord.gain || t - accord.t > 400) { accord.t = t; accorder(); } });
 </script>
 </body>
 </html>

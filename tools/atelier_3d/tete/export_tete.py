@@ -59,6 +59,9 @@ P, N, UV, I = V[uniq[:, 0]], VN[uniq[:, 0]], uvs[uniq[:, 1]], inv.reshape(-1, 3)
 tex = {k: TX / f'{k}.png' for k in ('albedo', 'normal', 'roughness', 'specular', 'sss') if (TX / f'{k}.png').exists()}
 if COL.exists() and RG.get('corps', True) and (R / 'corps' / 'tete_albedo.png').exists(): tex['albedo'] = R / 'corps' / 'tete_albedo.png'
 if RG.get('peau') == 'photo' and (R / 'studio' / f'{who}_photo.png').exists(): tex['albedo'] = R / 'studio' / f'{who}_photo.png'      # photo directe, sa lumiere comprise
+if (TX / 'choix' / f"{RG.get('peau')}.png").exists(): tex['albedo'] = TX / 'choix' / f"{RG['peau']}.png"      # autre texture choisie dans l'atelier
+if 'maps' in RG:                                                        # maps decochees : ni dans les fichiers ni dans le materiau
+    for k in [k for k in tex if k != 'albedo' and k not in RG['maps']]: del tex[k]; (O / f'{who}_{k}.png').unlink(missing_ok=True)
 fmt = set(RG['formats']); ecrit = []
 
 if 'albedo' in tex:                                                    # zones non vues : couleur vue la plus proche, floutee (comme la visionneuse)
@@ -158,7 +161,7 @@ if fmt & {'splats_ply', 'splat'} and SP.exists():
     from plyfile import PlyData
     L = (R0 @ M.T).T                                                     # x_export = L @ (x - o0) + Tt
     for src in sorted(SP.glob('*.ply')):
-        if src.name.endswith('_brut.ply'): continue
+        if src.name.endswith('_brut.ply') or 'splats' in RG and src.stem not in RG['splats']: continue
         v = PlyData.read(str(src))['vertex']; n = len(v)
         Pc = np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64); Pe = vers(Pc)
         s = np.exp(np.stack([v[f'scale_{i}'] for i in range(3)], 1).astype(np.float64)); q = unit(np.stack([v[f'rot_{i}'] for i in range(4)], 1).astype(np.float64))

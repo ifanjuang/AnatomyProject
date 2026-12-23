@@ -1,5 +1,5 @@
 """Avatar photo : tete complete en splats, la plus ressemblante, avec la lumiere des photos (pour regarder, pas pour rééclairer). worker, -I.
-usage : avatar_photo.py <dossier tete> [cote max en px, 2048]
+usage : avatar_photo.py <dossier tete> [cote max en px, 2048] [sans-agrandir]
 FlexAvatar (512 px) donne la tete et les cheveux ; le detail vient ensuite des photos. Une photo ou la tete fait moins de 900 px est agrandie x4 d'abord (sr_photo.py) : ce detail-la est devine."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, subprocess, os, time
@@ -19,7 +19,7 @@ for v in fo['vues']:
     f = raw / v / 'sapiens_raw_0.npz'
     if not f.exists(): continue
     c = np.load(raw / v / 'cam_tete.npz'); px = c['K'][0, 0] / np.median(c['Xc'][:, 2]) / 3.17
-    if px < 900:
+    if px < 900 and 'sans-agrandir' not in sys.argv:
         SR.mkdir(exist_ok=True); a = np.load(f)['rgb']; p = O / f'brut_{v}.png'; Image.fromarray(a).save(p); J.append({'photo': str(p), 'boite': [0, 0, a.shape[1], a.shape[0]], 'sortie': str(SR / f'{v}.png')})
 if J:
     print(f'avatar photo : {len(J)} petite(s) photo(s) agrandie(s) x4', flush=True); (O / 'agrandir.json').write_text(json.dumps(J), encoding='utf-8')

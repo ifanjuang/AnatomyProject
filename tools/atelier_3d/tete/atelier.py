@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, formes
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -53,7 +53,7 @@ def personne(nom):
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
-            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'fondu': formes.fondu(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
 def valide(j):
@@ -161,11 +161,23 @@ class A(S.H):
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'groom.py'), str(R), src], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
-            if s[:2] == ['api', 'avatar'] and len(s) == 3:        # avatar photo d'une tete deja faite : rien d'autre n'est recalcule
+            if s[:2] == ['api', 'fondu'] and len(s) == 3:         # largeur du fondu entre les zones de forme ; les curseurs sont refaits a la reouverture
+                R = S.SORTIE / nom_ok(s[2])
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                (R / 'fondu.json').write_text(json.dumps({'mm': min(max(float(lit()['mm']), 2.), 40.)}))
+                return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'calques'] and len(s) == 3:       # melange de textures peint dans la page
+                R = S.SORTIE / nom_ok(s[2])
+                if not (R / 'textures/albedo.png').exists(): raise ValueError('personne inconnue')
+                with VC: textures_choix.garder_calques(R, lit())
+                return self.envoie(200, {'ok': True})
+            if s[:2] in (['api', 'splats'], ['api', 'texture'], ['api', 'pixel3dmm']) and len(s) == 3:      # methode choisie pour une tete deja faite : rien d'autre n'est recalcule
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 if not TACHE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
-                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'avatar_photo.py'), str(R)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                j = lit(); m = j.get('methode'); c = {'splats': ['splats_choix.py', R, m, json.dumps(splats_choix.options(m, j.get('fixes'))) if m in splats_choix.METHODES else ''], 'texture': ['textures_choix.py', R, m], 'pixel3dmm': ['formes.py', R]}[s[1]]
+                if m not in {'splats': splats_choix, 'texture': textures_choix}.get(s[1], splats_choix).METHODES and s[1] != 'pixel3dmm': raise ValueError('méthode inconnue')
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
             if s[:2] == ['api', 'yeux'] and len(s) == 3:          # iris choisi : les yeux sont refaits, le reste ne bouge pas
                 R = S.SORTIE / nom_ok(s[2]); v = yeux_choix.valide(lit())
@@ -176,6 +188,13 @@ class A(S.H):
             if s[:2] == ['api', 'controle'] and len(s) == 3:
                 nom = nom_ok(s[2]); p = une_photo(lit()['photo']); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'controle_photo.py'), str(S.SORTIE / nom), nom, str(p)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout if not r.returncode else r.stdout + r.stderr).strip()[-800:], 'image': f'/tetes/{nom}/controle/{p.stem}.jpg'})
+            if s[:2] == ['api', 'juge_auto'] and len(s) == 3:     # meilleur reglage de forme selon les juges ; la page l'applique avec les curseurs
+                nom = nom_ok(s[2]); R = S.SORTIE / nom; j = lit(); q = str(j.get('selon', 'deux')); _, raw, _, _ = S.dossiers(nom)
+                if q not in ('deux', 'face-alignment', 'mediapipe'): raise ValueError('juge inconnu')
+                for c in ([] if (raw / 'juge_points.json').exists() else [['juge.py', R]]) + [['juge_auto.py', R, q]]:
+                    r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                    if r.returncode: raise ValueError('juge : ' + (r.stdout + r.stderr).strip()[-300:])
+                return self.envoie(200, json.loads(r.stdout.strip().splitlines()[-1]))
             if s[:2] == ['api', 'juge'] and len(s) == 3:          # juge independant : valeurs par zone, sans rien changer
                 nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'juge.py'), str(S.SORTIE / nom), json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: raise ValueError('juge : ' + (r.stdout + r.stderr).strip()[-300:])

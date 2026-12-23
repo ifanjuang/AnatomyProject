@@ -27,6 +27,9 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre) |
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
+| Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
+| Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
+| Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
 | Export | `export_tete.py`, `export_metahuman.py` |
 
 Les versions génériques et testées du raccord et du menton sont dans `tools/head_body` et `tools/head_eyes`.
@@ -52,6 +55,20 @@ FlexAvatar travaille en 512 px. `avatar_detail.py` découpe ensuite les points d
 L'avatar se crée avec la tête (`"avatar_photo": true`) ou après coup, depuis l'onglet Photos. Il ne suit ni les curseurs de forme ni l'expression. Il empile beaucoup de points très transparents : la visionneuse l'affiche en 16 bits par couleur, un lecteur en 8 bits peut teinter la peau en rose ou en vert.
 
 Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et poids FLEX-1), `lflex/` (paquets Python), `sam2/`, `dino/`, `flame_np/flame2020.npz`.
+
+## Méthodes au choix
+
+**Forme (étape Visage).** Neuf zones : crâne, front, contour des yeux, nez, pommettes, joues, lèvres, mâchoire, menton. Chacune vient de notre forme, de GNM sans correction, de Sapiens2 ou de Pixel3DMM (calculé à la demande), avec un dosage et un fondu réglable en millimètres. Le contour des yeux ne prend jamais Pixel3DMM : ses paupières se décolleraient des globes GNM.
+
+« Trouver le meilleur réglage » (`juge_auto.py`) essaie chaque source et chaque dosage sur les yeux, le nez, les lèvres et le menton. Un réglage n'est gardé que s'il est nettement meilleur, si aucun des juges suivis ne se dégrade et s'il améliore aussi une photo cachée au calcul. Il faut donc au moins deux photos à moins de 45° de la face. Notre forme a été calée avec MediaPipe : face-alignment est le juge indépendant.
+
+« Comparer » montre deux formes sur la même tête : chacune a sa couleur, visible là où elle dépasse.
+
+**Texture (étape Peau).** Notre albédo, photo principale, sans retouches, toutes les photos, FreeUV, avatar, ou un mélange de calques : mode (détail, couleur, teinte…), opacité, masque par zone ou peint au pinceau, sur la tête ou sur la texture dépliée. La texture et les maps cochées partent dans l'export. La texture normale n'est jamais modifiée. Un mélange est limité à 4096 px.
+
+**Splats (étape Photos).** Une méthode et ses corrections ; le maillage ne change pas. Les splats et textures faits à la demande sont effacés quand la tête est recalculée.
+
+MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.
 
 ## À fournir soi-même
 

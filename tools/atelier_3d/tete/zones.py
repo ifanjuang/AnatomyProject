@@ -6,7 +6,7 @@ import json, numpy as np
 from pathlib import Path
 from scipy.spatial import cKDTree
 MINI, MAXI, SEUIL_MM = -1., .5, .3
-NOMS = {'front': 'zone front', 'yeux': 'zone yeux', 'nez': 'zone nez', 'levres': 'zone levres', 'bas': 'zone bas du visage'}
+NOMS = {'front': 'zone front', 'yeux': 'zone yeux', 'nez': 'zone nez', 'levres': 'zone levres', 'pommettes': 'zone pommettes', 'joues': 'zone joues', 'machoire': 'zone machoire', 'menton': 'zone menton'}
 
 
 def etapes(P):
@@ -23,7 +23,8 @@ def champs(P, V, R0):
     X = [np.load(p)['Xc'].astype(np.float64) for _, p in L] + [np.load(P / 'cam_tete_repos.npz')['Xc'].astype(np.float64)]; D = {e: (X[i + 1] - X[i]) @ R0 for i, (e, _) in enumerate(L)}
     z = lambda *k: sum((D[e] for e in k if e in D), np.zeros_like(V)); yeux = np.r_[idx('left_eyeball'), idx('right_eyeball')]; h = np.clip((V[:, 1] - V[yeux, 1].mean() - .005) / .02, 0, 1); h = (h * h * (3 - 2 * h))[:, None]
     col = np.clip(cKDTree(V[idx('boundary')]).query(V)[0] / .025, 0, 1)[:, None]      # le col ne bouge pas : il porte le raccord au corps
-    Z = {'front': z('contour') * h, 'yeux': z('paupieres'), 'nez': z('nez', 'dos'), 'levres': z('levres'), 'bas': z('contour') * (1 - h) + z('menton')}; S = {}
+    Z = {'front': z('contour') * h, 'yeux': z('paupieres'), 'nez': z('nez', 'dos'), 'levres': z('levres')}; S = {}
+    from formes import poids_zones, BAS; from formes import fondu; w = poids_zones(V, fondu(Path(P).parents[2])); w = np.stack([w[k] for k in BAS]) + 1e-6; w /= w.sum(0); d = z('contour') * (1 - h) + z('menton'); Z.update({k: d * w[i][:, None] for i, k in enumerate(BAS)})      # bas du visage partage en quatre ; la somme reste celle des etapes
     for k, d in Z.items():
         d = d * col; d[yeux] = 0                                          # les globes, l'iris et la cornee restent en place
         if np.linalg.norm(d, axis=1).max() * 1000 >= SEUIL_MM: S[NOMS[k]] = d

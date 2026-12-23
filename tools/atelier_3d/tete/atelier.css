@@ -60,3 +60,7 @@ dialog{background:#1c1c21;color:inherit;border:1px solid #45454f;border-radius:1
 .m img[src^="/coiffures"]{aspect-ratio:1;object-fit:cover}
 .iris.off{opacity:.45;pointer-events:none}
 .m img[src^="/iris"]{aspect-ratio:1}
+.cq.on{border:1px solid #f6a04d;border-radius:8px;padding:4px 10px 10px;margin:6px 0}.lg{display:flex;gap:6px}.lg .w{flex:1;padding:6px 4px;font-size:13px}
+.o select{max-width:190px}
+.zn{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:6px}.zn .w{margin:0;padding:5px 2px;font-size:12px}
+.pt{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}

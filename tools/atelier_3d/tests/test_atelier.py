@@ -87,3 +87,44 @@ def test_avatar_photo_reste_une_option():
     assert "(R / 'splats' / 'avatar_photo.ply').unlink" in lit('tete.py')
     # couleurs bornees et dessin en 16 bits, sinon la peau vire au rose et au vert
     assert '.clamp(0, 1)' in lit('avatar_detail.py') and 'THREE.HalfFloatType' in lit('studio.html')
+
+
+def _outil(nom):
+    import importlib
+    sys.path.insert(0, str(RACINE / 'tete'))
+    try: return importlib.import_module(nom)
+    finally: sys.path.pop(0)
+
+
+def test_zones_de_forme_et_fondu():
+    formes, zones = _outil('formes'), _outil('zones')
+
+    noms = set(formes.ZONES)
+    assert noms == {'crane', 'front', 'yeux', 'nez', 'pommettes', 'joues', 'levres', 'machoire', 'menton'}
+    assert set(zones.NOMS) == noms - {'crane'}      # aucune etape ne corrige le crane
+    assert set(formes.BAS) == {'pommettes', 'joues', 'machoire', 'menton'}
+    # un melange se dose de 0 a 1, une correction de -1 a 0,5
+    assert zones.borne('mix p3d nez', 9) == 1 and zones.borne('mix p3d nez', -1) == 0
+
+
+def test_choix_de_splats(tmp_path):
+    s = _outil('splats_choix')
+    assert s.options('avatar', {'detail': False, 'inconnu': True}) == {'detail': False, 'agrandir': True}
+    (tmp_path / 'splats').mkdir(); (tmp_path / 'studio').mkdir()
+    for f in ('tete_match.ply', 'autre.ply'): (tmp_path / 'splats' / f).write_bytes(b'x')
+    (tmp_path / 'splats/choix.json').write_text('{"match": {"miroir": true}}')
+    s.effacer(tmp_path)                       # une tete refaite perd les splats faits a la demande, et rien d'autre
+    assert [p.name for p in (tmp_path / 'splats').iterdir()] == ['autre.ply']
+
+
+def test_calques_refuse_ce_qui_n_est_pas_prevu(tmp_path):
+    import base64, io, pytest; t = _outil('textures_choix')
+    from PIL import Image
+    def png(n):
+        b = io.BytesIO(); Image.new('RGB', (n, n), (9, 8, 7)).save(b, 'PNG'); return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
+    c = dict(src='photo', mode='detail', op=300, vu=1, masque=png(8)); j = lambda **k: {'image': png(16), 'etat': {'detail': 6, 'calques': [{**c, **k}]}}
+    for k in ({'src': '../x'}, {'mode': 'x'}, {'masque': 'x'}):
+        with pytest.raises(ValueError): t.garder_calques(tmp_path, j(**k))
+    assert not (tmp_path / 'textures').exists() or not list((tmp_path / 'textures').rglob('*.png'))
+    t.garder_calques(tmp_path, j()); e = t.lire_calques(tmp_path)
+    assert e['calques'][0]['op'] == 100 and (tmp_path / 'textures/choix/calques.png').exists()

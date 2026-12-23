@@ -14,6 +14,11 @@ let coif = null, courbe = 'epaisseur', filtre = 'tous', expAuto = true, accordAu
 const signe = L => JSON.stringify(L.map(p => [p.chemin, p.role, p.focale, !!p.principale]));
 
 // --- petits controles : chacun porte son action, attachee apres insertion dans la page
+function splats() {                      // nuage de points : une methode au choix, avec ses corrections ; le maillage ne change pas
+  if (!per || occupe()) return ''; const L = per.methodes_splats, m = L.find(x => x.cle === methode), f = L.filter(x => x.fait);
+  return '<h2>Tête en splats</h2><p class="s">Pour regarder, avec la lumière des photos : pas de maillage, pas de rééclairage.</p>' + liste('Méthode', L.map(x => [x.cle, x.nom + (x.fait ? ' (fait)' : '')]), methode, v => { methode = v; panneau(); }) + `<p class="s">${m.texte}</p>` + m.fixes.map(x => caseA(x.nom, x.actif, v => x.actif = v)).join('')
+    + bouton(enAvatar ? 'En cours…' : (m.fait ? 'Refaire avec ' : 'Créer avec ') + m.nom, faitAvatar, 'w', enAvatar || !tache.fini) + (f.length > 1 ? liste('Afficher', f.map(x => [x.cle, x.nom]), splat, v => { splat = v; aff.aspect = 'avatar'; if (!etape) va(1); else scene(); }) : '');
+}
 let nCtl = 0; const aBrancher = [];
 const ctl = (h, f) => { const id = 'c' + nCtl++; aBrancher.push([id, f]); return h.replaceAll('#ID', id); };
 const branche = () => { for (const [id, f] of aBrancher.splice(0)) { const e = q(id); if (e) f(e); } };
@@ -45,23 +50,42 @@ function zoomVisage(v) {                      // environ 40 cm de haut autour du
   if (!v) return 4; const cote = v.K[0][0] * .4 / Math.hypot(...v.position); return Math.min(10, Math.max(1, Math.round(2 * Math.min(...v.taille) / cote) / 2));
 }
 let vuePosee = '', cachees = null;
-function avatar(v) {                      // l'avatar photo remplace la tete : les autres couches sont cachees, puis remises comme elles etaient
-  if (v && !cachees && couche('avatar photo')) { cachees = [...D('couches').querySelectorAll('input')].filter(e => e.checked); for (const e of cachees) { e.checked = false; e.onchange({ target: e }); } voir('avatar photo', true); }
-  else if (!v && cachees) { voir('avatar photo', false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
+const faits = () => (per?.methodes_splats || []).filter(m => m.fait && couche(m.couche)); let splat = 'avatar';
+function montreSplat() { const L = faits(); if (!L.some(m => m.cle === splat)) splat = L[0]?.cle || 'avatar'; const m = L.find(m => m.cle === splat); for (const x of L) voir(x.couche, x === m); voir('complement FLAME', m?.cle === 'sapiens'); }
+function avatar(v) {                      // les splats remplacent la tete : les autres couches sont cachees, puis remises comme elles etaient
+  if (v && cachees) return montreSplat();
+  if (v && faits().length) { cachees = [...D('couches').querySelectorAll('input')].filter(e => e.checked); for (const e of cachees) { e.checked = false; e.onchange({ target: e }); } montreSplat(); }
+  else if (!v && cachees) { for (const m of faits()) voir(m.couche, false); voir('complement FLAME', false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
 }
-let enAvatar = false;
+let enAvatar = false, methode = 'avatar';
 const faitAvatar = essaie(async () => {
-  if (enAvatar) return; enAvatar = true; const n = qui; panneau(); avis('Avatar photo en cours, deux à quatre minutes…');
-  try { const r = await poste('/api/avatar/' + url(n)); if (!r.ok) throw Error(r.texte); if (qui !== n) return; per.avatar = true; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; if (aff.mode === 'seul') aff.mode = 'duo'; if (!etape) etape = 1; } avis('Avatar photo prêt.'); }
+  if (enAvatar) return; enAvatar = true; const n = qui; const M = per.methodes_splats.find(m => m.cle === methode); panneau(); avis(`Splats ${M.nom} en cours…`);
+  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, fixes: Object.fromEntries(M.fixes.map(f => [f.cle, f.actif])) }); if (!r.ok) throw Error(r.texte); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; if (aff.mode === 'seul') aff.mode = 'duo'; if (!etape) etape = 1; } avis(`Splats ${M.nom} prêts.`); }
   finally { enAvatar = false; panneau(); scene(); }
 });
+// --- comparer deux formes : chacune a sa couleur, visible la ou elle depasse
+const cmp = { a: 'actuelle', b: 'sapiens', mode: 'ecart', seuil: 2, texture: true }; let bilan = null, imgCmp = 0;
+function poidsDe(s) { const p = { ...St().poids() }; if (s === 'actuelle') return p; for (const m of St().expr().morphs) if (m.groupe === 'forme') p[m.nom] = s === 'brute' && m.nom.startsWith('zone ') ? (m.nom === 'zone yeux' ? -.5 : -1) : m.nom.startsWith(`mix ${s} `) ? 1 : 0; return p; }
+function compare() {
+  const C = St().comparer; if (aff.aspect !== 'cmp') { if (C.actif()) C.fermer(); St().surForme(null); return; }
+  bilan = C.montre({ a: poidsDe(cmp.a), b: poidsDe(cmp.b), mode: cmp.mode, seuil: cmp.seuil, texture: cmp.texture }); legende(); St().surForme(() => { cancelAnimationFrame(imgCmp); imgCmp = requestAnimationFrame(() => { if (aff.aspect === 'cmp' && libre) compare(); }); });
+}
+const mmTxt = v => v.toFixed(1).replace('.', ',') + ' mm';
+function legende() { const e = q('lgc'); if (e && bilan) e.innerHTML = cmp.a === cmp.b ? 'Les deux formes sont les mêmes.' : `<span class="pt" style="background:#ff8a1e"></span>${E(NC()[cmp.a])} dépasse, jusqu’à ${mmTxt(bilan.sort)}<br><span class="pt" style="background:#2f8fff"></span>${E(NC()[cmp.b])} dépasse, jusqu’à ${mmTxt(bilan.rentre)}<br>Écart moyen : ${mmTxt(bilan.moyen)}`; }
+const NC = () => { const M = St().expr().morphs.map(m => m.nom); return Object.fromEntries([['actuelle', 'Forme affichée'], ['calculee', 'Notre forme'], ['brute', 'GNM sans correction'], ...[['sapiens', 'Sapiens2'], ['p3d', 'Pixel3DMM']].filter(([s]) => M.some(n => n.startsWith(`mix ${s} `)))]); };
+function comparaison() {
+  if (aff.aspect !== 'cmp' || !libre || !St().expr()) return ''; const L = Object.entries(NC()), f = k => v => { cmp[k] = v; vue3d(); };
+  return '<div class="k"><h2>Comparer deux formes</h2>' + liste('Orange', L, cmp.a, f('a')) + liste('Bleu', L, cmp.b, f('b')) + liste('Affichage', [['ecart', 'Écart coloré sur la peau'], ['deux', 'Les deux maillages']], cmp.mode, v => { cmp.mode = v; vue3d(); panneau(); }) + (cmp.mode === 'ecart' ? curs('Couleur pleine à', cmp.seuil, 2, f('seuil'), .5, 10, .5, ' mm') + caseA('Montrer la texture dessous', cmp.texture, f('texture')) : '') + '<p class="s" id="lgc" style="margin:8px 0 0"></p></div>';
+}
 function vue3d() {
   const d = St()?.donnees?.(); if (!libre || !d) return; const v = d.vues[aff.vue], photo = aff.mode !== 'seul' && v?.url, melange = q('mel').firstElementChild.value;
   W().document.body.classList.toggle('sansphoto', aff.mode === 'duo'); D('zoom').value = zoomVisage(v); D('opaTete').value = aff.mode === 'sur' ? melange : 1;
   if (photo) met('vue', String(aff.vue)); else if (vuePosee !== '') met('vue', '');
   vuePosee = photo ? String(aff.vue) : ''; D('c').style.clipPath = aff.mode === 'rideau' ? `inset(0 0 0 ${melange * 100}%)` : 'none';
   avatar(aff.aspect === 'avatar');
-  const r = aff.aspect === 'avatar' ? 'pbr' : aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
+  St().calques.plat(aff.aspect === 'plat');
+  const r = ['avatar', 'plat', 'cmp'].includes(aff.aspect) ? 'pbr' : aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
+  compare();
   St().redimensionner(); St().accord(accordAuto && !!photo); cadrePhoto(); if (expAuto) expression(photo ? v.photo : '');
 }
 function expression(n) {                 // la 3D prend l'expression de la photo montree : un visage au repos ressemble moins
@@ -83,8 +107,8 @@ function scene() {
   q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode);
   if (photos) { q('pop').style.display = 'none'; grille(); film(); return; }
   seg('mode', [['duo', 'Photo + 3D'], ['seul', '3D seule'], ['sur', 'Superposé'], ['rideau', 'Rideau']], aff.mode, k => { aff.mode = k; carte = null; });
-  seg('aspect', [['pbr', 'Rendu'], ['unlit', 'Texture'], ['argile', 'Argile'], ['aretes', 'Arêtes'], ...(libre && couche('avatar photo') ? [['avatar', 'Avatar photo']] : [])], aff.aspect, k => aff.aspect = k);
-  q('leg').textContent = !libre ? 'Chargement de la 3D…' : aff.mode === 'seul' ? 'Glisse pour tourner, molette pour zoomer' : '3D, même angle'; film(); vue3d();
+  seg('aspect', [['pbr', 'Rendu'], ['unlit', 'Texture'], ['argile', 'Argile'], ['aretes', 'Arêtes'], ...(etape === 2 ? [['plat', 'Dépliée']] : etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')) ? [['cmp', 'Comparer']] : []), ...(libre && faits().length ? [['avatar', 'Splats']] : [])], aff.aspect, k => { const c = k === 'cmp' || aff.aspect === 'cmp'; aff.aspect = k; if (c) { panneau(); if (k === 'cmp') q('g').scrollTop = 0; } });
+  q('leg').textContent = !libre ? 'Chargement de la 3D…' : aff.mode === 'seul' && aff.aspect !== 'plat' ? 'Glisse pour tourner, molette pour zoomer' : aff.aspect === 'plat' ? 'Texture dépliée : molette pour zoomer' : aff.aspect === 'cmp' ? 'Comparaison de deux formes' : aff.aspect === 'avatar' ? 'Splats ' + (faits().find(m => m.cle === splat)?.nom || '') : '3D, même angle'; film(); vue3d();
 }
 q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete', e.target.value); else D('c').style.clipPath = `inset(0 0 0 ${e.target.value * 100}%)`; };
 let angle = 35, force = 50, champ = 30;
@@ -177,11 +201,44 @@ function iris() {
 }
 q('g').addEventListener('click', e => { const b = e.target.closest('[data-iris]'); if (b) changeYeux({ iris: b.dataset.iris }); });
 const glissiere = n => [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === n);
-const ZONES = [['zone front', 'Front'], ['zone yeux', 'Contour des yeux'], ['zone nez', 'Nez'], ['zone levres', 'Lèvres'], ['zone bas du visage', 'Joues, mâchoire, menton']];
+const ZM = [['crane', 'Crâne', 'zone crane'], ['front', 'Front', 'zone front'], ['yeux', 'Contour des yeux', 'zone yeux'], ['nez', 'Nez', 'zone nez'], ['pommettes', 'Pommettes', 'zone pommettes'], ['joues', 'Joues', 'zone joues'], ['levres', 'Lèvres', 'zone levres'], ['machoire', 'Mâchoire', 'zone machoire'], ['menton', 'Menton', 'zone menton']];
+const ZONES = ZM.map(([, t, n]) => [n, t]);
 function zones() {                       // une correction de forme par zone : 100 % = telle que calculee, 0 % = retiree
   const M = libre && St()?.expr?.()?.morphs || [], L = ZONES.filter(([n]) => M.some(m => m.nom === n)); if (!L.length) return '<h2>Forme</h2>' + (libre && M.length ? '<p class="s">Pas de correction par zone sur cette tête : relance un calcul pour les avoir.</p>' : '');
   return '<h2>Forme, zone par zone</h2>' + L.map(([n, t]) => { const i = glissiere(n); return curs(t, Math.round(100 * (1 + (St().poids()[n] || 0))), 100, v => { i.value = v / 100 - 1; i.oninput(); }, n === 'zone yeux' ? 50 : 0, 150, 5, '%'); }).join('')
     + bouton('Tout remettre à 100 %', () => { for (const [n] of L) { const i = glissiere(n); i.value = 0; i.oninput(); } panneau(); }) + '<p class="s">100 % : correction calculée. 0 % : retirée (les yeux s’arrêtent à 50 %, sinon la paupière se décolle). Double-clic sur un curseur : retour à 100 %.</p>';
+}
+const NS = { calculee: 'Notre forme', brute: 'GNM sans correction', sapiens: 'Sapiens2', p3d: 'Pixel3DMM' };
+const pose1 = (n, v) => { const i = glissiere(n); if (i) { i.value = v; i.oninput(); } }, sourceDe = (z, n) => { const p = St().poids(); return p[`mix sapiens ${z}`] > 0 ? 'sapiens' : p[`mix p3d ${z}`] > 0 ? 'p3d' : n !== 'zone yeux' && p[n] === -1 ? 'brute' : 'calculee'; };
+function source(z, n, s, dose = 1) { pose1('correction Sapiens2', 0); for (const k of ['sapiens', 'p3d']) pose1(`mix ${k} ${z}`, k === s ? dose : 0); if (s === 'brute') pose1(n, -1); else if ((St().poids()[n] || 0) === -1 || s !== 'calculee') pose1(n, 0); }
+const changeFondu = essaie(async mm => { const n = qui; avis('Fondu entre les zones en cours…'); await poste('/api/fondu/' + url(n), { mm }); if (qui !== n) return; per.fondu = mm; const v = aff.vue; if (await ouvre(n)) { aff.vue = v; vuePosee = ''; } avis('Fondu réglé.'); panneau(); scene(); });
+let enP3d = false;
+const faitP3d = essaie(async () => {
+  if (enP3d) return; enP3d = true; const n = qui; panneau(); avis('Pixel3DMM en cours, quelques minutes…');
+  try { const r = await poste('/api/pixel3dmm/' + url(n), {}); if (!r.ok) throw Error(r.texte); if (qui !== n) return; per.p3d = true; const v = aff.vue; if (await ouvre(n)) { aff.vue = v; vuePosee = ''; } avis('Pixel3DMM prêt : choisis-le zone par zone.'); } finally { enP3d = false; panneau(); scene(); }
+});
+let auto_ = null, enAuto = false, selon = 'deux';
+const reglerAuto = essaie(async () => {     // cherche source et dosage par zone ; seules les zones ou le gain tient sur une photo cachee changent
+  if (enAuto) return; enAuto = true; const n = qui; panneau(); avis('Je cherche le meilleur réglage…');
+  try { const r = await poste('/api/juge_auto/' + url(n), { selon }); if (qui !== n) return; const p = { ...St().poids() }; auto_ = { nom: n, ...r, avant: Object.fromEntries(St().expr().morphs.filter(m => m.groupe === 'forme').map(m => [m.nom, p[m.nom] || 0])) };
+    for (const [z, b] of Object.entries(r.zones)) if (b.raison === 'amélioré') { const m = ZM.find(x => x[0] === z)[2]; source(z, m, b.source, b.dose); if (b.source === 'calculee') pose1(m, b.dose - 1); }
+    const k = Object.values(r.zones).filter(b => b.raison === 'amélioré').length; avis(k ? `Meilleur réglage appliqué : ${k} zone${k > 1 ? 's' : ''} changée${k > 1 ? 's' : ''}.` : 'Rien à changer : aucun autre réglage ne fait mieux de façon sûre.'); }
+  finally { enAuto = false; panneau(); }
+});
+function reglage() {
+  const v = x => x == null ? '–' : String(x).replace('.', ','), Q = { deux: [0, 1], 'face-alignment': [0], mediapipe: [1] }[selon], T_ = auto_?.nom === qui ? Object.entries(auto_.zones).map(([z, b]) => `<tr><td>${ZM.find(x => x[0] === z)[1]}</td><td>${b.raison === 'amélioré' ? E(NS[b.source]) + ' ' + Math.round(b.dose * 100) + ' %' : E(b.raison)}</td><td>${Q.map(i => v(b.avant[i]) + (b.raison === 'amélioré' ? ' → ' + v(b.apres[i]) : '')).join('<br>')}</td></tr>`).join('') : '';
+  return '<div class="k"><h2>Réglage automatique</h2>' + liste('Selon', [['deux', 'Les deux juges (sûr)'], ['face-alignment', 'face-alignment seul'], ['mediapipe', 'MediaPipe seul']], selon, x => { selon = x; auto_ = null; panneau(); }) + bouton(enAuto ? 'Recherche…' : 'Trouver le meilleur réglage', reglerAuto, 'p', enAuto || !tache.fini)
+    + (T_ ? `<table class="s"><tr><th>Zone</th><th>Résultat</th><th>Écart %</th></tr>${T_}</table>` + bouton('Revenir au réglage d’avant', () => { for (const [n, w] of Object.entries(auto_.avant)) pose1(n, w); auto_ = null; panneau(); }) : '<p class="s">Essaie chaque moteur et dosage sur les yeux, le nez, les lèvres et le menton. Ne garde que ce qui améliore aussi une photo cachée.</p>') + '</div>';
+}
+function melange() {                     // chaque zone du visage prend la forme d'un moteur, dosee ; les zones se fondent entre elles
+  const M = libre && St()?.expr?.()?.morphs || [], a = n => M.some(m => m.nom === n); if (!M.length) return zones(); const p = St().poids(), NJ = z => juge?.comparaison?.[z];
+  const L = ZM.map(([z, t, n]) => [z, t, n, ['calculee', ...(a(n) && z !== 'yeux' ? ['brute'] : []), ...['sapiens', 'p3d'].filter(s => a(`mix ${s} ${z}`))]]).filter(x => x[3].length > 1 || a(x[2]));
+  return '<h2>Forme, zone par zone</h2><p class="s">Choisis le moteur de chaque zone, puis dose-le.</p>' + reglage() + L.map(([z, t, n, S]) => {
+    const s = sourceDe(z, n), c = NJ(z), k = `mix ${s} ${z}`; let h = liste(t, S.map(x => [x, NS[x] + (c?.[x] !== undefined ? ` · écart ${String(c[x]).replace('.', ',')} %` : '') + (juge?.conseil?.[z] === x ? ' ✓' : '')]), s, v => { source(z, n, v); panneau(); });
+    if (s === 'sapiens' || s === 'p3d') h += curs('Dosage', Math.round(100 * (p[k] || 0)), 100, v => pose1(k, v / 100), 5, 100, 5, '%'); else if (s === 'calculee' && a(n)) h += curs('Correction', Math.round(100 * (1 + (p[n] || 0))), 100, v => pose1(n, v / 100 - 1), n === 'zone yeux' ? 50 : 5, 150, 5, '%'); return h; }).join('')
+    + (juge?.conseil ? bouton('Suivre le juge', () => { for (const [z, , n, S] of L) if (juge.conseil[z] && S.includes(juge.conseil[z])) source(z, n, juge.conseil[z]); panneau(); }) + '<p class="s">✓ : la source la plus proche des photos selon le juge, s’il y a un gain net. Il juge les yeux, le nez, les lèvres et le menton ; il ne voit pas la profondeur.</p>' : '<p class="s">Lance le juge, plus bas, pour voir l’écart de chaque moteur.</p>')
+    + ctl(`<div class="o"><label for="#ID">Fondu entre les zones</label><input type="range" id="#ID" min="2" max="40" value="${per.fondu}" title="Recalculé quand tu lâches le curseur"><output>${per.fondu} mm</output></div>`, e => { e.oninput = () => e.nextElementSibling.value = e.value + ' mm'; e.onchange = () => changeFondu(+e.value); })
+    + bouton('Notre forme partout', () => { for (const [z, , n] of L) { source(z, n, 'calculee'); pose1(n, 0); } panneau(); }) + (per?.p3d ? '' : bouton(enP3d ? 'Pixel3DMM en cours…' : 'Ajouter Pixel3DMM au choix', faitP3d, 'w', enP3d || !tache.fini)) + '<p class="s">Gardé et exporté avec la tête. La texture suit la peau, elle n’est pas recalculée.</p>';
 }
 function sapiens() {                     // forme GNM corrigee par Sapiens2, a doser ; part dans l'export comme le reste
   const m = libre && St()?.expr?.()?.morphs.find(m => m.nom === 'correction Sapiens2'); if (!m) return zones(); const i = glissiere(m.nom);
@@ -208,13 +265,47 @@ function maps() {
   return '<div class="m">' + bouton('<span class="vide">Photo</span>Photo', () => { carte = null; panneau(); scene(); }, carte ? '' : 'on') + [['albedo', 'Albedo'], ['roughness', 'Rugosité'], ['sss', 'SSS'], ['specular', 'Reflets'], ['normal', 'Relief']].map(([k, t]) => {
     const f = L.find(x => x.nom === k + '.png'); return f ? bouton(`<img src="${E(f.url)}" alt="">${t}`, () => { carte = { url: f.url, nom: t + ', ' + f.info, k }; aff.mode = 'duo'; panneau(); scene(); }, carte?.k === k ? 'on' : '') : ''; }).join('') + '</div>';
 }
+let enTexture = false;
+const assure = async v => {               // calcule la texture d'une methode si elle manque ; rend son adresse
+  const c = (St().donnees().maps.choix || []).find(x => x.cle === v); if (!c || c.url) return c?.url; if (enTexture) throw Error('Une texture est déjà en cours.');
+  enTexture = true; const n = qui; avis('Texture « ' + c.nom + ' » en cours, une dizaine de secondes…'); try { const r = await poste('/api/texture/' + url(n), { methode: v }); if (!r.ok) throw Error(r.texte); if (qui !== n) throw Error('Texture prête.'); c.url = `/tetes/${url(n)}/textures/choix/${v}.png?${Date.now()}`; avis('Texture prête.'); return c.url; } finally { enTexture = false; }
+};
+const choixPeau = essaie(async v => {      // une autre texture est calculee la premiere fois, puis gardee
+  if (v === 'calques') { await St().ouvreCalques(); St().calques.finTrait(gardeCalques); if (!St().calques.liste().length) await ajouteCalque(); return panneau(); }
+  if (St().calques.pinceau.outil) St().calques.outil('');
+  const L = St().donnees().maps.choix || [], c = L.find(x => x.cle === v); if (!c) { await St().peau(v); return panneau(); }
+  await assure(v);
+  await St().peau(v, c); panneau();
+});
+// --- calques : la texture normale dessous, puis une texture par calque
+let minCalq, calqSale = false; const NOMS_T = () => Object.fromEntries([['albedo', 'Notre albédo'], ['photo', 'Photo principale'], ...(St().donnees().maps.choix || []).map(c => [c.cle, c.nom])]);
+async function ecritCalques() { clearTimeout(minCalq); calqSale = false; await poste('/api/calques/' + url(qui), St().calques.exporte()); if (q('ec')) q('ec').textContent = 'Mélange enregistré.'; }
+function gardeCalques() { calqSale = true; clearTimeout(minCalq); if (q('ec')) q('ec').textContent = 'Enregistrement…'; const n = qui; minCalq = setTimeout(essaie(async () => { if (qui === n && libre && St().calques.ouvert()) await ecritCalques(); }), 1500); }
+const ajouteCalque = async (v = 'photo') => { const s = await St().texDe(v, await assure(v)); if (!s) throw Error('Cette texture n’existe pas pour cette tête.'); St().calques.ajouter(s, { mode: v === 'photo' ? 'detail' : 'normal' }); gardeCalques(); };
+function melangeur() {
+  const C = St().calques, L = C.liste(), a = C.actif(), T_ = NOMS_T(), P = C.pinceau, fait = f => (...x) => { f(...x); gardeCalques(); }, re = f => fait((...x) => { f(...x); setTimeout(panneau); });
+  const un = (c, i) => `<div class="cq${i === a ? ' on' : ''}">` + bouton(`${E(T_[c.src])}<small>${C.MODES[c.mode]}, ${c.op} %${c.vu ? '' : ', caché'}</small>`, () => { C.actif(i); panneau(); }, 'c1' + (i === a ? ' on' : '')) + (i !== a ? '' :
+    liste('Texture', Object.entries(T_), c.src, essaie(async v => { const s = await St().texDe(v, await assure(v)); C.source(i, s); gardeCalques(); panneau(); })) + liste('Mode', Object.entries(C.MODES), c.mode, re(v => C.regle(i, { mode: v }))) + curs('Opacité', c.op, 100, fait(v => C.regle(i, { op: v })), 0, 100, 5, '%') + caseA('Visible', c.vu, re(v => C.regle(i, { vu: v })))
+    + '<div class="lg">' + bouton('Monter', re(() => C.bouger(i, 1)), 'w', i === L.length - 1) + bouton('Descendre', re(() => C.bouger(i, -1)), 'w', !i) + bouton('Retirer', re(() => C.retirer(i))) + '</div>'
+    + '<h2>Masque</h2><p class="s">Le calque se voit là où le masque est plein. Touche une zone pour l’ajouter ou l’enlever.</p><div class="zn">' + (St().expr()?.zones ? ZM.map(([z, t]) => bouton(t, re(() => C.zone(z)), 'w' + (C.aZone(z) ? ' on' : ''))).join('') : '') + '</div>' + curs('Fondu des zones', P.fondu, 12, fait(v => C.fondu(v)), 0, 40, 1, ' mm') + '<div class="lg">' + [['tout', 'Tout'], ['rien', 'Rien'], ['inverser', 'Inverser'], ['annuler', 'Annuler']].map(([k, t]) => bouton(t, fait(() => C.masque(k)))).join('') + '</div><div class="lg">' + [['peindre', 'Pinceau'], ['effacer', 'Gomme']].map(([k, t]) => bouton(t, () => { C.outil(P.outil === k ? '' : k); if (P.outil && aff.mode !== 'seul' && aff.aspect !== 'plat') { aff.mode = 'seul'; carte = null; scene(); } panneau(); }, 'w' + (P.outil === k ? ' on' : ''))).join('') + '</div>'
+    + (P.outil ? '<p class="s">Glisse sur la tête pour peindre, à côté pour tourner. La vue « Dépliée » permet aussi de peindre à plat.</p>' + curs('Taille', P.taille, 12, v => P.taille = v, 2, 80, 1, ' mm') + curs('Douceur', P.doux, 60, v => P.doux = v, 0, 100, 5, '%') + curs('Force', P.force, 100, v => P.force = v, 5, 100, 5, '%') + caseA('Peindre aussi de l’autre côté', P.miroir, v => P.miroir = v) + caseA('Montrer le masque en orange', !!P.vu, v => { P.vu = v; C.voir(v); }) : '')) + '</div>';
+  return L.map(un).reverse().join('') + '<p class="s">Dessous : notre albédo.</p>' + (L.length < 12 ? liste('Ajouter un calque', [['', 'Choisir…'], ...Object.entries(T_)], '', essaie(async v => { if (v) { await ajouteCalque(v); panneau(); } })) : '')
+    + (L.some(c => ['detail', 'couleur'].includes(c.mode)) ? curs('Taille du détail', C.detail(), 6, fait(v => C.detail(v)), 1, 40, 1) : '') + '<p class="s" id="ec"></p>';
+}
+const TX = { albedo: 'Les photos, débarrassées de leur lumière, avec toutes nos retouches. À garder pour éclairer la tête ailleurs.', photo: 'La photo principale telle quelle, ombres et reflets compris. Rien n’est rajouté dessus.', unie: 'Teint moyen, pour juger la forme.', brute: 'Les photos sans leur lumière, avant nos retouches de peau.', photos: 'Toutes les photos mélangées, ombres et reflets compris. Raccords parfois visibles.', freeuv: 'Peau régulière et sans trou, mais en partie imaginée.', calques: 'Empile plusieurs textures et peins où chacune se voit.', avatar: 'Détail repris de l’avatar photo. Plus lisse, perd des taches de rousseur.' };
+function texture() {
+  const v = St()?.quellePeau?.() || 'albedo', L = St()?.donnees?.()?.maps?.choix || [];
+  return '<h2>Couleur de la peau</h2>' + liste('Méthode', [['albedo', 'Notre albédo (conseillé)'], ['photo', 'Photo principale'], ...L.map(c => [c.cle, c.nom + (c.url ? '' : ' (à calculer)')]), ['unie', 'Unie, sans texture'], ['calques', 'Mélange de calques']], v, choixPeau) + `<p class="s">${TX[v] || ''}</p>` + (v === 'calques' ? melangeur() : '')
+    + '<h2>Maps utilisées</h2>' + [['normal', 'Relief (normal)'], ['roughness', 'Rugosité'], ['specular', 'Reflets'], ['sss', 'SSS']].map(([k, t]) => caseA(t, St()?.maps?.(k), e => St().maps(k, e))).join('') + '<p class="s">La texture et les maps cochées partent aussi dans l’export.</p>';
+}
 const surMesure = { f: ['glb'], u: 'm', e: 1 };
-const EXPORTS = { 'Avatar photo': ['Nuage de points (splats) PLY et SPLAT', { f: ['splats_ply', 'splat'], u: 'm' }], Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
+const EXPORTS = { 'Splats': ['Nuage de points affiché, PLY et SPLAT', { f: ['splats_ply', 'splat'], u: 'm' }], Blender: ['GLB en mètres, maps à côté', { f: ['glb'], u: 'm' }], Unreal: ['GLB et USD en centimètres, cheveux Groom', { f: ['glb', 'usda'], u: 'cm' }], MetaHuman: ['Tête et corps séparés, pose en A'], 'Sur mesure': ['Choisir les formats, l’unité, l’échelle', surMesure] };
 function liens(L) { const f = q('fi'); if (f) f.innerHTML = L.length ? '<h2>Fichiers, clique pour télécharger</h2>' + L.map(x => `<a href="${E(x.url)}" download="${E(x.nom)}">${E(x.nom)} (${x.mo} Mo)</a>`).join('') : ''; }
 const exporte = essaie(async () => {
+  if (St().quellePeau() === 'calques') await ecritCalques();
   avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().peau(), expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal
@@ -259,30 +350,29 @@ const PANNEAUX = [
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
     + ctl('<div class="z" id="#ID">Déposer des photos<br>ou cliquer pour choisir</div>', depose)
     + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); })
-    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps') + O('avatar_photo', 'Avatar photo')
-    + (per && !occupe() ? `<h2>Avatar photo</h2><p class="s">Tête complète très ressemblante, avec la lumière des photos. À regarder : pas de maillage, pas de rééclairage.</p>` + bouton(enAvatar ? 'En cours…' : per.avatar ? 'Refaire l’avatar photo' : 'Créer l’avatar photo', faitAvatar, 'w', enAvatar || !tache.fini) : '')
+    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps') + O('avatar_photo', 'Splats FlexAvatar') + splats()
     + plus(OL('couleur_photos', 'Couleur des photos', [['non', 'Inchangée'], ['peau', 'Peau harmonisée'], ['hvd', 'Blanc auto'], ['hvd+peau', 'Blanc auto + peau']])
       + ctl(`<p class="s" style="margin:12px 0 4px">Chemins sur le disque, un par ligne</p><textarea id="#ID" rows="3" aria-label="Chemins de photos">${E(chemins)}</textarea>`, e => e.oninput = () => chemins = e.value)
       + bouton('Ajouter ces chemins', essaie(async () => { const L = await poste('/api/chemins', { texte: chemins }); chemins = ''; range(L); }))
       + '<p class="s" style="margin-top:12px">Focale : écris « auto », « exif » ou un nombre de pixels sous chaque photo.</p>'),
-  () => '<h1>Visage</h1><p class="s">Ressemble-t-il à la photo ?</p>' + sapiens() + '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + CC('cornee', 'Reflet de l’œil') + CC('bord interne', 'Bord humide des paupières') + iris()
+  () => '<h1>Visage</h1><p class="s">Ressemble-t-il à la photo ?</p>' + comparaison() + (St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')) ? melange() : sapiens()) + '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + CC('cornee', 'Reflet de l’œil') + CC('bord interne', 'Bord humide des paupières') + iris()
     + express()
     + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
     + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet')) + verifier(),
-  () => '<h1>Peau</h1><p class="s">Clique une map pour la voir à la place de la photo.</p>' + maps() + '<h2>Couleur de la peau</h2>' + liste('Texture', [['albedo', 'Albédo (sans la lumière)'], ['photo', 'Photo directe'], ['unie', 'Unie, sans texture']], St()?.peau?.() || 'albedo', v => { St().peau(v); panneau(); }) + `<p class="s">${{ albedo: 'Les photos, débarrassées de leur lumière. À garder pour éclairer la tête ailleurs.', photo: 'La photo telle quelle, ombres et reflets compris. Rien n’est rajouté dessus.', unie: 'GNM ne fournit pas de texture de peau : teint moyen, pour juger la forme.' }[St()?.peau?.() || 'albedo']} Part aussi dans l’export.</p>` + '<h2>Aperçu immédiat</h2>' + [['brut', 'Rugosité'], ['spec', 'Reflets'], ['sss', 'SSS'], ['relief', 'Relief de peau']].map(([k, l]) => curs(l, mat[k], 50, v => { mat[k] = v; St().matiere({ [k]: v / 50 }); pied(); })).join('')
+  () => '<h1>Peau</h1><p class="s">Clique une map pour la voir à la place de la photo.</p>' + maps() + texture() + '<h2>Aperçu immédiat</h2>' + [['brut', 'Rugosité'], ['spec', 'Reflets'], ['sss', 'SSS'], ['relief', 'Relief de peau']].map(([k, l]) => curs(l, mat[k], 50, v => { mat[k] = v; St().matiere({ [k]: v / 50 }); pied(); })).join('')
     + '<p class="s">Pour juger à l’écran : ces quatre curseurs ne changent pas les fichiers.</p>'
     + calcul(OL('texture', 'Texture', [['1024', '1K'], ['2048', '2K'], ['4096', '4K'], ['8192', '8K'], ['16384', '16K'], ['auto', 'Auto']]) + O('peau', 'Peau détaillée') + O('sr_photos', 'Super-résolution') + OC('temperature', 'Température', 6500, 3000, 10000, 100) + OC('saturation', 'Saturation', 1, 0, 2, .05) + OC('exposition', 'Exposition', 0, -2, 2, .1))
     + plus(OC('teinte', 'Teinte', 0, -100, 100, 5) + OC('gamma', 'Gamma', 1, .5, 2, .05) + OC('dominante', 'Dominante', 0, 0, 1, .05) + curs('Kandinsky', opt.kandinsky, 0, v => { opt.kandinsky = v; pied(); }, 0, 1, .05) + O('freeuv', 'Compléter les zones non vues')),
   () => cheveux(),
   () => '<h1>Corps</h1><p class="s">À partir des photos marquées « Corps ».</p>' + (per?.corps ? bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); }) : '<p>Pas encore de corps pour cette personne.</p>')
     + calcul(O('corps', 'Fabriquer le corps')) + '<p class="s" style="margin-top:14px">Proportions approximatives. Sous les habits, une sous-couche grise unie.</p>',
-  () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Avatar photo' || per?.avatar).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
+  () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Splats' || faits().length).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
     + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>'];
 function pied() {
   const n = modifs(), ici = occupe(), occ = !tache.fini; let h;
   if (ici) h = 'Tu peux regarder une autre personne pendant le calcul.' + bouton('Arrêter', essaie(() => poste('/api/arreter')));
   else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, 'p', !t || occ); }
-  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Avatar photo' ? 'avatar photo, sans maillage' : 'tête'}${choixExp === 'Avatar photo' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Avatar photo' ? 'Exporter l’avatar photo' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
+  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Splats' ? 'splats ' + (faits().find(m => m.cle === splat)?.nom || '') + ', sans maillage' : 'tête'}${choixExp === 'Splats' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Splats' ? 'Exporter les splats' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
   else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton('Recalculer', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
     : '<b>À jour.</b> Aucun calcul en attente.' + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');
   q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
@@ -298,19 +388,22 @@ function panneau() {
     g.innerHTML = PANNEAUX[etape](); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
-  pied(); g.scrollTop = y;
+  legende(); pied(); g.scrollTop = y;
 }
 function va(j) {
   if (j === 5) aff.mode = 'seul'; else if (j && j < 4 && aff.mode === 'seul') aff.mode = 'duo'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
+  if (j !== 1 && aff.aspect === 'cmp') aff.aspect = 'pbr';
+  if (j !== 2) { if (aff.aspect === 'plat') aff.aspect = 'pbr'; if (libre && St().calques.pinceau.outil) St().calques.outil(''); }
   etape = j; q('g').scrollTop = 0; history.replaceState(null, '', `#${url(qui)}/${j + 1}`); panneau(); scene();
 }
 async function personnes() { const L = await api('/api/personnes'); q('qui').innerHTML = `<option value="${NEUF}">Nouvelle personne</option>` + L.map(n => `<option>${E(n)}</option>`).join(''); q('qui').value = L.includes(qui) ? qui : NEUF; return L; }
 async function choisir(n) {
-  qui = n; q('qui').value = n; carte = null; if (choixExp === 'Avatar photo') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'duo', aspect: 'pbr', vue: 0 }; vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
+  qui = n; q('qui').value = n; carte = null; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'duo', aspect: 'pbr', vue: 0 }; vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
   if (n === NEUF) { per = null; nom = !tache.fini ? tache.nom : ''; ph = []; opt = structuredClone(defaut); opt0 = structuredClone(defaut); libre = false; essaiOuvre++; q('s3').src = 'about:blank'; va(0); return; }
   const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per = p; nom = n; ph = structuredClone(p.photos); opt = structuredClone(p.options); opt0 = structuredClone(p.options); ph0 = signe(ph); va(etape);
   if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { avis('La vue 3D ne répond pas.'); return; }
   aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); panneau(); scene();
+  const pv = St().peauVoulue(), mp_ = St().donnees().maps; if (pv === 'calques' ? mp_.calques : (mp_.choix || []).some(c => c.cle === pv && c.url)) await choixPeau(pv);
 }
 q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF) etape = 1; return choisir(e.target.value); });
 const defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
