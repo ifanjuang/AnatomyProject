@@ -152,7 +152,7 @@ function express() {
     + x.morphs.filter(m => m.groupe !== 'photo' && m.groupe !== 'forme').map(m => curs(E(m.nom[0].toUpperCase() + m.nom.slice(1)), Math.round(100 * (p[m.nom] || 0)), 0, v => { expAuto = false; const i = [...D('exprCurseurs').querySelectorAll('input')].find(e => e.dataset.morph === m.nom); i.value = v / 100; i.oninput(); })).join('')
     + bouton('Visage au repos', () => { expAuto = false; D('exprRaz').click(); panneau(); }) + '</details>';
 }
-// --- iris : la forme vient d'un vrai iris, la couleur des photos ou de l'iris choisi ; les yeux seuls sont refaits
+// --- iris : la forme vient d'un iris de reference, la couleur des photos ou de l'iris choisi ; les yeux seuls sont refaits
 let yeux = null, yeuxDe = '', enYeux = false;
 const changeYeux = essaie(async o => {
   if (enYeux) return; enYeux = true; const n = qui; yeux = { ...yeux, ...o }; avis('Yeux en cours… (environ une minute)'); panneau();

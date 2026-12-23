@@ -12,6 +12,10 @@
 - Restore 9F to HD RGB/normals and Surface Analysis; canonical anatomy 9G, atlas 9H before multiphoto 9I, completion 9J, GS 9K, blend 9L, UE 9M. Preserve historical research references.
 - Native experimental route operational on one real FP32 pilot; full 9E qualification not closed. See docs/9E_CLOSURE.md. Existing release tag untouched.
 
+## Unreleased — atelier 3D et rangement
+- Atelier local `tools/atelier_3d` (interface HTML, chaîne tête, corps, juges, export) et modules testés `tools/head_eyes`, `tools/head_body`. Prototype : tailles relatives, aucune mesure métrique validée.
+- Notes, journaux de tests et mesures historiques de Sharp2 déplacés dans `generation/sharp2/docs/history/` avec un index ; contenu inchangé hors liens. Index de la documentation dans `docs/README.md`.
+
 ## Unreleased — diagnostics 9F
 - Diagnostic `observation_mask.py` : masque des trous et des zones vues en rasant pour une vue tournée ; il ne valide ni géométrie ni vue indépendante.
 - Worker legacy propre à AnatomyProject (`setup.ps1 -WorkerProfile legacy`, sans migration de version) : même environnement validé que l'ancienne installation Sharp2, qui n'est plus requise. Suite complète 1 160 réussites avec GPU, 1 134 sans, 8 tests racine ; voir `docs/9E_CLOSURE.md`. `.sharp2-worker-local.json` est ignoré par git et pytest ignore `sources/`.

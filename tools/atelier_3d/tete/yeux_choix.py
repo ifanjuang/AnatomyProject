@@ -1,4 +1,4 @@
-"""Iris d'une tete : choisi parmi les vrais iris de reference (iris_refs), ou automatique. worker.
+"""Iris d'une tete : choisi parmi les iris de reference (iris_refs), ou automatique. worker.
 usage : yeux_choix.py <dossier tete> [json]   -> refait les yeux avec {iris: 'auto' | numero, couleur: 'photo' | 'iris', pupille: 0.2-0.6} ; le choix reste dans yeux_choix.json (repris a chaque recalcul)"""
 import sys, json, os, re, shutil, subprocess
 from pathlib import Path

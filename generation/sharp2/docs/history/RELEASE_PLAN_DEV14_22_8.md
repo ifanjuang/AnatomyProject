@@ -2,7 +2,7 @@
 
 Version : **0.3.0-dev14.22.8 — Upstream Audit (CPU tests, CUDA unverified)**.
 
-Le plan historique ci-dessous reste applicable. La priorité propre à cette version est `DEV14_22_8_UPSTREAM_AUDIT.md` : valider la migration isolée, puis exploiter le raster sparse et optimiser la géométrie locale.
+Le plan historique ci-dessous reste applicable. La priorité propre à cette version est [DEV14_22_8_UPSTREAM_AUDIT](DEV14_22_8_UPSTREAM_AUDIT.md) : valider la migration isolée, puis exploiter le raster sparse et optimiser la géométrie locale.
 
 ## Priorité immédiate
 

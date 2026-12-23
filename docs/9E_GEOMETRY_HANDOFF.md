@@ -5,7 +5,7 @@
 ## Starting point and provenance
 
 - Stable source archive: `500b62d4b60699a343d1e00bb26a2fa5428ffc13` (Windows finalization). Closure report: 1007 passed, 5 skipped, zero failures; synthetic four-mode binding passed; real binding blocked. This is the baseline result, not a fresh full-suite result after later patches.
-- Apply/retain the previous 9E increments in order: real-binding, camera-lock, native-audit, opacity-encoding, evidence-batch. See `README-7G1D9E-REAL-PILOT.md`, `README-7G1D9E-EVIDENCE-BATCH.md` and `README-7G1D9E-MULTIFACE.md`. The local working branch was `feat/9e-real-qualification`; actual local HEAD and remote must be checked before merging.
+- Apply/retain the previous 9E increments in order: real-binding, camera-lock, native-audit, opacity-encoding, evidence-batch. See `../generation/sharp2/docs/history/README-7G1D9E-REAL-PILOT.md`, `../generation/sharp2/docs/history/README-7G1D9E-EVIDENCE-BATCH.md` and `../generation/sharp2/docs/history/README-7G1D9E-MULTIFACE.md`. The local working branch was `feat/9e-real-qualification`; actual local HEAD and remote must be checked before merging.
 - Keep existing legacy worker: Windows, RTX 4090, Python 3.13, Torch 2.7.1+cu128, torchvision 0.22.1+cu128, gsplat 1.5.3, CUDA 12.8; Transformers 5.24.1 for SAPIENS. Do not upgrade or recreate the worker during this qualification.
 - Five pilot photographs without reliable physical camera metadata, with different framing, accessories, poses and occlusion. Do not infer identity or fuse different subjects. Original images, PLY, NPZ, personal paths and raw reports stay outside Git. `9E_GEOMETRY_EVIDENCE.json` contains aggregate, anonymized numeric diagnostics and hashes of the original reports.
 
