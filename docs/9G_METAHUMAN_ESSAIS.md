@@ -10,9 +10,9 @@ Passer les têtes et corps reconstruits en MetaHuman UE 5.9, puis pouvoir y appl
 
 | Étape | Outil | Où |
 |---|---|---|
-| Tête et corps | atelier 3D | PR #37 |
-| Export **From Custom Mesh**, tête et corps (UE 5.8 ou plus) | `tools/atelier_3d/tete/export_metahuman.py` | PR #37 |
-| Conversion FLAME → topologie MetaHuman | `tools/atelier_3d/tete/topos_flame.py` | PR #37 |
+| Tête et corps | [atelier 3D](../tools/atelier_3d/README.md) | présent |
+| Export **From Custom Mesh**, tête et corps (UE 5.8 ou plus) | [`export_metahuman.py`](../tools/atelier_3d/tete/export_metahuman.py) | présent |
+| Conversion FLAME → topologie MetaHuman | [`topos_flame.py`](../tools/atelier_3d/tete/topos_flame.py) | présent |
 | Préparation **From Template** | [`metahuman_template_handoff.py`](../generation/sharp2/metahuman_template_handoff.py) | présent |
 | Morphs Daz sur un maillage OBJ | `tools/head_body/daz_morph.py` | PR #38, essayé sur maillages synthétiques seulement |
 
