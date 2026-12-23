@@ -44,3 +44,4 @@ Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](
 - [Documents d’origine du viewer importé](upstream/splatviewer/README.md)
 - Physique et renderer : notes dans [`tools/unreal/physics/`](../tools/unreal/physics)
 - [Human Asset Baker](../tools/sapiens_physics_baker/README.md)
+- [Splats multi-vues : vidéo, photos, 360](../tools/splats_multivues/README.md)
