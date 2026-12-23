@@ -103,6 +103,7 @@ def main(argv=None, runner=run):
                   vues_placees=views, iterations=a.iterations, ply=str(ply), metric_validated=False)
     (out / "rapport.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))
+    print(f"SHARP2_RESULT={ply.resolve()}")  # ligne lue par le menu de génération
     return report
 
 
