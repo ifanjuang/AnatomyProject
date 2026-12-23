@@ -22,3 +22,19 @@ python tools/head_body/daz_morph.py g9_base.obj tete.obj tete_morph.obj --morph 
 ```
 
 La base Daz s'exporte en OBJ à résolution de base, sans morph. `paires.txt` pose la base sur le maillage : au moins quatre lignes « sommet_base sommet_cible », par exemple coins des yeux, bout du nez, menton, coins de la bouche. Les déplacements d’un `.dsf` sont en centimètres : ajouter `--unites 0.01` si l’OBJ de la base est en mètres. Pour un détail fin, donner en `--morph` deux exports à la même subdivision (base et morphée) : les fichiers HD `.dhdm` ne sont pas lus, et le détail ne passe que si le maillage cible est assez dense. Vérifié sur maillages synthétiques seulement, pas sur des fichiers Daz réels. Les fichiers Daz ne sont pas ajoutés au dépôt.
+
+## Textures d’un maillage à l’autre
+
+`texture_transfer.py` reporte les textures d’un maillage (FLAME de l’atelier, Genesis) sur les UV d’un autre (MetaHuman).
+
+```bash
+python tools/head_body/texture_transfer.py tete.obj metahuman.obj --paires paires.txt --carte tete_albedo.png couleur.png peau_metahuman.png --normale tete_normal.png normale.png --sortie-directx
+```
+
+- Source : l’export OBJ de l’atelier, ou un export Daz avec `<UDIM>` dans le nom des textures et `--materiaux-source` pour écarter yeux et bouche.
+- Cible : un OBJ avec UV. Pour la sortie de `topos_flame.py`, sans UV, ajouter `--uv-de` avec le gabarit dans le même ordre de sommets.
+- Le troisième fichier, facultatif, est la texture de la cible gardée là où la source ne couvre pas (cou, arrière du crâne).
+- `--sortie-directx` : normales pour Unreal. L’atelier les produit en convention OpenGL.
+- Couleur et rugosité sont recopiées sans conversion de teint ni de matériau ; l’éclairage présent dans les photos reste.
+
+Vérifié sur maillages synthétiques seulement. Temps mesuré sur 4 cœurs avec deux cartes, 10 000 faces source et 48 000 faces cible : environ 15 s en 1024, 2 min 30 et 10 Go de mémoire en 4096.
