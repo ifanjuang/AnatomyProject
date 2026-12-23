@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import unquote
 from PIL import Image, ImageOps
 
-T = Path(__file__).parent; F = T.parent; WEB = Path((RAC + '/web3d'))
+T = Path(__file__).parent; sys.path.append(str(T)); import acces; F = T.parent; WEB = Path((RAC + '/web3d'))
 W = _ch.WORKER
 SORTIE = Path(json.load(open(T / 'config.json', encoding='utf-8'))['sortie'] or _ch.SORTIE)
 ENV = {**os.environ, 'TEMP': (RAC + r'\tmp'), 'TMP': (RAC + r'\tmp')}
@@ -208,7 +208,10 @@ class H(BaseHTTPRequestHandler):
         while v: n = self.wfile.write(v[:1 << 20]); v = v[n:] if n else v[1 << 20:]
         self.wfile.flush()
 
+    def local(self): return acces.local(self.server.server_address[1], self.headers)
+
     def do_GET(self):
+        if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
@@ -230,6 +233,7 @@ class H(BaseHTTPRequestHandler):
             return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
 
     def do_POST(self):
+        if not self.local(): self.close_connection = True; return self.envoie(403, {'erreur': 'refuse'})
         s = unquote(self.path).strip('/').split('/')
         try:
             if s[:2] == ['api', 'export'] and len(s) == 3:

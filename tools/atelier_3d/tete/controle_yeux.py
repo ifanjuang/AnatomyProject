@@ -36,6 +36,7 @@ def capture(jobs, dossier):
 
         def do_POST(self):
             if not self.path.startswith('/cap/'): return super().do_POST()
+            if not self.local(): self.close_connection = True; return self.envoie(403, {'erreur': 'refuse'})
             b = self.rfile.read(int(self.headers['Content-Length'])); f = self.path[5:]; f.endswith('.erreur') or (dossier / f'{f}.png').write_bytes(base64.b64decode(b.split(b',')[1])); faits[f.removesuffix('.erreur')] = not f.endswith('.erreur'); return self.envoie(200, b'ok', 'text/plain')
 
         def log_message(self, *a): pass

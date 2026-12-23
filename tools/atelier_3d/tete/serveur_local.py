@@ -3,6 +3,7 @@ usage : serveur_local.py <dossier> [port=8765]"""
 import sys, mimetypes
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+sys.path.append(str(Path(__file__).parent)); import acces
 RACINE = Path(sys.argv[1]).resolve(); PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'; timeout = 30
@@ -16,6 +17,7 @@ class H(BaseHTTPRequestHandler):
             while self.connection.recv(65536): pass
         except OSError: pass
     def do_GET(s):
+        if not acces.local(s.server.server_address[1], s.headers): s.send_error(403); return
         p = (RACINE / (s.path.split('?')[0].lstrip('/') or 'index.html')).resolve()
         if RACINE not in p.parents and p != RACINE or not p.is_file(): s.send_error(404); return
         d = p.read_bytes(); s.send_response(200)
