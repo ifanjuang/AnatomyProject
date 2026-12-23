@@ -162,6 +162,7 @@ def exporter(nom, j):
           'echelle': [float(x) for x in j.get('echelle', [1, 1, 1])], 'rotation_deg': [float(x) for x in j.get('rotation_deg', [0, 0, 0])],
           'translation_m': [float(x) for x in j.get('translation_m', [0, 0, 0])], 'unite': 'cm' if j.get('unite') == 'cm' else 'm'}
     import textures_choix, splats_choix; rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie', 'calques', *textures_choix.METHODES) else 'albedo'
+    tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
     if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
     if j.get('splats') in splats_choix.METHODES: rg['splats'] = splats_choix.METHODES[j['splats']][1]
     ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); from zones import borne; rg['expression'] = {k: borne(k, float(v)) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v)}
@@ -202,7 +203,8 @@ class H(BaseHTTPRequestHandler):
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
-            if u in ('/calques.js', '/comparer.js', '/zones3d.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
+            if u in ('/teint_lut.bin', '/teint_yeux.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
+            if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])

@@ -109,6 +109,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as teint from '/teint.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 
 const $ = id => document.getElementById(id);
@@ -125,7 +126,8 @@ const SECTIONS = { 'Expression': ['resultat', 'export', 1], 'Couches': ['resulta
   if (ecran === 'export') { $('exprCurseurs').style.display = 'none'; pan.insertBefore(blocs['Export'], blocs['Expression']); }
   if (ecran) { pan.querySelector('h1').style.display = 'none'; $('tete').style.display = 'none'; } }
 const cle = () => 'studio:' + donnees.nom;
-function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau: peauVoulue ?? peau, t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
+let teintVoulu = null;
+function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau: peauVoulue ?? peau, teint: teint.regle(), t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
 function reprendre() { try { return JSON.parse(localStorage.getItem(cle())) || {}; } catch { return {}; } }
 const FORMATS = ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'];
 const canvas = $('c'), cadre = $('cadre'), zone = $('zone'), img = $('photo');
@@ -148,8 +150,15 @@ function dessine() {
   const d = renderer.getDrawingBufferSize(new THREE.Vector2()); if (fin16.width !== d.x || fin16.height !== d.y) fin16.setSize(d.x, d.y);
   renderer.setRenderTarget(fin16); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(sceneCopie, camCopie);
 }
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444450, 1.6));
+const ciel = new THREE.HemisphereLight(0xffffff, 0x444450, 1.6); scene.add(ciel);
 const soleil = new THREE.DirectionalLight(0xffffff, 1.4); soleil.position.set(0.5, 0.6, 1); scene.add(soleil);
+// Ambiance contre-jour : deux lumieres derriere la tete, tres peu devant. Sert a juger le bord de la peau, le duvet et les cheveux.
+const contre = { actif: false, feux: [[0xffd2a0, 7.5, -0.75, 0.55, -1], [0x9fc4ff, 5, 0.95, 0.3, -0.75]].map(([c, i, x, y, z]) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); l.visible = false; l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -1.1, right: 1.1, top: .5, bottom: -1.7, near: .01, far: 4 }); l.shadow.bias = -0.0006; l.shadow.normalBias = 0.008; l.shadow.radius = 4; return l; }), lum: { value: 0 }, dirs: { value: [new THREE.Vector3(), new THREE.Vector3()] }, cols: { value: [new THREE.Vector3(1, .72, .42), new THREE.Vector3(.45, .62, 1)] } }; contre.feux.forEach((l, i) => { scene.add(l); contre.dirs.value[i].copy(l.position).normalize(); });
+function ambiance(v) {
+  if (v !== undefined) contre.actif = !!v; const a = contre.actif; ciel.intensity = a ? .10 : 1.6; soleil.intensity = a ? .10 : 1.4; contre.feux.forEach(l => l.visible = a); contre.lum.value = a ? 1 : 0; teint.bord(a ? 1 : 0); renderer.shadowMap.enabled = a; renderer.shadowMap.type = THREE.PCFShadowMap;
+  for (const k in couches) couches[k].traverse?.(o => { if (!o.isMesh || o.material?.isShaderMaterial) return; const peau_ = k === 'maillage' || k.startsWith('corps'); o.castShadow = o.receiveShadow = peau_; const L = Object.values(o.userData.modes || { m: o.material }); for (const m of new Set(L)) { if (!m) continue; const e = m.userData.avantContre ??= { e: m.emissiveIntensity, r: m.envMapIntensity }; if (e.e !== undefined) m.emissiveIntensity = e.e * (a ? .10 : 1); if (e.r !== undefined) m.envMapIntensity = e.r * (a ? .25 : 1); m.needsUpdate = true; } });
+  if (gTete()) appliqueMaps(); return a;
+}
 const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 50); camera.position.set(0, 0.02, 0.7);
 const orbit = new OrbitControls(camera, canvas); orbit.enableDamping = true;
 const tete = new THREE.Group(); tete.rotation.order = 'ZYX'; scene.add(tete);
@@ -208,21 +217,22 @@ function cheveuxGPU(ligne, c) {      // chaque meche est un ruban face a la came
   const P = ligne.geometry.attributes.position, C = ligne.geometry.attributes.color, m = c.points, n = P.count / m, W = 100 * m, H = Math.ceil(n / 100), a = new Float32Array(W * H * 4), b = new Float32Array(W * H * 4), h = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { let L = 0; for (let j = 1; j < m; j++) { const q = i * m + j; L += Math.hypot(P.getX(q) - P.getX(q - 1), P.getY(q) - P.getY(q - 1), P.getZ(q) - P.getZ(q - 1)); } for (let j = 0; j < m; j++) { const q = i * m + j; a.set([P.getX(q), P.getY(q), P.getZ(q), L], q * 4); b.set([C.getX(q), C.getY(q), C.getZ(q), 1], q * 4); } for (let k = 0; k < 4; k++) h[i * 4 + k] = hasard(i, k); }
   const tx = d => { const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, g = cheveux.geo = new THREE.InstancedBufferGeometry(); g.setAttribute('alea', new THREE.InstancedBufferAttribute(h, 4)); cheveux.n = n; cheveux.seg = 0;
-  const u = cheveux.u = { tp: { value: tx(a) }, tc: { value: tx(b) }, m: { value: m }, lut: { value: [] }, teinture: { value: new THREE.Color() }, force: { value: 0 }, teinte: { value: 0 }, sat: { value: 1 }, gain: { value: 1 }, epais: { value: 1 }, frise: { value: 0 }, longueur: { value: 1 }, lum: { value: Math.max(c.couleur[0] * .2126 + c.couleur[1] * .7152 + c.couleur[2] * .0722, 1e-4) }, hauteur: { value: 800 }, lumM: lumMeches };
-  const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: `attribute vec4 alea; uniform sampler2D tp, tc; uniform int m; uniform vec3 lut[33], teinture; uniform float force, teinte, sat, gain, epais, frise, longueur, lum, hauteur; varying vec3 vT, vP, vC;
+  const u = cheveux.u = { tp: { value: tx(a) }, tc: { value: tx(b) }, m: { value: m }, lut: { value: [] }, teinture: { value: new THREE.Color() }, force: { value: 0 }, teinte: { value: 0 }, sat: { value: 1 }, gain: { value: 1 }, epais: { value: 1 }, frise: { value: 0 }, longueur: { value: 1 }, lum: { value: Math.max(c.couleur[0] * .2126 + c.couleur[1] * .7152 + c.couleur[2] * .0722, 1e-4) }, hauteur: { value: 800 }, lumM: lumMeches, contreL: contre.lum, contreD: contre.dirs, contreC: contre.cols };
+  const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: `attribute vec4 alea; uniform sampler2D tp, tc; uniform int m; uniform vec3 lut[33], teinture; uniform float force, teinte, sat, gain, epais, frise, longueur, lum, hauteur; varying vec3 vT, vP, vC, vR;
 vec4 lis(sampler2D t, int j) { int i = gl_InstanceID; return texelFetch(t, ivec2((i % 100) * m + j, i / 100), 0); }
 vec3 courbe(float t) { float x = clamp(t, 0.0, 1.0) * 32.0; int i = min(int(x), 31); return mix(lut[i], lut[i + 1], x - float(i)); }
 vec3 point(float t) { float s = t * longueur, x = min(s, 1.0) * float(m - 1); int i = min(int(x), m - 2); vec4 a = lis(tp, i), b = lis(tp, i + 1); vec3 p = mix(a.xyz, b.xyz, x - float(i)); float L = a.w;
   if (s > 1.0) p += (s - 1.0) * L * normalize(normalize(b.xyz - a.xyz + 1e-9) + vec3(0.0, -1.0, 0.0) + 1e-6);
   if (frise > 0.0) { float d = s * L, am = frise * (0.2 + 1.8 * alea.w * alea.w) * courbe(t).y; p += am * (sin(6.2832 * (d / 0.025 + alea.xyz)) * 0.7 + sin(6.2832 * (d / 0.009 + alea.yzx)) * 0.3); } return p; }
-void main() { float t = position.x, e = 0.02; vec3 p = point(t), q = t > 1.0 - e ? p - point(t - e) : point(t + e) - p; vec4 v = modelViewMatrix * vec4(p, 1.0); vT = normalize(mat3(modelViewMatrix) * q + 1e-9); vP = v.xyz;
+void main() { float t = position.x, e = 0.02; vec3 p = point(t), q = t > 1.0 - e ? p - point(t - e) : point(t + e) - p; vec4 v = modelViewMatrix * vec4(p, 1.0); vT = normalize(mat3(modelViewMatrix) * q + 1e-9); vP = v.xyz; vR = normalize(mat3(modelViewMatrix) * (p - vec3(0.0, 0.03, -0.07)));
   float px = 2.0 * -v.z / (projectionMatrix[1][1] * hauteur); vec3 k = courbe(t), n = cross(vT, normalize(-v.xyz)); v.xyz += normalize(n + 1e-9) * position.y * 0.5 * max(0.00009, px) * epais * k.x;
   float x = min(t * longueur, 1.0) * float(m - 1); int i = min(int(x), m - 2); vec3 c = mix(lis(tc, i).rgb, lis(tc, i + 1).rgb, x - float(i)); const vec3 W = vec3(0.2126, 0.7152, 0.0722);
   c = mix(c, teinture * dot(c, W) / lum, force); float co = cos(teinte), si = sin(teinte); c = max(c * co + cross(vec3(0.57735), c) * si + vec3((c.r + c.g + c.b) / 3.0) * (1.0 - co), 0.0); float l = dot(c, W); vC = min(max(mix(vec3(l), c, sat), 0.0) * gain * k.z, 1.0);
   gl_Position = projectionMatrix * v; }`,
-    fragmentShader: `varying vec3 vT, vP, vC; uniform vec3 lumM; float kk(vec3 t, vec3 h, float n) { float d = dot(t, h); return pow(sqrt(max(0.0, 1.0 - d * d)), n); }
+    fragmentShader: `varying vec3 vT, vP, vC, vR; uniform vec3 lumM, contreD[2], contreC[2]; uniform float contreL; float kk(vec3 t, vec3 h, float n) { float d = dot(t, h); return pow(sqrt(max(0.0, 1.0 - d * d)), n); }
 void main() { vec3 t = normalize(vT), v = normalize(-vP), l = normalize(vec3(0.35, 0.7, 0.8)), l2 = normalize(vec3(-0.7, 0.2, 0.5)); float dt = dot(t, l), d2 = dot(t, l2); vec3 c = vC * (0.42 + 0.95 * sqrt(max(0.0, 1.0 - dt * dt)) + 0.25 * sqrt(max(0.0, 1.0 - d2 * d2)));
-  c += 0.018 * kk(t, normalize(l + v), 90.0) + vC * 0.9 * kk(normalize(t + 0.12 * v), normalize(l + v), 22.0); gl_FragColor = vec4(c * lumM, 1.0);
+  c += 0.018 * kk(t, normalize(l + v), 90.0) + vC * 0.9 * kk(normalize(t + 0.12 * v), normalize(l + v), 22.0);
+  if (contreL > 0.5) { c *= 0.07; for (int i = 0; i < 2; i++) { vec3 d = normalize((viewMatrix * vec4(contreD[i], 0.0)).xyz); float s = sqrt(max(0.0, 1.0 - dot(t, d) * dot(t, d))), o = smoothstep(-0.05, 0.75, dot(normalize(vR), d)); c += contreC[i] * o * s * (vC * (2.4 + 9.0 * pow(max(0.0, dot(d, -v)), 3.0)) + 0.22 * kk(t, normalize(d + v), 60.0)); } } gl_FragColor = vec4(c * lumM, 1.0);
   #include <colorspace_fragment>
 }` });
   const o = new THREE.Mesh(g, mat); o.frustumCulled = false; const t = new THREE.Vector2(); o.onBeforeRender = r => { u.hauteur.value = r.getDrawingBufferSize(t).y; }; regleCheveux(c.reglages); return o;
@@ -276,6 +286,7 @@ async function charger(nom) {
   pret = false; yeuxU = null; vider(); choisirVue(''); etat('preparation de ' + nom + ' (la premiere fois : export sans transformation, quelques secondes)...');
   const r = await fetch('/api/tete/' + encodeURIComponent(nom)); donnees = await r.json();
   if (!r.ok) { etat('erreur : ' + (donnees.erreur || r.status)); return; }
+  teint.oublie(); teint.regle({ rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, ...reprendre().teint });
   peauVoulue = reprendre().peau ?? null;       // lue avant tout : les expressions, posees plus tot que le maillage, reecrivent ces reglages
   $('corpsEntier').style.display = $('teteSeule').style.display = donnees.corps ? '' : 'none';
   for (const c of donnees.couches) {
@@ -289,10 +300,10 @@ async function charger(nom) {
           m.needsUpdate = true; o.renderOrder = c.nom.startsWith('cornee') ? 0.5 : 2; }); reflets.push([g.scene, id]); voirReflets(); }
         else if (c.bouche) { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; m0.transparent = false; m0.depthWrite = true; m0.normalMap = null; m0.emissiveMap = m0.map; m0.emissive = new THREE.Color(1, 0.96, 0.88); m0.emissiveIntensity = 0.3; const base = { map: m0.map, side: m0.side }; o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: m0 }; eclairePhoto(m0, true); }); montreBouche(); rendu(); }
         else if (c.meches) { let l; g.scene.traverse(o => { if (o.isLineSegments || o.isLine) l = o; }); if (l) { const o = cheveuxGPU(l, c); l.parent.add(o); l.removeFromParent(); l.geometry.dispose(); } }
-        else if (c.corps) { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; m0.onBeforeCompile = sh => { sh.uniforms.sssForce = sssCorps;      // meme diffusion que la tete, sur la peau seulement (la sous-couche est grise)
+        else if (c.corps) { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(m0, o.material); m0.defines = { STANDARD: '', PHYSICAL: '' }; m0.ior = 1.4; o.material = m0; m0.onBeforeCompile = sh => { sh.uniforms.sssForce = sssCorps;      // meme diffusion que la tete, sur la peau seulement (la sous-couche est grise)
             sh.fragmentShader = 'uniform float sssForce;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.32, 0.18) * 0.61 * sssForce * smoothstep(0.1, 0.3, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.001));'); }; eclairePhoto(m0);
           const base = { map: m0.map, side: m0.side, alphaTest: m0.alphaTest };
-          o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: new THREE.MeshStandardMaterial({ color: 0xb8b0a8, roughness: 0.75, side: m0.side, alphaTest: m0.alphaTest, alphaMap: null }) }; }); rendu(); }
+          o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: new THREE.MeshStandardMaterial({ color: 0xb8b0a8, roughness: 0.75, side: m0.side, alphaTest: m0.alphaTest, alphaMap: null }) }; if (c.url.includes('/corps/corps.glb')) for (const k of ['pbr', 'simple', 'unlit', 'unlit_albedo']) teint.teinte(o.userData.modes[k]); }); rendu(); }
         else if (c.coche) { g.scene.traverse(o => { if (o.isMesh) { o.renderOrder = c.nom.startsWith('coin') ? 0.4 : c.nom.startsWith('bord') ? 1 : 3; const m0 = o.material; m0.depthWrite = false; const base = { map: m0.map, side: m0.side, transparent: true, depthWrite: false };
             if (!c.nom.startsWith('cils') && !c.nom.startsWith('sourcils')) m0.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };      // normales deja lisses : une facette vue de dos ne doit pas s'eclairer a l'envers (dentelures sombres)
             if (c.nom.startsWith('coin')) { m0.emissiveMap = m0.map; m0.emissive = new THREE.Color(1, 1, 1); m0.emissiveIntensity = 0.32; }      /* lumiere diffusee dans le blanc de l'oeil : sans elle il parait gris */
@@ -367,6 +378,7 @@ async function preparer(sc, maps) {
       unlit_albedo: new THREE.MeshBasicMaterial({ map: map, side: m0.side }),
       argile: new THREE.MeshStandardMaterial({ color: 0xb8b0a8, roughness: 0.75, metalness: 0, side: m0.side }),
     };
+    for (const k of ['pbr', 'simple', 'unlit', 'unlit_albedo']) teint.teinte(o.userData.modes[k], true);
     const ar = new THREE.LineSegments(new THREE.WireframeGeometry(o.geometry), new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.35 }));
     ar.visible = $('aretes').checked; o.userData.aretes = ar; o.add(ar);
   }
@@ -426,14 +438,14 @@ function appliqueMaps() {
     const tx = avec.has('diffuse') && peau !== 'unie', autre = g.choix?.[peau]; let ph = tx && peau === 'photo' && g.photo; if (tx && autre?.tex) ph = autre.lumiere && autre.tex; m.map = tx ? (ph || autre?.tex || g.map) : null; const un = o.userData.modes.unlit; if (un) { un.map = autre?.tex || g.photo || g.map; un.needsUpdate = true; } m.userData.sss.peauPhoto.value = ph ? 1 : 0; if (tx) m.color.set(0xffffff); else if (peau === 'unie') m.color.copy(g.teint); else m.color.set(0xd9b8a4);
     m.normalMap = avec.has('normal') ? g.normalMap : null; m.roughnessMap = avec.has('roughness') ? g.roughnessMap : null; m.roughness = avec.has('roughness') ? 1 : 0.55;
     m.specularIntensityMap = avec.has('specular') ? g.specularIntensityMap : null; m.specularIntensity = avec.has('specular') && g.specularIntensityMap ? 1 : 0.5;
-    m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.set(matiere.relief, matiere.relief); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
+    m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.set(matiere.relief, matiere.relief); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss * (contre.actif ? .10 : 1) : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
 }
 document.querySelectorAll('.mp').forEach(x => x.onchange = appliqueMaps);
 function rendu() {
   if (pret) appliquerExpression();
   const mode = $('rendu').value; $('mapsPbr').style.display = mode === 'pbr' ? '' : 'none';
   for (const k in couches) couches[k].traverse?.(o => { if (o.userData.modes) o.material = o.userData.modes[mode]; });
-  opacite(); voirReflets();
+  opacite(); voirReflets(); if (contre.actif) ambiance();
 }
 $('rendu').onchange = rendu;
 $('aretes').onchange = () => couches['maillage']?.traverse(o => { if (o.userData.aretes) o.userData.aretes.visible = $('aretes').checked; });
@@ -548,7 +560,7 @@ async function ouvreCalques1() { if (!calq.ouvert()) { const e = donnees.maps.ca
 window.studio = { zones: zon, vignettePeau, comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids, posePoids: p => { for (const k in poids) poids[k] = 0; Object.assign(poids, p); if (expr) montrerPoids(); },
   accord: v => { accord.actif = v; accord.t = 0; accorder(); }, lumiere: () => LUM.lumOn.value, gainAccord: () => accord.gain && accord.gain.map(Math.exp),
   cheveux: { regle: regleCheveux, reglages: () => cheveux.u && cheveux.r },
-  peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; peauVoulue = null; appliqueMaps(); garder(); }, maillagePret: () => !!gTete(), quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques
+  peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; peauVoulue = null; appliqueMaps(); garder(); }, maillagePret: () => !!gTete(), quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, ambiance, teint: o => { const r = teint.regle(o); if (o) garder(); return r; }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques
 redimensionner(); versChamps();
 // Accord a la photo : meme exposition et meme balance des blancs que la peau de la photo montree (joues, front). Affichage seulement : ni textures ni fichiers.
 document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="accordF" color-interpolation-filters="linearRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg>');

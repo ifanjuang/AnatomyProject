@@ -71,7 +71,9 @@ if 'albedo' in tex:                                                    # zones n
         _, (iy, ix) = ndi.distance_transform_edt(~cv_, return_indices=True); h_, w_ = cv_.shape
         fl_ = ndi.gaussian_filter(al[iy, ix], (h_ / 128, w_ / 128, 0)); al = np.where(cv_[..., None], al, fl_)
     if RG.get('peau') == 'unie': al[:] = np.median(al[cv_], 0) if cv_.any() else (217, 184, 164)      # teint moyen, sans texture
-    Image.fromarray(np.clip(al + .5, 0, 255).astype(np.uint8)).save(O / f'{who}_albedo.png'); tex['albedo'] = O / f'{who}_albedo.png'
+    al = np.clip(al + .5, 0, 255).astype(np.uint8); TN = RG.get('teint') or {}      # rougeur et bronzage choisis dans l'atelier
+    if any(TN.values()): import teint; al = teint.applique(al, **TN, tete=True)
+    Image.fromarray(al).save(O / f'{who}_albedo.png'); tex['albedo'] = O / f'{who}_albedo.png'
 if fmt & {'obj', 'ply', 'usda'}:
     for k, p in tex.items():
         if Path(p) != O / f'{who}_{k}.png': shutil.copy(p, O / f'{who}_{k}.png')
@@ -122,7 +124,9 @@ if 'glb' in fmt:
         b = src.read_bytes(); lj = struct.unpack('<I', b[12:16])[0]; g2 = json.loads(b[20:20 + lj]); bn = b[28 + lj:]; vw = [bn[v['byteOffset']:v['byteOffset'] + v['byteLength']] for v in g2['bufferViews']]; a2 = g2['accessors']
         lis = lambda k: np.frombuffer(vw[a2[k]['bufferView']], np.uint32 if a2[k]['type'] == 'SCALAR' else np.float32).reshape(a2[k]['count'], -1); Mi = np.linalg.inv(M); tri = lis(3).reshape(-1, 3); tri = tri[:, ::-1] if np.linalg.det(M) < 0 else tri
         pr = {'attributes': {'POSITION': accessor((bouge(src.stem, lis(0)) @ M.T + Tt).astype(np.float32), 'VEC3', 5126, 34962), 'NORMAL': accessor(unit(lis(1) @ Mi).astype(np.float32), 'VEC3', 5126, 34962), 'TEXCOORD_0': accessor(np.array(lis(2)), 'VEC2', 5126, 34962)}, 'indices': accessor(np.ascontiguousarray(tri).ravel(), 'SCALAR', 5125, 34963)}
-        t0 = len(textures)
+        t0 = len(textures); TN = RG.get('teint') or {}
+        if src.stem == 'corps' and any(TN.values()):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
+            import teint; ic = g2['images'][g2['textures'][g2['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']; bo = io.BytesIO(); Image.fromarray(teint.applique(np.array(Image.open(io.BytesIO(vw[ic]))), **TN)).save(bo, 'PNG'); vw[ic] = bo.getvalue()
         for im_ in g2['images']: images.append({'bufferView': add(np.frombuffer(vw[im_['bufferView']], np.uint8)), 'mimeType': 'image/png'}); textures.append({'source': len(images) - 1})
         m2 = g2['materials'][0]; p2 = m2['pbrMetallicRoughness']; p2['baseColorTexture']['index'] += t0; p2['metallicRoughnessTexture']['index'] += t0; m2['normalTexture']['index'] += t0
         if src.stem == 'bouche': m2 = {k: v for k, v in m2.items() if k not in ('normalTexture', 'alphaMode')}      # texture en aplats : pas de relief ni de transparence

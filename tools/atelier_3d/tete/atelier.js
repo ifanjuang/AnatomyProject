@@ -17,7 +17,7 @@ const signe = L => JSON.stringify(L.map(p => [p.chemin, p.role, p.focale, !!p.pr
 // --- historique : un etat = curseurs, peau, maps et calques ; tout changement garde d'abord l'etat d'avant
 let H = [], R_ = [], dernierGeste = '', tGeste = 0, muet = false;
 const MAPS = ['normal', 'roughness', 'specular', 'sss'], forme_ = p => Object.fromEntries(Object.entries(p).filter(([k, w]) => w && (k.startsWith('zone ') || k.startsWith('mix ') || k === 'correction Sapiens2')));
-const memo = () => ({ poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), cal: St().calques.memoire() });
+const memo = () => ({ poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), cal: St().calques.memoire() });
 const menage = () => St().calques.menage([...H, ...R_].map(m => m.cal));
 function pousse(geste = '') {               // geste : un curseur qu'on fait glisser ne compte qu'une fois
   if (muet || !libre) return; const t = performance.now(); if (geste && geste === dernierGeste && t - tGeste < 900) { tGeste = t; return; } dernierGeste = geste; tGeste = t; H.push(memo()); R_ = []; if (H.length > 60) H.shift(); menage(); entete();
@@ -26,6 +26,7 @@ async function applique(m) {
   muet = true;
   try {
     const p = St().poids(), autres = Object.fromEntries(Object.entries(p).filter(([k]) => !(k.startsWith('zone ') || k.startsWith('mix ') || k === 'correction Sapiens2'))); St().posePoids({ ...autres, ...m.poids }); for (const k of MAPS) if (St().maps(k) !== m.maps[k]) St().maps(k, m.maps[k]);
+    if (m.teint) St().teint(m.teint);
     if (m.cal && St().calques.ouvert()) { St().calques.rappeler(m.cal); gardeCalques(); } if (m.peau !== St().quellePeau()) await posePeau(m.peau);
   } finally { muet = false; }
 }
@@ -38,14 +39,14 @@ q('an').onclick = () => annuler(); q('re').onclick = () => retablir();
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !(e.target.matches?.('textarea,input:not([type=range]):not([type=checkbox])'))) { const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? retablir() : annuler(); } } });
 // --- versions : gardees sur le disque, avant chaque recalcul ou a la demande
 const mini = () => { try { const c = document.createElement('canvas'), i = D('c'); c.width = 200; c.height = 200; const n = Math.min(i.width, i.height); return new Promise(ok => { const m = new Image(); m.onload = () => { const x = c.getContext('2d'); x.fillStyle = '#18181c'; x.fillRect(0, 0, 200, 200); x.drawImage(m, (m.width - n) / 2, (m.height - n) / 2, n, n, 0, 0, 200, 200); ok(c.toDataURL('image/jpeg', .85)); }; m.onerror = () => ok(null); m.src = St().capture(); }); } catch { return null; } };
-const ecran = () => libre ? { poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])) } : {};
+const ecran = () => libre ? { poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint() } : {};
 const quand = t => new Date(t * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 let enVersion = false;
 const agit = essaie(async (action, o = {}) => {
   if (enVersion) return; enVersion = true; const n = qui; versions();
   try {
     if (calqSale && St().calques.ouvert()) await ecritCalques(); const r = await poste('/api/versions/' + url(n), { action, etat: ecran(), image: libre ? await mini() : null, ...o }); if (qui !== n) return; per.versions = r.versions;
-    if (action === 'remettre') { try { localStorage.removeItem('studio:' + n); } catch { /* rien */ } const e = r.etat || {}; await choisir(n); if (qui === n && libre && e.poids) { await applique({ poids: e.poids, peau: e.peau || 'albedo', maps: e.maps || {}, cal: null }); H = []; R_ = []; panneau(); scene(); } q('tir').hidden = true; avis('Version remise. L’état d’avant est gardé dans Versions.'); } else avis(action === 'garder' ? 'Version gardée.' : 'Version supprimée.');
+    if (action === 'remettre') { try { localStorage.removeItem('studio:' + n); } catch { /* rien */ } const e = r.etat || {}; await choisir(n); if (qui === n && libre && e.poids) { await applique({ poids: e.poids, peau: e.peau || 'albedo', maps: e.maps || {}, teint: { rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, ...e.teint }, cal: null }); H = []; R_ = []; panneau(); scene(); } q('tir').hidden = true; avis('Version remise. L’état d’avant est gardé dans Versions.'); } else avis(action === 'garder' ? 'Version gardée.' : 'Version supprimée.');
   } finally { enVersion = false; if (!q('tir').hidden) versions(); entete(); }
 });
 function versions() {
@@ -165,7 +166,7 @@ function lumiere() { const s = St().soleil, r = angle * Math.PI / 180; s.positio
 q('aff').onclick = () => {
   const p = q('pop'); if (p.style.display === 'block') { p.style.display = 'none'; return; }
   p.innerHTML = '<h2>Couches</h2>' + [...(D('couches')?.querySelectorAll('label') || [])].map(l => { const e = l.querySelector('input'); return caseA(E(l.textContent.trim()), e.checked, v => { e.checked = v; e.onchange({ target: e }); panneau(); }); }).join('')
-    + '<h2>Lumière</h2>' + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + curs('Angle', angle, 35, v => { angle = v; lumiere(); }, -90, 90) + curs('Force', force, 50, v => { force = v; lumiere(); })
+    + '<h2>Lumière</h2>' + caseA('Contre-jour, ambiance sombre', !!St()?.ambiance?.(), v => { St().ambiance(v); }) + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + curs('Angle', angle, 35, v => { angle = v; lumiere(); }, -90, 90) + curs('Force', force, 50, v => { force = v; lumiere(); })
     + '<h2>Caméra (3D seule)</h2>' + curs('Champ', champ, 30, v => { champ = v; met('fov', v); }, 5, 90, 1, '°');
   p.style.display = 'block'; branche();
 };
@@ -381,6 +382,7 @@ const PN = { albedo: ['Peau sans ombres', 'À garder pour rééclairer', 'Notre 
 function peau() {
   if (peinture) return peintre(); const v = St()?.quellePeau?.() || 'albedo', M = St()?.donnees?.()?.maps || {}, x = niv === 'expert', C = M.choix || [], L = ['albedo', ...(M.photo ? ['photo'] : []), ...C.map(c => c.cle), ...(St().calques.liste().length || M.calques ? ['calques'] : []), ...(x ? ['unie'] : [])], ok = k => k === 'calques' ? St().calques.ouvert() : k === 'unie' ? false : M.minis?.[k];
   return `<h1>La peau</h1><p class="s">Choisis la base${niv === 'simple' ? '.' : ', puis peins là où une autre te plaît mieux.'}</p><div class="vi">` + L.filter(k => niv !== 'simple' || !['photos', 'avatar'].includes(k)).map(k => { const f = C.find(c => c.cle === k), faire = f && !f.url; return bouton((ok(k) ? `<canvas data-p="${k}"></canvas>` : `<span class="pls">${faire ? '+' : ''}</span>`) + (k === 'albedo' ? '<span class="tag">Conseillé</span>' : '') + `<b>${PN[k][x ? 2 : 0]}</b><small>${faire ? 'À calculer, environ 10 s' : v === k ? 'Affichée' : PN[k][1]}</small>`, () => choixPeau(k), v === k ? 'on' : '', enTexture); }).join('') + '</div>'
+    + '<h2>Teint</h2>' + [['rougeur', 'Rougeur', -100], ['bronzage', 'Bronzage', -100], ['duvet', 'Duvet', 0], ['mouille', 'Peau mouillée', 0], ['sueur', 'Sueur', 0]].map(([k, l, m]) => jauge(l, Math.round(St().teint()[k] * 100), 0, w => St().teint({ [k]: w / 100 }), 'teint' + k, m, 100, 5, '')).join('') + '<p class="s">Rougeur et bronzage changent aussi le corps et partent dans l’export. Duvet, eau et sueur : à l’écran seulement. Pour bien les voir : Affichage, puis Contre-jour.</p>'
     + (x ? '<h2>Maps utilisées</h2>' + [['normal', 'Relief (normal)'], ['roughness', 'Rugosité'], ['specular', 'Reflets'], ['sss', 'Diffusion sous la peau']].map(([k, t]) => caseA(t, St()?.maps?.(k), e => { pousse(); St().maps(k, e); })).join('') + '<p class="s">La texture et les maps cochées partent dans l’export. Touche une map pour la voir en grand.</p>' + maps() + '<h2>Aperçu immédiat</h2>' + [['brut', 'Rugosité'], ['spec', 'Reflets'], ['sss', 'SSS'], ['relief', 'Relief de peau']].map(([k, l]) => curs(l, mat[k], 50, v => { mat[k] = v; St().matiere({ [k]: v / 50 }); pied(); })).join('') + '<p class="s">Pour juger à l’écran : ces quatre curseurs ne changent pas les fichiers.</p>' : '');
 }
 const surMesure = { f: ['glb'], u: 'm', e: 1 };
@@ -390,7 +392,7 @@ const exporte = essaie(async () => {
   if (St().quellePeau() === 'calques') await ecritCalques();
   avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal
