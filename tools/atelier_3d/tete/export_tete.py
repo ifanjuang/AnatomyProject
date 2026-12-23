@@ -66,7 +66,7 @@ fmt = set(RG['formats']); ecrit = []
 
 if 'albedo' in tex:                                                    # zones non vues : couleur vue la plus proche, floutee (comme la visionneuse)
     from scipy import ndimage as ndi
-    al = np.asarray(Image.open(tex['albedo']).convert('RGB'), np.float32); cv_ = al.sum(2) > 8
+    al = np.asarray(Image.open(tex['albedo']).convert('RGB'), np.float32); cv_ = al.sum(2) > 8; bm_ = max(1, cv_.shape[0] // 512); cv_ &= ndi.binary_erosion(cv_, iterations=bm_, border_value=1) | ~ndi.binary_dilation(ndi.binary_opening(cv_, iterations=2 * bm_), iterations=bm_)      # le bord vu est noirci par le lissage : il ne sert pas a remplir le reste
     if (~cv_).any() and cv_.any():
         _, (iy, ix) = ndi.distance_transform_edt(~cv_, return_indices=True); h_, w_ = cv_.shape
         fl_ = ndi.gaussian_filter(al[iy, ix], (h_ / 128, w_ / 128, 0)); al = np.where(cv_[..., None], al, fl_)

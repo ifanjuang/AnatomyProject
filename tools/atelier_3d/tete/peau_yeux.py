@@ -57,7 +57,7 @@ def nettoyer(im, ok, Z, R=REG):
     if R['cils']:
         pres = zone & (Z.d < 16) & (Z.d > .3) & (Z.b < 11); c = pres & (fin > .10) & (le_long < .5); coin = pres & (Z.a > 9) & (Z.d > 1.5) & (sombre > .2); M['cils'] = ndi.binary_dilation(ndi.binary_opening(c, iterations=1) | c & (fin > .16), iterations=max(1, int(1.5 * k))) | ndi.binary_dilation(coin, iterations=int(2 * k)); M['cils'] &= zone
     if R['sourcils'] and Z.poils.max() > .1:
-        pres = zone & (ndi.distance_transform_edt(~(Z.poils > .12)) / mm < 14) & (Z.b > 8); M['sourcils'] = pres & ndi.binary_dilation(sombre > .08, iterations=int(4 * k))
+        dp = ndi.distance_transform_edt(~(Z.poils > .12)) / mm; pres = zone & (dp < 14) & ((Z.b > 8) | (dp < 7) & (Z.b > 3) & (Z.d > 5.5)); M['sourcils'] = pres & ndi.binary_dilation(sombre > .08, iterations=int(4 * k))
     if R['meches']:
         C = np.stack([L[..., 0] - L[..., 1], L[..., 2] - L[..., 1]], -1); aut = zone.copy()
         for v in M.values(): aut &= ~v
