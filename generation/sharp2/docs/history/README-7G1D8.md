@@ -1,6 +1,6 @@
 # Sharp2 Dev14.23.7G.1D.8 — Master Asset and canonical UV contract
 
-Base: 4a75232 (7G.1D.7). Additive experimental stage. See [FIDELITY-ATLAS-ROADMAP.md](FIDELITY-ATLAS-ROADMAP.md) for the architecture decisions, UV0/UV1/UV2, HD UDIM layout, invisible-region completion, source priorities and UE qualification gates. No third-party source code or model weights imported. No remote viewer changes.
+Base: 4a75232 (7G.1D.7). Additive experimental stage. See [FIDELITY-ATLAS-ROADMAP.md](../../FIDELITY-ATLAS-ROADMAP.md) for the architecture decisions, UV0/UV1/UV2, HD UDIM layout, invisible-region completion, source priorities and UE qualification gates. No third-party source code or model weights imported. No remote viewer changes.
 
 ## Implemented
 

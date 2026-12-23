@@ -40,7 +40,7 @@ et les données qui en sont tirées, à placer dans `tete/` :
 | `gnm_udim.npz` | UV du modèle GNM |
 | `flame_regions.npz` | zones du maillage FLAME |
 | `mhr_lod1_uv.npz` | faces et UV du corps MHR |
-| `iris_refs/cartes.npz` | `iris_refs.py` à partir des huit photos d'iris |
+| `iris_refs/cartes.npz` | `iris_refs.py` à partir des huit [images d'iris de référence](tete/iris_refs/README.md) |
 
 Deux outils externes demandent un correctif, à poser avec `git apply` dans leur dossier : `correctifs/pixel3dmm_focale_imposee.patch` (focale imposée par l'atelier) et `correctifs/deep_mvlm_numpy_recent.patch`.
 

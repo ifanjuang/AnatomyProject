@@ -11,6 +11,9 @@ AnatomyProject/
     docs/history/             # historique technique conservé, pas copies du moteur
   tools/
     9e/                      # qualification pointmaps, précision, alignement, ortho
+    9f/                       # analyse des surfaces natives
+    atelier_3d/               # atelier local : photos vers tête et corps 3D (prototype)
+    head_eyes/  head_body/    # modules génériques testés : yeux, menton, raccord
     sapiens_physics_baker/    # préparation Human Asset, .sapp/.sphys, UI/CLI, workers
     unreal/                  # build/package/audit, physics et patches renderers
   projects/Splatviewer_UE/   # .uproject, Source, Config, Shaders, Plugins

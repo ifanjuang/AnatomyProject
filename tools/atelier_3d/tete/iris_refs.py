@@ -1,4 +1,4 @@
-"""Prepare les photos d'iris de reference (disques sur fond noir) : chaque iris est deroule en carte polaire. worker.
+"""Prepare les images d'iris de reference (disques sur fond noir) : chaque iris est deroule en carte polaire. worker.
 usage : iris_refs.py <sortie.npz> <controle.jpg> <image> [...]   -> cartes (n, NR, NA, 3) lineaires, du bord de la pupille (ligne 0) au bord de l'iris"""
 import sys, numpy as np, cv2
 from PIL import Image

@@ -40,7 +40,7 @@ def carte(graine):
 
 @lru_cache(1)
 def references():
-    """vraies photos d'iris (iris_refs.py) : (cartes lineaires, teintes moyennes) ou None"""
+    """images d'iris de reference (iris_refs.py) : (cartes lineaires, teintes moyennes) ou None"""
     f = Path(__file__).parent / 'iris_refs/cartes.npz'
     if not f.exists(): return None
     c = np.load(f)['cartes'].astype(np.float32)[:, 14:]; m = c.reshape(len(c), -1, 3).mean(1); return c, m / m.mean(1, keepdims=True)
@@ -60,7 +60,7 @@ def choisir(m, blanc):
 
 
 def poser_reference(rgb, u, v, cote, blanc, k, force=1., pup=.32, couleur='photo'):
-    """motif du vrai iris k ; couleur 'photo' : la teinte moyenne et les taches de la personne restent ; 'iris' : celle de la reference"""
+    """motif de l'iris de reference k ; couleur 'photo' : la teinte moyenne et les taches de la personne restent ; 'iris' : celle de la reference"""
     C, _ = references(); r = np.hypot(u, v); M, H = carte_ref(k); a = (np.arctan2(v, -u if cote else u) / (2 * np.pi)) % 1; px = [np.clip((r - pup) / (1 - pup), 0, 1) * (M.shape[0] - 1), a * M.shape[1]]; f = lambda c: ndi.map_coordinates(np.pad(c, ((0, 0), (0, 2)), mode='wrap'), px, order=1, mode='nearest')
     if couleur == 'iris':
         w = (np.clip((1.02 - r) / .05, 0, 1) * np.clip((r - pup + .01) / .04, 0, 1))[..., None]; q = np.stack([f(C[k][..., i]) for i in range(3)], -1) * blanc * .8; return np.clip(rgb * (1 - w) + q * w, 0, 1)
