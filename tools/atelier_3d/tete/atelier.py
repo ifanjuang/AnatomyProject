@@ -110,11 +110,6 @@ def arreter():
 
 
 class A(S.H):
-    def local(self):
-        """refuse une page web exterieure qui viserait ce serveur (nom d'hote detourne ou requete croisee)"""
-        ok = {f'{h}:{self.server.server_address[1]}' for h in ('127.0.0.1', 'localhost')}; o = self.headers.get('Origin')
-        return self.headers.get('Host') in ok and (o is None or urlparse(o).netloc in ok)
-
     def do_GET(self):
         if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = urlparse(self.path); s = unquote(u.path).strip('/').split('/'); q = parse_qs(u.query)

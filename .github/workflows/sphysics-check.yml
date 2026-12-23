@@ -3,7 +3,7 @@ name: SPhysics checks
 on:
   push:
     branches:
-      - dev/sapiens-physics-baker
+      - main
     paths:
       - "tools/sapiens_physics_baker/**"
       - "projects/Splatviewer_UE/Source/Splatviewer/**/SapiensPhysics*.h"
