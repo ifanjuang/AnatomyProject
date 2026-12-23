@@ -27,23 +27,44 @@ from scipy.spatial import cKDTree
 from neck_join import similarity, unit, vertex_normals
 
 
-def read_mesh(path):
-    """sommets (n, 3) et triangles (m, 3) d'un OBJ ; les polygones sont découpés en éventail."""
-    v, f = [], []
+def read_mesh(path, uv=False):
+    """sommets (n, 3) et triangles (m, 3) d'un OBJ ; les polygones sont découpés en éventail.
+
+    Avec uv=True, ajoute les UV par coin (m, 3, 2) et le matériau (m,) de chaque triangle.
+    """
+    v, vt, f, ft, names, name = [], [], [], [], [], ""
     for line in Path(path).read_text(encoding="utf-8-sig", errors="replace").splitlines():
         t = line.split()
         if not t:
             continue
         if t[0] == "v":
             v.append([float(x) for x in t[1:4]])
+        elif t[0] == "vt":
+            vt.append([float(x) for x in t[1:3]])
+        elif t[0] == "usemtl":
+            name = " ".join(t[1:])
         elif t[0] == "f":
-            i = [int(x.split("/")[0]) for x in t[1:]]
+            corners = [x.split("/") for x in t[1:]]
+            i = [int(c[0]) for c in corners]
             i = [k - 1 if k > 0 else len(v) + k for k in i]
-            f += [[i[0], i[k], i[k + 1]] for k in range(1, len(i) - 1)]
+            fan = range(1, len(i) - 1)
+            f += [[i[0], i[k], i[k + 1]] for k in fan]
+            if uv:
+                if any(len(c) < 2 or not c[1] for c in corners):
+                    raise ValueError(f"OBJ sans UV : {path}")
+                j = [int(c[1]) for c in corners]
+                j = [k - 1 if k > 0 else len(vt) + k for k in j]
+                ft += [[j[0], j[k], j[k + 1]] for k in fan]
+                names += [name] * len(fan)
     V, F = np.array(v, float), np.array(f, int)
     if V.ndim != 2 or F.ndim != 2 or F.min() < 0 or F.max() >= len(V) or not np.isfinite(V).all():
         raise ValueError(f"OBJ illisible : {path}")
-    return V, F
+    if not uv:
+        return V, F
+    T, FT = np.array(vt, float), np.array(ft, int)
+    if T.ndim != 2 or FT.min() < 0 or FT.max() >= len(T) or not np.isfinite(T).all():
+        raise ValueError(f"UV illisibles : {path}")
+    return V, F, T[FT], np.array(names)
 
 
 def read_morph(path, base, units=1.0):
@@ -104,32 +125,45 @@ def closest_on_triangles(p, t):
     return bary, dist
 
 
+def place(source, target, pairs=None):
+    """pose `source` sur `target` par les paires : positions, échelle et rotation de la similitude."""
+    if pairs is None:
+        return source, 1.0, np.eye(3)
+    i, j = np.asarray(pairs, int).reshape(-1, 2).T
+    if len(i) < 4:
+        raise ValueError("au moins quatre paires")
+    scale, R, shift = similarity(source[i], target[j])
+    placed = scale * source @ R + shift
+    return warp(placed, placed[i], target[j]), scale, R
+
+
 def transfer(base, base_faces, deltas, target, target_faces, pairs=None, distance=0.02, candidates=24):
     """déplacements à ajouter aux sommets de la cible, et poids (0 à 1) de chaque sommet."""
-    placed, scale, R = base, 1.0, np.eye(3)
-    if pairs is not None:
-        i, j = np.asarray(pairs, int).reshape(-1, 2).T
-        if len(i) < 4:
-            raise ValueError("au moins quatre paires")
-        scale, R, shift = similarity(base[i], target[j])
-        placed = scale * base @ R + shift
-        placed = warp(placed, placed[i], target[j])
+    placed, scale, R = place(base, target, pairs)
     corners = placed[base_faces]
-    k = min(candidates, len(base_faces))
-    _, near = cKDTree(corners.mean(1)).query(target, k=k)
-    near = near.reshape(len(target), k)
-    bary, dist = closest_on_triangles(target[:, None], corners[near])
-    face_normal = unit(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]))
-    facing = (face_normal[near] * vertex_normals(target, target_faces)[:, None]).sum(-1) > 0
-    dist = np.where(facing, dist, np.inf)
-    best = dist.argmin(1)
-    row = np.arange(len(target))
-    d, bary, faces = dist[row, best], bary[row, best], base_faces[near[row, best]]
-    reach = distance * np.linalg.norm(np.ptp(target, axis=0))
-    x = np.clip(2 - d / reach, 0, 1)
-    weight = x * x * (3 - 2 * x)
-    moved = scale * (bary[..., None] * deltas[faces]).sum(1) @ R
+    d, bary, face = nearest(corners, target, vertex_normals(target, target_faces), candidates)
+    weight = fade(d, distance * np.linalg.norm(np.ptp(target, axis=0)))
+    moved = scale * (bary[..., None] * deltas[base_faces[face]]).sum(1) @ R
     return moved * weight[:, None], weight
+
+
+def nearest(corners, points, normals, candidates=24, tree=None):
+    """triangle de même orientation le plus proche de chaque point : distance, barycentriques, indice."""
+    k = min(candidates, len(corners))
+    tree = tree or cKDTree(corners.mean(1))
+    near = tree.query(points, k=k)[1].reshape(len(points), k)
+    bary, dist = closest_on_triangles(points[:, None], corners[near])
+    face_normal = unit(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]))
+    dist = np.where((face_normal[near] * normals[:, None]).sum(-1) > 0, dist, np.inf)
+    best = dist.argmin(1)
+    row = np.arange(len(points))
+    return dist[row, best], bary[row, best], near[row, best]
+
+
+def fade(distance, reach):
+    """1 jusqu'à `reach`, s'éteint à deux fois `reach`."""
+    x = np.clip(2 - distance / reach, 0, 1)
+    return x * x * (3 - 2 * x)
 
 
 def write_obj(template, vertices, out):
