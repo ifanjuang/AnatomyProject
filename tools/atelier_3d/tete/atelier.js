@@ -118,7 +118,7 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
   return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
     + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (niv === 'expert' ? m.parametres.map(un).join('') : '')
-    + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
+    + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe ? bouton('État de l’installation', essaie(() => etatInstallation(m))) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
 }
 // mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
 const MESURES = [['stature_cm', 'Stature (cm)'], ['masse_kg', 'Masse (kg)'], ['tour_poitrine_cm', 'Tour de poitrine (cm)'], ['tour_taille_cm', 'Tour de taille (cm)'], ['tour_hanches_cm', 'Tour de hanches (cm)'], ['longueur_bras_cm', 'Longueur du bras (cm)'], ['entrejambe_cm', 'Entrejambe (cm)']];
@@ -152,9 +152,34 @@ function mesPresets(m, choisi) {
         await poste('/api/moteur_preset', { methode: m.cle, nom: p.nom, valeurs: null, confirme: true }); await relitMoteurs(); avis('Preset supprimé.');
       }), 'w') + '</div>').join('') : '');
 }
+async function etatInstallation(m) {
+  const r = await poste('/api/moteur_etat', { methode: m.cle }), P = r.poids || [];
+  alerte(`${r.nom} : ${r.etat}`, [`Dossier : ${r.dossier}`, ...(r.depot ? [`Version du dépôt : ${r.depot}`] : []),
+    ...(r.python ? [`Python ${r.python}` + (r.torch ? `, torch ${r.torch}, CUDA ${r.cuda ? 'disponible' : 'non disponible'}` : '')] : []),
+    ...(r.torch_erreur ? ['torch : ' + r.torch_erreur] : []), ...(r.erreur ? ['Python : ' + r.erreur] : []),
+    ...r.manque.map(x => 'Manque : ' + x), ...P.filter(x => x.present).map(x => 'Poids présents : ' + x.fichier),
+    ...(r.a_regler ? ['À régler avant de lancer : ' + r.a_regler] : []),
+    ...(r.depot !== undefined && !P.length ? ['Poids : non vérifiés pour ce moteur, voir son dépôt.'] : [])]);
+}
+const dependances = {};                    // par moteur, relues a la demande et apres chaque installation
+const litDependances = async m => { dependances[m.cle] = (await poste('/api/moteur_dependances', { methode: m.cle })).dependances; panneau(); };
+async function installeMoteur(m, cle) {
+  const { commandes } = await poste('/api/moteur_installer', { methode: m.cle, cle });
+  const winget = commandes.some(c => c.startsWith('winget ')) ? ' Windows peut demander les droits administrateur ; la licence du paquet est acceptée. Relancer l’atelier ensuite pour qu’il voie le nouvel outil.' : '';
+  const efface = commandes.some(c => /--force |--clear/.test(c)) ? ' La réinstallation écrase les modifications locales du dépôt et les paquets de l’environnement.' : '';
+  if (!await demande(commandes.join(' ; ') + ' — Cela télécharge et exécute du code tiers.' + efface + winget, 'Lancer', 'Annuler')) return;
+  await poste('/api/moteur_installer', { methode: m.cle, cle, confirme: true }); await suisExterne();
+}
+function listeDependances(m) {
+  const D = dependances[m.cle], occupe_ = externe && !externe.fini, b = (t, cle) => bouton(t, essaie(() => installeMoteur(m, cle)), 'w', occupe_);
+  const P = (D || []).filter(x => !x.cle.startsWith('outil:')), manque = P.some(x => x.action === 'Installer' || x.action === 'Mettre à jour'), gere = P.some(x => x.action);
+  return bouton('Vérifier', essaie(() => litDependances(m))) + (gere ? b(manque ? 'Installer ce qui manque' : 'Réinstaller', 'tout') : '')
+    + (D ? D.map(x => `<p class="s" style="overflow-wrap:anywhere"><b>${E(x.nom)}</b> : ${E(x.etat)}</p>` + (x.action ? b(x.action, x.cle) : '')).join('') : '');
+}
 function installation(m) {
   const I = m.installation, champ = (l, cle, d) => ctl(`<div class="o"><label for="#ID">${l}</label><input type="text" id="#ID" value="${E(I[cle])}" placeholder="${E(d)}" title="${E(d)}"></div>`, e => e.oninput = () => I[cle] = e.value);
-  return `<details ${m.manque.length ? 'open' : ''}><summary>Installation de ${E(m.nom)}</summary>` + champ('Dossier', 'dossier', I.defaut[0]) + champ('Python', 'python', I.defaut[1])
+  if (!dependances[m.cle] && !['orbite', 'multivues'].includes(m.cle)) { dependances[m.cle] = []; essaie(() => litDependances(m))(); }
+  return `<details ${m.manque.length ? 'open' : ''}><summary>Installation de ${E(m.nom)}</summary>` + (['orbite', 'multivues'].includes(m.cle) ? '' : listeDependances(m)) + champ('Dossier', 'dossier', I.defaut[0]) + champ('Python', 'python', I.defaut[1])
     + bouton('Enregistrer les dossiers', essaie(async () => { await poste('/api/moteur_install', { methode: m.cle, dossier: I.dossier, python: I.python }); await relitMoteurs(); })) + '</details>';
 }
 let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
@@ -179,6 +204,7 @@ async function suisExterne() {            // aussi au premier affichage : un mot
   if (!tournait) return;
   if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
   else avis(`${externe.moteur} ${externe.code ? 'arrêté' : 'terminé'}.`);
+  if (externe.nom === '_installation' && per) { delete dependances[externe.moteur.replace('installation-', '')]; return relitMoteurs(); }
   if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); }
 }
 let nCtl = 0; const aBrancher = [];

@@ -128,6 +128,15 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | SAFE-Hair | [SAFE-Hair/Code](https://github.com/SAFE-Hair/Code) | poids non commerciaux (données d’entraînement) | `TETE_SAFEHAIR` (sous-dossier `SAFE-Hair/`), `_PYTHON` ; gabarit `assets/usc_template.npz` à construire |
 | LHM++ | [aigc3d/LHM-plusplus](https://github.com/aigc3d/LHM-plusplus) | Apache 2.0 | `TETE_LHMPP`, `_PYTHON` |
 | PSHuman | [pengHTYX/PSHuman](https://github.com/pengHTYX/PSHuman) | voir `LICENSE.txt` du dépôt | `TETE_PSHUMAN`, `_PYTHON` |
+| GTAvatar | [KelianB/GTAvatar](https://github.com/KelianB/GTAvatar) | Apache 2.0 ; FLAME et rasteriseur gaussien non commerciaux | `TETE_GTAVATAR`, `_PYTHON` |
+| PERSONA | [mks0601/PERSONA_RELEASE](https://github.com/mks0601/PERSONA_RELEASE) | non indiquée | `TETE_PERSONA`, `_PYTHON` |
+| Disco4D | [disco-4d/Disco4D](https://github.com/disco-4d/Disco4D) | S-Lab License annoncée, fichier non trouvé | `TETE_DISCO4D`, `_PYTHON` |
+| SPARK | [KelianB/SPARK](https://github.com/KelianB/SPARK) | CC BY-NC-SA ; parties MPI non commerciales | `TETE_SPARK`, `_PYTHON` |
+| WebAvatar | [1231234zhan/webavatar](https://github.com/1231234zhan/webavatar) | MIT ; SMPL-X non commercial | `TETE_WEBAVATAR`, `_PYTHON` |
+
+**Candidats non intégrés** (lecture du 24 décembre 2026) : Avat3r et FlexAvatar++ (pas de code trouvé), AniGS (code non publié), LayGA et LoGAvatar (dépôt non trouvé), TaoAvatar (page de projet seulement), HumanSplat (aucun script trouvé qui charge des poids et produise des gaussiennes depuis une photo), HAHA (aucun moyen documenté d’y faire entrer nos vidéos), PhysHead (captures multivues Ava-256). Les pages `github.io` et l’université de Tianjin n’étaient pas joignables depuis la session : « non trouvé » ne veut pas dire « n’existe pas ».
+
+Non intégré comme générateur : [HRM2Avatar](https://github.com/alibaba/Taobao3D/tree/main/HRM2Avatar) (Apache 2.0). Le code publié affiche et anime des avatars déjà construits, sur iOS, visionOS et macOS seulement ; ni reconstruction ni entraînement.
 
 Écartés après lecture : [IDOL](https://github.com/yiyuzhuang/IDOL) (entrées écrites en dur dans `run_demo.py`, poses SMPL-X exigées), [DiGS-Avatar](https://github.com/KLMAV-CUC/DiGS-Avatar) (ne lit que des lots prétraités), Fast SAM 3D Body et Human3R (orientés vitesse ou scène), 3DRealHead (lien du modèle en « TODO »), LHM (remplacé par LHM++).
 
@@ -458,6 +467,67 @@ Presets : **Défaut**, **14B** (`modele`=14b), **Toutes les vues en ancres** (`a
 | Itérations (`iterations`) | 30000 | 1000 à 100000 |
 
 Presets : **Défaut**, **Aperçu** (`images`=120, `iterations`=7000).
+
+### GTAvatar
+
+Installer selon le dépôt (`setup_env.sh`, FLAME 2020 à la main, `setup_assets.sh`) ; 5 Go de GPU annoncés. La vidéo se prétraite hors de l’atelier. Sorties : `atelier/checkpoints/`, `atelier/render/`. Aucun export de maillage n’est documenté.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier de données prétraitées (`donnees`) | vide | chemin ; obligatoire |
+| Prétraitement utilisé (`type`) | MonoFace | MonoFace, HRAvatar |
+| Époques (`epochs`) | 15 | 1 à 100 |
+| Images de test réservées (fin de vidéo) (`test`) | 350 | 1 à 5000 |
+| Images par seconde de la vidéo (`ips`) | 25 | 1 à 120 |
+
+Presets : **Défaut**, **Aperçu** (`epochs`=5).
+
+### PERSONA
+
+Une photo, mais les vues d’entraînement sont **générées** (MimicMotion) : rien n’est observé hors de la photo. Ses scripts écrivent dans son dépôt (`avatar/data`, `avatar/output`) et créent un lien avec `ln -s`. L’animation (pose tirée d’une vidéo) n’est pas lancée. La lecture des données par `avatar/` n’a pas été vérifiée : le transfert du dossier préparé est à confirmer au premier essai.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps, principale |
+
+Presets : **Défaut**.
+
+### Disco4D
+
+Enchaînement de `run_img_synthesis.sh`, avec nos noms de dossier ; les vues de côté et de dos sont **générées** (SV3D). Testé par les auteurs sous Ubuntu 22, CUDA 11.8. Photo et intermédiaires restent dans `data/` du dépôt.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps, principale |
+| Détourer et recentrer la photo (`detourer`) | oui | oui / non |
+
+Presets : **Défaut**.
+
+### SPARK (MultiFLARE)
+
+Depuis `MultiFLARE/` ; FLAME 2020 et texture BFM convertie à installer selon le dépôt. Sorties : `atelier/meshes/mesh_latest.obj`, `atelier/network_weights/`. L’adaptation du suivi temps réel (seconde étape) n’est pas lancée. La priorité de la ligne de commande sur le fichier de configuration est celle de configargparse, non vérifiée ici.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier des vidéos prétraitées (`donnees`) | vide | chemin |
+| Sous-dossiers d’entraînement (`sequences`) | 1 2 3 4 | texte libre |
+| Itérations (`iterations`) | 3000 | 100 à 20000 |
+| Configuration de base (`config`) | configs/example.txt | chemin |
+
+Presets : **Défaut**, **Aperçu** (`iterations`=600).
+
+### WebAvatar
+
+Code de l’article « High-Fidelity Mobile Avatars with Pruned Local Blendshapes » (CVPR 2026). C’est un entraînement sur capture multivue calibrée : des photos isolées d’une personne ne suffisent pas. Étapes : grille de poids si elle manque, `train.py`, puis `test.py`. À fournir : `smpl_model/smplx/SMPLX_NEUTRAL.npz` et l’exécutable `script/PointInterpolant` (AnimatableGaussians). Installation de leur README : `pip install uv` puis `uv sync` (Python 3.10, CUDA 12.1, torch 2.4.1). Aucune instruction Windows. Leur visionneuse WebGPU est un dépôt séparé ([webavatar-rust](https://github.com/1231234zhan/webavatar-rust)), non intégré. Les noms des fichiers de `config/` n’ont pas été lus.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier du sujet (`donnees`) | vide | chemin |
+| Configuration (`config`) | vide | chemin relatif au dépôt |
+| Itérations (`iterations`) | 1100000 | 1000 à 2000000 |
+| Images de contrôle (`images_test`) | 500 | 1 à 5000 |
+
+Presets : **Défaut**, **Aperçu** (`iterations`=20000, `images_test`=20).
 
 ## 4. Réglages dans l’atelier
 

@@ -57,6 +57,7 @@ def moteur(m, moteurs):
         try:
             for _, argv, dossier, _env in moteurs.commandes(m, moteurs.valeurs(m), 'entrees', 'sortie', Path('tete')): r['manque'] += sorte(argv, dossier)
         except ValueError as e: r['a_regler'] = str(e)
+        r['poids'] = moteurs.poids(m, moteurs.valeurs(m)); r['manque'] += [f'poids absents : {x["fichier"]}' for x in r['poids'] if not x['present']]
     r['etat'] = 'non installé' if manque else 'incomplet' if r['manque'] or r.get('erreur') or r.get('torch_erreur') else 'à régler' if r['a_regler'] else 'prêt à essayer'
     return r
 

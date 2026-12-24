@@ -122,6 +122,27 @@ MOTEURS = {
     'etchx': moteur('ETCH-X', 'Retrouve le corps SMPL-X sous les vêtements, à partir d’un maillage ou d’un scan habillé.', 'Maillage habillé à l’échelle du mètre (scan, ou sortie d’un autre moteur remise à l’échelle)', 'corps SMPL-X recalé', 'non mesurée', [
         chemin('maillage', 'Maillage habillé (.obj, .ply)', '', 'obligatoire'), choix('variante', 'Données d’entraînement', ('4d-dress', 'cape', 'cloth3d_amass'), '4d-dress'), case('mains', 'Ajuster aussi les mains', False),
         chemin('python2', 'Python du second environnement', '', 'obligatoire (étape de recalage)')], externe=True, categorie='corps'),
+    'gtavatar': moteur('GTAvatar', 'Tête animable à textures (albedo, normales) depuis une vidéo. Linux ou WSL2.', 'Vidéo monoculaire déjà prétraitée (MonoFaceCompute ou HRAvatar), pas une photo',
+                        'avatar entraîné (.pt) et rendus (couleur, albedo, rugosité, spéculaire, normales)', '1 à 3 h annoncées par les auteurs', [
+        chemin('donnees', 'Dossier de données prétraitées', '', 'obligatoire'), choix('type', 'Prétraitement utilisé', ('MonoFace', 'HRAvatar'), 'MonoFace'),
+        entier('epochs', 'Époques', 15, 1, 100), entier('test', 'Images de test réservées (fin de vidéo)', 350, 1, 5000), entier('ips', 'Images par seconde de la vidéo', 25, 1, 120)],
+        {'Aperçu': {'epochs': 5}}, externe=True, categorie='visage'),
+    'persona': moteur('PERSONA', 'Corps animable avec vêtements amples, depuis une photo. Vues générées puis entraînement.', 'Une photo du corps entier',
+                       'avatar entraîné, rendus, nuages de points et pose neutre', 'non mesurée (long)', [
+        choix('photos', 'Photos données au moteur', PHOTOS_CORPS, 'corps')], externe=True, categorie='corps'),
+    'disco4d': moteur('Disco4D', 'Corps et vêtements séparés en gaussiennes, depuis une photo.', 'Une photo du corps entier',
+                       'gaussiennes du corps et des vêtements, maillages', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', PHOTOS_CORPS, 'corps'), case('detourer', 'Détourer et recentrer la photo', True)], externe=True, categorie='corps'),
+    'spark': moteur('SPARK (MultiFLARE)', 'Avatar de visage depuis plusieurs vidéos : maillage et texture. Première étape de SPARK seulement.', 'Plusieurs vidéos prétraitées (MonoFaceCompute), pas des photos',
+                     'maillage .obj avec albedo, poids entraînés', 'non mesurée', [
+        chemin('donnees', 'Dossier des vidéos prétraitées', '', 'obligatoire'), texte_libre('sequences', 'Sous-dossiers d’entraînement', '1 2 3 4', 'séparés par des espaces'),
+        entier('iterations', 'Itérations', 3000, 100, 20000), chemin('config', 'Configuration de base', 'configs/example.txt', 'relative à MultiFLARE/')],
+        {'Aperçu': {'iterations': 600}}, externe=True, categorie='visage'),
+    'webavatar': moteur('WebAvatar', 'Corps entier animable depuis une capture multivue calibrée (entraînement). Pas depuis des photos isolées.', 'Jeu multivue au format AvatarReX, ActorsHQ, TalkBody4D ou DREAMS, avec poses SMPL-X',
+                         'avatar entraîné (.pth, .npz après élagage) et images de contrôle', 'environ 7 h 30 sur RTX 4090 (annoncé par les auteurs)', [
+        chemin('donnees', 'Dossier du sujet (multivue)', '', 'obligatoire'), chemin('config', 'Configuration (config/…yaml)', '', 'obligatoire, relative au dépôt'),
+        entier('iterations', 'Itérations', 1100000, 1000, 2000000, 'sous 800 001 : pas d’élagage, avatar inutilisable dans leur visionneuse web'),
+        entier('images_test', 'Images de contrôle', 500, 1, 5000)], {'Aperçu': {'iterations': 20000, 'images_test': 20}}, externe=True, categorie='corps'),
     'orbite': moteur('Orbite H3 ControlNet', 'Vues inventées autour de la personne, guidées par le maillage de l’atelier.', 'Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré', 'images, vidéo, scène COLMAP avec provenance', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('angle', 'Angle (± degrés, ou 360)', ('15', '30', '45', '60', '75', '90', '360'), '30'),
         chemin('comfy_dir', 'Dossier de ComfyUI', '', 'obligatoire'), texte_libre('comfy', 'Adresse de ComfyUI', 'http://127.0.0.1:8188'),
@@ -249,6 +270,34 @@ def manque(m):
     return L
 
 
+# poids attendus par les lanceurs : (reglage qui les remplace, chemin par defaut dans le depot). Les moteurs absents d'ici
+# ne sont pas verifies : leurs scripts choisissent ou telechargent eux-memes leurs modeles.
+POIDS = {
+    'faceanything': [('checkpoint', 'checkpoints/checkpoint.pt')],
+    'lam': [('modele', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500')],
+    'iga': [('poids', 'checkpoints')],
+    'gagavatar': [('poids', 'assets/GAGAvatar.pt')],
+    'safehair': [('poids', 'checkpoints/safehair_hair20k.pt'), (None, 'assets/usc_template.npz')],
+    'realdense': [(None, 'weights/realdenseface/{modele}.pth')],
+    'up2you': [(None, 'pretrained_models'), (None, 'human_models')],
+    'webavatar': [(None, 'smpl_model/smplx/SMPLX_NEUTRAL.npz')],
+}
+
+
+def poids(m, v):
+    """[{fichier, present}] ; un dossier vide compte comme absent"""
+    d = installation(m)[0]; L = []
+    for cle, defaut in POIDS.get(m, []):
+        p = d / ((cle and v.get(cle)) or defaut.format(**v))
+        L.append({'fichier': p.as_posix(), 'present': p.is_file() or (p.is_dir() and any(p.iterdir()))})
+    return L
+
+
+# petites etapes lancees avec le python du moteur : copier des paires (source, destination), ecrire un fichier
+COPIE = 'import shutil,sys,pathlib\nfor a,b in zip(sys.argv[1::2],sys.argv[2::2]):\n a,b=pathlib.Path(a),pathlib.Path(b); b.parent.mkdir(parents=True,exist_ok=True); (shutil.copytree(a,b,dirs_exist_ok=True) if a.is_dir() else shutil.copy(a,b))'
+ECRIT = 'import sys,pathlib; p=pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True,exist_ok=True); p.write_text(sys.argv[2],encoding="utf-8")'
+
+
 def commandes(m, v, entrees, sortie, tete=None):
     """[(etape, argv, dossier de travail, variables en plus)] d'un moteur externe ; entrees = dossier de photos png"""
     d, py = installation(m); P = py.as_posix(); E, S = Path(entrees).as_posix(), Path(sortie).as_posix(); b = lambda x: 'true' if x else 'false'
@@ -306,6 +355,45 @@ def commandes(m, v, entrees, sortie, tete=None):
         o = ['--variant', v['variante'], '--input', Path(v['maillage']).as_posix(), '--output', f'{S}/etape1']
         return [('tension', [P, 'infer_stage1.py', *o], d, {}),
                 ('recalage', [python_sur(v['python2']), 'infer_stage2.py', '--variant', v['variante'], '--input', f'{S}/etape1/vis', '--output', f'{S}/etape2', *(['--hand'] if v['mains'] else [])], d, {})]
+    if m == 'gtavatar':
+        if not v['donnees']: raise ValueError('GTAvatar : indiquer le dossier de la vidéo prétraitée (MonoFaceCompute ou HRAvatar)')
+        yml = f'{S}/donnees.yaml'; contenu = f'train_dirs: [{json.dumps(Path(v["donnees"]).as_posix())}]\ndataset_type: {v["type"]}\ntest_set_num: {v["test"]}\nsource_fps: {v["ips"]}\n'
+        commun = ['-c', 'configs/1_default.yaml', '-i', yml, '--output_dir', S, '--run_name', 'atelier']
+        return [('donnees', [P, '-c', ECRIT, yml, contenu], d, {}),
+                ('entrainement', [P, 'train.py', *commun, '--epochs', str(v['epochs'])], d, {}),
+                ('rendus', [P, 'render.py', *commun, '--resume_epoch', str(v['epochs']), '--render_test', '--albedo', '--roughness', '--specular', '--normals'], d, {})]
+    if m == 'persona':
+        if ' ' in S: raise ValueError('PERSONA : le chemin des sorties ne doit pas contenir d’espace (ses scripts ne les protègent pas)')
+        sujet = f'atelier_{Path(sortie).parent.name}'.replace(' ', '_'); source = f'{S}/{sujet}'
+        o = [('photo', [P, '-c', COPIE, photo, f'{source}/captured/images/0.png'], d, {}),
+             ('preparation', [P, 'run_captured.py', '--root_path', source], d / 'preprocess/tools', {}),
+             ('vues generees', [P, 'run_generated.py', '--root_path', source], d / 'preprocess/tools', {}),
+             ('transfert', [P, '-c', COPIE, source, (d / 'avatar/data/subjects' / sujet).as_posix()], d, {})]
+        poids = d / 'avatar/tools/diffused_skinning_weights'
+        if not (poids / 'diffused_skinning_weights.npy').is_file(): o.append(('poids de peau', [P, 'make_skinning_weight.py'], poids, {}))
+        main = d / 'avatar/main'
+        return o + [('entrainement', [P, 'train.py', '--subject_id', sujet], main, {}),
+                    ('rendus', [P, 'test.py', '--subject_id', sujet, '--test_epoch', '4'], main, {}),
+                    ('pose neutre', [P, 'get_neutral_pose.py', '--subject_id', sujet, '--test_epoch', '4'], main, {}),
+                    ('recolte', [P, '-c', COPIE, (d / 'avatar/output/model_dump' / sujet).as_posix(), f'{S}/modele', (d / 'avatar/output/result' / sujet).as_posix(), f'{S}/rendus',
+                                 (main / 'neutral_pose').as_posix(), f'{S}/pose_neutre'], d, {})]
+    if m == 'disco4d':
+        cas = f'atelier_{Path(sortie).parent.name}'; env = {'PYTHONPATH': d.as_posix()}
+        o = [('photo', [P, '-c', COPIE, photo, (d / 'data' / cas / 'img/photo.png').as_posix()], d, {}),
+             ('preparation', [P, 'lib/data/data_preprocessing.py', f'data/{cas}/img', *(['--process_rgba', '--recenter'] if v['detourer'] else [])], d, env)]
+        o += [(n, [P, f, '--dir', cas], d, env) for n, f in (('maillage', 'lib/mesh_utils/main_smplx.py'), ('separation', 'lib/ops/visual_hull.py'), ('gaussiennes', 'lib/gs_utils/main_smplx.py'))]
+        return o + [('recolte', [P, '-c', COPIE, (d / 'logs/output' / cas).as_posix(), f'{S}/disco4d'], d, {})]
+    if m == 'spark':
+        if not v['donnees'] or not v['sequences'].split(): raise ValueError('SPARK : indiquer le dossier des vidéos prétraitées et ses sous-dossiers')
+        mf = d / 'MultiFLARE'
+        return [('avatar', [P, 'train.py', '--config', Path(v['config']).as_posix(), '--input_dir', Path(v['donnees']).as_posix(), '--train_dir', *v['sequences'].split(),
+                            '--output_dir', S, '--run_name', 'atelier', '--iterations', str(v['iterations']), '--save_frequency', str(v['iterations'])], mf, {})]
+    if m == 'webavatar':
+        if not v['donnees'] or not v['config']: raise ValueError('WebAvatar : indiquer le dossier du sujet et sa configuration (config/…yaml du dépôt)')
+        D, C = Path(v['donnees']).as_posix(), Path(v['config']).as_posix(); o = ['--config', C, '--data_dir', D]
+        L = [] if Path(D, 'gaussian/lbs_weights_grid.npz').is_file() else [('poids_lbs', [P, 'script/gen_weight_volume.py', '--data_dir', D, '--smpl_path', 'smpl_model/smplx/SMPLX_NEUTRAL.npz'], d, {})]
+        return L + [('entrainement', [P, 'train.py', *o, '--out_dir', f'{S}/modele', '--iterations', str(v['iterations'])], d, {}),
+                    ('rendus', [P, 'test.py', f'{S}/modele', *o, '--out_dir', f'{S}/rendus', '--num_frames', str(v['images_test'])], d, {})]
     if m == 'vggtface':
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'vggtface_infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m == 'lam':
@@ -401,6 +489,11 @@ def capacites(m):
         'up2you': ['maillage', 'normales', 'images'],
         'sipp': ['modele_opensim', 'tissus'],
         'etchx': ['modele_smplx'],
+        'gtavatar': ['modele_avatar', 'images_animees', 'cartes'],
+        'persona': ['modele_avatar', 'images_animees', 'nuage_points'],
+        'disco4d': ['gs_corps', 'maillage'],
+        'spark': ['modele_avatar', 'maillage', 'cartes_uv'],
+        'webavatar': ['modele_avatar', 'gs_corps', 'images_animees'],
         'orbite': ['images_generees', 'video', 'scene_colmap'],
         'artifixer': ['images_corrigees'],
         'multivues': ['gs_statique', 'scene_colmap'],

@@ -118,6 +118,8 @@ Les moteurs ci-dessous sont des candidats à qualifier. CAP4D dispose depuis #40
 | CAP4D | https://github.com/felixtaubner/cap4d | photos ou vidéo | Python 3.10 isolé, Pixel3DMM, FLAME2023, export animation PLY |
 | PhysHead | https://github.com/bernakabadayi/physhead | vidéos multivues | vérifier composants, poids, licences, bindings visage/cheveux |
 
+GTAvatar, PERSONA, Disco4D et SPARK ont un lanceur à l’essai (à la demande du maître d’œuvre), jamais exécuté avec le vrai moteur : ils ne sont ni qualifiés ni calés sur la tête. Détail dans `docs/MOTEURS.md`.
+
 ### Critères d'activation
 - Épingler les commits et empreintes des poids, vérifier les licences avant installation.
 - Environnements isolés hors Git ; aucune photo, texture personnelle ou sortie dans Git.

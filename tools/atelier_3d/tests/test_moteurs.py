@@ -191,7 +191,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
@@ -313,6 +313,144 @@ def test_ressources_groupees_et_chemins_refuses(tmp_path):
         g.ressources_de(A, [{'id': 'x', 'type': 't', 'artefacts': ['absent.ply']}])
     assert not any(g.chemin_sortie_valide(tmp_path, n) for n in ('../x', '/x', 'a\\b', 'c:x', ''))
     assert g.chemin_sortie_valide(tmp_path, 'sous/a.ply')
+
+
+def test_gtavatar_persona_disco4d(tmp_path, monkeypatch):
+    """les lignes suivent les scripts lus dans les depots ; les petites etapes (copie, ecriture) sont executees pour de vrai"""
+    import subprocess
+    C = lambda m, v, s: moteurs.commandes(m, moteurs.valeurs(m, v), tmp_path / 'e', s, tmp_path)
+    with pytest.raises(ValueError, match='prétraitée'): C('gtavatar', {}, tmp_path / 's')
+    g = C('gtavatar', {'donnees': str(tmp_path), 'epochs': 5}, tmp_path / 'g/sortie')
+    assert [x[0] for x in g] == ['donnees', 'entrainement', 'rendus'] and g[2][1][g[2][1].index('--resume_epoch') + 1] == '5'
+    subprocess.run([sys.executable, *g[0][1][1:]], check=True)
+    assert f'train_dirs: ["{tmp_path.as_posix()}"]' in (tmp_path / 'g/sortie/donnees.yaml').read_text(encoding='utf-8')
+
+    p = C('persona', {}, tmp_path / 'abc/sortie')
+    assert [x[0] for x in p][:4] == ['photo', 'preparation', 'vues generees', 'transfert'] and p[1][1][-1].endswith('/atelier_abc')
+    with pytest.raises(ValueError, match='espace'): C('persona', {}, tmp_path / 'a b/sortie')
+
+    d = C('disco4d', {}, tmp_path / 'xyz/sortie')
+    assert [x[0] for x in d] == ['photo', 'preparation', 'maillage', 'separation', 'gaussiennes', 'recolte'] and '--recenter' in d[1][1]
+    (tmp_path / 'src').mkdir(); (tmp_path / 'src/a.txt').write_text('x'); (tmp_path / 'f.png').write_bytes(b'y')
+    subprocess.run([sys.executable, '-c', moteurs.COPIE, str(tmp_path / 'src'), str(tmp_path / 'dst/d'), str(tmp_path / 'f.png'), str(tmp_path / 'n/f.png')], check=True)
+    assert (tmp_path / 'dst/d/a.txt').read_text() == 'x' and (tmp_path / 'n/f.png').read_bytes() == b'y'
+
+
+def test_spark(tmp_path):
+    C = lambda v: moteurs.commandes('spark', moteurs.valeurs('spark', v), tmp_path / 'e', tmp_path / 's', tmp_path)
+    with pytest.raises(ValueError): C({})
+    _, argv, dossier, _ = C({'donnees': str(tmp_path), 'sequences': '1  3', 'iterations': 600})[0]
+    assert dossier.name == 'MultiFLARE' and argv[argv.index('--train_dir') + 1:argv.index('--output_dir')] == ['1', '3'] and argv[-1] == '600'
+
+
+def test_webavatar(tmp_path):
+    C = lambda v: moteurs.commandes('webavatar', moteurs.valeurs('webavatar', v), tmp_path / 'e', tmp_path / 's', tmp_path)
+    with pytest.raises(ValueError): C({'donnees': str(tmp_path)})
+    v = {'donnees': str(tmp_path), 'config': 'config/avrex_a.yaml', 'iterations': 20000}
+    assert [x[0] for x in C(v)] == ['poids_lbs', 'entrainement', 'rendus']
+    (tmp_path / 'gaussian').mkdir(); (tmp_path / 'gaussian/lbs_weights_grid.npz').write_bytes(b'x')
+    L = C(v); assert [x[0] for x in L] == ['entrainement', 'rendus'] and L[0][1][-1] == '20000'
+
+
+def test_poids_attendus(tmp_path, monkeypatch):
+    monkeypatch.setattr(moteurs, 'installation', lambda m: (tmp_path, tmp_path / 'py'))
+    v = moteurs.valeurs('gagavatar'); assert [x['present'] for x in moteurs.poids('gagavatar', v)] == [False]
+    (tmp_path / 'assets').mkdir(); (tmp_path / 'assets/GAGAvatar.pt').write_bytes(b'x'); assert moteurs.poids('gagavatar', v)[0]['present']
+    (tmp_path / 'checkpoints').mkdir(); assert not moteurs.poids('iga', moteurs.valeurs('iga'))[0]['present']     # dossier vide
+    assert moteurs.poids('realdense', moteurs.valeurs('realdense', {'modele': 'vits'}))[0]['fichier'].endswith('/vits.pth')
+    assert moteurs.poids('cap4d', moteurs.valeurs('cap4d')) == []
+    cles = {m: {p['cle'] for p in moteurs.MOTEURS[m]['parametres']} for m in moteurs.POIDS}
+    assert all(c is None or c in cles[m] for m, L in moteurs.POIDS.items() for c, _ in L)
+
+
+def test_dependances(tmp_path, monkeypatch):
+    import installe, sys
+    d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
+    assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'multivues'}
+    assert len({c for _, c, _ in installe.DEPOTS.values()}) == len(installe.DEPOTS) and all(len(c) == 40 for _, c, _ in installe.DEPOTS.values())
+    D = [x for x in installe.dependances('uika') if not x['cle'].startswith('outil:')]; assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
+    assert installe.etapes('uika', 'depot')[0][1] == 'clone'
+    d.mkdir(); (d / 'requirements.txt').write_text('numpy==0.0.1\n# c\n-e .\ngit+https://exemple/x\nabsent-paquet>=1  # c\n', encoding='utf-8')
+    # installation faite a la main : rien n'est propose
+    py.parent.mkdir(parents=True); py.write_text('', encoding='utf-8'); monkeypatch.setattr(installe, 'installees', lambda p, n: {'numpy': '2.0'})
+    D = installe.dependances('uika'); assert not any(x['action'] for x in D) and sum(x['cle'] == 'main' for x in D) == 2
+    with pytest.raises(ValueError): installe.etapes('uika', 'paquets')
+    (d / 'venv' / installe.MARQUE).write_text('', encoding='utf-8')
+    A = {x['cle']: x['action'] for x in installe.dependances('uika')}
+    assert A['paquet:numpy'] == 'Mettre à jour' and A['paquet:absent-paquet'] == 'Installer' and A['depot'] is None
+    assert installe.etapes('uika', 'paquets')[0][-2:] == ['numpy==0.0.1', 'absent-paquet>=1']
+    with pytest.raises(ValueError): installe.etapes('uika', 'paquet:requests')
+    # plus rien ne manque : on propose de reinstaller
+    monkeypatch.setattr(installe, 'installees', lambda p, n: {'numpy': '0.0.1', 'absent-paquet': '2'})
+    assert {x['cle']: x['action'] for x in installe.dependances('uika')}['paquet:numpy'] == 'Réinstaller'
+    assert '--force-reinstall' in installe.etapes('uika', 'paquets')[0] and '--clear' not in installe.commandes_prevues('uika', 'paquets')[0]
+    assert '--clear' in installe.etapes('uika', 'env')[0]
+
+
+def test_installation_depot(tmp_path, monkeypatch):
+    import installe, types
+    d = tmp_path / 'depot'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, d / 'venv/bin/python'))
+    def faux(argv, env):
+        if argv[1] == 'clone': (Path(argv[-1]) / '.git').mkdir(parents=True)
+        return types.SimpleNamespace(returncode=0)
+    installe.installe('facelift', 'depot', lance=faux)
+    assert (d / '.git' / installe.MARQUE).is_file()
+
+
+def test_recettes(tmp_path, monkeypatch):
+    import installe
+    d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
+    assert all(installe.PAQUET.fullmatch(l) for R in installe.RECETTES.values() for l in [*R.get('torch', ([],))[0], *R.get('paquets', [])])
+    (d / '.git').mkdir(parents=True); (d / '.git' / installe.MARQUE).write_text(''); (d / 'venv').mkdir(); (d / 'venv' / installe.MARQUE).write_text('')
+    C = installe.etapes('facelift', 'paquets')
+    assert C[0][4:] == ['--index-url', installe.TORCH + 'cu124', 'torch==2.4.0', 'torchvision==0.19.0']
+    assert [c[4:] for c in C if '--no-deps' in c] == [['--no-deps', 'facenet-pytorch']]
+    D = {x['cle']: x['action'] for x in installe.dependances('gagavatar')}
+    assert D['web:GAGAvatar.pt'] == 'Installer' and D['web:demos.tar'] == 'Installer'
+    assert 'flame' in installe.commandes_prevues('gagavatar', 'web:FLAME_with_eye.pt')[0]
+
+
+def test_telechargement(tmp_path):
+    import installe, io, tarfile as T
+    brut = io.BytesIO()
+    with T.open(fileobj=brut, mode='w') as t:
+        i = T.TarInfo('a.txt'); i.size = 2; t.addfile(i, io.BytesIO(b'ok'))
+    b = brut.getvalue(); (tmp_path / '.git').mkdir()
+    with pytest.raises(SystemExit): installe.telecharge(('web', 'u', tmp_path / 'x.pt', 9, False, ''), tmp_path, ouvre=lambda u: io.BytesIO(b'court'))
+    assert not (tmp_path / 'x.pt').exists()
+    installe.telecharge(('web', 'u', tmp_path / 'tmp/x.tar', len(b), True, ''), tmp_path, ouvre=lambda u: io.BytesIO(b))
+    assert (tmp_path / 'a.txt').read_text() == 'ok' and (tmp_path / '.git' / f'{installe.MARQUE}-x.tar').is_file()
+
+
+def test_prerequis(monkeypatch):
+    import installe
+    monkeypatch.setattr(installe.shutil, 'which', lambda n: 'winget' if n == 'winget' else None)
+    L = {x['cle']: x for x in installe.prerequis('lam', cherche=lambda o, v: None)}
+    assert set(L) == {'outil:git', 'outil:pilote', 'outil:python', 'outil:cuda', 'outil:msvc'}
+    assert L['outil:pilote']['action'] is None and L['outil:cuda']['action'] == 'Installer' and '2019' in L['outil:msvc']['etat']
+    assert not installe.manquants(L.values())                  # jamais installés par le bouton principal
+    monkeypatch.setattr(installe, 'trouve', lambda o, v='': None)
+    assert installe.etapes('lam', 'outil:cuda')[0][4:7] == ['Nvidia.CUDA', '--version', '11.8']
+    with pytest.raises(ValueError): installe.etapes('lam', 'outil:pilote')
+    monkeypatch.setattr(installe.shutil, 'which', lambda n: None)
+    assert not any(x['action'] for x in installe.prerequis('lam', cherche=lambda o, v: None))
+
+
+def test_installation_coupee(tmp_path, monkeypatch):
+    import installe, types
+    d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
+    def coupe(argv, env):
+        if argv[1] == 'clone': (Path(argv[-1]) / '.git').mkdir(parents=True)
+        return types.SimpleNamespace(returncode=1)
+    with pytest.raises(SystemExit): installe.installe('uika', 'depot', lance=coupe)
+    assert not d.exists()                                                       # rien qui passe pour une installation à la main
+    d.mkdir(); (d / '.git').mkdir(); (d / '.git' / installe.MARQUE).write_text('')
+    with pytest.raises(SystemExit): installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=1))
+    assert {x['cle']: x['action'] for x in installe.dependances('uika')}['env'] == 'Installer'
+    installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=0))     # on peut relancer
+    (d / 'venv/reste').write_text(''); py.parent.mkdir(parents=True, exist_ok=True); py.write_text('')
+    installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=0))     # réinstaller
+    assert not (d / 'venv/reste').exists() and (d / 'venv' / installe.MARQUE).is_file()
 
 
 def test_integrite_generation_externe_publiee(tmp_path):
