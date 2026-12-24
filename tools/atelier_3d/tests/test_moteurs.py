@@ -352,6 +352,17 @@ def test_webavatar(tmp_path):
     L = C(v); assert [x[0] for x in L] == ['entrainement', 'rendus'] and L[0][1][-1] == '20000'
 
 
+def test_recette_facelift_va_jusqu_au_bout(tmp_path, monkeypatch):
+    import installe
+    d, py = tmp_path / 'depot', tmp_path / 'venv/Scripts/python.exe'; d.mkdir(); (d / 'x').write_text('x'); py.parent.mkdir(parents=True); py.write_text('')
+    monkeypatch.setattr(installe, 'dossiers', lambda m: ('a/b', 'c' * 40, False, d, py)); monkeypatch.setattr(installe.moteurs, 'installation', lambda m: (d, Path(py)))
+    lignes = [l for _, l, _ in installe.requis('facelift')[0]]
+    assert any(l.startswith('onnxruntime==') for l in lignes) and lignes[-1].startswith('diff-gaussian-rasterization @ git+https://')
+    monkeypatch.setattr(installe, 'dependances', lambda m: [{'cle': f'paquet:{n}', 'action': 'Installer'} for n, _, _ in installe.requis(m)[0]])
+    C = installe.etapes('facelift', 'paquets')
+    assert '--index-url' in C[0] and '--no-build-isolation' in C[-1] and C[-1][-1].startswith('diff-gaussian-rasterization @')
+
+
 def test_poids_attendus(tmp_path, monkeypatch):
     monkeypatch.setattr(moteurs, 'installation', lambda m: (tmp_path, tmp_path / 'py'))
     v = moteurs.valeurs('gagavatar'); assert [x['present'] for x in moteurs.poids('gagavatar', v)] == [False]

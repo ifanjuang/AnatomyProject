@@ -1,7 +1,7 @@
 # Essais sur le poste (Windows, RTX 4090) — moteurs et installation
 
-Protocole de reprise pour la PR [#46](https://github.com/ifanjuang/AnatomyProject/pull/46), branche `claude/practical-hamilton-thbcp5`.
-Rédigé le 24 décembre 2026. **Rien de ce qui suit n'a été exécuté sous Windows ni avec un vrai moteur.**
+Protocole de reprise, à jouer sur `main` (PR #46 et #47 fusionnées le 24 décembre 2026).
+Rédigé le 24 décembre 2026. **Rien de ce qui suit n’a été exécuté sous Windows ni avec un vrai moteur.**
 
 ## Reprise en bref (à lire par la session locale)
 
@@ -16,13 +16,12 @@ Rédigé le 24 décembre 2026. **Rien de ce qui suit n'a été exécuté sous Wi
 Travailler dans une copie séparée pour ne pas toucher la version en service (PowerShell, depuis le dépôt local) :
 
 ```powershell
-git fetch origin claude/practical-hamilton-thbcp5
-git worktree add ..\AnatomyProject-essais origin/claude/practical-hamilton-thbcp5
+git fetch origin main
+git worktree add ..\AnatomyProject-essais -b essais origin/main
 cd ..\AnatomyProject-essais
-git switch -c essais origin/claude/practical-hamilton-thbcp5
 ```
 
-Pour pousser une correction : `git push origin HEAD:claude/practical-hamilton-thbcp5`.
+Les corrections issues des essais vont sur une nouvelle branche, avec sa propre PR.
 
 Prévoir de la place : LAM télécharge environ 3,6 Go de poids, GAGAvatar 0,8 Go, et chaque environnement Python avec torch CUDA pèse plusieurs Go (ordre de grandeur, non mesuré).
 
@@ -41,7 +40,7 @@ python -m pytest -q tools/atelier_3d/tests
 deactivate
 ```
 
-Attendu : **230 tests réussis** (résultat de la CI Linux). Sous Windows, tout écart est à noter avec le nom du test.
+Attendu : **233 tests réussis** (résultat de la CI Linux). Sous Windows, tout écart est à noter avec le nom du test.
 
 ## 2. État du poste, sans rien installer
 
@@ -75,18 +74,19 @@ Lancer `tools\atelier_3d\ui.bat` depuis la copie d'essai, puis ouvrir http://127
 
 ## 4. Installation réelle : FaceLift
 
-Recette : torch 2.4.0 / CUDA 12.4 et les paquets de leur `setup_env.sh`. Les poids se téléchargent au premier lancement.
+Recette : Python 3.10, torch 2.4.0 / CUDA 12.4, les paquets de leur `setup_env.sh`, `onnxruntime` (que `rembg` n’installe plus seul) et `diff-gaussian-rasterization`, compilé à un commit fixé. Les poids se téléchargent au premier lancement. Leur dépôt ne décrit que Linux.
 
-1. Prérequis : installer ce qui manque avec les boutons. La charge « Développement Desktop en C++ » se coche à la main dans Visual Studio Installer. Relancer l'atelier.
-2. « Installer ce qui manque ». Suivre le journal dans `_installation\journaux\` sous le dossier des sorties.
-3. Faire à la main ce qui est listé « à faire à la main » : `diff-gaussian-rasterization` (compilation CUDA), avec le Python de `FaceLift\venv` et `CUDA_PATH` pointant sur la version 12.4 ; ffmpeg.
-4. « Vérifier » : dépôt à la version attendue, paquets installés, torch en `+cu124` et non `+cpu`, conflits `pip check`.
-5. « État de l'installation » : CUDA disponible.
-6. Lancer FaceLift sur une personne de test. Noter la durée, la mémoire GPU et les fichiers produits :
+1. Prérequis : installer avec les boutons ce qui manque (Python 3.10, CUDA 12.4, outils C++, ffmpeg). Dans Visual Studio Installer, cocher « Développement Desktop en C++ ». **Fermer puis relancer l’atelier** pour qu’il voie `CUDA_PATH` et ffmpeg.
+2. « Installer ce qui manque ». Suivre le journal dans `_installation\journaux\` sous le dossier des sorties. La compilation est la dernière étape et la plus fragile.
+3. « Vérifier » : dépôt à la version attendue, paquets installés, torch en `+cu124` et non `+cpu`, conflits `pip check`.
+4. « État de l’installation » : CUDA disponible.
+5. Lancer FaceLift sur une personne de test. Noter la durée, la mémoire GPU et les fichiers produits :
 
 ```powershell
 & $env:TETE_WORKER_PYTHON -I -X utf8 tools/atelier_3d/tete/diagnostic.py --essai <dossier tête> facelift
 ```
+
+Si la compilation échoue : envoyer la fin du journal. Causes probables, non vérifiées : `CUDA_PATH` pointant sur une autre version que 12.4, ou `cl.exe` introuvable (relancer l’atelier depuis « x64 Native Tools Command Prompt »).
 
 Réussite : un PLY et une vidéo dans les sorties. La ressemblance se juge séparément (section 7).
 
