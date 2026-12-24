@@ -17,9 +17,27 @@ def options(m, o, preset=None):
     return moteurs.valeurs(m, {k: x for k, x in (o or {}).items() if k in cles}, preset)
 
 
+def generations(R, m):
+    """Inventaire des générations terminées, sans activer ni modifier leurs fichiers."""
+    if m not in METHODES: raise ValueError('moteur inconnu')
+    D = Path(R) / 'splats' / 'generations' / m
+    L = []
+    for p in D.glob('*/generation.json'):
+        try:
+            j = json.loads(p.read_text(encoding='utf-8'))
+            if j.get('moteur') != m: continue
+            sorties = [{'nom': n, 'octets': (p.parent / n).stat().st_size}
+                       for n in j.get('sorties', []) if isinstance(n, str) and Path(n).name == n and (p.parent / n).is_file()]
+            if not any(s['nom'] == METHODES[m][1][0] + '.ply' for s in sorties): continue
+            L.append({'id': p.parent.name, 'date': j.get('date', p.stat().st_mtime),
+                      'valeurs': j.get('valeurs', {}), 'sorties': sorties})
+        except (OSError, ValueError, TypeError): continue
+    return sorted(L, key=lambda x: (x['date'], x['id']), reverse=True)
+
+
 def etat(R):
     j = R / 'splats/choix.json'; g = {**(json.loads(j.read_text(encoding='utf-8')) if j.exists() else {}), **moteurs.gardes(R)}
-    return [moteurs.fiche(m, moteurs.relu(m, g.get(m))) | {'couche': c, 'fait': (R / 'splats' / f'{f[0]}.ply').exists()} for m, (n, f, c, t) in METHODES.items()]
+    return [moteurs.fiche(m, moteurs.relu(m, g.get(m))) | {'couche': c, 'generations': generations(R, m), 'fait': (R / 'splats' / f'{f[0]}.ply').exists()} for m, (n, f, c, t) in METHODES.items()]
 
 
 def effacer(R):
@@ -81,7 +99,7 @@ if __name__ == '__main__':
                 if (SP / 'tete_hybride.ply').exists(): pass
                 else: b.rename(SP / 'tete_hybride.ply')
     if m in ('sharp', 'sapiens', 'hybride'):
-        (SP / 'generation.json').write_text(json.dumps({'moteur': m, 'valeurs': o, 'dependances': {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}} if m == 'hybride' else {}, 'source': raw.as_posix(), 'sorties': sorted(p.name for p in SP.iterdir() if p.is_file())}, indent=1), encoding='utf-8')
+        (SP / 'generation.json').write_text(json.dumps({'moteur': m, 'date': time.time(), 'valeurs': o, 'dependances': {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}} if m == 'hybride' else {}, 'source': raw.as_posix(), 'sorties': sorted(p.name for p in SP.iterdir() if p.is_file())}, indent=1), encoding='utf-8')
         sorties = {
             'sharp': ('tete_sharp.ply', 'tete_sharp_brut.ply', 'controle_sharp.json', 'travail.json'),
             'sapiens': ('tete_sapiens.ply', 'tete_sapiens_classe.npy', 'controle_sapiens.json', 'travail_sapiens.json'),
