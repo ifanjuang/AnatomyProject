@@ -1,13 +1,16 @@
 """Registre des moteurs : parametres, presets, commandes des moteurs externes. Aucun moteur n'est lance."""
-import json
+import json, struct
 import sys
 import types
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tete'))
 import moteurs  # noqa: E402
+import mesures
+import sipp_client
 import splats_choix  # noqa: E402
 
 
@@ -120,6 +123,46 @@ def test_installation_presets_et_reglages_gardes(tmp_path, monkeypatch):
     assert moteurs.gardes(tmp_path)['sharp']['marge'] == .3 and splats_choix.etat(tmp_path)[2]['valeurs']['marge'] == .3
 
 
+def test_corps_up2you_sipp_etchx(tmp_path):
+    R = tmp_path / 'p'; R.mkdir()
+    C = lambda m, o=None: moteurs.commandes(m, moteurs.valeurs(m, o), 'e', 's', R)
+    assert C('up2you')[0][1][-4:] == ['--data_dir', 'e', '--output_dir', 's']
+    with pytest.raises(ValueError, match='stature, masse, sexe'):
+        C('sipp')
+    mesures.ecrit(R, {'stature_cm': '175,5', 'masse_kg': 70, 'sexe': 'female'})
+    o = C('sipp')[0][1]; assert o[o.index('--taille') + 1] == '1.755' and o[o.index('--sexe') + 1] == 'female'
+    with pytest.raises(ValueError, match='python'):
+        C('etchx', {'maillage': 'a.obj', 'python2': 'C:/x/cmd.exe'})
+    assert C('etchx', {'maillage': 'a.obj', 'python2': 'C:/v/python.exe', 'mains': True})[1][1][-1] == '--hand'
+
+
+def test_sipp_reste_sur_ce_poste(tmp_path):
+    assert sipp_client.local('http://127.0.0.1:8080/') == 'http://127.0.0.1:8080'
+    for u in ('http://exemple.fr:8080', 'https://127.0.0.1', 'file:///etc/passwd', 'http://127.0.0.1.exemple.fr'):
+        with pytest.raises(ValueError):
+            sipp_client.local(u)
+    (tmp_path / 'p.png').write_bytes(b'IMG')
+    corps, type_ = sipp_client.formulaire({'gender': 'male'}, tmp_path / 'p.png')
+    assert b'name="gender"\r\n\r\nmale' in corps and b'IMG' in corps and type_.split('=')[1].encode() in corps
+
+
+def test_mesures_et_hauteur_du_modele(tmp_path):
+    assert mesures.ecrit(tmp_path, {'stature_cm': '', 'tour_taille_cm': '80', 'sexe': 'x'}) == {'tour_taille_cm': 80.0}
+    with pytest.raises(ValueError):
+        mesures.ecrit(tmp_path, {'stature_cm': 30})
+    assert mesures.hauteur_modele(tmp_path) is None and mesures.facteur_stature(tmp_path) == 1.0
+    C = tmp_path / 'corps'; C.mkdir()
+    P = np.array([[0, -1.5, 0], [0, 0, 0], [.1, 0, 0]], np.float32).tobytes()
+    g = json.dumps({'accessors': [{'bufferView': 0, 'count': 3}], 'bufferViews': [{'byteOffset': 0, 'byteLength': len(P)}], 'meshes': [{'primitives': [{'attributes': {'POSITION': 0}}]}]}).encode()
+    g += b' ' * (-len(g) % 4)
+    (C / 'corps.glb').write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(g) + len(P)) + struct.pack('<II', len(g), 0x4E4F534A) + g + struct.pack('<II', len(P), 0x004E4942) + P)
+    np.savez(C / 'tete_col.npz', V=np.array([[0, .2, 0]]))
+    (C / 'corps.json').write_text(json.dumps({'rotation': np.eye(3).tolist()}))
+    assert abs(mesures.hauteur_modele(tmp_path) - 1.7) < 1e-6
+    mesures.ecrit(tmp_path, {'stature_cm': 187, 'caler_export': True})
+    assert abs(mesures.facteur_stature(tmp_path) - 1.1) < 1e-6 and mesures.etat(tmp_path)['hauteur_modele_cm'] == 170.0
+
+
 def test_lancement_simule(tmp_path, monkeypatch, capsys):
     Image = pytest.importorskip('PIL.Image')
     R = tmp_path / 'essai'; (R / 'travail' / '9F-bake-uv-essai-multi-20261216').mkdir(parents=True)
@@ -136,7 +179,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 

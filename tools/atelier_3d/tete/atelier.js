@@ -62,7 +62,7 @@ function splats() {                      // nuage de points : un moteur, ses pre
   const L = per.methodes_splats, X = per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Très fidèle de face, vide derrière', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange des deux précédentes', match: 'Tête complète, plus floue' }, T_ = { avatar: '2 à 4 min', sapiens: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' };
   const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.externe ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait && !x.externe) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
   return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + `<details ${L.some(x => x !== A && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A).map(une).join('') + '</details>'
-    + (X.some(x => x.categorie === 'splats') ? `<details ${m.externe || X.some(x => x.fait && x.categorie === 'splats') ? 'open' : ''}><summary>Moteurs externes, non calés sur la tête</summary>` + X.filter(x => x.categorie === 'splats').map(une).join('') + '</details>' : '')
+    + (niv !== 'simple' && X.some(x => x.categorie === 'splats') ? `<details ${m.externe || X.some(x => x.fait && x.categorie === 'splats') ? 'open' : ''}><summary>Moteurs externes, non calés sur la tête</summary>` + X.filter(x => x.categorie === 'splats').map(une).join('') + '</details>' : '')
     + reglagesMoteur(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
 }
 // moteurs rangés à l'étape qu'ils servent ; un moteur ouvert à la fois par catégorie
@@ -70,6 +70,7 @@ const CATEGORIE = { 1: ['visage', 'Autres moteurs de visage'], 3: ['cheveux', 'A
 function blocMoteurs(cat, titre) {
   const X = (per?.moteurs_externes || []).filter(x => x.categorie === cat); if (!X.length) return '';
   if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
+  if (niv === 'simple') return '';
   const m = X.find(x => x.cle === ouvert[cat]);
   return `<details ${m ? 'open' : ''}><summary>${titre}</summary>` + X.map(x => bouton(`<span><b>${E(x.nom)}</b><small>${E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt'}</span>`, () => { ouvert[cat] = x.cle === ouvert[cat] ? '' : x.cle; panneau(); }, 'li' + (x === m ? ' on' : ''))).join('')
     + (m ? reglagesMoteur(m) + boutonExterne(m) : '') + '</details>';
@@ -86,9 +87,21 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
     if (x.type === 'choix') return liste(E(x.nom), x.choix.map(k => [k, E(k)]), v, n => change(x.cle, n));
     if (x.type === 'chemin' || x.type === 'texte') return saisie(x, 'text', v, `placeholder="${E(x.aide)}"`, t => t);
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
+  if (niv === 'simple') return '';
   return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
     + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + m.parametres.map(un).join('')
-    + bouton('Valeurs par défaut', () => applique('Défaut')) + mesPresets(m, choisi) + (m.externe ? installation(m) : '');
+    + bouton('Valeurs par défaut', () => applique('Défaut')) + (niv === 'expert' ? mesPresets(m, choisi) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
+}
+// mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
+const MESURES = [['stature_cm', 'Stature (cm)'], ['masse_kg', 'Masse (kg)'], ['tour_poitrine_cm', 'Tour de poitrine (cm)'], ['tour_taille_cm', 'Tour de taille (cm)'], ['tour_hanches_cm', 'Tour de hanches (cm)'], ['longueur_bras_cm', 'Longueur du bras (cm)'], ['entrejambe_cm', 'Entrejambe (cm)']];
+function mesuresPersonne() {
+  if (!per) return '';
+  const M = per.mesures || (per.mesures = {}), h = M.hauteur_modele_cm, garde = essaie(async () => { const n = qui, r = await poste('/api/mesures/' + url(n), M); if (qui === n) { per.mesures = r; panneau(); } });
+  const champ = ([k, t]) => ctl(`<div class="o"><label for="#ID">${t}</label><input type="number" step="any" id="#ID" value="${E(String(M[k] ?? ''))}"></div>`, e => e.onchange = () => { M[k] = e.value; garde(); });
+  return '<div class="k"><h2>Mesures de la personne</h2>' + champ(MESURES[0])
+    + (h ? `<p class="s">Hauteur du modèle : ${h} cm${M.stature_cm ? ` ; écart ${(100 * (h / M.stature_cm - 1)).toFixed(1)} %` : ''}</p>` : '')
+    + caseA('Caler l’échelle de l’export sur la stature', M.caler_export, v => { M.caler_export = v; garde(); }, !M.stature_cm)
+    + plus(MESURES.slice(1).map(champ).join('') + liste('Sexe (modèle anatomique)', [['', 'Non renseigné'], ['female', 'Féminin'], ['male', 'Masculin']], M.sexe || '', v => { M.sexe = v; garde(); }), 'Autres mesures') + '</div>';
 }
 const nomsPreset = {};
 function mesPresets(m, choisi) {
@@ -506,8 +519,8 @@ const PANNEAUX = [
   () => !libre ? '<h1>La peau</h1><p class="s">Chargement de la 3D…</p>' : peinture ? peintre() : niveaux() + peau() + (niv === 'expert' ? calcul(OL('texture', 'Texture', [['1024', '1K'], ['2048', '2K'], ['4096', '4K'], ['8192', '8K'], ['16384', '16K'], ['auto', 'Auto']]) + O('peau', 'Peau détaillée') + O('sr_photos', 'Super-résolution') + OC('temperature', 'Température', 6500, 3000, 10000, 100) + OC('saturation', 'Saturation', 1, 0, 2, .05) + OC('exposition', 'Exposition', 0, -2, 2, .1))
     + plus(OC('teinte', 'Teinte', 0, -100, 100, 5) + OC('gamma', 'Gamma', 1, .5, 2, .05) + OC('dominante', 'Dominante', 0, 0, 1, .05) + curs('Kandinsky', opt.kandinsky, 0, v => { opt.kandinsky = v; pied(); }, 0, 1, .05) + O('freeuv', 'Compléter les zones non vues')) : ''),
   () => cheveux(),
-  () => '<h1>Corps</h1><p class="s">À partir des photos marquées « Corps ».</p>' + (per?.corps ? bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); }) : '<p>Pas encore de corps pour cette personne.</p>')
-    + calcul(O('corps', 'Fabriquer le corps') + O('corps_echelle', 'Taille du corps calée sur les photos')) + '<p class="s" style="margin-top:14px">Proportions approximatives. Sous les habits, une sous-couche grise unie.</p>',
+  () => niveaux() + '<h1>Corps</h1><p class="s">À partir des photos marquées « Corps ».</p>' + (per?.corps ? bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); }) : '<p>Pas encore de corps pour cette personne.</p>')
+    + calcul(O('corps', 'Fabriquer le corps') + O('corps_echelle', 'Taille du corps calée sur les photos')) + '<p class="s" style="margin-top:14px">Proportions approximatives. Sous les habits, une sous-couche grise unie.</p>' + mesuresPersonne(),
   () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Splats' || faits().length).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
     + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>'];
 function pied() {

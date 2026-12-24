@@ -32,9 +32,11 @@ _D = {
                                                 ('LHMPP', 'LHM-plusplus'), ('PSHUMAN', 'PSHuman')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
     # generation et multi-vues : les scripts sont dans ce depot et tournent avec le python du worker
     'REALDENSE': (RAC + '/Face3D/RealDenseFace'), 'REALDENSE_PYTHON': (RAC + '/Face3D/venv-rdf/Scripts/python.exe'),
+    **{k + s: RAC + '/' + d + fin for k, d in (('UP2YOU', 'UP2You'), ('ETCHX', 'ETCH-X')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
+    'SIPP': (Path(CODE) / 'tete').as_posix(),                                            # le client est ici ; SIPP tourne a part (docker)
     'ORBITE': SHARP2, 'MULTIVUES': (Path(CODE).parent / 'splats_multivues').as_posix(), 'ARTIFIXER': (RAC + '/ArtiFixer'),
 }
-_D.update({k + '_PYTHON': os.environ.get('TETE_WORKER_PYTHON', _D['WORKER_PYTHON']) for k in ('ORBITE', 'MULTIVUES', 'ARTIFIXER')})
+_D.update({k + '_PYTHON': os.environ.get('TETE_WORKER_PYTHON', _D['WORKER_PYTHON']) for k in ('ORBITE', 'MULTIVUES', 'ARTIFIXER', 'SIPP')})
 CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
 WORKER = CH['WORKER_PYTHON']
 SORTIE = os.environ.get('TETE_SORTIE', RAC + '/TESTS/Outputs/tetes')
