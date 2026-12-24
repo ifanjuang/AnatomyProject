@@ -49,8 +49,12 @@ if __name__ == '__main__':
     def sharp(c, marge=.25):
         J = dict(photo=ph[pr].as_posix(), cam=cam.as_posix(), focale=float(np.load(cam)['K'][0, 0]), sortie=SP.as_posix(), conformer=c, scene=False, marge=marge); (SP / 'travail.json').write_text(json.dumps(J)); lance('-u', T / 'sharp_tete.py', SP / 'travail.json')
 
-    def sapiens(c, comble, pas=2):
+    def sapiens(c, comble, pas=2, corrections=None):
         J = dict(sapiens=(raw / pr / 'sapiens_raw_0.npz').as_posix(), cam=cam.as_posix(), sortie=SP.as_posix(), conformer=c, combler=comble, orientes=True, pas=pas, albedo=(R / 'textures/albedo.png').as_posix(), flame_uv=(RAC + '/Face3D/RealDenseFace/weights/flame/flame_assets.npz'))
+        if corrections is not None:
+            for cle in ('net', 'net_saut', 'conformer_peau_seule', 'lisse', 'rampe', 'rampe_lisse', 'normale_mm', 'volants', 'rasant', 'points_comble'):
+                J[cle] = corrections[cle]
+            if corrections['limiter_etirement']: J['etirement_max'] = corrections['etirement_max']
         (SP / 'travail_sapiens.json').write_text(json.dumps(J), encoding='utf-8')
         if not comble: (SP / 'comble_flame.ply').unlink(missing_ok=True)
         lance(T / 'sapiens_splats.py', SP / 'travail_sapiens.json')
@@ -60,7 +64,7 @@ if __name__ == '__main__':
         if o['detail']: lance(T / 'avatar_photo.py', R, o['resolution'], f"pas={o['pas']}", *([] if o['agrandir'] else ['sans-agrandir']))
         else: lance(T / 'avatar_flex.py', R, o['pas']); lance(T / 'avatar_brut.py', R)
     elif m == 'sharp': sharp(o['force_calage'] if o['caler'] else 0., o['marge'])
-    elif m == 'sapiens': sapiens(o['force_calage'] if o['caler'] else 0., o['combler'], o['pas'])
+    elif m == 'sapiens': sapiens(o['force_calage'] if o['caler'] else 0., o['combler'], o['pas'], o)
     elif m == 'match': lance(T / 'splats_match.py', R, *(['miroir'] if o['miroir'] else []))
     else:
         sharp(.7); sapiens(.7, True); peau = 'maillage' if o['maillage'] else 'sapiens'; faits |= {'sharp': moteurs.valeurs('sharp'), 'sapiens': moteurs.valeurs('sapiens')}
