@@ -21,12 +21,12 @@ FIELDS = dict(
              ("mask", "Subject mask (optional)", "file"), ("mesh", "Mesh .npz / .glb", "file"),
              ("camera", "Camera .json (.glb)", "file"), ("faces", "Faces .npz (.npz mesh)", "file"),
              ("refmod", "RefMod name (optional)", "text"), ("crossview", "CrossView Warp", "check"),
-             ("latent", "H3 latent upscale", "check"), ("kandinsky", "Kandinsky 2x", "check"),
+             ("turbo", "Turbo (4 steps)", "check"), ("latent", "H3 latent upscale", "check"), ("kandinsky", "Kandinsky 2x", "check"),
              ("refine", "Refine the splat afterwards", "check")],
     orbit360=[("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
               ("mesh", "Mesh .npz / .glb", "file"), ("camera", "Camera .json (.glb)", "file"),
               ("faces", "Faces .npz (.npz mesh)", "file"), ("prompt", "Prompt (hair, clothes…)", "text"),
-              ("refmod", "RefMod name (optional)", "text"), ("latent", "H3 latent upscale", "check"),
+              ("refmod", "RefMod name (optional)", "text"), ("turbo", "Turbo (4 steps)", "check"), ("latent", "H3 latent upscale", "check"),
               ("kandinsky", "Kandinsky 2x", "check")],
     artifixer=[("scene", "COLMAP scene", "dir"), ("repo", "ArtiFixer clone", "dir"),
                ("data", "ArtiFixer data folder", "dir"), ("every", "Anchor every N views (0 = all)", "text")])
@@ -63,7 +63,7 @@ def arguments(kind, v):
     for key in ("refmod", "prompt"):
         if v.get(key):
             args += [f"--{key}", v[key]]
-    args += [f"--{key}" for key in ("crossview", "latent", "kandinsky") if v.get(key)]
+    args += [f"--{key}" for key in ("crossview", "turbo", "latent", "kandinsky") if v.get(key)]
     return args
 
 

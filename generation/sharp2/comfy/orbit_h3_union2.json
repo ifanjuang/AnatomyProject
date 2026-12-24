@@ -114,6 +114,125 @@
    "title": "Photo au format de l'orbite"
   }
  },
+ "100": {
+  "class_type": "PrimitiveBoolean",
+  "inputs": {
+   "value": false
+  },
+  "_meta": {
+   "title": "OPTION Turbo (4 étapes au lieu de 20)"
+  }
+ },
+ "101": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "10",
+    0
+   ],
+   "lora_name": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+   "strength_model": 1.0
+  },
+  "_meta": {
+   "title": "LoRA turbo ref2v"
+  }
+ },
+ "102": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "100",
+    0
+   ],
+   "on_false": [
+    "10",
+    0
+   ],
+   "on_true": [
+    "101",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Modèle avec ou sans turbo"
+  }
+ },
+ "103": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 20
+  },
+  "_meta": {
+   "title": "Étapes sans turbo"
+  }
+ },
+ "104": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 4
+  },
+  "_meta": {
+   "title": "Étapes turbo"
+  }
+ },
+ "105": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "100",
+    0
+   ],
+   "on_false": [
+    "103",
+    0
+   ],
+   "on_true": [
+    "104",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Nombre d'étapes"
+  }
+ },
+ "106": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 10
+  },
+  "_meta": {
+   "title": "Coupure passe 2 sans turbo"
+  }
+ },
+ "107": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 2
+  },
+  "_meta": {
+   "title": "Coupure passe 2 turbo"
+  }
+ },
+ "108": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "100",
+    0
+   ],
+   "on_false": [
+    "106",
+    0
+   ],
+   "on_true": [
+    "107",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Coupure de la passe 2"
+  }
+ },
  "20": {
   "class_type": "VHS_LoadImagesPath",
   "inputs": {
@@ -139,7 +258,7 @@
   "class_type": "MiniMaxH3FunControlNetApply",
   "inputs": {
    "model": [
-    "10",
+    "102",
     0
    ],
    "model_patch": [
@@ -224,7 +343,7 @@
   "class_type": "LoraLoaderModelOnly",
   "inputs": {
    "model": [
-    "10",
+    "102",
     0
    ],
    "lora_name": "MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1_3500.safetensors",
@@ -545,7 +664,10 @@
     0
    ],
    "scheduler": "simple",
-   "steps": 20,
+   "steps": [
+    "105",
+    0
+   ],
    "denoise": 1.0
   },
   "_meta": {
@@ -882,7 +1004,10 @@
     "63",
     0
    ],
-   "step": 10
+   "step": [
+    "108",
+    0
+   ]
   },
   "_meta": {
    "title": "Dernière moitié des étapes"

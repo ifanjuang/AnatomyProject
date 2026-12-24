@@ -1,7 +1,7 @@
 """Orbite réparée de bout en bout : rendu du guide, workflow ComfyUI, images récupérées, scène COLMAP.
 
     orbit_run.py SORTIE --photo IMAGE --comfy-dir C:/ComfyUI  (--ply S --focale PX | --maillage M [--camera J|--faces N])
-                 [--angle 30|360] [--crossview] [--refmod NOM] [--latent] [--kandinsky] [--optimiser] [--simuler]
+                 [--angle 30|360] [--crossview] [--refmod NOM] [--latent] [--kandinsky] [--turbo] [--optimiser] [--simuler]
 
 Les options éteintes sont retirées du graphe envoyé : leurs modèles et extensions ne sont pas nécessaires.
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 from PIL import Image
 
 WORKFLOW = Path(__file__).with_name("comfy") / "orbit_h3_union2.json"
-OPTIONS = dict(crossview="1", refmod="2", latent="7", kandinsky="8")
+OPTIONS = dict(crossview="1", refmod="2", latent="7", kandinsky="8", turbo="100")
 FRAMES_NODE, VIDEO_NODE = "66", "68"
 TURN_PROMPT = ("The same person standing still in soft even studio light. The camera makes one full 360 degree orbit "
                "around the subject, showing the side and the back. Consistent hair, skin, clothing and proportions.")
@@ -131,7 +131,7 @@ def run(a, provider=None, log=print):
     target = Path(a.comfy_dir) / "input" / stamp if a.comfy_dir else out / "comfy_input"
     shutil.copytree(orbit / "gris", target / "gris")
     Image.open(a.photo).convert("RGB").save(target / "photo.png")
-    options = dict(crossview=a.crossview, refmod=bool(a.refmod), latent=a.latent, kandinsky=a.kandinsky)
+    options = dict(crossview=a.crossview, refmod=bool(a.refmod), latent=a.latent, kandinsky=a.kandinsky, turbo=a.turbo)
     graph = build_graph(cams, (target / "gris").resolve().as_posix(), f"{stamp}/photo.png", options=options,
                         refmod=a.refmod, prompt=a.prompt, seed=a.graine, strength=a.force, end=a.fin, prefix=stamp)
     if a.simuler:
@@ -193,6 +193,7 @@ def parser():
     ap.add_argument("--refmod", help="nom du fichier RefMod dans ComfyUI")
     ap.add_argument("--latent", action="store_true", help="agrandissement latent H3")
     ap.add_argument("--kandinsky", action="store_true")
+    ap.add_argument("--turbo", action="store_true", help="LoRA turbo ref2v : 4 étapes au lieu de 20")
     ap.add_argument("--prompt")
     ap.add_argument("--graine", type=int, default=1)
     ap.add_argument("--force", type=float, default=1.0, help="force du ControlNet")

@@ -189,6 +189,18 @@ def test_refusals(body):
         orbit_run.main([str(body / "s"), "--photo", "p", "--maillage", "m", "--optimiser"])
 
 
+def test_turbo_switches_lora_and_steps_together():
+    cams = dict(size=[576, 768], K=[[800, 0, 288], [0, 800, 384], [0, 0, 1]],
+                views=[dict(yaw=0.0, pitch=0.0)] * 22)
+    for turbo, steps, split in ((False, 20, 10), (True, 4, 2)):
+        graph = orbit_run.build_graph(cams, "guide", "photo.png", options=dict(turbo=turbo, latent=True))
+        nodes = {n["class_type"]: n["inputs"] for n in graph.values()}
+        assert graph[nodes["BasicScheduler"]["steps"][0]]["inputs"]["value"] == steps
+        assert graph[nodes["SplitSigmas"]["step"][0]]["inputs"]["value"] == split
+        source = graph[nodes["MiniMaxH3FunControlNetApply"]["model"][0]]["class_type"]
+        assert source == ("LoraLoaderModelOnly" if turbo else "UNETLoader")
+
+
 def test_windows_model_paths_follow_comfyui():
     graph = {"1": {"class_type": "UNETLoader", "inputs": {"model_name": "a/b.safetensors"}}}
     orbit_run.local_names(graph, FakeProvider(0, None), "http://fake")

@@ -153,7 +153,7 @@ def test_shipped_comfy_workflow_matches_the_tool():
     by_type = {n["class_type"]: n["inputs"] for n in graph.values()}
     frames = next(n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("Images"))
     assert (frames - 5) % 17 == 0
-    assert [n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("OPTION")] == [False] * 4
+    assert [n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("OPTION")] == [False] * 5
     views = [dict(yaw=y, pitch=p) for y, p in zip(*ob.path_angles(30, 0, frames))]
     expected = ob.crossview_path(views, 576, 800)["keyframes"]
     keys = json.loads(by_type["CrossViewWarp"]["keyframes"])
