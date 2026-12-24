@@ -191,7 +191,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'haha', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
