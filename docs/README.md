@@ -6,6 +6,7 @@ Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](
 
 - [Méthodes : entrées, sorties, limites, mesures et correctifs](METHODES.md)
 - [MOTEURS.md](MOTEURS.md) — par moteur : entrées, sorties, variantes, réglages et presets
+- [BANC.md](BANC.md) — comparer les têtes des moteurs sur une photo témoin
 
 ## 9E : géométrie et multi-source
 

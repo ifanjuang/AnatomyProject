@@ -129,7 +129,7 @@ async function suisExterne() {            // aussi au premier affichage : un mot
   if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
   if (!tournait) return;
   avis(externe.code ? `${externe.moteur} : ${externe.arret ? 'arrêté.' : 'échec. ' + externe.lignes.slice(-2).join(' ')}` : `${externe.moteur} terminé.`);
-  if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; panneau(); }
+  if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); }
 }
 let nCtl = 0; const aBrancher = [];
 const ctl = (h, f) => { const id = 'c' + nCtl++; aBrancher.push([id, f]); return h.replaceAll('#ID', id); };
@@ -397,6 +397,28 @@ function juger() {
       + curs('Menton (mm)', m, juge.menton_applique_mm ?? 0, v => { clearTimeout(juge.t); juge.t = setTimeout(essaie(async () => { avis('Menton : ' + v + ' mm…'); const r = await poste('/api/menton/' + url(qui), { mm: +v }); avis(r.texte); juge.menton_applique_mm = +v; await choisir(qui); }), 700); }, -6, 6, .25, ' mm')
       + '<p class="s">Valeur de départ : celle que le juge a validée (photo cachée). La texture suit au prochain calcul.</p>' : '');
 }
+// banc : chaque sortie 3D rendue sous la caméra d'une photo témoin, puis notée contre elle
+let serie = false;
+const aLancer = () => (per?.moteurs_externes || []).filter(m => ['visage', 'splats'].includes(m.categorie) && !m.manque.length && !m.fait);
+function tableBanc() {
+  const b = per?.banc; if (!b) return '';
+  const u = `/tetes/${url(qui)}/banc/${url(b.dossier)}/planche.jpg`, v = x => x ?? '–', l = r => ['nez', 'bouche', 'visage'].map(k => r.largeurs?.[k] === undefined ? '–' : Math.round((r.largeurs[k] - 1) * 100)).join(' / ');
+  const extra = [['identite', 'Identité'], ['face_alignment_pct', '2e juge']].filter(([k]) => b.resultats.some(r => r[k] !== undefined));   // colonnes vides masquées : le panneau est étroit
+  const L = b.resultats.map(r => r.echec ? `<tr><td>${E(r.nom)}</td><td colspan="${3 + extra.length}">${E(r.echec)}</td></tr>`
+    : `<tr><td>${E(r.nom)}${r.couleur ? '' : ' (forme seule)'}</td><td>${r.global_pct} %</td><td>${l(r)}</td><td>${v(r.structure)}</td>${extra.map(([k]) => `<td>${v(r[k])}</td>`).join('')}</tr>`).join('');
+  return `<p class="s">Témoin : ${E(b.temoin)} · rendu ${E(b.rendu)}</p><table class="s" style="width:100%"><tr><th>Sortie</th><th>Écart</th><th>Largeurs</th><th>Structure</th>${extra.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${L}</table>`
+    + '<p class="s">Écart et 2e juge : en part de l’écart entre les yeux, plus petit = mieux. Largeurs nez / bouche / visage : en % de plus ou de moins que la photo, 0 = identique. Structure et identité : plus grand = mieux.<br>L’écart élimine les échecs francs ; sous un point, il ne départage rien : regarder la planche.</p>'
+    + bouton('Voir la planche', () => { carte = { url: u + '?' + Date.now(), nom: 'Banc : témoin puis les sorties, de la meilleure à la moins bonne' }; aff.mode = 'duo'; scene(); });
+}
+function banc_() {
+  const L = ph.filter(p => p.role === 'Contrôle');
+  if (!L.length) return '<p class="s">Marque une photo « Contrôle » à l’étape Photos (jamais utilisée pour construire la tête) : chaque sortie y sera comparée.</p>' + tableBanc();
+  if (externe && !externe.fini && externe.moteur === 'banc') return `<p class="s">${E(externe.nom)} : banc en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}</p>`;
+  const n = aLancer();
+  return (n.length ? caseA(`Lancer d’abord ${n.map(m => m.nom).join(', ')}`, serie, v => { serie = v; }) : '')
+    + L.map(p => bouton('Banc : comparer les sorties à ' + E(p.nom), essaie(async () => {
+      await poste('/api/banc/' + url(qui), { photo: p.chemin, lancer: serie ? n.map(m => m.cle) : [] }); avis('Banc lancé.'); await suisExterne(); }), 'w', !tache.fini || (externe && !externe.fini))).join('') + tableBanc();
+}
 function verifier() {
   const L = ph.filter(p => p.role === 'Contrôle');
   return juger() + plus((L.map(p => bouton('Comparer à ' + E(p.nom), essaie(async () => { avis('Contrôle en cours…'); const r = await poste('/api/controle/' + url(qui), { photo: p.chemin }); avis(r.texte); if (r.ok) { carte = { url: r.image + '?' + Date.now(), nom: 'Contour : photo en rouge, 3D en jaune' }; aff.mode = 'duo'; scene(); } }))).join('') || '<p class="s">Marque une photo « Contrôle » à l’étape Photos : elle vérifie la forme sans servir au calcul.</p>')
@@ -514,7 +536,7 @@ const PANNEAUX = [
       + '<p class="s" style="margin-top:12px">Focale : écris « auto », « exif » ou un nombre de pixels sous chaque photo.</p>'),
   () => { if (!libre) return '<h1>Visage</h1><p class="s">Chargement de la 3D…</p>'; const M = St().expr()?.morphs.some(m => m.nom.startsWith('mix ')); if (!M) return '<h1>Visage</h1>' + sapiens() + '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + iris() + express() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
     + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet'));
-    return niveaux() + comparaison() + (niv === 'simple' ? visageSimple() : visageZone() + (niv === 'expert' ? visageExpert() : '') + express() + (niv === 'expert' ? verifier() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
+    return niveaux() + comparaison() + (niv === 'simple' ? visageSimple() : visageZone() + (niv === 'expert' ? visageExpert() : '') + express() + plus(banc_(), 'Banc de comparaison') + (niv === 'expert' ? verifier() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
     + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet')) : '')); },
   () => !libre ? '<h1>La peau</h1><p class="s">Chargement de la 3D…</p>' : peinture ? peintre() : niveaux() + peau() + (niv === 'expert' ? calcul(OL('texture', 'Texture', [['1024', '1K'], ['2048', '2K'], ['4096', '4K'], ['8192', '8K'], ['16384', '16K'], ['auto', 'Auto']]) + O('peau', 'Peau détaillée') + O('sr_photos', 'Super-résolution') + OC('temperature', 'Température', 6500, 3000, 10000, 100) + OC('saturation', 'Saturation', 1, 0, 2, .05) + OC('exposition', 'Exposition', 0, -2, 2, .1))
     + plus(OC('teinte', 'Teinte', 0, -100, 100, 5) + OC('gamma', 'Gamma', 1, .5, 2, .05) + OC('dominante', 'Dominante', 0, 0, 1, .05) + curs('Kandinsky', opt.kandinsky, 0, v => { opt.kandinsky = v; pied(); }, 0, 1, .05) + O('freeuv', 'Compléter les zones non vues')) : ''),

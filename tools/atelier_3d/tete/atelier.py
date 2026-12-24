@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, formes, versions
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, formes, versions
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -60,7 +60,7 @@ def personne(nom):
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
-            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
 def valide(j):
@@ -111,9 +111,22 @@ def moteur_externe(nom, j):
     if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
     v = moteurs.valeurs(m, j.get('valeurs'))
     if moteurs.manque(m): raise ValueError('moteur non installé : ' + ' ; '.join(moteurs.manque(m)))
+    return en_fond(nom, m, [str(T / 'moteurs.py'), str(R), m, json.dumps(v)])
+
+
+def banc_lance(nom, j):
+    R = S.SORTIE / nom
+    if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+    p = une_photo(j.get('photo')); banc.refuse_si_vu(R, p)
+    L = [m for m in j.get('lancer') or [] if m in moteurs.MOTEURS and moteurs.MOTEURS[m]['externe'] and moteurs.MOTEURS[m]['categorie'] in ('visage', 'splats') and not moteurs.manque(m)]
+    return en_fond(nom, 'banc', [str(T / 'banc.py'), str(R), str(p), *(['--lancer', ','.join(L)] if L else [])])
+
+
+def en_fond(nom, m, argv):
+    """un seul calcul long a la fois (moteur externe ou banc), journal suivi par la page"""
     with VT:
         if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
-        p = subprocess.Popen([S.W, '-I', '-u', '-X', 'utf8', str(T / 'moteurs.py'), str(R), m, json.dumps(v)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, start_new_session=True)
+        p = subprocess.Popen([S.W, '-I', '-u', '-X', 'utf8', *argv], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, start_new_session=True)
         EXTERNE.update(p=p, nom=nom, moteur=m, lignes=[], fini=False, code=None, debut=time.time(), arret=False)
 
     def lire():
@@ -160,7 +173,7 @@ class A(S.H):
                 f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
             if s == ['api', 'vignette']:
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
-            if s[0] == 'tetes' and len(s) == 4 and s[2] in ('controle', 'metahuman'):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except Exception as e: return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
         super().do_GET()
@@ -192,6 +205,7 @@ class A(S.H):
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('inconnu')
                 mesures.ecrit(R, lit()); return self.envoie(200, mesures.etat(R))
+            if s[:2] == ['api', 'banc'] and len(s) == 3: return self.envoie(200, banc_lance(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'moteur_config'] and len(s) == 3:
                 R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
                 if not (R / 'reglages.json').exists() or m not in moteurs.MOTEURS: raise ValueError('inconnu')

@@ -32,6 +32,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
 | Moteurs, paramètres et presets | `moteurs.py` (registre ; moteurs externes (visage, cheveux, corps, splats, vues) rangés à leur étape, dossiers d’installation réglables dans la page, presets personnels ; jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
 | Mesures de la personne | `mesures.py` (stature, masse, tours ; écart avec la hauteur du modèle, échelle de l’export) ; `sipp_client.py` (envoi à un SIPP 2.0 local) |
+| Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
