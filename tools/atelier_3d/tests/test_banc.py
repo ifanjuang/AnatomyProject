@@ -84,6 +84,7 @@ def test_classe_la_bonne_tete_avant_la_deformee(tmp_path):
     assert res['juste']['structure'] > res['deforme']['structure']
     assert 'echec' in res['vide'] and 'echec' in res['video'] and r['preuve_identite'] is False
     assert (tmp_path / 'b/planche.jpg').stat().st_size > 1000
+    assert (tmp_path / 'b/aveugle.jpg').stat().st_size > 1000 and sorted(r['aveugle'].values()) == ['deforme', 'juste']
     assert json.loads((tmp_path / 'b/resultats.json').read_text(encoding='utf-8'))['resultats']
 
 
@@ -111,3 +112,15 @@ def test_actifs_et_moteurs_sans_3d(tmp_path):
     noms = [n for n, _ in banc.actifs(tmp_path, tmp_path.name)]
     assert noms[0] == 'FlexAvatar (atelier)' and len(noms) == 2 and 'FaceLift' in noms[1]
     assert len(banc.muets(tmp_path)) == 1
+
+
+def test_classement_a_l_aveugle(tmp_path):
+    with pytest.raises(ValueError):
+        banc.classe(tmp_path, ['A'])
+    (tmp_path / 'banc').mkdir()
+    (tmp_path / 'banc/dernier.json').write_text(json.dumps({'temoin': 't.jpg', 'aveugle': {'A': 'FaceLift', 'B': 'LAM'}}), encoding='utf-8')
+    with pytest.raises(ValueError, match='chaque lettre'):
+        banc.classe(tmp_path, ['A', 'A'])
+    assert banc.classe(tmp_path, ['b', 'a'])['classement'] == ['LAM', 'FaceLift']
+    assert banc.dernier(tmp_path)['classement'][0] == 'LAM'
+    assert json.loads((tmp_path / 'banc/classements.jsonl').read_text(encoding='utf-8'))['temoin'] == 't.jpg'

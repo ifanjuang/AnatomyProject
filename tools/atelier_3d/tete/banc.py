@@ -11,7 +11,7 @@ Sensibilite mesuree sur un visage synthetique (decembre 2026) : nez elargi de 60
 (3,0 a 3,8 % dans les deux cas, c'est le bruit du banc), largeurs relevees +4 % (nez) et +6 % (bouche) seulement : MediaPipe tire
 les visages vers sa moyenne. L'ecart global ecarte les echecs francs, il ne departage pas deux bonnes tetes."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; _sys.path.pop()
-import argparse, hashlib, itertools, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, hashlib, itertools, json, os, random, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
@@ -350,7 +350,7 @@ def refuse_si_vu(R, temoin):
 
 
 def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=1024, fin=None, hors=()):
-    """L : [(etiquette, fichier)]. Ecrit sortie/resultats.json et planche.jpg ; renvoie le rapport
+    """L : [(etiquette, fichier)]. Ecrit sortie/resultats.json, planche.jpg et aveugle.jpg ; renvoie le rapport
     detecte : releve rapide des vues de recherche ; fin : releve note, le meme pour la photo et les rendus"""
     import cv2
     fin = fin or detecte
@@ -377,24 +377,45 @@ def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=10
             r.update(apparence(rgb, a, p, Lp) if A['couleur'] else {'couverture_pct': apparence(rgb, a, p, Lp).get('couverture_pct')})
             rendus.append((r, im, Lr))
         except Exception as e: r['echec'] = f'{type(e).__name__} : {e}'
-        res.append(r); print(etiquette, ':', r.get('echec') or f"ecart {r['global_pct']} %", flush=True)
+        res.append(r); print(etiquette, ':', r.get('echec') or 'rendu et note', flush=True)
     tous = [(p * 255).astype(np.uint8), *(x[1] for x in rendus)]
     for cle, vals in (('identite', identite(tous)), ('face_alignment_pct', second_juge(tous, [Lp, *(x[2] for x in rendus)]))):
         for x, v in zip(rendus, vals or []): x[0][cle] = v
     res += list(hors); res.sort(key=lambda r: ('echec' in r, r.get('global_pct', 0)))
     sortie = Path(sortie); sortie.mkdir(parents=True, exist_ok=True)
-    cases = [('Temoin', (p * 255).astype(np.uint8))] + [(r['nom'], im) for r, im, _ in sorted(rendus, key=lambda x: x[0]['global_pct'])]
+    p8 = (p * 255).astype(np.uint8)
+    planche([('Temoin', p8)] + [(r['nom'], im) for r, im, _ in sorted(rendus, key=lambda x: x[0]['global_pct'])], sortie / 'planche.jpg')
+    melange = random.sample(rendus, len(rendus)); lettres = [chr(65 + i) for i in range(len(melange))]     # ordre sans lien avec les notes
+    planche([('Temoin', p8)] + [(l, x[1]) for l, x in zip(lettres, melange)], sortie / 'aveugle.jpg')
+    rapport = dict(rendu=nom_rendu, independant=True, preuve_identite=False, resultats=res,
+                   aveugle={l: x[0]['nom'] for l, x in zip(lettres, melange)},
+                   reserve='Les reperes ramenent les visages vers une moyenne : l’ecart ecarte les echecs francs mais ne departage pas deux bonnes tetes. Ne rien conclure sous un point, comparer les largeurs et regarder la planche.')
+    (sortie / 'resultats.json').write_text(json.dumps(rapport, indent=1, ensure_ascii=False), encoding='utf-8')
+    return rapport
+
+
+def classe(R, ordre):
+    """classement fait a l'aveugle (lettres, de la plus ressemblante a la moins) : note dans dernier.json et classements.jsonl"""
+    d = dernier(R)
+    if not d or not d.get('aveugle'): raise ValueError('aucune planche à classer : relancer le banc')
+    ordre = [str(x).upper() for x in ordre]
+    if sorted(ordre) != sorted(d['aveugle']): raise ValueError('donner chaque lettre une fois : ' + ' '.join(sorted(d['aveugle'])))
+    d['classement'] = [d['aveugle'][x] for x in ordre]
+    (Path(R) / 'banc/dernier.json').write_text(json.dumps(d, ensure_ascii=False), encoding='utf-8')
+    with (Path(R) / 'banc/classements.jsonl').open('a', encoding='utf-8') as f:
+        f.write(json.dumps({'date': time.strftime('%Y-%m-%d %H:%M'), 'temoin': d.get('temoin'), 'classement': d['classement']}, ensure_ascii=False) + '\n')
+    return d
+
+
+def planche(cases, chemin):
+    """vignettes titrees, quatre par ligne"""
+    import cv2
     bandes = []
     for titre, im in cases:
         x = cv2.copyMakeBorder(cv2.resize(im, (384, 384), interpolation=cv2.INTER_AREA), 34, 0, 0, 0, cv2.BORDER_CONSTANT, value=(24, 24, 24))
         cv2.putText(x, titre.encode('ascii', 'ignore').decode()[:36], (8, 23), cv2.FONT_HERSHEY_SIMPLEX, .55, (245, 245, 245), 1, cv2.LINE_AA); bandes.append(x)
     bandes += [np.zeros_like(bandes[0])] * (-len(bandes) % 4)
-    grille = np.concatenate([np.concatenate(bandes[i:i + 4], 1) for i in range(0, len(bandes), 4)], 0)
-    Image.fromarray(grille).save(sortie / 'planche.jpg', quality=90)
-    rapport = dict(rendu=nom_rendu, independant=True, preuve_identite=False, resultats=res,
-                   reserve='Les reperes ramenent les visages vers une moyenne : l’ecart ecarte les echecs francs mais ne departage pas deux bonnes tetes. Ne rien conclure sous un point, comparer les largeurs et regarder la planche.')
-    (sortie / 'resultats.json').write_text(json.dumps(rapport, indent=1, ensure_ascii=False), encoding='utf-8')
-    return rapport
+    Image.fromarray(np.concatenate([np.concatenate(bandes[i:i + 4], 1) for i in range(0, len(bandes), 4)], 0)).save(chemin, quality=90)
 
 
 def temoin_reperes(temoin, D):

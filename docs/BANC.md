@@ -22,6 +22,12 @@ python -I -X utf8 tools/atelier_3d/tete/banc.py <dossier tête> <photo témoin> 
 
 Sorties : `<tête>/banc/<photo>/resultats.json` et `planche.jpg` (témoin, puis les sorties de la meilleure à la moins bonne). Elles restent hors du dépôt.
 
+## Classement à l'aveugle
+
+Après un banc, la page montre d'abord les rendus **mélangés, sans noms ni notes** (`aveugle.jpg`). Donnez les lettres du plus ressemblant au moins ressemblant ; les noms et les notes apparaissent ensuite. Le classement est gardé dans `<tête>/banc/classements.jsonl`. C'est le juge à privilégier pour la ressemblance. « Voir les notes sans classer » reste possible, mais le classement qui suivrait ne serait plus aveugle.
+
+Limite : les rendus restent reconnaissables à leur style (splats, maillage gris, sans cheveux).
+
 ## Ce qui est comparé
 
 Les splats de l'atelier (FlexAvatar, Sapiens2, SHARP, hybride, MATCH), le maillage exporté, et les fichiers PLY ou OBJ des moteurs externes de visage et de splats. Un moteur qui ne rend que des images ou une vidéo est listé « non comparable ».
@@ -51,3 +57,12 @@ Pour chaque sortie : le visage est cherché tout autour de l'objet (repère et u
 Vérifié en conteneur, sans GPU : chaîne complète avec le détecteur MediaPipe réel sur visages synthétiques, lancement depuis la page, tests automatiques avec pastilles de couleur.
 
 Non vérifié : rendu gsplat, sorties réelles des moteurs (formats, repères, noms de fichiers lus dans leur code seulement), photo réelle, face-alignment, InsightFace.
+
+## Avant le premier banc : diagnostic du poste
+
+```
+python -I -X utf8 tools/atelier_3d/tete/diagnostic.py
+python -I -X utf8 tools/atelier_3d/tete/diagnostic.py --essai <dossier tête> facelift,lam
+```
+
+La première commande ne lance aucun moteur : carte et mémoire libre, disque, versions de Python et de torch, dossiers et scripts manquants, réglages obligatoires. Elle ne vérifie pas les poids. La seconde lance les moteurs cités l'un après l'autre et note durée, pic de mémoire GPU (relevé sur toute la carte : fermer les autres logiciels) et fichiers produits. Le rapport (`<racine>/diagnostic/rapport.md`) contient des chemins du poste : ne pas le publier tel quel.

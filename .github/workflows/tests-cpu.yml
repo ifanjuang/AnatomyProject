@@ -35,6 +35,11 @@ jobs:
       - name: Multi-view splat launcher
         if: ${{ !cancelled() }}
         run: python -m pytest -q tools/splats_multivues/tests
+      - name: Browser for the Atelier interface test
+        if: ${{ !cancelled() }}
+        run: |
+          python -m pip install playwright==1.66.1
+          python -m playwright install --with-deps chromium
       - name: Atelier 3D
         if: ${{ !cancelled() }}
         run: python -m pytest -q tools/atelier_3d/tests

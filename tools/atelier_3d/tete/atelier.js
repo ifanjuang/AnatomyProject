@@ -398,17 +398,28 @@ function juger() {
       + '<p class="s">Valeur de départ : celle que le juge a validée (photo cachée). La texture suit au prochain calcul.</p>' : '');
 }
 // banc : chaque sortie 3D rendue sous la caméra d'une photo témoin, puis notée contre elle
-let serie = false;
+let serie = false, ordreAveugle = '', devoile = null;      // devoile : notes montrées sans avoir classé
 const aLancer = () => (per?.moteurs_externes || []).filter(m => ['visage', 'splats'].includes(m.categorie) && !m.manque.length && !m.fait);
 function tableBanc() {
   const b = per?.banc; if (!b) return '';
+  if (b.aveugle && Object.keys(b.aveugle).length > 1 && !b.classement && devoile !== b.dossier) return aveugle(b);
   const u = `/tetes/${url(qui)}/banc/${url(b.dossier)}/planche.jpg`, v = x => x ?? '–', l = r => ['nez', 'bouche', 'visage'].map(k => r.largeurs?.[k] === undefined ? '–' : Math.round((r.largeurs[k] - 1) * 100)).join(' / ');
   const extra = [['identite', 'Identité'], ['face_alignment_pct', '2e juge']].filter(([k]) => b.resultats.some(r => r[k] !== undefined));   // colonnes vides masquées : le panneau est étroit
   const L = b.resultats.map(r => r.echec ? `<tr><td>${E(r.nom)}</td><td colspan="${3 + extra.length}">${E(r.echec)}</td></tr>`
     : `<tr><td>${E(r.nom)}${r.couleur ? '' : ' (forme seule)'}</td><td>${r.global_pct} %</td><td>${l(r)}</td><td>${v(r.structure)}</td>${extra.map(([k]) => `<td>${v(r[k])}</td>`).join('')}</tr>`).join('');
-  return `<p class="s">Témoin : ${E(b.temoin)} · rendu ${E(b.rendu)}</p><table class="s" style="width:100%"><tr><th>Sortie</th><th>Écart</th><th>Largeurs</th><th>Structure</th>${extra.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${L}</table>`
+  const mien = b.classement ? '<p class="s">Votre classement à l’aveugle : <b>' + b.classement.map(E).join('</b> › <b>') + '</b></p>' : '';
+  return mien + `<p class="s">Témoin : ${E(b.temoin)} · rendu ${E(b.rendu)}</p><table class="s" style="width:100%"><tr><th>Sortie</th><th>Écart</th><th>Largeurs</th><th>Structure</th>${extra.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${L}</table>`
     + '<p class="s">Écart et 2e juge : en part de l’écart entre les yeux, plus petit = mieux. Largeurs nez / bouche / visage : en % de plus ou de moins que la photo, 0 = identique. Structure et identité : plus grand = mieux.<br>L’écart élimine les échecs francs ; sous un point, il ne départage rien : regarder la planche.</p>'
     + bouton('Voir la planche', () => { carte = { url: u + '?' + Date.now(), nom: 'Banc : témoin puis les sorties, de la meilleure à la moins bonne' }; aff.mode = 'duo'; scene(); });
+}
+// d'abord l'œil, sans noms ni notes : la planche mélangée, puis l'ordre donné par l'utilisateur
+function aveugle(b) {
+  const u = `/tetes/${url(qui)}/banc/${url(b.dossier)}/aveugle.jpg`, L = Object.keys(b.aveugle);
+  return `<p class="s">Témoin : ${E(b.temoin)}. Classez les rendus ${L.join(', ')} du plus ressemblant au moins ressemblant, avant de voir les noms et les notes.</p>`
+    + bouton('Voir la planche à l’aveugle', () => { carte = { url: u + '?' + Date.now(), nom: 'Banc à l’aveugle : témoin puis les rendus mélangés' }; aff.mode = 'duo'; scene(); })
+    + ctl(`<div class="o"><label for="#ID">Mon ordre</label><input type="text" id="#ID" value="${E(ordreAveugle)}" placeholder="${L.join(' ')}"></div>`, e => e.oninput = () => ordreAveugle = e.value)
+    + bouton('Valider mon classement', essaie(async () => { per.banc = await poste('/api/banc_classement/' + url(qui), { ordre: ordreAveugle.toUpperCase().match(/[A-Z]/g) || [] }); ordreAveugle = ''; panneau(); }))
+    + bouton('Voir les notes sans classer', () => { devoile = b.dossier; panneau(); });
 }
 function banc_() {
   const L = ph.filter(p => p.role === 'Contrôle');
@@ -536,7 +547,7 @@ const PANNEAUX = [
       + '<p class="s" style="margin-top:12px">Focale : écris « auto », « exif » ou un nombre de pixels sous chaque photo.</p>'),
   () => { if (!libre) return '<h1>Visage</h1><p class="s">Chargement de la 3D…</p>'; const M = St().expr()?.morphs.some(m => m.nom.startsWith('mix ')); if (!M) return '<h1>Visage</h1>' + sapiens() + '<h2>Yeux</h2>' + CC('cils', 'Cils') + CC('sourcils', 'Sourcils') + iris() + express() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
     + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet'));
-    return niveaux() + comparaison() + (niv === 'simple' ? visageSimple() : visageZone() + (niv === 'expert' ? visageExpert() : '') + express() + plus(banc_(), 'Banc de comparaison') + (niv === 'expert' ? verifier() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
+    return niveaux() + comparaison() + (niv === 'simple' ? visageSimple() : visageZone() + (niv === 'expert' ? visageExpert() : '') + express() + (niv === 'expert' ? verifier() + calcul(OL('forme', 'Moteur', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']]) + O('visage_contour', 'Front, joues et menton sur les contours') + O('menton', 'Hauteur du menton (juge)') + O('nez_forme', 'Nez calé sur les photos') + O('nez_dos', 'Dos du nez lu sur un profil') + O('paupieres', 'Contour des yeux calé') + O('levres_forme', 'Lèvres calées') + O('levres', 'Lèvres réalistes'))
     + plus(curs('Relief', opt.relief, 1, v => { opt.relief = v; pied(); }, 0, 2, .1) + O('mediane', 'Médiane (3 photos ou plus)') + O('cils', 'Fabriquer les cils') + O('sourcils', 'Fabriquer les sourcils') + O('humide', 'Fabriquer le bord humide') + O('cornee', 'Fabriquer le reflet')) : '')); },
   () => !libre ? '<h1>La peau</h1><p class="s">Chargement de la 3D…</p>' : peinture ? peintre() : niveaux() + peau() + (niv === 'expert' ? calcul(OL('texture', 'Texture', [['1024', '1K'], ['2048', '2K'], ['4096', '4K'], ['8192', '8K'], ['16384', '16K'], ['auto', 'Auto']]) + O('peau', 'Peau détaillée') + O('sr_photos', 'Super-résolution') + OC('temperature', 'Température', 6500, 3000, 10000, 100) + OC('saturation', 'Saturation', 1, 0, 2, .05) + OC('exposition', 'Exposition', 0, -2, 2, .1))
     + plus(OC('teinte', 'Teinte', 0, -100, 100, 5) + OC('gamma', 'Gamma', 1, .5, 2, .05) + OC('dominante', 'Dominante', 0, 0, 1, .05) + curs('Kandinsky', opt.kandinsky, 0, v => { opt.kandinsky = v; pied(); }, 0, 1, .05) + O('freeuv', 'Compléter les zones non vues')) : ''),
@@ -564,7 +575,7 @@ function panneau() {
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. Compte 10 à 20 minutes, cheveux compris.</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / JALONS.length)}%"></div></div><ol>${JALONS.map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : ''); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : ''); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }

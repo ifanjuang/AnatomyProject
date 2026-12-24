@@ -206,6 +206,7 @@ class A(S.H):
                 if not (R / 'reglages.json').exists(): raise ValueError('inconnu')
                 mesures.ecrit(R, lit()); return self.envoie(200, mesures.etat(R))
             if s[:2] == ['api', 'banc'] and len(s) == 3: return self.envoie(200, banc_lance(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'banc_classement'] and len(s) == 3: return self.envoie(200, banc.classe(S.SORTIE / nom_ok(s[2]), lit().get('ordre') or []))
             if s[:2] == ['api', 'moteur_config'] and len(s) == 3:
                 R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
                 if not (R / 'reglages.json').exists() or m not in moteurs.MOTEURS: raise ValueError('inconnu')
