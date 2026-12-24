@@ -10,6 +10,35 @@ def empreinte(p):
     return {'sha256': h.hexdigest(), 'octets': p.stat().st_size}
 
 
+def decrire_sortie(p):
+    """Identification prudente du format, sans déduire la sémantique du PLY."""
+    p = Path(p)
+    ext = p.suffix.lower()
+    format_ = ext.lstrip('.') or None
+    type_ = {'.png': 'image', '.jpg': 'image', '.jpeg': 'image',
+             '.mp4': 'video', '.json': 'metadata', '.npy': 'tableau',
+             '.npz': 'tableaux', '.obj': 'geometrie', '.ply': 'geometrie'}.get(ext)
+    if ext == '.ply':
+        with p.open('rb') as f:
+            lignes = []
+            for _ in range(4096):
+                ligne = f.readline(4096)
+                if not ligne: break
+                lignes.append(ligne.strip())
+                if ligne.strip() == b'end_header': break
+        if lignes and lignes[0] == b'ply' and lignes[-1] == b'end_header':
+            props = {l.split()[-1] for l in lignes if l.startswith(b'property ')}
+            if {b'x', b'y', b'z', b'opacity', b'scale_0', b'scale_1', b'scale_2',
+                b'rot_0', b'rot_1', b'rot_2', b'rot_3', b'f_dc_0'} <= props:
+                type_ = 'gs'
+            elif any(l.startswith(b'element face ') and l != b'element face 0' for l in lignes):
+                type_ = 'maillage'
+            elif {b'x', b'y', b'z'} <= props:
+                type_ = 'nuage_points'
+    return {'nom': p.name, 'format': format_, 'type_detecte': type_,
+            'import_v3': 'non_evalue', 'octets': p.stat().st_size}
+
+
 def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, unite=None, parents=()):
     """Manifeste v1 : sorties dérivées, jamais présentées comme natives."""
     fichiers = sorted(p for p in D.iterdir() if p.is_file() and p.name != 'generation.json')
@@ -17,7 +46,8 @@ def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, un
          'valeurs': o, 'dependances': dependances, 'parents': list(parents),
          'niveau': niveau, 'repere': repere, 'unite': unite,
          'sources': sources, 'sorties': [p.name for p in fichiers],
-         'integrite': {p.name: empreinte(p) for p in fichiers}}
+         'integrite': {p.name: empreinte(p) for p in fichiers},
+         'artefacts': [decrire_sortie(p) for p in fichiers]}
     tmp = D / 'generation.json.tmp'
     tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False), encoding='utf-8')
     os.replace(tmp, D / 'generation.json')
