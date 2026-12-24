@@ -189,6 +189,13 @@ def test_refusals(body):
         orbit_run.main([str(body / "s"), "--photo", "p", "--maillage", "m", "--optimiser"])
 
 
+def test_mesh_arc_reaches_90_degrees_but_no_more():
+    yaw, _ = om.angles(90, 0, 73)
+    assert abs(yaw.max() - 90) < 1e-6 and abs(yaw.min() + 90) < 1e-6
+    with pytest.raises(ValueError, match="90"):
+        om.angles(105, 0, 73)
+
+
 def test_turbo_switches_lora_and_steps_together():
     cams = dict(size=[576, 768], K=[[800, 0, 288], [0, 800, 384], [0, 0, 1]],
                 views=[dict(yaw=0.0, pitch=0.0)] * 22)

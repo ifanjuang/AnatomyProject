@@ -187,7 +187,7 @@ def parser():
     ap.add_argument("--camera")
     ap.add_argument("--faces")
     ap.add_argument("--angle", type=float, default=30)
-    ap.add_argument("--images", type=int, help="17n+5 ; 39 pour ±30°, 73 pour 360°")
+    ap.add_argument("--images", type=int, help="17n+5 ; 39 jusqu'à ±45°, 73 au-delà")
     ap.add_argument("--largeur", type=int, default=576)
     ap.add_argument("--crossview", action="store_true")
     ap.add_argument("--refmod", help="nom du fichier RefMod dans ComfyUI")
@@ -206,7 +206,7 @@ def parser():
 
 def main(argv=None, provider=None):
     a = parser().parse_args(argv)
-    a.images = a.images or (73 if a.angle == 360 else 39)
+    a.images = a.images or (73 if a.angle > 45 else 39)
     try:
         run(a, provider)
     except (ValueError, RuntimeError, OSError) as e:

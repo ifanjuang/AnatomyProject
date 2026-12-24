@@ -232,13 +232,13 @@ Add `-GeometryRefine` to the contextual loss-aware topology command. Compares sm
 
 **Dev14.23.7F (candidat local)** : rejeu régional non publiant sur un job scellé, garde active des reliefs 3D, atténuation locale et audit orbital ±45° en mémoire. `replay-native.ps1 -Job <job> -Regional -PerspectiveAudit`. Masque aligné PNG/NPZ facultatif et préflight CUDA/MSVC. Voir `docs/history/DEV14_23_7F_FINAL.md` pour les limites et la qualification.
 
-## Boutons Orbit 30°, Generative orbit 360° et ArtiFixer (expérimental)
+## Boutons Orbit ±15–90°, Generative orbit 360° et ArtiFixer (expérimental)
 
 Dans le menu (`desktop_menu.py`), chaque bouton ouvre une fenêtre puis lance l’outil dans le journal, avec **Cancel**. ComfyUI doit être démarré. Aucune génération réelle n’a encore été exécutée.
 
 | Bouton | Guide | Sortie |
 |---|---|---|
-| Orbit 30° | splat (PLY + focale) ou maillage | images, vidéo, scène COLMAP ; réoptimisation du splat en option |
+| Orbit ±15–90° (pas de 15°, 30° par défaut) | splat (PLY + focale, 45° au plus) ou maillage ; 73 images au-delà de 45° | images, vidéo, scène COLMAP ; réoptimisation du splat en option |
 | Generative orbit 360° | maillage seulement : un splat tiré d’une photo n’a pas de dos | images, vidéo, scène COLMAP |
 | ArtiFixer | scène COLMAP (la dernière orbite est proposée) | vues corrigées, via Docker |
 

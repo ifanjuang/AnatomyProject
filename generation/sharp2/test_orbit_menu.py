@@ -13,13 +13,18 @@ import orbit_menu  # noqa: E402
 
 def test_command_lines(tmp_path):
     base = dict(photo="p.png", comfy_dir="C:/ComfyUI", out=str(tmp_path))
-    args = orbit_menu.arguments("orbit30", dict(base, ply="s.ply", focal="3200", mesh="", latent=True, refine=True))
+    args = orbit_menu.arguments("orbit", dict(base, ply="s.ply", focal="3200", mesh="", latent=True, refine=True))
     assert args[0].endswith("orbit_run.py") and args[args.index("--angle") + 1] == "30"
     assert ["--ply", "s.ply", "--focale", "3200"] == args[args.index("--ply"):args.index("--ply") + 4]
     assert "--optimiser" in args and "--latent" in args and "--crossview" not in args
     args = orbit_menu.arguments("orbit360", dict(base, mesh="corps.npz", faces="f.npz", prompt="long red hair"))
     assert args[args.index("--angle") + 1] == "360" and "--maillage" in args and "--ply" not in args
     assert args[args.index("--prompt") + 1] == "long red hair"
+    assert orbit_menu.ANGLES == ("15", "30", "45", "60", "75", "90")
+    wide = orbit_menu.arguments("orbit", dict(base, mesh="corps.npz", faces="f.npz", angle="75"))
+    assert wide[wide.index("--angle") + 1] == "75"
+    with pytest.raises(ValueError, match="45"):
+        orbit_menu.arguments("orbit", dict(base, ply="s.ply", focal="3200", angle="60"))
     with pytest.raises(ValueError, match="Mesh"):
         orbit_menu.arguments("orbit360", base)
     with pytest.raises(ValueError, match="COLMAP scene"):
@@ -66,7 +71,7 @@ def test_menu_buttons_launch_and_report(tmp_path, monkeypatch):
     try:
         menu = m.Menu(root)
         monkeypatch.setattr(menu, "play", played.append)
-        assert list(menu.orbit_buttons) == ["orbit30", "orbit360", "artifixer"]
+        assert list(menu.orbit_buttons) == ["orbit", "orbit360", "artifixer"]
         dialog = orbit_menu.open_dialog(menu, "orbit360", tmp_path / "orbit.json")
         for key, value in dict(photo="p.png", comfy_dir="c", out=str(tmp_path), mesh="m.npz").items():
             dialog.values[key].set(value)

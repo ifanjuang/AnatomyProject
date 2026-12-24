@@ -1,4 +1,4 @@
-"""Fenêtres des trois boutons « Orbit 30° », « Generative orbit 360° » et « ArtiFixer » du menu Sharp2.
+"""Fenêtres des trois boutons « Orbit ± », « Generative orbit 360° » et « ArtiFixer » du menu Sharp2.
 
 Chaque fenêtre ne fait que construire la ligne de commande de orbit_run.py ou artifixer_run.py ; le menu la lance
 avec son journal et son bouton Cancel. Les derniers chemins saisis sont gardés à côté des réglages du menu.
@@ -13,10 +13,11 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 ROOT = Path(__file__).resolve().parent
-TITLES = dict(orbit30="Orbit 30°", orbit360="Generative orbit 360°", artifixer="ArtiFixer")
-# clé, libellé, genre : fichier, dossier, texte ou case
+ANGLES = tuple(str(a) for a in range(15, 91, 15))  # pas de 15°
+TITLES = dict(orbit="Orbit ±15–90°", orbit360="Generative orbit 360°", artifixer="ArtiFixer")
+# clé, libellé, genre : fichier, dossier, texte, liste ou case
 FIELDS = dict(
-    orbit30=[("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
+    orbit=[("angle", "Angle ± (degrees; splat: 45 max)", "angle"), ("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
              ("ply", "Splat PLY (or mesh below)", "file"), ("focal", "Photo focal (px)", "text"),
              ("mask", "Subject mask (optional)", "file"), ("mesh", "Mesh .npz / .glb", "file"),
              ("camera", "Camera .json (.glb)", "file"), ("faces", "Faces .npz (.npz mesh)", "file"),
@@ -46,7 +47,7 @@ def arguments(kind, v):
     need("photo", "comfy_dir", "out")
     out = Path(v["out"]) / f"{Path(v['photo']).stem}-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
     args = [str(ROOT / "orbit_run.py"), str(out), "--photo", v["photo"], "--comfy-dir", v["comfy_dir"],
-            "--angle", "360" if kind == "orbit360" else "30"]
+            "--angle", "360" if kind == "orbit360" else v.get("angle") or "30"]
     if kind == "orbit360" or not v.get("ply"):
         need("mesh")
         args += ["--maillage", v["mesh"]]
@@ -55,6 +56,8 @@ def arguments(kind, v):
                 args += [f"--{key}", v[key]]
     else:
         need("focal")
+        if float(v.get("angle") or 30) > 45:
+            raise ValueError("A splat from one photo is limited to 45°: use a mesh for wider angles")
         args += ["--ply", v["ply"], "--focale", v["focal"]]
         if v.get("mask"):
             args += ["--masque", v["mask"]]
@@ -83,6 +86,11 @@ def open_dialog(menu, kind, settings_path):
             continue
         values[key] = tk.StringVar(value=saved.get(key, ""))
         ttk.Label(window, text=label).grid(row=row, column=0, sticky="w", padx=8, pady=2)
+        if what == "angle":
+            values[key].set(values[key].get() or "30")
+            ttk.Combobox(window, textvariable=values[key], values=ANGLES, state="readonly", width=6).grid(
+                row=row, column=1, sticky="w", pady=2)
+            continue
         ttk.Entry(window, textvariable=values[key], width=58).grid(row=row, column=1, sticky="ew", pady=2)
         if what in ("file", "dir"):
             ask = filedialog.askdirectory if what == "dir" else filedialog.askopenfilename

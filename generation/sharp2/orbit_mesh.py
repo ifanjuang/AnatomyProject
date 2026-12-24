@@ -21,9 +21,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from orbit_refine import MAX_ANGLE, SCHEMA, crossview_path, new_folder, path_angles
+from orbit_refine import SCHEMA, crossview_path, new_folder, path_angles
 
 GREY = .62
+MESH_ANGLE = 90  # un maillage a des côtés ; un splat tiré d’une photo reste limité à orbit_refine.MAX_ANGLE
 
 
 def load_glb(path):
@@ -200,8 +201,8 @@ def orbit_view(pivot, up, yaw, pitch):
 def angles(angle, pitch, images):
     if angle == 360:
         return np.arange(images) * 360 / images, np.full(images, float(pitch))
-    if not 0 < angle <= MAX_ANGLE:
-        raise ValueError(f"--angle : 360, ou au plus {MAX_ANGLE}°")
+    if not 0 < angle <= MESH_ANGLE:
+        raise ValueError(f"--angle : 360, ou au plus {MESH_ANGLE}°")
     return path_angles(angle, pitch, images)
 
 
