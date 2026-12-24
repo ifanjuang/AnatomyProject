@@ -44,6 +44,20 @@ Presets : **Défaut**, **Rapide, sans détail** (`detail`=non), **Sans détail d
 | Combler le non-vu avec la texture (`combler`) | oui | oui / non |
 | Force du calage (`force_calage`) | 0.7 | 0.0 à 1.0 ; sans effet si le calage est décoché |
 | Un point tous les n pixels (`pas`) | 2 | 1 à 4 |
+| Ruptures de profondeur (`net`) | 0 | 0 à 15 px ; 0 désactivé, 1 automatique |
+| Seuil de rupture (`net_saut`) | 0.006 | 0.001 à 0.03 ; seuil de référence en m, adapté à la profondeur |
+| Limiter le calage à la peau (`conformer_peau_seule`) | non | oui / non |
+| Lissage par classe (`lisse`) | 0 | 0 à 5 pixels de grille |
+| Seuil de pente parasite (`rampe`) | 0 | 0 à 100 ; 0 désactivé |
+| Lissage du détecteur de pente (`rampe_lisse`) | 1.5 | 0.1 à 5 |
+| Lissage des normales (`normale_mm`) | 0 | 0 à 10 mm |
+| Limiter l’étirement (`limiter_etirement`) | non | oui / non |
+| Étirement maximal (`etirement_max`) | 10 | 1 à 100 empreintes pixel, si limitation activée |
+| Seuil des points volants (`volants`) | 0 | 0 à 0.05 m ; 0 désactivé |
+| Seuil des rideaux (`rasant`) | 0 | 0 à 1 (cosinus) ; 0 désactivé |
+| Points de comblement (`points_comble`) | 150000 | 1000 à 500000 ; si comblement activé |
+
+Ces réglages expérimentaux réutilisent le worker existant. Bornes provisoires, pas de qualification GPU ni d'édition en temps réel ; les nouveaux correctifs sont désactivés par défaut.
 
 Presets : **Défaut**, **Dense, 1 point par pixel** (`pas`=1), **Brut** (`caler`=non, `combler`=non).
 
