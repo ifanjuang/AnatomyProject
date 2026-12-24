@@ -1,0 +1,266 @@
+"""Rendu d'orbite d'un splat, puis réoptimisation pondérée après réparation de la vidéo.
+
+usage : orbit_refine.py rendu PLY SORTIE --focale PX --taille LxH [--angle 30] [--images 81] [--largeur 960]
+        orbit_refine.py optimiser PLY ORBITE SORTIE --reparees DOSSIER --photo IMAGE
+                        [--temoin IMAGE CAMERA.json] [--part-photos 0.5] [--pas 600] [--couleurs-seules]
+
+1. rendu : images de l'orbite (la première est la vue source), leurs caméras et leur couverture ;
+2. réparer ces images hors de cet outil (ComfyUI, par exemple) en gardant les noms de fichiers ;
+3. optimiser : reprend les splats sur la photo d'origine et les images réparées.
+
+La photo pèse --part-photos des pas à elle seule ; les images réparées se partagent le reste, avec leurs
+caméras d'origine. Aucun splat n'est ajouté : un grand trou ne se comble pas. Les images réparées sont
+générées, pas observées. Seul le témoin (vraie photo jamais utilisée) dit si le résultat est meilleur.
+Repère de la caméra source (OpenCV), comme les PLY Sharp2.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import binary_dilation
+
+from canonical_ply import write
+from ply_audit import columns, read_vertices
+from refine_direct import RGB_FIELDS, camera_for_resize, rgb_from_sh, sh_from_rgb
+
+SCHEMA = "sharp2.orbit/1"
+FIELDS = dict(means=("x", "y", "z"), quats=("rot_0", "rot_1", "rot_2", "rot_3"),
+              scales=("scale_0", "scale_1", "scale_2"))
+MAX_ANGLE = 45.0
+
+
+def load(path, device):
+    """paramètres du splat : couleurs en [0,1], opacité en logit, échelles en log."""
+    import torch
+    vertices, _ = read_vertices(path, mmap=False)
+    tensor = lambda a: torch.tensor(np.asarray(a, np.float32), device=device)
+    params = {k: tensor(columns(vertices, v)) for k, v in FIELDS.items()}
+    params["opacities"] = tensor(vertices["opacity"])
+    params["colors"] = tensor(rgb_from_sh(columns(vertices, RGB_FIELDS)))
+    return vertices, params
+
+
+def render(backend, p, world_to_camera, K, size):
+    """image RVB sur fond noir et couverture."""
+    w, h = size
+    rgb, alpha, _ = backend(p["means"], p["quats"], p["scales"].exp(), p["opacities"].sigmoid(), p["colors"],
+                            world_to_camera[None], K[None], w, h, packed=True)
+    return rgb[0], alpha[0, ..., 0]
+
+
+def path_angles(angle, pitch, images):
+    """balayage continu : face, gauche, face, droite, face."""
+    t = np.linspace(0, 2 * math.pi, images)
+    return angle * np.sin(t), pitch * np.sin(2 * t)
+
+
+def save(path, rgb):
+    Image.fromarray(np.rint(np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(path)
+
+
+def picture(path, size):
+    """image RVB [0,1] à la taille voulue ; refuse d'autres proportions."""
+    im = Image.open(path).convert("RGB")
+    w, h = size
+    if abs(im.height / im.width / (h / w) - 1) > .02:
+        raise ValueError(f"{Path(path).name} : proportions {im.width}x{im.height}, attendu {w}x{h}")
+    return np.asarray(im.resize(size, Image.Resampling.LANCZOS), np.float32) / 255
+
+
+def new_folder(path):
+    path = Path(path)
+    if path.exists() and any(path.iterdir()):
+        raise ValueError(f"{path} n'est pas vide")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=81, width=960,
+                 backend=None, device="cuda"):
+    import torch
+    from perspective_audit import camera
+    if not (0 < angle <= MAX_ANGLE and 0 <= pitch <= MAX_ANGLE and images >= 5 and focal > 0):
+        raise ValueError(f"angle dans ]0, {MAX_ANGLE:g}], au moins 5 images, focale positive")
+    if backend is None:
+        from raster_backend import RasterBackend
+        backend = RasterBackend()
+    sw, sh = source_size
+    size = (width // 16 * 16, max(16, round(width // 16 * 16 * sh / sw / 16) * 16))
+    K = camera_for_resize(focal, sw, sh, *size)
+    _, params = load(ply, device)
+    Kt = torch.tensor(K, device=device)
+    with torch.no_grad():
+        # pivot : sur l'axe, à la profondeur médiane de ce que voit la caméra source
+        z = params["means"][:, 2]
+        xy = params["means"] @ Kt.T
+        xy = xy[:, :2] / xy[:, 2:].clamp_min(1e-6)
+        seen = (z > 1e-6) & (xy[:, 0] >= 0) & (xy[:, 0] < size[0]) & (xy[:, 1] >= 0) & (xy[:, 1] < size[1])
+        if not bool(seen.any()):
+            raise ValueError("aucun splat devant la caméra source : vérifier la focale et le PLY")
+        pivot = params["means"].new_tensor([0.0, 0.0, 0.0])
+        pivot[2] = z[seen].median()
+        out = new_folder(out)
+        (out / "frames").mkdir()
+        (out / "alpha").mkdir()
+        views = []
+        for i, (yaw, up) in enumerate(zip(*path_angles(angle, pitch, images))):
+            V = camera(pivot, float(yaw), float(up))
+            rgb, alpha = render(backend, params, V, Kt, size)
+            save(out / "frames" / f"{i:04d}.png", rgb.cpu().numpy())
+            save(out / "alpha" / f"{i:04d}.png", alpha.cpu().numpy())
+            views.append(dict(name=f"{i:04d}.png", yaw=float(yaw), pitch=float(up), world_to_camera=V.tolist()))
+    data = dict(schema=SCHEMA, size=list(size), source_size=[sw, sh], focal_px=focal, K=K.tolist(),
+                pivot=pivot.tolist(), views=views, provenance="rendered")
+    (out / "cameras.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return data
+
+
+def psnr(a, b, mask):
+    mse = float(((a - b)[mask] ** 2).mean())
+    return -10 * math.log10(max(mse, 1e-12))
+
+
+def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, steps=600, colors_only=False,
+           backend=None, device="cuda", seed=0, log=print):
+    import torch
+    if not 0 < photo_share <= 1 or not 1 <= steps <= 20000:
+        raise ValueError("--part-photos dans ]0, 1], --pas entre 1 et 20000")
+    orbit = Path(orbit)
+    cams = json.loads((orbit / "cameras.json").read_text(encoding="utf-8"))
+    if cams.get("schema") != SCHEMA:
+        raise ValueError("cameras.json inattendu")
+    missing = [v["name"] for v in cams["views"] if not (Path(repaired) / v["name"]).is_file()]
+    if missing:
+        raise ValueError(f"{len(missing)} image(s) réparée(s) manquante(s), dont {missing[0]}")
+    if backend is None:
+        from raster_backend import RasterBackend
+        backend = RasterBackend()
+    size = tuple(cams["size"])
+    vertices, params = load(ply, device)
+    initial = {k: v.clone() for k, v in params.items()}
+    K = torch.tensor(cams["K"], device=device, dtype=torch.float32)
+    tensor = lambda a: torch.tensor(np.asarray(a, np.float32), device=device)
+
+    def view(image, V, Kv, dilate, alpha_min):
+        with torch.no_grad():
+            alpha = render(backend, initial, V, Kv, size)[1].cpu().numpy()
+        mask = alpha >= alpha_min
+        if dilate:
+            mask = binary_dilation(mask, iterations=dilate)
+        if mask.mean() < .01:
+            raise ValueError("couverture insuffisante : caméra ou PLY incorrects")
+        return dict(target=tensor(picture(image, size)), V=V, K=Kv, mask=torch.tensor(mask, device=device))
+
+    identity = torch.eye(4, device=device)
+    real = view(photo, identity, K, 0, .5)
+    # images réparées : un peu au-delà de la silhouette, pour que le modèle puisse compléter les bords
+    fake = [view(Path(repaired) / v["name"], tensor(v["world_to_camera"]), K, size[0] // 100, .05)
+            for v in cams["views"]]
+    check = None
+    if witness:
+        camera_file = json.loads(Path(witness[1]).read_text(encoding="utf-8"))
+        check = view(witness[0], tensor(camera_file["world_to_camera"]), tensor(camera_file["K"]), 0, .5)
+
+    def score(p):
+        with torch.no_grad():
+            values = {}
+            for name, v in (("photo", real), ("temoin", check)):
+                if v is not None:
+                    values[name] = psnr(render(backend, p, v["V"], v["K"], size)[0].clamp(0, 1), v["target"], v["mask"])
+        return values
+
+    before = score(params)
+    depth = float(initial["means"][:, 2].abs().median())
+    rates = dict(colors=5e-3, opacities=2e-2, scales=2e-3, quats=1e-3, means=2e-4 * depth)
+    names = ["colors"] if colors_only else list(rates)
+    for k in names:
+        params[k].requires_grad_(True)
+    optimizer = torch.optim.Adam([dict(params=[params[k]], lr=rates[k]) for k in names])
+    pick = np.random.default_rng(seed)
+    for step in range(1, steps + 1):
+        v = real if pick.random() < photo_share else fake[pick.integers(len(fake))]
+        optimizer.zero_grad(set_to_none=True)
+        rgb = render(backend, params, v["V"], v["K"], size)[0]
+        loss = (rgb - v["target"])[v["mask"]].abs().mean()
+        # rappel léger vers le splat d'origine
+        loss = loss + sum(.01 * ((params[k] - initial[k]) / (depth if k == "means" else 1)).square().mean() for k in names)
+        if not torch.isfinite(loss):
+            raise RuntimeError("erreur non finie pendant l'optimisation")
+        loss.backward()
+        optimizer.step()
+        with torch.no_grad():
+            params["colors"].clamp_(0, 1)
+        if step % 100 == 0 or step == steps:
+            log(f"pas {step}/{steps} : erreur {float(loss.detach()):.4f}")
+    after = score(params)
+
+    out = new_folder(out)
+    result = vertices.copy()
+    values = {k: v.detach().cpu().numpy() for k, v in params.items()}
+    for k in names:
+        if k == "colors":
+            sh = sh_from_rgb(values[k])
+            for i, n in enumerate(RGB_FIELDS):
+                result[n] = sh[:, i]
+        elif k == "opacities":
+            result["opacity"] = values[k]
+        else:
+            for i, n in enumerate(FIELDS[k]):
+                result[n] = values[k][:, i]
+    write(out / "refined.ply", result)
+    with torch.no_grad():
+        for name, v in (("photo", real), ("temoin", check)):
+            if v is not None:
+                save(out / f"{name}_avant.png", render(backend, initial, v["V"], v["K"], size)[0].cpu().numpy())
+                save(out / f"{name}_apres.png", render(backend, params, v["V"], v["K"], size)[0].cpu().numpy())
+    status = "non_verifie" if check is None else "meilleur" if after["temoin"] > before["temoin"] else "pas_meilleur"
+    report = dict(schema="sharp2.orbit_refine/1", status=status, psnr_avant=before, psnr_apres=after, pas=steps,
+                  part_photos=photo_share, images_generees=len(fake), parametres=names, input=str(ply),
+                  output=str(out / "refined.ply"), provenance_orbite="generated", metric_validated=False)
+    (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    log(json.dumps(report))
+    return report
+
+
+def main(argv=None, **injected):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command", required=True)
+    r = sub.add_parser("rendu")
+    r.add_argument("ply")
+    r.add_argument("sortie")
+    r.add_argument("--focale", type=float, required=True, help="focale en pixels de la photo source")
+    r.add_argument("--taille", required=True, help="taille de la photo source, LxH")
+    r.add_argument("--angle", type=float, default=30.0)
+    r.add_argument("--hauteur", type=float, default=0.0, help="angle vertical")
+    r.add_argument("--images", type=int, default=81)
+    r.add_argument("--largeur", type=int, default=960)
+    o = sub.add_parser("optimiser")
+    o.add_argument("ply")
+    o.add_argument("orbite")
+    o.add_argument("sortie")
+    o.add_argument("--reparees", required=True)
+    o.add_argument("--photo", required=True)
+    o.add_argument("--temoin", nargs=2, metavar=("IMAGE", "CAMERA"))
+    o.add_argument("--part-photos", type=float, default=.5)
+    o.add_argument("--pas", type=int, default=600)
+    o.add_argument("--couleurs-seules", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        if a.command == "rendu":
+            w, h = (int(x) for x in a.taille.lower().split("x"))
+            render_orbit(a.ply, a.sortie, a.focale, (w, h), angle=a.angle, pitch=a.hauteur, images=a.images,
+                         width=a.largeur, **injected)
+        else:
+            return refine(a.ply, a.orbite, a.sortie, a.reparees, a.photo, witness=a.temoin, photo_share=a.part_photos,
+                          steps=a.pas, colors_only=a.couleurs_seules, **injected)
+    except ValueError as e:
+        raise SystemExit(str(e))
+
+
+if __name__ == "__main__":
+    main()

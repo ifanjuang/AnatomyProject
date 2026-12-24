@@ -231,3 +231,13 @@ Add `-GeometryRefine` to the contextual loss-aware topology command. Compares sm
 `--enhanced-topology` runs the existing loss-aware topology and bounded geometry worker after native Enhanced inference, in linear RGB, with a separate native SHARP PLY candidate. The original stays untouched. `migrate-gsplat.ps1 -Next` prepares the isolated PyTorch 2.15/CUDA 13.2 profile and requires native checks plus a real image before activation. See [docs/history/DEV14_23_ENHANCED_NEXT.md](docs/history/DEV14_23_ENHANCED_NEXT.md) for commands, restrictions and rollback.
 
 **Dev14.23.7F (candidat local)** : rejeu régional non publiant sur un job scellé, garde active des reliefs 3D, atténuation locale et audit orbital ±45° en mémoire. `replay-native.ps1 -Job <job> -Regional -PerspectiveAudit`. Masque aligné PNG/NPZ facultatif et préflight CUDA/MSVC. Voir `docs/history/DEV14_23_7F_FINAL.md` pour les limites et la qualification.
+
+## Orbite réparée puis réoptimisation (expérimental)
+
+```powershell
+python orbit_refine.py rendu 000000.ply Q:\essai\orbite --focale 3200 --taille 3000x4000 --angle 30
+# réparer Q:\essai\orbite\frames avec un modèle vidéo (ComfyUI), mêmes noms de fichiers dans Q:\essai\reparees
+python orbit_refine.py optimiser 000000.ply Q:\essai\orbite Q:\essai\resultat --reparees Q:\essai\reparees --photo photo.jpg
+```
+
+La première image est la vue source ; les caméras sont dans `cameras.json` et ne sont pas réestimées. La photo d’origine pèse la moitié des pas (`--part-photos`). Aucun splat n’est ajouté : un grand trou ne se comble pas. `--temoin IMAGE CAMERA.json` (vraie photo d’un autre angle, caméra connue dans le même repère) est le seul contrôle qui permet de dire « meilleur » ; sans lui le rapport indique `non_verifie`. Testé sur CPU avec un rasteriseur de remplacement : ni gsplat, ni modèle vidéo, ni PLY réel.
