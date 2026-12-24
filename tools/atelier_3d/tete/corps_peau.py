@@ -3,7 +3,7 @@ usage : corps_peau.py grain <dossier scan 8K>  -> grain_peau.png (RVBA repetable
         corps_peau.py zones <morpho.npz>       -> corps_zones.npz (zones seches et grasses par sommet MHR) ; une seule fois
         corps_peau.py <dossier corps> [8192]   -> corps_specular.png, corps_roughness.png, corps_normal_detail.png, et la rugosite dans corps.glb
 Le grain est pose par projection sur trois axes, dans le repere du corps : meme echelle partout, aucune couture. teint.js fait pareil en direct. Peau seulement la ou elle est deja visible ; la sous-couche est un tissu opaque."""
-import sys, json, struct, io, numpy as np, cv2
+import sys, json, struct, numpy as np, cv2
 from pathlib import Path
 T = Path(__file__).parent; GRAIN_MM = 52.; TISSU_MM = 1.6
 u8 = lambda x: (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8); unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)

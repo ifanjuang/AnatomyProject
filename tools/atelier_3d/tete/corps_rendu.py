@@ -1,6 +1,5 @@
 """Apercu tete + corps + habits. worker. usage : corps_rendu.py <dossier corps> <cam tete .npz> <albedo tete> <image.jpg> [angles 0,45,180] [couches corps,bas,haut,chaussures] [zoom cou]"""
 import sys, numpy as np, cv2
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from scipy import ndimage as ndi
 sys.path.insert(0, str(Path(__file__).parent)); from cils import unit

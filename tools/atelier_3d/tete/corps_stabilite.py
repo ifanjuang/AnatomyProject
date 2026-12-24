@@ -1,7 +1,7 @@
 """Stabilite du corps devine par SAM-3D-Body d'une photo a l'autre. usage : corps_stabilite.py <dossier corps> <image.jpg>
 Longueurs independantes de la pose (cm), depuis les points 3D MHR70 ; echelle ramenee a la largeur des yeux (63 mm)
 pour neutraliser l'echelle de chaque photo. Ecrit stabilite.json + une planche (squelettes de face, par personne)."""
-import sys, json, glob, numpy as np, cv2
+import sys, json, numpy as np, cv2
 from pathlib import Path
 D = Path(sys.argv[1]); img = sys.argv[2]
 SEG0 = {'epaules': (5, 6), 'bras': ((5, 7), (6, 8)), 'avant-bras': ((7, 62), (8, 41)), 'hanches': (9, 10),

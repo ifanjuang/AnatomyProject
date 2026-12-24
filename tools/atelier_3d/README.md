@@ -19,7 +19,6 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Partie | Fichiers |
 |---|---|
 | Interface HTML | `tete/atelier.py`, `.js`, `.css`, `.html` ; visionneuse `studio.html`, `studio_serveur.py` |
-| Ancienne interface Gradio | `tete/ui_tete.py` |
 | Enchaînement | `tete/tete.py`, `config.json`, aides dans `scripts/` |
 | Forme | `gnm_fit.py`, `gnm_flame.py`, `forme_p3d.py`, `paupieres.py`, `nez_forme.py`, `nez_dos.py`, `visage_contour.py`, `menton.py`, `levres_forme.py`, `sapiens_forme.py` |
 | Curseurs de forme | `zones.py` : une dose par zone (front, yeux, nez, lèvres, bas du visage), 100 % = correction calculée ; suivie par la vue 3D, le juge et les exports |
@@ -33,6 +32,9 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Moteurs, paramètres et presets | `moteurs.py` (registre ; moteurs externes (visage, cheveux, corps, splats, vues) rangés à leur étape, dossiers d’installation réglables dans la page, presets personnels ; jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
 | Générations | `generations.py` : chaque calcul de splats ou de moteur externe a son dossier `splats/generations/<moteur>/` ; les 3 dernières réussites sont gardées, les plus anciennes effacées. Un échec laisse le résultat publié en place et le signale |
 | Mesures de la personne | `mesures.py` (stature, masse, tours ; écart avec la hauteur du modèle, échelle de l’export) ; `sipp_client.py` (envoi à un SIPP 2.0 local) |
+| Diagnostic du poste | `diagnostic.py` : carte, disque, pythons et chaque moteur externe, puis `--essai <tête> <moteur>` (durée, mémoire GPU, fichiers) ; rapport dans `<racine>/diagnostic/` |
+| Erreurs et mémoire | vérification avant lancement, journal, libération GPU/RAM : `docs/ERREURS_ATELIER.md` à la racine |
+| Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
@@ -66,7 +68,7 @@ Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et p
 
 ## Interface v3
 
-- **Simple, Par zone, Expert** : un bouton, une zone à la fois, ou tous les réglages.
+- **Par zone, ou Expert** : une zone à la fois avec le réglage automatique, ou tous les réglages.
 - **Toucher la tête** choisit la zone, glisser la tourne (`zones3d.js`). Les vignettes montrent chaque forme et son écart en couleur : orange dépasse, bleu rentre.
 - **Annuler, Rétablir** (Ctrl+Z, Ctrl+Y) : forme, peau, maps et peinture. « Maintenir : avant » montre l'état précédent.
 - **Versions** (`versions.py`) : une version complète est gardée avant chaque recalcul et avant chaque retour en arrière. Les cinq dernières automatiques restent, celles de l'utilisateur toujours. Un fichier identique n'est stocké qu'une fois.

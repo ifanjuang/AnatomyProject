@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, formes, versions
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -60,7 +60,7 @@ def personne(nom):
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
-            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
 def valide(j):
@@ -101,24 +101,75 @@ def generer(j):
         TACHE.update(p=p, nom=nom, lignes=[], fini=False, code=None, debut=time.time(), arret=False)
     def lire():
         for l in p.stdout: TACHE['lignes'].append(l.rstrip())
-        TACHE.update(code=p.wait(), fini=True)
-    threading.Thread(target=lire, daemon=True).start(); return {'ok': True, 'nom': nom}
+        code = p.wait()
+        if code and not TACHE['arret']: erreurs.note('erreur', f'création de {nom}', f'calcul en échec (code {code})', '\n'.join(TACHE['lignes'][-40:]))
+        TACHE.update(code=code, fini=True)
+    threading.Thread(target=lire, daemon=True).start()
+    A_ = verif.machine()
+    for x in A_: erreurs.note('avertissement', f'création de {nom}', x)
+    return {'ok': True, 'nom': nom, 'avertissements': A_}
 
 
 def moteur_externe(nom, j):
     m = j.get('methode'); R = S.SORTIE / nom
     if m not in moteurs.MOTEURS or not moteurs.MOTEURS[m]['externe']: raise ValueError('moteur inconnu')
     if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
-    v = moteurs.valeurs(m, j.get('valeurs'))
-    if moteurs.manque(m): raise ValueError('moteur non installé : ' + ' ; '.join(moteurs.manque(m)))
+    C = controle(R, m, j.get('valeurs')); v = moteurs.valeurs(m, j.get('valeurs'))
+    return en_fond(nom, m, [str(T / 'moteurs.py'), str(R), m, json.dumps(v)]) | {'avertissements': C['avertissements']}
+
+
+def controle(R, m, valeurs):
+    """refuse un lancement voue a l'echec, avec toutes les raisons d'un coup"""
+    C = verif.verifie(R, m, valeurs)
+    if C['erreurs']: raise ValueError('Lancement refusé : ' + ' ; '.join(C['erreurs']))
+    for x in C['avertissements']: erreurs.note('avertissement', f'lancement {m}', x)
+    return C
+
+
+def calcul_en_cours():
+    return TACHE['nom'] and not TACHE['fini'] and f"création de {TACHE['nom']}" or (not EXTERNE['fini'] and f"{EXTERNE['moteur']} ({EXTERNE['nom']})") or None
+
+
+def libere(j):
+    """arrete les calculs de l'atelier si demande, decharge ComfyUI, arrete les Python orphelins choisis"""
+    avant = memoire.etat(); faits = []
+    if calcul_en_cours():
+        if not j.get('arreter'): raise ValueError(f'un calcul est en cours : {calcul_en_cours()}')
+        moteur_arreter(); arreter(); faits.append('calcul en cours arrêté')
+        for _ in range(50):
+            if not calcul_en_cours(): break
+            time.sleep(.2)
+    faits.append(memoire.comfy_libere(moteurs.valeurs('orbite')['comfy']))
+    faits += memoire.tue([int(x) for x in j.get('pids') or []])
+    time.sleep(1)
+    return {'faits': faits, 'avant': avant, 'apres': memoire.etat()}
+
+
+def banc_lance(nom, j):
+    R = S.SORTIE / nom
+    if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+    p = une_photo(j.get('photo')); banc.refuse_si_vu(R, p)
+    L = [m for m in j.get('lancer') or [] if m in moteurs.MOTEURS and moteurs.MOTEURS[m]['externe'] and moteurs.MOTEURS[m]['categorie'] in ('visage', 'splats') and not moteurs.manque(m)]
+    return en_fond(nom, 'banc', [str(T / 'banc.py'), str(R), str(p), *(['--lancer', ','.join(L)] if L else [])])
+
+
+def en_fond(nom, m, argv):
+    """un seul calcul long a la fois (moteur externe ou banc), journal suivi par la page"""
     with VT:
         if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
-        p = subprocess.Popen([S.W, '-I', '-u', '-X', 'utf8', str(T / 'moteurs.py'), str(R), m, json.dumps(v)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, start_new_session=True)
+        p = subprocess.Popen([S.W, '-I', '-u', '-X', 'utf8', *argv], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, start_new_session=True)
         EXTERNE.update(p=p, nom=nom, moteur=m, lignes=[], fini=False, code=None, debut=time.time(), arret=False)
 
     def lire():
-        for l in p.stdout: EXTERNE['lignes'] = [*EXTERNE['lignes'][-199:], l.rstrip()]     # sans VC : des heures ; les calculs GPU sont refuses a la place
-        EXTERNE.update(code=p.wait(), fini=True)
+        f = S.SORTIE / nom / 'journaux' / f"{m}-{time.strftime('%Y%m%d-%H%M%S')}.log"; f.parent.mkdir(parents=True, exist_ok=True)
+        EXTERNE['journal'] = f.as_posix(); EXTERNE['conseil'] = None
+        with f.open('w', encoding='utf-8') as o:                                       # journal complet ; la page n'en garde que la fin
+            for l in p.stdout: o.write(l); o.flush(); EXTERNE['lignes'] = [*EXTERNE['lignes'][-199:], l.rstrip()]     # sans VC : des heures ; les calculs GPU sont refuses a la place
+        code = p.wait()
+        if code and not EXTERNE['arret']:
+            fin = '\n'.join(EXTERNE['lignes'][-30:])
+            e = erreurs.note('erreur', f'{m} ({nom})', f'calcul en échec (code {code}), journal : {f.as_posix()}', fin); EXTERNE['conseil'] = e and e['conseil']
+        EXTERNE.update(code=code, fini=True)
     threading.Thread(target=lire, daemon=True).start(); return {'ok': True}
 
 
@@ -138,6 +189,14 @@ def arreter():
 
 
 class A(S.H):
+    def envoie(self, code, corps, type_='application/json'):
+        """tout echec renvoye a la page est aussi garde dans le journal"""
+        if isinstance(corps, dict) and (corps.get('erreur') or corps.get('ok') is False) and self.command:
+            texte = corps.get('erreur') or corps.get('texte') or corps.get('sortie') or ''
+            e = erreurs.note('avertissement' if code == 400 else 'erreur', f'{self.command} {unquote(self.path)[:100]}', texte or 'échec sans message')
+            if e and e['conseil']: corps = {**corps, 'conseil': e['conseil']}
+        return super().envoie(code, corps, type_)
+
     def do_GET(self):
         if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = urlparse(self.path); s = unquote(u.path).strip('/').split('/'); q = parse_qs(u.query)
@@ -152,17 +211,20 @@ class A(S.H):
             if s == ['api', 'personnes']:
                 L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and (p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists()]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
             if s[:2] == ['api', 'personne'] and len(s) == 3: return self.envoie(200, personne(nom_ok(s[2])))
+            if s == ['api', 'erreurs']: return self.envoie(200, {'evenements': erreurs.recents(), 'fichier': (erreurs.DOSSIER / 'atelier.log').as_posix()})
+            if s == ['api', 'memoire']: return self.envoie(200, {**memoire.etat(), 'calcul': calcul_en_cours()})
             if s == ['api', 'moteur']:
-                return self.envoie(200, {**{k: EXTERNE[k] for k in ('nom', 'moteur', 'fini', 'code', 'arret')}, 'secondes': int(time.time() - EXTERNE['debut']) if EXTERNE['debut'] else 0, 'lignes': EXTERNE['lignes'][-8:]})
+                return self.envoie(200, {**{k: EXTERNE.get(k) for k in ('nom', 'moteur', 'fini', 'code', 'arret', 'conseil', 'journal')}, 'secondes': int(time.time() - EXTERNE['debut']) if EXTERNE['debut'] else 0, 'lignes': EXTERNE['lignes'][-8:]})
             if s == ['api', 'etat']:
                 n = int(q.get('depuis', ['0'])[0]); return self.envoie(200, {'nom': TACHE['nom'], 'fini': TACHE['fini'], 'code': TACHE['code'], 'arret': TACHE.get('arret', False), 'secondes': int(time.time() - TACHE['debut']) if TACHE['debut'] else 0, 'total': len(TACHE['lignes']), 'lignes': TACHE['lignes'][n:]})
             if s[:2] == ['api', 'journal'] and len(s) == 3:
                 f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
             if s == ['api', 'vignette']:
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
-            if s[0] == 'tetes' and len(s) == 4 and s[2] in ('controle', 'metahuman'):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
-        except Exception as e: return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
+        except Exception as e:
+            erreurs.note('erreur', f'GET {unquote(self.path)[:100]}', f'{type(e).__name__}: {e}', e); return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
         super().do_GET()
 
     def do_POST(self):
@@ -192,6 +254,13 @@ class A(S.H):
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('inconnu')
                 mesures.ecrit(R, lit()); return self.envoie(200, mesures.etat(R))
+            if s == ['api', 'log']:                                  # erreurs de la page elle-meme
+                j = lit(); erreurs.note('erreur', 'page', str(j.get('message'))[:500], str(j.get('detail') or '')[:3000]); return self.envoie(200, {})
+            if s == ['api', 'memoire']: return self.envoie(200, libere(lit()))
+            if s[:2] == ['api', 'verifie'] and len(s) == 3:
+                j = lit(); return self.envoie(200, verif.verifie(S.SORTIE / nom_ok(s[2]), j.get('methode'), j.get('valeurs')))
+            if s[:2] == ['api', 'banc'] and len(s) == 3: return self.envoie(200, banc_lance(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'banc_classement'] and len(s) == 3: return self.envoie(200, banc.classe(S.SORTIE / nom_ok(s[2]), lit().get('ordre') or []))
             if s[:2] == ['api', 'moteur_config'] and len(s) == 3:
                 R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
                 if not (R / 'reglages.json').exists() or m not in moteurs.MOTEURS: raise ValueError('inconnu')
@@ -236,7 +305,9 @@ class A(S.H):
                 if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
                 j = lit(); m = j.get('methode'); c = {'splats': ['splats_choix.py', R, m, json.dumps(splats_choix.options(m, j.get('valeurs'))) if m in splats_choix.METHODES else ''], 'texture': ['textures_choix.py', R, m], 'pixel3dmm': ['formes.py', R]}[s[1]]
                 if m not in {'splats': splats_choix, 'texture': textures_choix}.get(s[1], splats_choix).METHODES and s[1] != 'pixel3dmm': raise ValueError('méthode inconnue')
+                if s[1] == 'splats': controle(R, m, splats_choix.options(m, j.get('valeurs')))
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                if r.returncode: erreurs.note('erreur', f'{s[1]} {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
             if s[:2] == ['api', 'yeux'] and len(s) == 3:          # iris choisi : les yeux sont refaits, le reste ne bouge pas
                 R = S.SORTIE / nom_ok(s[2]); v = yeux_choix.valide(lit())
@@ -269,7 +340,9 @@ class A(S.H):
                 nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom, json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
                 return self.envoie(200, {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nom}/metahuman/{f.name}'} for f in sorted(M.glob('*.glb'))] if M.exists() and not r.returncode else []})
             self.envoie(404, {'erreur': 'introuvable'})
-        except Exception as e: self.envoie(400 if isinstance(e, ValueError) else 500, {'erreur': str(e) or type(e).__name__})
+        except Exception as e:
+            if not isinstance(e, ValueError): erreurs.note('erreur', f'POST {unquote(self.path)[:100]}', f'{type(e).__name__}: {e}', e)     # la trace complete
+            self.envoie(400 if isinstance(e, ValueError) else 500, {'erreur': str(e) or type(e).__name__})
 
 
 if __name__ == '__main__':

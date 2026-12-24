@@ -7,7 +7,7 @@ la photo principale garde sa pose et fixe l'espace couleur. Perte L1 + SSIM sur 
 bouche exclue des autres photos : l'expression change), la ou les splats couvrent deja la photo.
 options : {"iters": 600, "tenir": [vues mises de cote], "N": 1024, "poids_maitre": 2, "rappel_mm": 0.5, "pose": true, "deplacement": true}
 Ecrit la sortie et <sortie>.json (perte par vue avant/apres, corrections de pose)."""
-import sys, os, json, time, math
+import sys, json, time, math
 from pathlib import Path
 import numpy as np, cv2
 from PIL import Image, ImageOps

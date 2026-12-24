@@ -3,7 +3,7 @@ usage : poils_cartes.py <dossier tete> <cam_tete_repos.npz> [2048]
 Ecrit poils/<tete|corps>_sens.png  : rouge = vers la droite de la texture, vert = vers le haut (128 = nul), bleu = 255 ou il y a des poils
       poils/<tete|corps>_densite.png (blanc = le plus dense) et _longueur.png (blanc = 10 mm), et poils/apercu.jpg (fleches).
 Meme source que poils.py : la carte suit exactement les poils affiches."""
-import sys, json, numpy as np, cv2
+import sys, numpy as np, cv2
 from pathlib import Path
 from scipy.spatial import cKDTree
 T = Path(__file__).parent; sys.path.insert(0, str(T)); import flame_outils as fo, chemins

@@ -1,7 +1,7 @@
 """Splats MATCH (leur reseau et leurs poids, sans modification) sur nos photos ; leur maillage est remplace par le notre, passe dans leur topologie.
 usage : splats_match.py <dossier tete> [miroir]   miroir : les autres photos servent aussi retournees   -> splats/tete_match.ply (worker)"""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import sys, os, types, math, json, time, faulthandler; faulthandler.dump_traceback_later(150, repeat=True); T_ = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, T_); import gsplat_env; from calage_rayons import ecrire_ply; sys.path.pop(0); RT = os.path.abspath(sys.argv[1])
+import sys, os, json, time, faulthandler; faulthandler.dump_traceback_later(150, repeat=True); T_ = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, T_); import gsplat_env; from calage_rayons import ecrire_ply; sys.path.pop(0); RT = os.path.abspath(sys.argv[1])
 B0 = (RAC + '/Essais3D/'); sys.path[:0] = [B0 + 'match', B0 + 'libs']; os.chdir(B0 + 'match')
 from unittest.mock import MagicMock; from importlib.machinery import ModuleSpec
 for n in ('pyrender', 'rtree', 'tensorflow', 'pudb', 'omegaconf', 'skimage', 'dqtorch', 'plotly', 'plotly.graph_objects', 'plotly.express', 'plotly.io', 'pillow_avif', 'pandas', 'mediapy', 'gin'):

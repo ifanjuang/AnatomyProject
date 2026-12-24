@@ -2,7 +2,7 @@
 La table vient de BioSkin (sang_melanine.py) : pour chaque couleur, de combien elle change si le sang ou la melanine est multiplie ou divise par 3. L'atelier (teint.js) lit la meme table.
 usage : teint.py fabrique  -> teint_lut.bin (float16, 4 volumes 33^3 RGBA) et teint_yeux.png ; teint.py verifie <albedo.png>  -> ecart entre la table et le calcul exact
 Reglages de -1 a 1 : multiplicateur = 3 ** reglage. Poils, yeux, sous-couche grise : pas touches."""
-import sys, json, numpy as np, cv2
+import sys, numpy as np, cv2
 from pathlib import Path
 T = Path(__file__).parent; N = 33
 lin = lambda x: np.where(x <= .04045, x / 12.92, ((x + .055) / 1.055) ** 2.4).astype(np.float32)

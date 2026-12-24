@@ -1,6 +1,6 @@
 """Maillages source pour MetaHuman Creator, outil From Custom Mesh, mode Head And Body (UE 5.8 ou plus). worker.
 usage : export_metahuman.py <dossier tete> <nom> ; demande un corps (tete.py --corps). Ecrit <tete>/metahuman/ : tete.glb, corps.glb (metres, y en haut, debout, pose en A, meme repere), controle.json"""
-import sys, json, struct, subprocess, numpy as np
+import sys, json, struct, numpy as np
 from pathlib import Path
 from PIL import Image
 from scipy import sparse

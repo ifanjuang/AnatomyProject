@@ -4,7 +4,7 @@ Ecrit melanine.png, sang.png, epaisseur.png, oxygene.png, occlusion.png (16 bits
 La couleur modifiee = albedo d'origine x (peau recalculee modifiee / peau recalculee) : le detail de la photo reste, seule la teinte bouge.
 Calcul pixel par pixel, donc a n'importe quelle taille. Estimation plausible, rien n'est mesure."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import sys, json, re, numpy as np, cv2, torch
+import sys, json, numpy as np, cv2, torch
 from pathlib import Path
 BIO = Path((RAC + '/BioSkin/src')); NOMS = ('melanine', 'sang', 'epaisseur', 'oxygene', 'type_melanine', 'occlusion'); EXP = (3, 4)      # melanine et sang : le reseau travaille sur la racine cubique / quatrieme
 def lin(x): return np.where(x <= .04045, x / 12.92, ((x + .055) / 1.055) ** 2.4).astype(np.float32)

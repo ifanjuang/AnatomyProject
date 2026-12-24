@@ -6,7 +6,7 @@ d'origine en pleine resolution : r = photo / photo floutee a l'echelle d'un texe
 La correspondance texel -> pixel photo vient du bake (source_px), interpolee ; aucune nouvelle projection.
 Fusion des vues ponderee par incidence^6, rien pres des bords des zones vues. Texels non vus : base seule.
 Calcul par bandes : la memoire ne depend que de la largeur. 'auto' = plus petite puissance de 2 >= taille utile."""
-import sys, json, math, numpy as np, cv2
+import sys, json, numpy as np, cv2
 from pathlib import Path
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi

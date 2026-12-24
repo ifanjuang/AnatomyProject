@@ -10,7 +10,6 @@ travail.json : {"mode": "peau" | "hvd" | "hvd+peau", "vues": [{"n", "photo", "se
 La geometrie ne change pas : seules les couleurs. Ecrit chaque photo corrigee (PNG sRGB 8 bits, orientation EXIF appliquee) et un rapport
 avec, avant/apres, l'ecart de teinte de la peau entre photos (a*, b* Lab, ecart-type des medianes)."""
 import sys, json, numpy as np, cv2
-from pathlib import Path
 from PIL import Image, ImageOps
 
 J = json.load(open(sys.argv[1], encoding='utf-8')); mode = J['mode']

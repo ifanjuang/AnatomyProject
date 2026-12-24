@@ -1,11 +1,27 @@
 // Atelier 3D : la page qui entoure le studio. Le studio (studio.html?ecran=nu, dans un cadre) dessine la 3D ; cette page le pilote.
 const q = i => document.getElementById(i), E = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), NEUF = '__neuf', url = encodeURIComponent;
 const attends = ms => new Promise(r => setTimeout(r, ms));
-async function api(u, o) { const r = await fetch(u, o), j = await r.json().catch(() => ({ erreur: 'réponse illisible' })); if (!r.ok || j.erreur) throw Error(j.erreur || r.status); return j; }
+async function api(u, o) {
+  let r; try { r = await fetch(u, o); } catch { throw Error('Le serveur de l’atelier ne répond pas : vérifier qu’il est toujours lancé, puis recharger la page.'); }
+  const j = await r.json().catch(() => ({ erreur: `réponse illisible (${r.status})` }));
+  if (!r.ok || j.erreur) throw Object.assign(Error(j.erreur || r.status), { conseil: j.conseil, serveur: true }); return j;
+}
 const poste = (u, j) => api(u, { method: 'POST', body: JSON.stringify(j || {}) });
 let minuterie;
 function avis(t, b, f) { const a = q('avis'); a.textContent = t; if (b) { const x = document.createElement('button'); x.textContent = b; x.onclick = () => { a.hidden = true; f(); }; a.append(x); } a.hidden = !t; clearTimeout(minuterie); minuterie = setTimeout(() => q('avis').hidden = true, 9000); }
-const essaie = f => async (...a) => { try { return await f(...a); } catch (e) { avis(e.message); } };
+// une erreur reste affichee jusqu'a fermeture, avec le detail et le conseil ; elle est aussi dans le journal du poste
+function alerte(titre, lignes, conseil) {
+  const d = q('de'); d.querySelector('h1').textContent = titre; d.querySelector('pre').textContent = lignes.join('\n\n') + (conseil ? '\n\nQue faire : ' + conseil : ''); if (!d.open) d.showModal();
+}
+const signale = (m, detail) => fetch('/api/log', { method: 'POST', body: JSON.stringify({ message: m, detail }) }).catch(() => {});
+function erreur(e) {
+  if (!e?.serveur) signale(e?.message || String(e), e?.stack);                  // celles du serveur y sont deja
+  const m = e?.message || String(e); alerte('Erreur', m.startsWith('Lancement refusé : ') ? ['Lancement refusé :', ...m.slice(19).split(' ; ').map(x => '• ' + x)] : [m], e?.conseil);
+}
+const essaie = f => async (...a) => { try { return await f(...a); } catch (e) { erreur(e); } };
+const previent = (L, titre = 'Avertissement') => { if (L?.length) alerte(titre, L.map(x => '• ' + x)); };
+addEventListener('error', e => signale(e.message, `${e.filename}:${e.lineno}\n${e.error?.stack || ''}`));
+addEventListener('unhandledrejection', e => erreur(e.reason));
 
 const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export'], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
@@ -142,20 +158,28 @@ function installation(m) {
     + bouton('Enregistrer les dossiers', essaie(async () => { await poste('/api/moteur_install', { methode: m.cle, dossier: I.dossier, python: I.python }); await relitMoteurs(); })) + '</details>';
 }
 let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
+const etatExterne = () => `${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}`;
 function boutonExterne(m) {
-  if (externe && !externe.fini) return `<p class="s">${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}</p>` + bouton('Arrêter le moteur', essaie(async () => { if (await demande('Arrêter le moteur externe ? Le travail en cours est perdu.', 'Arrêter', 'Continuer')) await poste('/api/moteur_arreter'); }));
-  return (m.echec ? `<p class="s"><b>Dernier lancement en échec</b> : ${E(m.echec)}${m.fait ? '. Le résultat affiché est le précédent.' : ''}</p>` : '') + (m.manque.length ? `<p class="s">Non installé :<br>${m.manque.map(E).join('<br>')}</p>` : '') + bouton(`Lancer ${E(m.nom)}<small>sortie à part, non calée sur la tête</small>`, () => faitExterne(m), 'w', m.manque.length || !tache.fini) + (m.dossier ? `<p class="s" style="overflow-wrap:anywhere">Sorties : ${E(m.dossier)}</p>` : '') + '<p class="s">Les autres calculs sont refusés tant qu’il tourne.</p>';
+  if (externe && !externe.fini) return `<p class="s etat-ext">${etatExterne()}</p>` + bouton('Arrêter le moteur', essaie(async () => { if (await demande('Arrêter le moteur externe ? Le travail en cours est perdu.', 'Arrêter', 'Continuer')) await poste('/api/moteur_arreter'); }));
+  return (m.echec ? `<p class="s"><b>Dernier lancement en échec</b> : ${E(m.echec)}${m.fait ? '. Le résultat affiché est le précédent.' : ''}</p>` : '') + (m.manque.length ? `<p class="s">Non installé :<br>${m.manque.map(E).join('<br>')}</p>` : '') + bouton(`Lancer ${E(m.nom)}<small>sortie à part, non calée sur la tête</small>`, () => faitExterne(m), 'w', m.manque.length || !tache.fini) + bouton('Vérifier avant de lancer', essaie(async () => {
+    const c = await poste('/api/verifie/' + url(qui), { methode: m.cle, valeurs: m.valeurs });
+    alerte(c.erreurs.length ? 'Ne peut pas être lancé' : 'Peut être lancé', [...c.erreurs.map(x => 'Erreur : ' + x), ...c.avertissements.map(x => 'Avertissement : ' + x), ...(c.erreurs.length || c.avertissements.length ? [] : ['Rien à signaler. La vérification ne garantit pas le résultat.'])]);
+  })) + (m.dossier ? `<p class="s" style="overflow-wrap:anywhere">Sorties : ${E(m.dossier)}</p>` : '') + '<p class="s">Les autres calculs sont refusés tant qu’il tourne.</p>';
 }
 const faitExterne = m => essaie(async () => {
   const n = qui;
-  await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
+  const lance_ = await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); previent(lance_.avertissements, 'Lancé avec des avertissements'); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
 })();
 async function suisExterne() {            // aussi au premier affichage : un moteur lance avant de recharger la page est retrouve
-  const tournait = externe && !externe.fini; externe = await api('/api/moteur'); if (aff.aspect === 'avatar' || CATEGORIE[etape]) panneau();
+  const tournait = externe && !externe.fini; externe = await api('/api/moteur');
+  const etats = document.querySelectorAll('.etat-ext');
+  if (tournait && !externe.fini && etats.length) etats.forEach(x => { x.innerHTML = etatExterne(); });
+  else if (aff.aspect === 'avatar' || CATEGORIE[etape]) panneau();
   if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
   if (!tournait) return;
-  avis(externe.code ? `${externe.moteur} : ${externe.arret ? 'arrêté.' : 'échec. ' + externe.lignes.slice(-2).join(' ')}` : `${externe.moteur} terminé.`);
-  if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; panneau(); }
+  if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
+  else avis(`${externe.moteur} ${externe.code ? 'arrêté' : 'terminé'}.`);
+  if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); }
 }
 let nCtl = 0; const aBrancher = [];
 const ctl = (h, f) => { const id = 'c' + nCtl++; aBrancher.push([id, f]); return h.replaceAll('#ID', id); };
@@ -198,7 +222,7 @@ function avatar(v) {                      // les splats remplacent la tete : les
 let enAvatar = false, methode = 'avatar';
 const faitAvatar = essaie(async () => {
   if (enAvatar) return; enAvatar = true; const n = qui; const M = per.methodes_splats.find(m => m.cle === methode); panneau(); avis(`Splats ${M.nom} en cours…`);
-  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, valeurs: M.valeurs }); if (!r.ok) throw Error(r.texte); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
+  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, valeurs: M.valeurs }); if (!r.ok) throw Object.assign(Error(r.texte || 'Le calcul a échoué.'), { conseil: r.conseil, serveur: true }); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
   finally { enAvatar = false; panneau(); scene(); }
 });
 // --- comparer deux formes : chacune a sa couleur, visible la ou elle depasse
@@ -304,7 +328,7 @@ const demande = (t, oui = 'Recalculer', non = 'Garder l’actuel') => new Promis
 const lance = essaie(async () => {
   const n = nom.trim(); if (!n) throw Error('Donne un nom à la personne.'); const j = { nom: n, photos: ph, options: opt }; let r = await poste('/api/generer', j);
   if (r.existe) { if (!await demande(`Recalculer « ${n} » ? Une version de l’état actuel est gardée. Tes choix de forme et ta peinture sont repris.`)) return; if (libre && calqSale && St().calques.ouvert()) await ecritCalques(); r = await poste('/api/generer', { ...j, remplacer: true, ...(libre && qui === n ? { etat: ecran(), image: await mini() } : {}) }); }
-  nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape); suivre();
+  previent(r.avertissements, 'Lancé avec des avertissements'); nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape); suivre();
 });
 const JALONS = [['Photos et focales', /FLAME|MediaPipe|focale|masques/], ['Forme du visage', /^GNM|forme|photo principale|contour|^nez|dos du nez|levres calees|Face Anything/], ['Couleur et peau', /projection|Intrinsic|assemblage|FreeUV|peau|texture|brillance/i], ['Yeux et cils', /cils|yeux|iris|visionneuse|corps/i], ['Cheveux en mèches', /cheveux en meches/], ['Contrôle', /controle des yeux|^fini/]];
 function rang() { let r = 0; for (const l of log) { const m = /^\[\s*\d+ s\] (\S.*)/.exec(l); if (m) for (let i = JALONS.length - 1; i >= 0; i--) if (JALONS[i][1].test(m[1])) { if (i <= r + 2) r = Math.max(r, i); break; } } return r; }
@@ -317,10 +341,25 @@ async function suivre() {
     if (!j.fini) { if (j.nom === nom) panneau(); else pied(); await attends(1200); continue; }
     suit = false; await personnes();
     if (j.code === 0) { avis('Terminé : ' + j.nom); if (nom === j.nom) { etape = Math.max(1, etape); await choisir(j.nom); } else pied(); }
-    else { avis(j.arret ? 'Calcul arrêté.' : 'Le calcul a échoué. Ouvre le Journal pour voir où.'); if (per && qui === j.nom) await choisir(qui); else { panneau(); scene(); } }
+    else { if (j.arret) avis('Calcul arrêté.'); else alerte(`Le calcul de ${j.nom} a échoué`, [log.slice(-10).join('\n') || 'Aucun message.', 'Le détail est dans le Journal et dans « Erreurs ».']); if (per && qui === j.nom) await choisir(qui); else { panneau(); scene(); } }
     return;
   }
 }
+// memoire : etat, puis liberation (les calculs en cours ne sont arretes qu'apres confirmation)
+const go = mo => mo == null ? '?' : (mo / 1024).toFixed(1) + ' Go';
+const texteMemoire = m => [m.gpu.length ? m.gpu.map(g => `GPU ${g.nom} : ${go(g.libre_mo)} libres sur ${go(g.total_mo)}`).join('\n') : 'Aucune carte NVIDIA vue.', `RAM : ${go(m.ram.libre_mo)} libres sur ${go(m.ram.total_mo)}`,
+  ...(m.processus.length ? ['Programmes sur la carte :\n' + m.processus.map(p => `${p.atelier ? '• atelier ' : '• autre '}${p.pid} ${p.nom} ${go(p.mo)}`).join('\n')] : [])];
+const liberer = essaie(async () => {
+  const m = await api('/api/memoire'), nous = m.processus.filter(p => p.atelier);
+  if (!await demande(`Libérer la mémoire ?${m.calcul ? ` Le calcul en cours (${m.calcul}) sera arrêté et perdu.` : ''} ComfyUI décharge ses modèles${nous.length ? `, ${nous.length} programme(s) Python de l’atelier resté(s) sur la carte seront arrêtés` : ''}. Les autres logiciels ne sont pas touchés.`, 'Libérer', 'Annuler')) return;
+  const r = await poste('/api/memoire', { arreter: true, pids: nous.map(p => p.pid) });
+  alerte('Mémoire', [...r.faits, 'Après :', ...texteMemoire(r.apres)]);
+});
+const erreursRecentes = essaie(async () => {
+  const r = await api('/api/erreurs'); q('de').close();
+  alerte('Erreurs et avertissements', r.evenements.length ? [...r.evenements.slice(0, 40).map(e => `${e.date} · ${e.niveau} · ${e.source}\n${e.message}${e.conseil ? '\nQue faire : ' + e.conseil : ''}${e.detail ? '\n' + e.detail.slice(-800) : ''}`), 'Journal complet : ' + r.fichier] : ['Rien d’enregistré.']);
+});
+q('mem').onclick = liberer; q('err').onclick = erreursRecentes; q('def').onclick = () => q('de').close();
 function journal() { const p = q('dj').querySelector('pre'); p.textContent = log.join('\n'); p.scrollTop = p.scrollHeight; }
 const ouvreJournal = essaie(async () => { q('dj').showModal(); if (log.length && tache.nom === nom) return journal(); const p = q('dj').querySelector('pre'); p.textContent = per ? await (await fetch('/api/journal/' + url(qui))).text() : 'Aucun calcul lancé.'; p.scrollTop = p.scrollHeight; });
 q('djf').onclick = () => q('dj').close();
@@ -353,7 +392,6 @@ function zones() {                       // une correction de forme par zone : 1
   return '<h2>Forme, zone par zone</h2>' + L.map(([n, t]) => { const i = glissiere(n); return curs(t, Math.round(100 * (1 + (St().poids()[n] || 0))), 100, v => { i.value = v / 100 - 1; i.oninput(); }, n === 'zone yeux' ? 50 : 0, 150, 5, '%'); }).join('')
     + bouton('Tout remettre à 100 %', () => { for (const [n] of L) { const i = glissiere(n); i.value = 0; i.oninput(); } panneau(); }) + '<p class="s">100 % : correction calculée. 0 % : retirée (les yeux s’arrêtent à 50 %, sinon la paupière se décolle). Double-clic sur un curseur : retour à 100 %.</p>';
 }
-const NS = { calculee: 'Notre forme', brute: 'GNM sans correction', sapiens: 'Sapiens2', p3d: 'Pixel3DMM' };
 const pose1 = (n, v) => { const i = glissiere(n); if (i) { i.value = v; i.oninput(); } }, sourceDe = (z, n) => { const p = St().poids(); return p[`mix sapiens ${z}`] > 0 ? 'sapiens' : p[`mix p3d ${z}`] > 0 ? 'p3d' : n !== 'zone yeux' && p[n] === -1 ? 'brute' : 'calculee'; };
 function source(z, n, s, dose = 1) { pousse(); muet = true; try { source1(z, n, s, dose); } finally { muet = false; } }
 function source1(z, n, s, dose) { pose1('correction Sapiens2', 0); for (const k of ['sapiens', 'p3d']) pose1(`mix ${k} ${z}`, k === s ? dose : 0); if (s === 'brute') pose1(n, -1); else if ((St().poids()[n] || 0) === -1 || s !== 'calculee') pose1(n, 0); }
@@ -389,7 +427,6 @@ async function vignettes() {               // dessinees une a une, apres le pann
 const formePure = s => { const p = {}; for (const m of St().expr().morphs) if (m.groupe === 'forme') { const w = s === 'brute' && m.nom.startsWith('zone ') ? (m.nom === 'zone yeux' ? -.5 : -1) : m.nom.startsWith(`mix ${s} `) ? 1 : 0; if (w) p[m.nom] = w; } return p; };
 const jauge = (l, v, d, f, g, mi, ma, pas, u) => ctl(`<div class="cu"><label for="#ID">${l}</label><output>${v}${u}</output><input type="range" id="#ID" min="${mi}" max="${ma}" step="${pas}" value="${v}" title="Double-clic : valeur de départ"></div>`, e => { e.oninput = () => { pousse(g); e.previousElementSibling.value = e.value + u; muet = true; try { f(+e.value); } finally { muet = false; } }; e.ondblclick = () => { e.value = d; e.oninput(); }; });
 const niveaux = () => '<div class="seg niv">' + bouton('Expert : ' + (niv === 'expert' ? 'activé' : 'désactivé'), () => { niv = niv === 'expert' ? 'zone' : 'expert'; localStorage.setItem('atelier-niveau', niv); if (niv !== 'expert' && aff.aspect === 'aretes') aff.aspect = 'pbr'; panneau(); scene(); }, niv === 'expert' ? 'on' : '') + '</div>';
-const pretes = () => ph.filter(p => p.role.startsWith('Tête')).length;
 function visageZone() {
   const [z, t, n] = ZM.find(x => x[0] === zone), S = sourcesDe(z, n), s = sourceDe(z, n), p = St().poids(), [a, c] = etatZone(z, n), cs = conseil(z), b = jugement()?.zones[z], k = `mix ${s} ${z}`, x = niv === 'expert';
   return `<div class="ti"><h1>${t}</h1><span class="et ${c}">${a}</span></div><p class="s">Touche une autre zone sur la tête, ou choisis-la ici.</p>` + (x ? '' : bouton(enAuto ? 'Je compare aux photos…' : 'Améliorer automatiquement<small>environ 20 s</small>', reglerAuto, 'p', enAuto || !libre || !tache.fini) + (Object.values(jugement()?.zones || {}).some(o => /une seule photo/.test(o.raison)) ? '<p class="s">Une seule photo est assez de face pour juger. Ajoute une deuxième vue presque de face.</p>' : '')) + `<div class="pu">` + ZM.map(([z2, t2, n2]) => bouton(t2, () => { zone = z2; panneau(); scene(); }, (z2 === z ? 'on' : '') + (sourceDe(z2, n2) !== 'calculee' || (p[n2] || 0) ? ' mo' : ''))).join('') + '</div>'
@@ -417,6 +454,39 @@ function juger() {
     + (juge ? `<table class="s"><tr><th>Zone</th><th>Écart</th><th>Accord</th><th>Corrigeable</th></tr>${Z}</table><p class="s">Écart en part de l’écart entre les yeux ; + = plus bas sur la photo que sur la 3D.</p>` + I + Rl + '<p class="s">Relief : écart à Sapiens2 après alignement ; indique où regarder, ne mesure pas.</p>'
       + curs('Menton (mm)', m, juge.menton_applique_mm ?? 0, v => { clearTimeout(juge.t); juge.t = setTimeout(essaie(async () => { avis('Menton : ' + v + ' mm…'); const r = await poste('/api/menton/' + url(qui), { mm: +v }); avis(r.texte); juge.menton_applique_mm = +v; await choisir(qui); }), 700); }, -6, 6, .25, ' mm')
       + '<p class="s">Valeur de départ : celle que le juge a validée (photo cachée). La texture suit au prochain calcul.</p>' : '');
+}
+// banc : chaque sortie 3D rendue sous la caméra d'une photo témoin, puis notée contre elle
+let serie = false, ordreAveugle = '', devoile = null;      // devoile : notes montrées sans avoir classé
+const aLancer = () => (per?.moteurs_externes || []).filter(m => ['visage', 'splats'].includes(m.categorie) && !m.manque.length && !m.fait);
+function tableBanc() {
+  const b = per?.banc; if (!b) return '';
+  if (b.aveugle && Object.keys(b.aveugle).length > 1 && !b.classement && devoile !== b.dossier) return aveugle(b);
+  const u = `/tetes/${url(qui)}/banc/${url(b.dossier)}/planche.jpg`, v = x => x ?? '–', l = r => ['nez', 'bouche', 'visage'].map(k => r.largeurs?.[k] === undefined ? '–' : Math.round((r.largeurs[k] - 1) * 100)).join(' / ');
+  const extra = [['identite', 'Identité'], ['face_alignment_pct', '2e juge']].filter(([k]) => b.resultats.some(r => r[k] !== undefined));   // colonnes vides masquées : le panneau est étroit
+  const L = b.resultats.map(r => r.echec ? `<tr><td>${E(r.nom)}</td><td colspan="${3 + extra.length}">${E(r.echec)}</td></tr>`
+    : `<tr><td>${E(r.nom)}${r.couleur ? '' : ' (forme seule)'}</td><td>${r.global_pct} %</td><td>${l(r)}</td><td>${v(r.structure)}</td>${extra.map(([k]) => `<td>${v(r[k])}</td>`).join('')}</tr>`).join('');
+  const mien = b.classement ? '<p class="s">Votre classement à l’aveugle : <b>' + b.classement.map(E).join('</b> › <b>') + '</b></p>' : '';
+  return mien + `<p class="s">Témoin : ${E(b.temoin)} · rendu ${E(b.rendu)}</p><table class="s" style="width:100%"><tr><th>Sortie</th><th>Écart</th><th>Largeurs</th><th>Structure</th>${extra.map(([, t]) => `<th>${t}</th>`).join('')}</tr>${L}</table>`
+    + '<p class="s">Écart et 2e juge : en part de l’écart entre les yeux, plus petit = mieux. Largeurs nez / bouche / visage : en % de plus ou de moins que la photo, 0 = identique. Structure et identité : plus grand = mieux.<br>L’écart élimine les échecs francs ; sous un point, il ne départage rien : regarder la planche.</p>'
+    + bouton('Voir la planche', () => { carte = { url: u + '?' + Date.now(), nom: 'Banc : témoin puis les sorties, de la meilleure à la moins bonne' }; aff.mode = 'duo'; scene(); });
+}
+// d'abord l'œil, sans noms ni notes : la planche mélangée, puis l'ordre donné par l'utilisateur
+function aveugle(b) {
+  const u = `/tetes/${url(qui)}/banc/${url(b.dossier)}/aveugle.jpg`, L = Object.keys(b.aveugle);
+  return `<p class="s">Témoin : ${E(b.temoin)}. Classez les rendus ${L.join(', ')} du plus ressemblant au moins ressemblant, avant de voir les noms et les notes.</p>`
+    + bouton('Voir la planche à l’aveugle', () => { carte = { url: u + '?' + Date.now(), nom: 'Banc à l’aveugle : témoin puis les rendus mélangés' }; aff.mode = 'duo'; scene(); })
+    + ctl(`<div class="o"><label for="#ID">Mon ordre</label><input type="text" id="#ID" value="${E(ordreAveugle)}" placeholder="${L.join(' ')}"></div>`, e => e.oninput = () => ordreAveugle = e.value)
+    + bouton('Valider mon classement', essaie(async () => { per.banc = await poste('/api/banc_classement/' + url(qui), { ordre: ordreAveugle.toUpperCase().match(/[A-Z]/g) || [] }); ordreAveugle = ''; panneau(); }))
+    + bouton('Voir les notes sans classer', () => { devoile = b.dossier; panneau(); });
+}
+function banc_() {
+  const L = ph.filter(p => p.role === 'Contrôle');
+  if (!L.length) return '<p class="s">Marque une photo « Contrôle » à l’étape Photos (jamais utilisée pour construire la tête) : chaque sortie y sera comparée.</p>' + tableBanc();
+  if (externe && !externe.fini && externe.moteur === 'banc') return `<p class="s">${E(externe.nom)} : banc en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}</p>`;
+  const n = aLancer();
+  return (n.length ? caseA(`Lancer d’abord ${n.map(m => m.nom).join(', ')}`, serie, v => { serie = v; }) : '')
+    + L.map(p => bouton('Banc : comparer les sorties à ' + E(p.nom), essaie(async () => {
+      await poste('/api/banc/' + url(qui), { photo: p.chemin, lancer: serie ? n.map(m => m.cle) : [] }); avis('Banc lancé.'); await suisExterne(); }), 'w', !tache.fini || (externe && !externe.fini))).join('') + tableBanc();
 }
 function verifier() {
   const L = ph.filter(p => p.role === 'Contrôle');
@@ -460,7 +530,6 @@ function outils() {
 let minCalq, calqSale = false; const NOMS_T = () => Object.fromEntries([['albedo', 'Notre albédo'], ['photo', 'Photo principale'], ...(St().donnees().maps.choix || []).map(c => [c.cle, c.nom])]);
 async function ecritCalques() { clearTimeout(minCalq); calqSale = false; await poste('/api/calques/' + url(qui), St().calques.exporte()); if (q('ec')) q('ec').textContent = 'Mélange enregistré.'; }
 function gardeCalques() { calqSale = true; clearTimeout(minCalq); if (q('ec')) q('ec').textContent = 'Enregistrement…'; const n = qui; minCalq = setTimeout(essaie(async () => { if (qui === n && libre && St().calques.ouvert()) await ecritCalques(); }), 1500); }
-const ajouteCalque = async (v = 'photo') => { const s = await St().texDe(v, await assure(v)); if (!s) throw Error('Cette texture n’existe pas pour cette tête.'); St().calques.ajouter(s, { mode: v === 'photo' ? 'detail' : 'normal' }); gardeCalques(); };
 function peintre() {                     // panneau du mode peinture
   const C = St().calques, L = C.liste(), a = C.actif(), T_ = NOMS_T(), P = C.pinceau, c = L[a], fait = f => (...x) => { f(...x); gardeCalques(); }, re = f => fait((...x) => { f(...x); setTimeout(panneau); }), prep = f => () => { if (preTrait()) { muet = false; f(); gardeCalques(); setTimeout(panneau); } };
   return '<h1>Peindre la peau</h1><p class="s">Passe le pinceau sur la tête : la texture choisie apparaît dessous.</p><h2>Texture à peindre</h2><div class="pu">' + Object.keys(T_).map(k => bouton(E(PN[k]?.[0] || T_[k]), () => aPeindre(k), k === peinture ? 'on' : '', enTexture)).join('') + '</div><h2>Remplir une zone d’un coup</h2><div class="pu">' + (St().expr()?.zones ? ZM.map(([z, t]) => bouton(t, prep(() => C.zone(z)), c?.src === peinture && C.aZone(z) ? 'on' : '')).join('') : '') + '</div>' + jauge('Fondu des zones', P.fondu, 12, fait(v => C.fondu(v)), 'fonduC', 0, 40, 1, ' mm')
@@ -563,7 +632,7 @@ function panneau() {
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. Compte 10 à 20 minutes, cheveux compris.</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / JALONS.length)}%"></div></div><ol>${JALONS.map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : ''); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : ''); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }
