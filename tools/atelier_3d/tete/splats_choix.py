@@ -22,8 +22,23 @@ from generations import empreinte
 
 
 def manifeste(D, m, o, sources, dependances):
+    # Les groupes sont déclarés par le worker, jamais déduits du seul suffixe.
+    groupes = {
+        'sharp': [('corrige', 'gs_statique', ['tete_sharp.ply']),
+                  ('reference', 'gs_statique', ['tete_sharp_brut.ply'])],
+        'sapiens': [('surface', 'gs_statique', ['tete_sapiens.ply', 'tete_sapiens_classe.npy']),
+                    ('complement', 'gs_complement', ['comble_flame.ply'])],
+        'hybride': [('fusion', 'gs_statique', ['tete_hybride.ply', 'tete_hybride_source.npy']),
+                    ('reference', 'gs_statique', ['tete_hybride_brut.ply'])],
+    }
+    ressources = [{'id': identifiant, 'type': type_, 'artefacts': fichiers,
+                   'repere': 'camera_principale_opencv', 'unite': 'm',
+                   'temporalite': 'statique'}
+                  for identifiant, type_, fichiers in groupes.get(m, [])
+                  if all((D / n).is_file() for n in fichiers)]
     return registre_generations.manifeste(D, m, o, sources, dependances,
-                                          repere='camera_principale_opencv', unite='m')
+                                          repere='camera_principale_opencv', unite='m',
+                                          ressources=ressources)
 
 
 def verifier_generation(R, m, identifiant):
@@ -47,7 +62,8 @@ def generations(R, m):
                        for n in j.get('sorties', []) if isinstance(n, str) and Path(n).name == n and (p.parent / n).is_file()]
             if not any(s['nom'] == METHODES[m][1][0] + '.ply' for s in sorties): continue
             L.append({'id': p.parent.name, 'date': j.get('date', p.stat().st_mtime),
-                      'valeurs': j.get('valeurs', {}), 'sorties': sorties})
+                      'valeurs': j.get('valeurs', {}), 'sorties': sorties,
+                      'ressources': j.get('ressources', [])})
         except (OSError, ValueError, TypeError): continue
     return sorted(L, key=lambda x: (x['date'], x['id']), reverse=True)
 
