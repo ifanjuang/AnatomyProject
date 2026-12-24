@@ -111,7 +111,7 @@ function mesPresets(m, choisi) {
     const ancien = m.presets.find(p => p.nom === nom);
     if (ancien && !ancien.perso) throw Error('Preset fourni protégé.');
     if (ancien && !await demande('Remplacer le preset « ' + nom + ' » ?', 'Remplacer', 'Annuler')) return;
-    await poste('/api/moteur_preset', { methode: m.cle, nom, valeurs: { ...m.valeurs } });
+    await poste('/api/moteur_preset', { methode: m.cle, nom, valeurs: { ...m.valeurs }, confirme: !!ancien });
     await relitMoteurs(); avis('Preset enregistré.');
   };
   return ctl(`<div class="o"><label for="#ID">Mon preset</label><input type="text" id="#ID" value="${E(nomsPreset[m.cle] || '')}" placeholder="nom"></div>`, e => e.oninput = () => nomsPreset[m.cle] = e.value)
@@ -120,7 +120,7 @@ function mesPresets(m, choisi) {
       + bouton('Remplacer', essaie(() => sauver(p.nom)), 'w')
       + bouton('Supprimer', essaie(async () => {
         if (!await demande('Supprimer le preset « ' + p.nom + ' » ?', 'Supprimer', 'Annuler')) return;
-        await poste('/api/moteur_preset', { methode: m.cle, nom: p.nom, valeurs: null }); await relitMoteurs(); avis('Preset supprimé.');
+        await poste('/api/moteur_preset', { methode: m.cle, nom: p.nom, valeurs: null, confirme: true }); await relitMoteurs(); avis('Preset supprimé.');
       }), 'w') + '</div>').join('') : '');
 }
 function installation(m) {
