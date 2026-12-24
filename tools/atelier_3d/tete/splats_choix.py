@@ -2,7 +2,7 @@
 usage : splats_choix.py <dossier tete> <methode> [options json]   ecrit splats/<fichier>.ply et garde les options dans splats/choix.json
 Rien d'autre n'est recalcule : la forme, les textures et les autres methodes ne bougent pas."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import sys, json, subprocess, os, time
+import sys, json, subprocess, os, time, uuid, shutil
 from pathlib import Path
 sys.path.append(str(Path(__file__).parent)); import moteurs
 T = Path(__file__).parent; W = sys.executable
@@ -59,6 +59,10 @@ if __name__ == '__main__':
         if not comble: (SP / 'comble_flame.ply').unlink(missing_ok=True)
         lance(T / 'sapiens_splats.py', SP / 'travail_sapiens.json')
 
+    actif = SP
+    if m == 'hybride':
+        SP = actif / 'generations' / 'hybride' / uuid.uuid4().hex
+        SP.mkdir(parents=True)
     faits = {m: o}
     if m == 'avatar':
         if o['detail']: lance(T / 'avatar_photo.py', R, o['resolution'], f"pas={o['pas']}", *([] if o['agrandir'] else ['sans-agrandir']))
@@ -67,14 +71,18 @@ if __name__ == '__main__':
     elif m == 'sapiens': sapiens(o['force_calage'] if o['caler'] else 0., o['combler'], o['pas'], o)
     elif m == 'match': lance(T / 'splats_match.py', R, *(['miroir'] if o['miroir'] else []))
     else:
-        sharp(.7); sapiens(.7, True); peau = 'maillage' if o['maillage'] else 'sapiens'; faits |= {'sharp': moteurs.valeurs('sharp'), 'sapiens': moteurs.valeurs('sapiens')}
+        sharp(.7); sapiens(.7, True); peau = 'maillage' if o['maillage'] else 'sapiens'
         if o['maillage']: lance(T / 'surfels_maillage.py', SP, json.dumps({'points': o['points'], 'dense': o['dense'], 'yeux_maillage': False, 'coque_mm': o['coque_mm']}))
         lance(T / 'splats_hybride.py', SP, 'sharp' if o['cheveux_sharp'] else 'sapiens', peau)
         if o['couleur'] and o['iterations_couleur'] and len(fo['vues']) > 1:
             b = SP / 'tete_hybride_brut.ply'; b.unlink(missing_ok=True); (SP / 'tete_hybride.ply').rename(b)
             try: lance(T / 'optim_splats.py', R, b, SP / 'tete_hybride.ply', json.dumps({'iters': o['iterations_couleur'], 'deplacement': False, 'tailles': False, 'lr_couleur': o['lr_couleur'], 'poids_maitre': 5, 'photos': {v: p.as_posix() for v, p in ph.items() if p}}))
             finally:
-                if (SP / 'tete_hybride.ply').exists(): b.unlink()
+                if (SP / 'tete_hybride.ply').exists(): pass
                 else: b.rename(SP / 'tete_hybride.ply')
-        (SP / 'tete_maillage.ply').unlink(missing_ok=True)
+        (SP / 'generation.json').write_text(json.dumps({'moteur': m, 'valeurs': o, 'dependances': {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}}, 'source': raw.as_posix(), 'sorties': sorted(p.name for p in SP.iterdir() if p.is_file())}, indent=1), encoding='utf-8')
+        for nom in ('tete_hybride.ply', 'tete_hybride_source.npy'):
+            tmp = actif / (nom + '.tmp-' + uuid.uuid4().hex)
+            shutil.copy2(SP / nom, tmp); os.replace(tmp, actif / nom)
+        SP = actif
     j = SP / 'choix.json'; g = json.loads(j.read_text(encoding='utf-8')) if j.exists() else {}; j.write_text(json.dumps({**g, **faits}, indent=1), encoding='utf-8'); print(f'OK splats {METHODES[m][0]} en {time.time() - t0:.0f} s')
