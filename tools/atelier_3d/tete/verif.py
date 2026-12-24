@@ -39,7 +39,7 @@ def combinaisons(m, v):
     if m == 'cap4d' and not v['export_ply']: A.append('Sans export PLY, la sortie ne pourra pas être comparée au banc.')
     if m == 'sipp' and urlparse(v['url']).hostname not in ('127.0.0.1', 'localhost', '::1'): E.append('SIPP : seule une adresse de ce poste est acceptée (les photos ne doivent pas sortir).')
     if m == 'orbite' and urlparse(v['comfy']).hostname not in ('127.0.0.1', 'localhost', '::1'): A.append('ComfyUI n’est pas sur ce poste : la photo de la personne sera envoyée à cette machine.')
-    if m in ('gtavatar', 'persona', 'disco4d', 'haha') and sys.platform == 'win32': A.append(f'{moteurs.MOTEURS[m]["nom"]} : essayé par ses auteurs sous Linux seulement ; sous Windows, prévoir un échec ou WSL2.')
+    if m in ('gtavatar', 'persona', 'disco4d') and sys.platform == 'win32': A.append(f'{moteurs.MOTEURS[m]["nom"]} : essayé par ses auteurs sous Linux seulement ; sous Windows, prévoir un échec ou WSL2.')
     if m in ('persona', 'disco4d'): A.append('La photo est copiée dans le dossier du moteur et y reste : la supprimer après l’essai.')
     return E, A
 

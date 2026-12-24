@@ -191,7 +191,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'haha', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
@@ -334,3 +334,10 @@ def test_gtavatar_persona_disco4d(tmp_path, monkeypatch):
     (tmp_path / 'src').mkdir(); (tmp_path / 'src/a.txt').write_text('x'); (tmp_path / 'f.png').write_bytes(b'y')
     subprocess.run([sys.executable, '-c', moteurs.COPIE, str(tmp_path / 'src'), str(tmp_path / 'dst/d'), str(tmp_path / 'f.png'), str(tmp_path / 'n/f.png')], check=True)
     assert (tmp_path / 'dst/d/a.txt').read_text() == 'x' and (tmp_path / 'n/f.png').read_bytes() == b'y'
+
+
+def test_spark(tmp_path):
+    C = lambda v: moteurs.commandes('spark', moteurs.valeurs('spark', v), tmp_path / 'e', tmp_path / 's', tmp_path)
+    with pytest.raises(ValueError): C({})
+    _, argv, dossier, _ = C({'donnees': str(tmp_path), 'sequences': '1  3', 'iterations': 600})[0]
+    assert dossier.name == 'MultiFLARE' and argv[argv.index('--train_dir') + 1:argv.index('--output_dir')] == ['1', '3'] and argv[-1] == '600'

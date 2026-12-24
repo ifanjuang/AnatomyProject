@@ -132,9 +132,8 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | PERSONA | [mks0601/PERSONA_RELEASE](https://github.com/mks0601/PERSONA_RELEASE) | non indiquée | `TETE_PERSONA`, `_PYTHON` |
 | Disco4D | [disco-4d/Disco4D](https://github.com/disco-4d/Disco4D) | S-Lab License annoncée, fichier non trouvé | `TETE_DISCO4D`, `_PYTHON` |
 | SPARK | [KelianB/SPARK](https://github.com/KelianB/SPARK) | CC BY-NC-SA ; parties MPI non commerciales | `TETE_SPARK`, `_PYTHON` |
-| HAHA | [david-svitov/HAHA](https://github.com/david-svitov/HAHA) | BSD-3-Clause ; SMPL-X à part | `TETE_HAHA`, `_PYTHON` |
 
-**Candidats non intégrés** (lecture du 24 décembre 2026) : Avat3r et FlexAvatar++ (pas de code trouvé), AniGS (code non publié), LayGA et LoGAvatar (dépôt non trouvé), TaoAvatar (page de projet seulement), HumanSplat (aucun script trouvé qui charge des poids et produise des gaussiennes depuis une photo), PhysHead (captures multivues Ava-256). Les pages `github.io` et l’université de Tianjin n’étaient pas joignables depuis la session : « non trouvé » ne veut pas dire « n’existe pas ».
+**Candidats non intégrés** (lecture du 24 décembre 2026) : Avat3r et FlexAvatar++ (pas de code trouvé), AniGS (code non publié), LayGA et LoGAvatar (dépôt non trouvé), TaoAvatar (page de projet seulement), HumanSplat (aucun script trouvé qui charge des poids et produise des gaussiennes depuis une photo), HAHA (aucun moyen documenté d’y faire entrer nos vidéos), PhysHead (captures multivues Ava-256). Les pages `github.io` et l’université de Tianjin n’étaient pas joignables depuis la session : « non trouvé » ne veut pas dire « n’existe pas ».
 
 Écartés après lecture : [IDOL](https://github.com/yiyuzhuang/IDOL) (entrées écrites en dur dans `run_demo.py`, poses SMPL-X exigées), [DiGS-Avatar](https://github.com/KLMAV-CUC/DiGS-Avatar) (ne lit que des lots prétraités), Fast SAM 3D Body et Human3R (orientés vitesse ou scène), 3DRealHead (lien du modèle en « TODO »), LHM (remplacé par LHM++).
 
@@ -500,6 +499,19 @@ Enchaînement de `run_img_synthesis.sh`, avec nos noms de dossier ; les vues de 
 | Détourer et recentrer la photo (`detourer`) | oui | oui / non |
 
 Presets : **Défaut**.
+
+### SPARK (MultiFLARE)
+
+Depuis `MultiFLARE/` ; FLAME 2020 et texture BFM convertie à installer selon le dépôt. Sorties : `atelier/meshes/mesh_latest.obj`, `atelier/network_weights/`. L’adaptation du suivi temps réel (seconde étape) n’est pas lancée. La priorité de la ligne de commande sur le fichier de configuration est celle de configargparse, non vérifiée ici.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier des vidéos prétraitées (`donnees`) | vide | chemin |
+| Sous-dossiers d’entraînement (`sequences`) | 1 2 3 4 | texte libre |
+| Itérations (`iterations`) | 3000 | 100 à 20000 |
+| Configuration de base (`config`) | configs/example.txt | chemin |
+
+Presets : **Défaut**, **Aperçu** (`iterations`=600).
 
 ## 4. Réglages dans l’atelier
 

@@ -138,10 +138,6 @@ MOTEURS = {
         chemin('donnees', 'Dossier des vidéos prétraitées', '', 'obligatoire'), texte_libre('sequences', 'Sous-dossiers d’entraînement', '1 2 3 4', 'séparés par des espaces'),
         entier('iterations', 'Itérations', 3000, 100, 20000), chemin('config', 'Configuration de base', 'configs/example.txt', 'relative à MultiFLARE/')],
         {'Aperçu': {'iterations': 600}}, externe=True, categorie='visage'),
-    'haha': moteur('HAHA', 'Corps à maillage texturé et gaussiennes animables, depuis une vidéo. Docker conseillé par les auteurs.', 'Séquence prétraitée avec poses SMPL-X (PeopleSnapshot, X-Humans), pas une photo',
-                    'points de contrôle entraînés et images de suivi', 'non mesurée', [
-        chemin('config', 'Configuration de la séquence (.yaml)', '', 'obligatoire ; modèles dans configs/ du dépôt'), chemin('donnees', 'Données d’entraînement', '', 'vide : celles du yaml'),
-        chemin('donnees_test', 'Données de test', '', 'vide : celles du yaml'), chemin('smplx', 'Modèles SMPL-X', '', 'vide : celui du yaml')], externe=True, categorie='corps'),
     'orbite': moteur('Orbite H3 ControlNet', 'Vues inventées autour de la personne, guidées par le maillage de l’atelier.', 'Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré', 'images, vidéo, scène COLMAP avec provenance', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('angle', 'Angle (± degrés, ou 360)', ('15', '30', '45', '60', '75', '90', '360'), '30'),
         chemin('comfy_dir', 'Dossier de ComfyUI', '', 'obligatoire'), texte_libre('comfy', 'Adresse de ComfyUI', 'http://127.0.0.1:8188'),
@@ -364,12 +360,6 @@ def commandes(m, v, entrees, sortie, tete=None):
         mf = d / 'MultiFLARE'
         return [('avatar', [P, 'train.py', '--config', Path(v['config']).as_posix(), '--input_dir', Path(v['donnees']).as_posix(), '--train_dir', *v['sequences'].split(),
                             '--output_dir', S, '--run_name', 'atelier', '--iterations', str(v['iterations']), '--save_frequency', str(v['iterations'])], mf, {})]
-    if m == 'haha':
-        if not v['config']: raise ValueError('HAHA : indiquer la configuration .yaml de la séquence')
-        o = [f'--base={Path(v["config"]).as_posix()}', f'logdir={S}/logs']
-        for cle, noms in (('donnees', ('train_dataloader.params.data_root',)), ('donnees_test', ('val_dataloader.params.data_root', 'test_dataloader.params.data_root')), ('smplx', ('runner.params.smplx_path',))):
-            if v[cle]: o += [f'{n}={Path(v[cle]).as_posix()}' for n in noms]
-        return [('entrainement', [P, 'main.py', *o], d, {})]
     if m == 'vggtface':
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'vggtface_infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m == 'lam':
@@ -469,7 +459,6 @@ def capacites(m):
         'persona': ['modele_avatar', 'images_animees', 'nuage_points'],
         'disco4d': ['gs_corps', 'maillage'],
         'spark': ['modele_avatar', 'maillage', 'cartes_uv'],
-        'haha': ['modele_avatar', 'images'],
         'orbite': ['images_generees', 'video', 'scene_colmap'],
         'artifixer': ['images_corrigees'],
         'multivues': ['gs_statique', 'scene_colmap'],
