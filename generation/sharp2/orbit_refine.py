@@ -1,6 +1,6 @@
 """Rendu d'orbite d'un splat, puis réoptimisation pondérée après réparation de la vidéo.
 
-usage : orbit_refine.py rendu PLY SORTIE --focale PX --taille LxH [--angle 30] [--images 81] [--largeur 960]
+usage : orbit_refine.py rendu PLY SORTIE --focale PX --taille LxH [--angle 30] [--images 73] [--largeur 960]
         orbit_refine.py optimiser PLY ORBITE SORTIE --reparees DOSSIER --photo IMAGE
                         [--temoin IMAGE CAMERA.json] [--part-photos 0.5] [--pas 600] [--couleurs-seules]
 
@@ -114,7 +114,7 @@ def new_folder(path):
     return path
 
 
-def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=81, width=960,
+def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=73, width=960,
                  mask=None, backend=None, device="cuda"):
     import torch
     from perspective_audit import camera
@@ -283,7 +283,7 @@ def main(argv=None, **injected):
     r.add_argument("--taille", required=True, help="taille de la photo source, LxH")
     r.add_argument("--angle", type=float, default=30.0)
     r.add_argument("--hauteur", type=float, default=0.0, help="angle vertical")
-    r.add_argument("--images", type=int, default=81)
+    r.add_argument("--images", type=int, default=73, help="73 convient à MiniMax H3, LTX et Wan")
     r.add_argument("--largeur", type=int, default=960)
     r.add_argument("--masque", help="masque de la photo source (mask.png de subject_mask.py) : retire le décor")
     o = sub.add_parser("optimiser")
