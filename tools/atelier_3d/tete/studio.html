@@ -173,7 +173,7 @@ function eclairage() {
   const splats = Object.values(couches).some(m => m.visible && m instanceof SplatMesh), P = PRESETS[ecl.preset] || PRESETS.studio;
   const on = !!P.cle && $('rendu').value === 'pbr' && !splats && !vueActive && peau !== 'photo' && !contre.actif;
   const k = [on, ecl.preset, ecl.angle, ecl.force, ecl.expo, contre.actif, Object.keys(couches).length, $('rendu').value].join(); if (k === ecl.cle) return; ecl.cle = k;
-  renderer.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = ecl.expo;
+  sssSuit.value = on ? 1 : 0; renderer.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = ecl.expo;
   scene.environment = on ? piece : null; scene.environmentIntensity = on ? P.env : 1;
   appoints.forEach((l, i) => { const f = on && P.feux[i]; l.visible = !!f; if (f) { l.color.set(f[0]); l.intensity = f[1]; l.position.set(...direction((ecl.angle ?? P.az) + f[2], f[3])); } });
   if (contre.actif) return;                        // le contre-jour regle lui-meme ses lumieres et ses ombres
@@ -331,7 +331,7 @@ async function charger(nom) {
         else if (c.bouche) { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = o.material; m0.transparent = false; m0.depthWrite = true; m0.normalMap = null; m0.emissiveMap = m0.map; m0.emissive = new THREE.Color(1, 0.96, 0.88); m0.emissiveIntensity = 0.3; const base = { map: m0.map, side: m0.side }; o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: m0 }; eclairePhoto(m0, true); }); montreBouche(); rendu(); }
         else if (c.meches) { let l; g.scene.traverse(o => { if (o.isLineSegments || o.isLine) l = o; }); if (l) { const o = cheveuxGPU(l, c); l.parent.add(o); l.removeFromParent(); l.geometry.dispose(); } }
         else if (c.corps) { g.scene.traverse(o => { if (!o.isMesh) return; const m0 = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(m0, o.material); m0.defines = { STANDARD: '', PHYSICAL: '' }; m0.ior = 1.4; o.material = m0; if (c.specular) texAlpha(c.specular).then(t => { if (!t) return; m0.specularIntensityMap = t; m0.specularIntensity = 1; m0.needsUpdate = true; }); m0.onBeforeCompile = sh => { sh.uniforms.sssForce = sssCorps;      // meme diffusion que la tete, sur la peau seulement (la sous-couche est grise)
-            sh.fragmentShader = 'uniform float sssForce;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.32, 0.18) * 0.61 * sssForce * smoothstep(0.1, 0.3, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.001));'); }; eclairePhoto(m0);
+            sh.uniforms.sssSuit = sssSuit; sh.fragmentShader = 'uniform float sssForce, sssSuit;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', SSS_GLSL('0.61 * sssForce * smoothstep(0.1, 0.3, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.001))')); }; eclairePhoto(m0);
           const base = { map: m0.map, side: m0.side, alphaTest: m0.alphaTest };
           o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: new THREE.MeshStandardMaterial({ color: 0xb8b0a8, roughness: 0.75, side: m0.side, alphaTest: m0.alphaTest, alphaMap: null }) }; if (c.url.includes('/corps/corps.glb')) for (const k of ['pbr', 'simple', 'unlit', 'unlit_albedo']) teint.teinte(o.userData.modes[k], false, k === 'pbr' && !!c.specular); }); rendu(); }
         else if (c.coche) { g.scene.traverse(o => { if (o.isMesh) { o.renderOrder = c.nom.startsWith('coin') ? 0.4 : c.nom.startsWith('bord') ? 1 : 3; const m0 = o.material; m0.depthWrite = false; const base = { map: m0.map, side: m0.side, transparent: true, depthWrite: false };
@@ -397,8 +397,8 @@ async function preparer(sc, maps) {
     const u = { peauPhoto: { value: 0 }, sssMap: { value: sss }, sssForce: { value: sss ? 0.45 : 0 } }; pbr.userData.sss = u; pbr.defines = { USE_UV: '' };
     pbr.onBeforeCompile = sh => {                // SSS approche : lumiere rouge diffuse qui adoucit les ombres, ponderee par la map SSS (canal rouge)
       Object.assign(sh.uniforms, u);
-      sh.fragmentShader = 'uniform sampler2D sssMap; uniform float sssForce, peauPhoto;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', 'if (peauPhoto > 0.5) gl_FragColor.rgb = diffuseColor.rgb;\n#include <tonemapping_fragment>').replace('#include <lights_fragment_end>',
-        '#include <lights_fragment_end>\n if (sssForce > 0.0) { float sT = texture2D(sssMap, vUv).r; reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.32, 0.18) * sT * sssForce; }');
+      sh.uniforms.sssSuit = sssSuit; sh.fragmentShader = 'uniform sampler2D sssMap; uniform float sssForce, peauPhoto, sssSuit;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', 'if (peauPhoto > 0.5) gl_FragColor.rgb = diffuseColor.rgb;\n#include <tonemapping_fragment>').replace('#include <lights_fragment_end>',
+        SSS_GLSL('sssForce > 0.0 ? texture2D(sssMap, vUv).r * sssForce : 0.0'));
     };
     eclairePhoto(pbr);
     o.userData.modes = {
@@ -415,6 +415,16 @@ async function preparer(sc, maps) {
   appliqueMaps();
 }
 const sssCorps = { value: 0 };
+// Diffusion sous la peau, en approche. Avec un prereglage de lumiere, le rouge suit chaque lumiere et deborde un peu du cote a l'ombre ;
+// en « Actuel » (et contre-jour, texture, splats), l'ancien ajout constant est garde.
+const sssSuit = { value: 0 };
+const SSS_GLSL = (k) => `#include <lights_fragment_end>
+ { float sK = ${k}; vec3 sR = diffuseColor.rgb * vec3(1.0, 0.32, 0.18) * sK;
+  if (sssSuit < 0.5) reflectedLight.indirectDiffuse += sR;
+  #if NUM_DIR_LIGHTS > 0
+  else for (int i = 0; i < NUM_DIR_LIGHTS; i++) { float d = dot(geometryNormal, directionalLights[i].direction); reflectedLight.directDiffuse += sR * directionalLights[i].color * max(0.0, clamp((d + 0.5) / 1.5, 0.0, 1.0) - max(0.0, d)) * 1.6 * RECIPROCAL_PI; }
+  #endif
+ }`;
 // Oeil en deux couches : l'iris est un disque en retrait, vu a travers le dome de la cornee (refraction 1,336). Il glisse quand on tourne, ses fibres prennent la lumiere,
 // et la lumiere entree d'un cote eclaire surtout l'autre bord. Le blanc et les ombres des paupieres restent ceux de la couche (coin_fond).
 const IRIS_GLSL = `

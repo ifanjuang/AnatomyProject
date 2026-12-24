@@ -20,6 +20,7 @@
   <select id="tete"></select>
   <label>Importer un modèle (.glb, .gltf, .fbx, .obj + textures, sélectionnés ensemble) <input id="fichiers" type="file" multiple></label>
   <label><input id="dx" type="checkbox"> Normal map DirectX (Unreal) : vert inversé</label>
+  <label><input id="couleur" type="checkbox" checked> Modèle importé sans masque : reconnaître la peau à sa couleur</label>
   <p id="cadrage" hidden><button id="entier">Personnage entier</button> <button id="visage">Visage</button></p>
   <label>Éclairage <select id="preset"></select></label>
   <label>Angle <input id="angle" type="range" min="-180" max="180" step="5"></label>
@@ -63,15 +64,16 @@ async function demarrer() {
   const appoints = [0, 1].map(() => new THREE.DirectionalLight(0xffffff, 0)), ciel = new THREE.HemisphereLight(0xffffff, 0x444450, 0.2);
   scene.add(soleil, ciel, ...appoints);
 
-  const U = { diffusion: uniform(1), fin: uniform(1), lobe: uniform(0.35), creux: uniform(0.6), passe: uniform(0), spec: uniform(1) };
+  const U = { diffusion: uniform(1), fin: uniform(1), lobe: uniform(0.35), creux: uniform(0.6), passe: uniform(0), spec: uniform(1), couleur: uniform(1) };
 
   // --- la peau : PBR + lumiere qui deborde du terminateur (rouge) + lumiere qui traverse les zones fines
   function peau(m0, maps) {
     const m = new THREE.MeshPhysicalNodeMaterial({ map: m0.map, normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, roughness: 1, metalness: 0, side: m0.side, ior: 1.4 });
     m.normalScale.copy(m0.normalScale);
-    // sans map SSS sur un modele importe (peau, habits et cheveux dans la meme matiere) : la peau est reconnue a sa couleur chaude
-    const chair = maps.parCouleur ? smoothstep(0.1, 0.3, diffuseColor.r.sub(diffuseColor.b).div(diffuseColor.r.max(0.001))).mul(smoothstep(0.03, 0.12, diffuseColor.r)) : float(1);
-    const carte = (maps.sss ? texture(maps.sss, uv()).r : float(0.6)).mul(chair), fine = float(1).sub(attribute('epaisseur', 'float'));
+    // modele importe (peau, habits et cheveux dans la meme matiere) : un masque fourni (blanc = peau), sinon la couleur chaude, desactivable
+    const teinte = smoothstep(0.1, 0.3, diffuseColor.r.sub(diffuseColor.b).div(diffuseColor.r.max(0.001))).mul(smoothstep(0.01, 0.05, diffuseColor.r));
+    const chair = maps.masque ? texture(maps.sss, uv()).r : maps.parCouleur ? mix(float(1), teinte, U.couleur) : float(1);
+    const carte = (maps.sss && !maps.masque ? texture(maps.sss, uv()).r : float(0.6)).mul(chair), fine = float(1).sub(attribute('epaisseur', 'float'));
     const ao = maps.creux ? mix(float(1), texture(maps.creux, uv()).r, U.creux) : float(1);
     const specMap = maps.specular ? texture(maps.specular, uv()).r : float(0.5);
     m.specularIntensityNode = specMap.mul(ao).mul(U.spec);
@@ -152,6 +154,7 @@ async function demarrer() {
   }
   $('preset').onchange = () => eclairage(true); for (const id of ['angle', 'force', 'expo']) $(id).oninput = () => eclairage(false); eclairage(true);
   for (const id of ['diffusion', 'fin', 'lobe', 'creux']) $(id).oninput = () => U[id].value = +$(id).value;
+  $('couleur').onchange = () => U.couleur.value = $('couleur').checked ? 1 : 0;
 
   // --- la tete
   const tete = new THREE.Group(); tete.rotation.order = 'ZYX'; scene.add(tete);
@@ -167,12 +170,12 @@ async function demarrer() {
     const geo = o.geometry; if (!geo.attributes.normal) geo.computeVertexNormals();
     const index = geo.index ? geo.index.array : Uint32Array.from({ length: geo.attributes.position.count }, (_, i) => i);
     geo.setAttribute('epaisseur', new THREE.BufferAttribute(Float32Array.from(epaisseurs(geo.attributes.position.array, geo.attributes.normal.array, index), v => Math.min(1, v / 0.02)), 1));
-    o.material = peau(o.material, { sss: maps.sss, specular: maps.specular, parCouleur: maps.parCouleur, creux: carteCreux(o.material.normalMap, dx) }); if (dx) o.material.normalScale.y *= -1;
+    o.material = peau(o.material, { sss: maps.sss, specular: maps.specular, parCouleur: maps.parCouleur, masque: maps.masque, creux: carteCreux(o.material.normalMap, dx) }); if (dx) o.material.normalScale.y *= -1;
     o.castShadow = o.receiveShadow = true;
   }
 
   // --- modele importe depuis le disque : rien n'est envoye au serveur. Les textures sont reconnues a leur nom quand le fichier ne les porte pas.
-  const NOMS = { normalMap: /normal|_nrm|_n$/i, roughnessMap: /rough|_r$/i, map: /albedo|base_?color|diffuse|_color|_col$|_d$|_bc$/i, specular: /spec/i, sss: /sss|scatter|subsurf/i };
+  const NOMS = { normalMap: /normal|_nrm|_n$/i, roughnessMap: /rough|_r$/i, map: /albedo|base_?color|diffuse|_color|_col$|_d$|_bc$/i, specular: /spec/i, sss: /sss|scatter|subsurf|skin_?mask|peau_?masque|_mask$/i };
   const PAS_PEAU = /eye|iris|cornea|oeil|hair|lash|brow|teeth|tongue|cloth|shirt/i;
   async function importer(liste) {
     const fichiers = [...liste], modele = fichiers.find(f => /\.(glb|gltf|fbx|obj)$/i.test(f.name));
@@ -211,7 +214,7 @@ async function demarrer() {
         else {
           const base = new THREE.MeshStandardMaterial({ map: lues.map || m0?.map || null, normalMap: lues.normalMap || m0?.normalMap || null, roughnessMap: lues.roughnessMap || m0?.roughnessMap || null, side: m0?.side ?? THREE.FrontSide });
           if (!base.map) base.color.set(0xd9b8a4); if (!lues.normalMap && m0?.normalScale) base.normalScale.copy(m0.normalScale);
-          m.material = base; habille(m, { ...lues, parCouleur: !lues.sss && !!base.map }, $('dx').checked); if (!base.map) m.material.color.set(0xd9b8a4); peaux++;
+          m.material = base; habille(m, { ...lues, masque: !!lues.sss, parCouleur: !lues.sss && !!base.map }, $('dx').checked); if (!base.map) m.material.color.set(0xd9b8a4); peaux++;
         }
         tete.add(m);
       }

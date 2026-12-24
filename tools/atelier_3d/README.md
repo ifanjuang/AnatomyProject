@@ -81,7 +81,7 @@ Réglages dans **Affichage → Lumière**. Ils ne changent que l’aperçu, jama
 - **Vue 3D (WebGL)** : préréglages « Studio », « Fenêtre latérale », « Extérieur » (décor reflété, tone mapping « Neutral », ombres) et « Actuel » (l’éclairage d’avant). Ils sont coupés en « Texture seule », « Forme seule », avec les splats, sur une photo superposée et avec la peau « photo », pour garder les couleurs de comparaison.
 - **Mode WebGPU (peau)** : nouvel onglet, maillage seulement. Ajoute la diffusion selon la lumière et l’épaisseur, un second reflet, l’occlusion des creux lus dans la normal map et une diffusion en espace écran (profil de Burley). Pas de splats, de cheveux, d’iris réfractant, d’expressions ni de teint. Demande Chrome ou Edge avec WebGPU, et `web3d/three/build/three.webgpu.js` et `three.tsl.js` (r180 ou plus).
 
-**Importer un modèle** (mode WebGPU) : `.glb`, `.gltf`, `.fbx` ou `.obj`, sélectionné avec ses textures. Le fichier reste dans le navigateur. Les textures séparées sont reconnues à leur nom (albedo, normal, rough, spec, sss) ; cocher « DirectX » pour une normal map d’Unreal. Les `.uasset` ne sont pas lisibles.
+**Importer un modèle** (mode WebGPU) : `.glb`, `.gltf`, `.fbx` ou `.obj`, sélectionné avec ses textures. Le fichier reste dans le navigateur. Les textures séparées sont reconnues à leur nom (albedo, normal, rough, spec, sss) ; cocher « DirectX » pour une normal map d’Unreal. Un masque de peau (blanc = peau, nom contenant `mask` ou `sss`) remplace la reconnaissance par la couleur, qui peut se tromper (peau très foncée, vêtement beige) et se désactive. Les `.uasset` ne sont pas lisibles.
 
 Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul le bon fonctionnement a été vérifié, sur une tête synthétique.
 
