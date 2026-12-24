@@ -2,8 +2,8 @@
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; _sys.path.pop()
-import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; import generations as registre_generations; _sys.path.pop()
+import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading, uuid
 from pathlib import Path
 
 PHOTOS_EXTERNES = ('principale', 'toutes')
@@ -448,7 +448,9 @@ def recolte(depot, motif, sortie, depuis):
 
 
 def lance(R, m, v, simuler=False):
-    R = Path(R).resolve(); S = R / 'splats/externe' / m; E = S / 'entrees'; t0 = time.time()
+    R = Path(R).resolve(); actif = R / 'splats/externe' / m; t0 = time.time()
+    S = actif if simuler else R / 'splats/generations' / m / uuid.uuid4().hex
+    E = S / 'entrees'
     if not simuler and manque(m): sys.exit(f'{MOTEURS[m]["nom"]} n’est pas installe : ' + ' ; '.join(manque(m)))
     C = commandes(m, v, E, S / 'sortie', R)                                 # verifie les parametres avant d'effacer quoi que ce soit
     photos = photos_de(R, v['photos']) if 'photos' in v else None; shutil.rmtree(S / 'sortie', ignore_errors=True); S.mkdir(parents=True, exist_ok=True)
@@ -463,7 +465,26 @@ def lance(R, m, v, simuler=False):
         if r.returncode: run.update(etat=f'echec a l’etape {n} (code {r.returncode})'); ecrit(); sys.exit(run['etat'])
     if not simuler:
         if m in RECOLTE: recolte(installation(m)[0], RECOLTE[m], S / 'sortie', t0)
+        if not any(p.is_file() for p in (S / 'sortie').rglob('*')):
+            run.update(etat='echec : aucune sortie'); ecrit(); sys.exit(run['etat'])
         run.update(etat='fini', secondes=int(time.time() - t0)); ecrit()
+        registre_generations.manifeste(S, m, v, {}, {'commandes': run['commandes']},
+                                        niveau='sortie_moteur', recursif=True)
+        actif.mkdir(parents=True, exist_ok=True)
+        nouveau = actif / ('sortie.tmp-' + S.name)
+        ancien = actif / ('sortie.bak-' + S.name)
+        shutil.copytree(S / 'sortie', nouveau)
+        try:
+            if (actif / 'sortie').exists(): os.replace(actif / 'sortie', ancien)
+            os.replace(nouveau, actif / 'sortie')
+        except OSError:
+            if ancien.exists() and not (actif / 'sortie').exists():
+                os.replace(ancien, actif / 'sortie')
+            raise
+        shutil.rmtree(ancien, ignore_errors=True)
+        tmp = actif / ('run.tmp-' + S.name)
+        tmp.write_text(json.dumps(run | {'generation': S.name}, indent=1, ensure_ascii=False), encoding='utf-8')
+        os.replace(tmp, actif / 'run.json')
     print(f'MOTEUR_FINI={(S / "sortie").as_posix()}')
     return run
 
