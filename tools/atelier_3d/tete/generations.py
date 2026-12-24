@@ -39,19 +39,35 @@ def decrire_sortie(p):
             'import_v3': 'non_evalue', 'octets': p.stat().st_size}
 
 
-def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, unite=None, parents=()):
+def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, unite=None, parents=(), recursif=False):
     """Manifeste v1 : sorties dérivées, jamais présentées comme natives."""
-    fichiers = sorted(p for p in D.iterdir() if p.is_file() and p.name != 'generation.json')
+    D = Path(D)
+    candidats = D.rglob('*') if recursif else D.iterdir()
+    fichiers = sorted(p for p in candidats if p.is_file() and not p.is_symlink()
+                      and p not in (D / 'generation.json', D / 'generation.json.tmp')
+                      and chemin_sortie_valide(D, p.relative_to(D).as_posix()))
+    nom = lambda p: p.relative_to(D).as_posix()
     j = {'schema': 1, 'id': D.name, 'moteur': m, 'date': time.time(),
          'valeurs': o, 'dependances': dependances, 'parents': list(parents),
          'niveau': niveau, 'repere': repere, 'unite': unite,
-         'sources': sources, 'sorties': [p.name for p in fichiers],
-         'integrite': {p.name: empreinte(p) for p in fichiers},
-         'artefacts': [decrire_sortie(p) for p in fichiers]}
+         'sources': sources, 'sorties': [nom(p) for p in fichiers],
+         'integrite': {nom(p): empreinte(p) for p in fichiers},
+         'artefacts': [decrire_sortie(p) | {'nom': nom(p)} for p in fichiers]}
     tmp = D / 'generation.json.tmp'
     tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False), encoding='utf-8')
     os.replace(tmp, D / 'generation.json')
     return j
+
+
+def chemin_sortie_valide(D, n):
+    """Refuse les chemins absolus, traversées et liens symboliques."""
+    p = Path(n)
+    if not n or p.is_absolute() or p.drive or '\\' in n or ':' in n or '..' in p.parts:
+        return False
+    cible = D / p
+    return (cible.resolve().is_relative_to(D.resolve())
+            and not any((D.joinpath(*p.parts[:i])).is_symlink()
+                        for i in range(1, len(p.parts) + 1)))
 
 
 def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requises=()):
@@ -71,7 +87,7 @@ def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requi
             return False
     sorties = j.get('sorties', [])
     I = j.get('integrite', {})
-    erreurs = [n for n in sorties if not isinstance(n, str) or Path(n).name != n or not conforme(D / n, I.get(n, {}))]
+    erreurs = [n for n in sorties if not isinstance(n, str) or not chemin_sortie_valide(D, n) or not conforme(D / n, I.get(n, {}))]
     for n in sorties_requises:
         if n not in sorties: erreurs.append(n)
     S = j.get('sources', {})
