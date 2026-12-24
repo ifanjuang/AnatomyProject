@@ -118,7 +118,7 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
   return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
     + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (niv === 'expert' ? m.parametres.map(un).join('') : '')
-    + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
+    + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe ? bouton('État de l’installation', essaie(() => etatInstallation(m))) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
 }
 // mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
 const MESURES = [['stature_cm', 'Stature (cm)'], ['masse_kg', 'Masse (kg)'], ['tour_poitrine_cm', 'Tour de poitrine (cm)'], ['tour_taille_cm', 'Tour de taille (cm)'], ['tour_hanches_cm', 'Tour de hanches (cm)'], ['longueur_bras_cm', 'Longueur du bras (cm)'], ['entrejambe_cm', 'Entrejambe (cm)']];
@@ -151,6 +151,15 @@ function mesPresets(m, choisi) {
         if (!await demande('Supprimer le preset « ' + p.nom + ' » ?', 'Supprimer', 'Annuler')) return;
         await poste('/api/moteur_preset', { methode: m.cle, nom: p.nom, valeurs: null, confirme: true }); await relitMoteurs(); avis('Preset supprimé.');
       }), 'w') + '</div>').join('') : '');
+}
+async function etatInstallation(m) {
+  const r = await poste('/api/moteur_etat', { methode: m.cle }), P = r.poids || [];
+  alerte(`${r.nom} : ${r.etat}`, [`Dossier : ${r.dossier}`, ...(r.depot ? [`Version du dépôt : ${r.depot}`] : []),
+    ...(r.python ? [`Python ${r.python}` + (r.torch ? `, torch ${r.torch}, CUDA ${r.cuda ? 'disponible' : 'non disponible'}` : '')] : []),
+    ...(r.torch_erreur ? ['torch : ' + r.torch_erreur] : []), ...(r.erreur ? ['Python : ' + r.erreur] : []),
+    ...r.manque.map(x => 'Manque : ' + x), ...P.filter(x => x.present).map(x => 'Poids présents : ' + x.fichier),
+    ...(r.a_regler ? ['À régler avant de lancer : ' + r.a_regler] : []),
+    ...(r.depot !== undefined && !P.length ? ['Poids : non vérifiés pour ce moteur, voir son dépôt.'] : [])]);
 }
 function installation(m) {
   const I = m.installation, champ = (l, cle, d) => ctl(`<div class="o"><label for="#ID">${l}</label><input type="text" id="#ID" value="${E(I[cle])}" placeholder="${E(d)}" title="${E(d)}"></div>`, e => e.oninput = () => I[cle] = e.value);

@@ -265,6 +265,28 @@ def manque(m):
     return L
 
 
+# poids attendus par les lanceurs : (reglage qui les remplace, chemin par defaut dans le depot). Les moteurs absents d'ici
+# ne sont pas verifies : leurs scripts choisissent ou telechargent eux-memes leurs modeles.
+POIDS = {
+    'faceanything': [('checkpoint', 'checkpoints/checkpoint.pt')],
+    'lam': [('modele', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500')],
+    'iga': [('poids', 'checkpoints')],
+    'gagavatar': [('poids', 'assets/GAGAvatar.pt')],
+    'safehair': [('poids', 'checkpoints/safehair_hair20k.pt'), (None, 'assets/usc_template.npz')],
+    'realdense': [(None, 'weights/realdenseface/{modele}.pth')],
+    'up2you': [(None, 'pretrained_models'), (None, 'human_models')],
+}
+
+
+def poids(m, v):
+    """[{fichier, present}] ; un dossier vide compte comme absent"""
+    d = installation(m)[0]; L = []
+    for cle, defaut in POIDS.get(m, []):
+        p = d / ((cle and v.get(cle)) or defaut.format(**v))
+        L.append({'fichier': p.as_posix(), 'present': p.is_file() or (p.is_dir() and any(p.iterdir()))})
+    return L
+
+
 # petites etapes lancees avec le python du moteur : copier des paires (source, destination), ecrire un fichier
 COPIE = 'import shutil,sys,pathlib\nfor a,b in zip(sys.argv[1::2],sys.argv[2::2]):\n a,b=pathlib.Path(a),pathlib.Path(b); b.parent.mkdir(parents=True,exist_ok=True); (shutil.copytree(a,b,dirs_exist_ok=True) if a.is_dir() else shutil.copy(a,b))'
 ECRIT = 'import sys,pathlib; p=pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True,exist_ok=True); p.write_text(sys.argv[2],encoding="utf-8")'

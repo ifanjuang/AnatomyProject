@@ -97,6 +97,7 @@ def verifie(R, m, o=None, lecture=None):
         e, a = combinaisons(m, v); E += e; A += a
         E += chemins_saisis(m, v)
         if moteurs.MOTEURS[m]['externe'] and not manque:
+            E += [f'Poids absents : {x["fichier"]}' for x in moteurs.poids(m, v) if not x['present']]
             try:
                 for _, argv, dossier, _env in moteurs.commandes(m, v, Path(R) / 'entrees', Path(R) / 'sortie', Path(R)): E += [f'Dépendance absente : {x}' for x in diagnostic.sorte(argv, dossier)]
             except ValueError as x: E.append(str(x))

@@ -341,3 +341,14 @@ def test_spark(tmp_path):
     with pytest.raises(ValueError): C({})
     _, argv, dossier, _ = C({'donnees': str(tmp_path), 'sequences': '1  3', 'iterations': 600})[0]
     assert dossier.name == 'MultiFLARE' and argv[argv.index('--train_dir') + 1:argv.index('--output_dir')] == ['1', '3'] and argv[-1] == '600'
+
+
+def test_poids_attendus(tmp_path, monkeypatch):
+    monkeypatch.setattr(moteurs, 'installation', lambda m: (tmp_path, tmp_path / 'py'))
+    v = moteurs.valeurs('gagavatar'); assert [x['present'] for x in moteurs.poids('gagavatar', v)] == [False]
+    (tmp_path / 'assets').mkdir(); (tmp_path / 'assets/GAGAvatar.pt').write_bytes(b'x'); assert moteurs.poids('gagavatar', v)[0]['present']
+    (tmp_path / 'checkpoints').mkdir(); assert not moteurs.poids('iga', moteurs.valeurs('iga'))[0]['present']     # dossier vide
+    assert moteurs.poids('realdense', moteurs.valeurs('realdense', {'modele': 'vits'}))[0]['fichier'].endswith('/vits.pth')
+    assert moteurs.poids('cap4d', moteurs.valeurs('cap4d')) == []
+    cles = {m: {p['cle'] for p in moteurs.MOTEURS[m]['parametres']} for m in moteurs.POIDS}
+    assert all(c is None or c in cles[m] for m, L in moteurs.POIDS.items() for c, _ in L)

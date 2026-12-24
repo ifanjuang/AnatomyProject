@@ -16,3 +16,7 @@ d'un calcul est rendue par la fin de son processus ; il n'existe pas de purge g�
 **Limites.** La vérification ne contrôle pas le contenu des poids ni les paquets Python d'un moteur (`diagnostic.py` aide),
 et ne garantit pas qu'un lancement accepté réussira. Les seuils GPU (4 Go libres) et disque (10 Go) sont indicatifs.
 La liste des programmes sur la carte dépend de `nvidia-smi` ; sous Windows la mémoire par programme peut être absente.
+
+## État de l’installation
+
+Le bouton « État de l’installation » d’un moteur externe donne son dossier, la version du dépôt, Python, torch, CUDA, les scripts manquants et les poids attendus par son lanceur. Les poids ne sont vérifiés que pour Face Anything, LAM, InstantGaussianAvatar, GAGAvatar, SAFE-Hair, RealDenseFace et UP2You (présence, sans contrôle du contenu). Rien n’est installé ni téléchargé.
