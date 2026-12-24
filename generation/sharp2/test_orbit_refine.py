@@ -117,3 +117,28 @@ def test_mask_removes_the_background_and_optimisation_keeps_the_subject_only(sce
     Image.new("L", (64, 64)).save(scene / "empty.png")
     with pytest.raises(ValueError, match="vide"):
         ob.render_orbit(scene / "room.ply", scene / "none", 80, SIZE, images=5, mask=scene / "empty.png", **args)
+
+
+def node_camera(az, el, pivot):
+    """placement du nœud CrossViewWarp (_orbit_C_tgt puis _look_at), recopié pour vérifier la convention."""
+    a, e = np.radians(-az), np.radians(-el)
+    ry = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    rx = np.array([[1, 0, 0], [0, np.cos(e), -np.sin(e)], [0, np.sin(e), np.cos(e)]])
+    eye = pivot + ry @ rx @ -pivot
+    f = (pivot - eye) / np.linalg.norm(pivot - eye)
+    right = np.cross([0, 1.0, 0], f)
+    right /= np.linalg.norm(right)
+    C = np.eye(4)
+    C[:3, 0], C[:3, 1], C[:3, 2], C[:3, 3] = right, np.cross(f, right), f, eye
+    return C
+
+
+def test_crossview_path_places_the_same_cameras(scene):
+    data = ob.render_orbit(scene / "bad.ply", scene / "cv", 80, SIZE, angle=30, pitch=15, images=9, width=64,
+                           crossview=True, backend=raster, device="cpu")
+    path = json.loads((scene / "cv" / "crossview.json").read_text())
+    assert path["use_keyframes"] and [k["f"] for k in path["keyframes"]] == list(range(1, 10))
+    assert path["hfov"] == pytest.approx(2 * np.degrees(np.arctan(32 / 80)))
+    for view, key in zip(data["views"], path["keyframes"]):
+        camera_to_world = np.linalg.inv(np.array(view["world_to_camera"]))
+        assert np.allclose(camera_to_world, node_camera(key["az"], key["el"], np.array(data["pivot"])), atol=2e-4)

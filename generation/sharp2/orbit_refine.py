@@ -114,8 +114,19 @@ def new_folder(path):
     return path
 
 
+def crossview_path(views, width, focal_at_width):
+    """réglages du nœud ComfyUI CrossViewWarp pour la même trajectoire.
+
+    Même convention que le nœud : az positif = caméra à droite, el positif = caméra qui monte, autour d'un pivot
+    visé. Le nœud estime sa propre géométrie (MoGe) : lui donner le masque du sujet comme pivot_mask.
+    """
+    return dict(use_keyframes=True, hfov=math.degrees(2 * math.atan(width / 2 / focal_at_width)),
+                keyframes=[dict(f=i + 1, az=round(v["yaw"], 3), el=round(v["pitch"], 3), dist=1.0)
+                           for i, v in enumerate(views)])
+
+
 def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=73, width=960,
-                 mask=None, backend=None, device="cuda"):
+                 mask=None, crossview=False, backend=None, device="cuda"):
     import torch
     from perspective_audit import camera
     if not (0 < angle <= MAX_ANGLE and 0 <= pitch <= MAX_ANGLE and images >= 5 and focal > 0):
@@ -160,6 +171,9 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
                 pivot=pivot.tolist(), views=views, provenance="rendered",
                 sujet=None if subject is None else dict(splats=len(subject), sur=len(vertices)))
     (out / "cameras.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+    if crossview:
+        (out / "crossview.json").write_text(json.dumps(crossview_path(views, size[0], float(K[0, 0])), indent=1),
+                                            encoding="utf-8")
     return data
 
 
@@ -285,6 +299,7 @@ def main(argv=None, **injected):
     r.add_argument("--hauteur", type=float, default=0.0, help="angle vertical")
     r.add_argument("--images", type=int, default=73, help="73 convient à MiniMax H3, LTX et Wan")
     r.add_argument("--largeur", type=int, default=960)
+    r.add_argument("--crossview", action="store_true", help="écrit crossview.json pour le nœud CrossViewWarp")
     r.add_argument("--masque", help="masque de la photo source (mask.png de subject_mask.py) : retire le décor")
     o = sub.add_parser("optimiser")
     o.add_argument("ply")
@@ -301,7 +316,7 @@ def main(argv=None, **injected):
         if a.command == "rendu":
             w, h = (int(x) for x in a.taille.lower().split("x"))
             render_orbit(a.ply, a.sortie, a.focale, (w, h), angle=a.angle, pitch=a.hauteur, images=a.images,
-                         width=a.largeur, mask=a.masque, **injected)
+                         width=a.largeur, mask=a.masque, crossview=a.crossview, **injected)
         else:
             return refine(a.ply, a.orbite, a.sortie, a.reparees, a.photo, witness=a.temoin, photo_share=a.part_photos,
                           steps=a.pas, colors_only=a.couleurs_seules, **injected)
