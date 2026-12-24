@@ -56,6 +56,9 @@
   <div id="couches" class="note">choisis une tête</div>
   <label>Opacité du maillage <input id="opaMaillage" type="range" min="0" max="1" step="0.05" value="1"></label>
   <label>Rendu du maillage <select id="rendu"><option value="pbr">PBR (maps peau, lumieres)</option><option value="simple">simple (albedo + lumiere diffuse)</option><option value="unlit">unlit photo de base (texture des photos, leur eclairage compris)</option><option value="unlit_albedo">unlit albedo (couleur de peau sans eclairage)</option><option value="argile">argile (forme seule, sans texture)</option></select></label>
+  <label>Éclairage (PBR) <select id="eclPreset"></select></label>
+  <label>Exposition <input id="eclExpo" type="range" min="0.4" max="2" step="0.05" value="1"></label>
+  <a id="lienWebgpu" target="_blank" href="/pbr_webgpu.html">Ouvrir en mode WebGPU (peau)</a>
   <div id="mapsPbr" class="note">maps PBR :
     <label><input type="checkbox" class="mp" value="diffuse" checked> diffuse (albedo)</label>
     <label><input type="checkbox" class="mp" value="normal" checked> normal</label>
@@ -110,6 +113,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as teint from '/teint.js'; import * as poils from '/poils.js';
+import { PRESETS, direction } from '/eclairages.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 
 const $ = id => document.getElementById(id);
@@ -145,6 +149,7 @@ const sceneCopie = new THREE.Scene(), camCopie = new THREE.Camera(); sceneCopie.
 var zon;                                   // zones du visage (zones3d.js), pose plus bas
 let vuePlate = null;                         // texture depliee (calques.js) a la place de la tete
 function dessine() {
+  eclairage();
   if (vuePlate?.plat()) return vuePlate.dessinePlat();
   if (!Object.values(couches).some(m => m.visible && m instanceof SplatMesh)) return renderer.render(scene, camera);
   const d = renderer.getDrawingBufferSize(new THREE.Vector2()); if (fin16.width !== d.x || fin16.height !== d.y) fin16.setSize(d.x, d.y);
@@ -157,7 +162,31 @@ const contre = { actif: false, feux: [[0xffd2a0, 7.5, -0.75, 0.55, -1], [0x9fc4f
 function ambiance(v) {
   if (v !== undefined) contre.actif = !!v; const a = contre.actif; ciel.intensity = a ? .10 : 1.6; soleil.intensity = a ? .10 : 1.4; contre.feux.forEach(l => l.visible = a); contre.lum.value = a ? 1 : 0; teint.bord(a ? 1 : 0); renderer.shadowMap.enabled = a; renderer.shadowMap.type = THREE.PCFShadowMap;
   for (const k in couches) couches[k].traverse?.(o => { if (!o.isMesh || o.material?.isShaderMaterial) return; const peau_ = k === 'maillage' || k.startsWith('corps'); o.castShadow = o.receiveShadow = peau_; const L = Object.values(o.userData.modes || { m: o.material }); for (const m of new Set(L)) { if (!m) continue; const e = m.userData.avantContre ??= { e: m.emissiveIntensity, r: m.envMapIntensity }; if (e.e !== undefined) m.emissiveIntensity = e.e * (a ? .10 : 1); if (e.r !== undefined) m.envMapIntensity = e.r * (a ? .25 : 1); m.needsUpdate = true; } });
-  if (gTete()) appliqueMaps(); return a;
+  ecl.cle = ''; if (gTete()) appliqueMaps(); return a;
+}
+// Eclairage de l'apercu PBR : decor reflete par la peau, tone mapping « Neutral » et ombres. Seulement en PBR, sans splat, sans photo superposee :
+// les autres vues gardent leurs couleurs exactes pour la comparaison. « Actuel » rend l'eclairage d'avant.
+const ecl = { preset: localStorage.getItem('studio-eclairage') || 'studio', angle: null, force: 1, expo: 1, cle: '' };
+const appoints = [0, 1].map(() => { const l = new THREE.DirectionalLight(0xffffff, 0); l.visible = false; scene.add(l); return l; });
+Object.assign(soleil.shadow.camera, { left: -0.4, right: 0.4, top: 0.4, bottom: -0.4, near: 0.01, far: 4 }); soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.002;
+function eclairage() {
+  const splats = Object.values(couches).some(m => m.visible && m instanceof SplatMesh), P = PRESETS[ecl.preset] || PRESETS.studio;
+  const on = !!P.cle && $('rendu').value === 'pbr' && !splats && !vueActive && peau !== 'photo' && !contre.actif;
+  const k = [on, ecl.preset, ecl.angle, ecl.force, ecl.expo, contre.actif, Object.keys(couches).length, $('rendu').value].join(); if (k === ecl.cle) return; ecl.cle = k;
+  renderer.toneMapping = on ? THREE.NeutralToneMapping : THREE.NoToneMapping; renderer.toneMappingExposure = ecl.expo;
+  scene.environment = on ? piece : null; scene.environmentIntensity = on ? P.env : 1;
+  appoints.forEach((l, i) => { const f = on && P.feux[i]; l.visible = !!f; if (f) { l.color.set(f[0]); l.intensity = f[1]; l.position.set(...direction((ecl.angle ?? P.az) + f[2], f[3])); } });
+  if (contre.actif) return;                        // le contre-jour regle lui-meme ses lumieres et ses ombres
+  soleil.color.set(on ? P.cle[0] : 0xffffff); soleil.intensity = (on ? P.cle[1] : 1.4) * ecl.force; ciel.intensity = on ? P.ciel : 1.6; soleil.castShadow = on;
+  if (on) { soleil.position.set(...direction(ecl.angle ?? P.az, P.el)); scene.environmentRotation.set(0, THREE.MathUtils.degToRad((ecl.angle ?? P.az) - P.az), 0); }
+  else if (ecl.angle === null) soleil.position.set(0.5, 0.6, 1); else soleil.position.set(Math.sin(ecl.angle * Math.PI / 180) * 1.1, .6, Math.cos(ecl.angle * Math.PI / 180) * 1.1);
+  if (on !== renderer.shadowMap.enabled) { renderer.shadowMap.enabled = on; renderer.shadowMap.type = THREE.PCFShadowMap; for (const c in couches) couches[c].traverse?.(o => { if (o.isMesh) for (const m of new Set(Object.values(o.userData.modes || { m: o.material }))) if (m) m.needsUpdate = true; }); }
+  if (on) for (const c in couches) if (c === 'maillage' || c.startsWith('corps')) couches[c].traverse?.(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+}
+function regleEclairage(r) {
+  if (r) { if (r.preset && r.preset !== ecl.preset) { ecl.preset = r.preset; ecl.angle = null; localStorage.setItem('studio-eclairage', r.preset); } for (const k of ['angle', 'force', 'expo']) if (r[k] !== undefined) ecl[k] = r[k]; }
+  $('eclPreset').value = ecl.preset; $('eclExpo').value = ecl.expo;
+  return { preset: ecl.preset, angle: ecl.angle ?? PRESETS[ecl.preset]?.az ?? 35, force: ecl.force, expo: ecl.expo, choix: Object.entries(PRESETS).map(([k, p]) => [k, p.nom]) };
 }
 const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 50); camera.position.set(0, 0.02, 0.7);
 const orbit = new OrbitControls(camera, canvas); orbit.enableDamping = true;
@@ -283,6 +312,7 @@ function regarder() {
 $('exprPhoto').onchange = e => { for (const m of expr.morphs) if (m.groupe !== 'forme') poids[m.nom] = 0; document.querySelectorAll('#exprCurseurs input').forEach(i => i.value = poids[i.dataset.morph] || 0); /* la correction de forme reste */ if (e.target.value) poids[e.target.value] = 1; appliquerExpression(); };
 $('exprRaz').onclick = () => { $('exprPhoto').value = ''; $('exprPhoto').onchange({ target: { value: '' } }); };
 async function charger(nom) {
+  $('lienWebgpu').href = '/pbr_webgpu.html?tete=' + encodeURIComponent(nom);
   pret = false; yeuxU = null; vider(); choisirVue(''); etat('preparation de ' + nom + ' (la premiere fois : export sans transformation, quelques secondes)...');
   const r = await fetch('/api/tete/' + encodeURIComponent(nom)); donnees = await r.json();
   if (!r.ok) { etat('erreur : ' + (donnees.erreur || r.status)); return; }
@@ -448,6 +478,8 @@ function rendu() {
   opacite(); voirReflets(); if (contre.actif) ambiance();
 }
 $('rendu').onchange = rendu;
+$('eclPreset').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<option value="${k}">${p.nom}</option>`).join('');
+$('eclPreset').onchange = e => regleEclairage({ preset: e.target.value }); $('eclExpo').oninput = e => regleEclairage({ expo: +e.target.value }); regleEclairage();
 $('aretes').onchange = () => couches['maillage']?.traverse(o => { if (o.userData.aretes) o.userData.aretes.visible = $('aretes').checked; });
 function opacite() {
   const a = parseFloat($('opaMaillage').value);
@@ -557,7 +589,7 @@ async function texDe(cle, url) {        // texture d'une methode, chargee une fo
 }
 let ouvreEnCours = null; const ouvreCalques = () => ouvreEnCours ||= ouvreCalques1().finally(() => ouvreEnCours = null);      // une seule ouverture a la fois : deux en meme temps se vidaient l'une l'autre
 async function ouvreCalques1() { if (!calq.ouvert()) { const e = donnees.maps.calques, S = [await texDe('albedo')]; for (const c of new Set((e?.calques || []).map(c => c.src))) { const t = await texDe(c); if (t && c !== 'albedo') S.push(t); } await calq.ouvrir(S, e); } gTete().userData.modes.pbr.userData.orig.choix.calques = { tex: calq.texture() }; peau = 'calques'; peauVoulue = null; appliqueMaps(); garder(); }
-window.studio = { zones: zon, vignettePeau, comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids, posePoids: p => { for (const k in poids) poids[k] = 0; Object.assign(poids, p); if (expr) montrerPoids(); },
+window.studio = { eclairage: regleEclairage, zones: zon, vignettePeau, comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids, posePoids: p => { for (const k in poids) poids[k] = 0; Object.assign(poids, p); if (expr) montrerPoids(); },
   accord: v => { accord.actif = v; accord.t = 0; accorder(); }, lumiere: () => LUM.lumOn.value, gainAccord: () => accord.gain && accord.gain.map(Math.exp),
   cheveux: { regle: regleCheveux, reglages: () => cheveux.u && cheveux.r },
   peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; peauVoulue = null; appliqueMaps(); garder(); }, maillagePret: () => !!gTete(), quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, ambiance, poils: o => { const r = poils.regle(o); if (o) garder(); return r; }, aPoils: () => poils.present(), teint: o => { const r = teint.regle(o); if (o) garder(); return r; }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques

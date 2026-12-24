@@ -216,7 +216,8 @@ class H(BaseHTTPRequestHandler):
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
             if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
-            if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/poils.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
+            if u == '/pbr_webgpu.html': return self.envoie(200, (T / u[1:]).read_bytes(), TYPES['.html'])
+            if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/poils.js', '/eclairages.js', '/peau_geo.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])

@@ -74,6 +74,15 @@ Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et p
 - **Versions** (`versions.py`) : une version complète est gardée avant chaque recalcul et avant chaque retour en arrière. Les cinq dernières automatiques restent, celles de l'utilisateur toujours. Un fichier identique n'est stocké qu'une fois.
 - Un recalcul reprend les choix de forme et la peinture ; les splats sont à refaire, ou à retrouver dans la version.
 
+## Aperçu PBR
+
+Réglages dans **Affichage → Lumière**. Ils ne changent que l’aperçu, jamais les maps ni les exports.
+
+- **Vue 3D (WebGL)** : préréglages « Studio », « Fenêtre latérale », « Extérieur » (décor reflété, tone mapping « Neutral », ombres) et « Actuel » (l’éclairage d’avant). Ils sont coupés en « Texture seule », « Forme seule », avec les splats, sur une photo superposée et avec la peau « photo », pour garder les couleurs de comparaison.
+- **Mode WebGPU (peau)** : nouvel onglet, maillage seulement. Ajoute la diffusion selon la lumière et l’épaisseur, un second reflet, l’occlusion des creux lus dans la normal map et une diffusion en espace écran (profil de Burley). Pas de splats, de cheveux, d’iris réfractant, d’expressions ni de teint. Demande Chrome ou Edge avec WebGPU, et `web3d/three/build/three.webgpu.js` et `three.tsl.js` (r180 ou plus).
+
+Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul le bon fonctionnement a été vérifié, sur une tête synthétique.
+
 ## Méthodes au choix
 
 **Forme (étape Visage).** Neuf zones : crâne, front, contour des yeux, nez, pommettes, joues, lèvres, mâchoire, menton. Chacune vient de notre forme, de GNM sans correction, de Sapiens2 ou de Pixel3DMM (calculé à la demande), avec un dosage et un fondu réglable en millimètres. Le contour des yeux ne prend jamais Pixel3DMM : ses paupières se décolleraient des globes GNM.
