@@ -63,7 +63,7 @@ function splats() {                      // nuage de points : un moteur, ses pre
   const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.externe ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait && !x.externe) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
   return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + `<details ${L.some(x => x !== A && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A).map(une).join('') + '</details>'
     + (niv !== 'simple' && X.some(x => x.categorie === 'splats') ? `<details ${m.externe || X.some(x => x.fait && x.categorie === 'splats') ? 'open' : ''}><summary>Moteurs externes, non calés sur la tête</summary>` + X.filter(x => x.categorie === 'splats').map(une).join('') + '</details>' : '')
-    + reglagesMoteur(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
+    + reglagesMoteur(m) + historiqueGenerations(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
 }
 // moteurs rangés à l'étape qu'ils servent ; un moteur ouvert à la fois par catégorie
 const CATEGORIE = { 1: ['visage', 'Autres moteurs de visage'], 3: ['cheveux', 'Autres moteurs de cheveux'], 4: ['corps', 'Autres moteurs de corps'] }, ouvert = {};
@@ -77,6 +77,20 @@ function blocMoteurs(cat, titre) {
 }
 async function relitMoteurs() { const n = qui, p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.moteurs_externes = p.moteurs_externes; per.methodes_splats = p.methodes_splats; panneau(); }
 const gardeReglages = m => essaie(() => poste('/api/moteur_config/' + url(qui), { methode: m.cle, valeurs: m.valeurs }))();
+function historiqueGenerations(m) {
+  const G = m.generations || [];
+  if (!G.length) return '';
+  return '<details><summary>Générations conservées (' + G.length + ')</summary>' + G.map(g =>
+    '<div class="k"><b>' + E(new Date(g.date * 1000).toLocaleString('fr-FR')) + '</b><small> · ' + E(g.id.slice(0, 8)) + '</small>'
+    + '<p class="s">' + g.sorties.map(s => E(s.nom) + ' (' + (s.octets / 1048576).toFixed(1) + ' Mo)').join('<br>') + '</p>'
+    + bouton('Reprendre les réglages', essaie(async () => {
+        if (!await demande('Reprendre les réglages de cette génération ? Le résultat affiché ne changera pas.', 'Reprendre', 'Annuler')) return;
+        const n = qui, v = {...m.valeurs};
+        for (const p of m.parametres) if (Object.hasOwn(g.valeurs, p.cle)) v[p.cle] = g.valeurs[p.cle];
+        await poste('/api/moteur_config/' + url(n), {methode: m.cle, valeurs: v});
+        if (qui === n) { await relitMoteurs(); avis('Réglages repris, sans recalcul.'); }
+      })) + '</div>').join('') + '</details>';
+}
 function reglagesMoteur(m) {              // presets puis chaque parametre, avec sa valeur de depart
   const egal = p => m.parametres.every(x => x.type === 'chemin' || p.valeurs[x.cle] === m.valeurs[x.cle]), choisi = m.presets.find(egal)?.nom || '';
   const applique = n => { const p = m.presets.find(x => x.nom === n); if (!p) return; for (const x of m.parametres) if (x.type !== 'chemin' || (p.perso && p.valeurs[x.cle])) m.valeurs[x.cle] = p.valeurs[x.cle]; gardeReglages(m); panneau(); };
