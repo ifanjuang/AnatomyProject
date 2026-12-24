@@ -231,3 +231,17 @@ def test_generation_ancienne_et_identifiant_invalide(tmp_path):
     assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['integrite'] == 'inconnue'
     with pytest.raises(ValueError):
         splats_choix.verifier_generation(tmp_path, 'sharp', '../ailleurs')
+
+
+def test_capacites_de_tous_les_moteurs():
+    for m in moteurs.MOTEURS:
+        c = moteurs.capacites(m)
+        assert c['schema'] == 2
+        assert c['representations'], m
+        assert c['representations'] == [s['type'] for s in c['sorties_declarees']]
+        assert len(set(c['representations'])) == len(c['representations'])
+        assert c['sorties_multiples'] == (len(c['representations']) > 1)
+        assert all(s['qualification'] == 'non_evaluee' and s['import_v3'] == 'non_evalue' for s in c['sorties_declarees'])
+    assert 'nuage_points' in moteurs.capacites('faceanything')['representations']
+    assert 'gs_statique' not in moteurs.capacites('faceanything')['representations']
+    assert 'video' in moteurs.capacites('uika')['representations']
