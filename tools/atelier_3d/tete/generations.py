@@ -26,6 +26,20 @@ def purge(D, *, proteger=()):
             if run.get('generation'): protections.add(run['generation'])
         except (OSError, ValueError, TypeError):
             return []  # en cas de doute, aucune suppression
+    # Les parents sont des références structurées {moteur, generation}.
+    # Parcourir tous les moteurs du sujet, y compris les dérivations inter-moteurs.
+    for manifeste_parent in D.parent.glob('*/*/generation.json'):
+        try:
+            j = json.loads(manifeste_parent.read_text(encoding='utf-8'))
+            for parent in j.get('parents', []):
+                if not isinstance(parent, dict):
+                    return []  # ancien contrat ambigu : conserver plutôt que perdre
+                moteur, identifiant = parent.get('moteur'), parent.get('generation')
+                if not isinstance(moteur, str) or not isinstance(identifiant, str) or not re.fullmatch('[0-9a-f]{32}', identifiant):
+                    return []
+                if moteur == D.name: protections.add(identifiant)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return []
     effaces = [d for d in L if d not in garder and d.name not in protections]
     for d in effaces: shutil.rmtree(d, ignore_errors=True)
     return [d.name for d in effaces]
