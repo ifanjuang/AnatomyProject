@@ -30,6 +30,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre), `corps_echelle.py` (taille du corps par rapport à la tête, mesurée sur les photos ; case « Taille du corps calée sur les photos »), `corps_commun.py` (tête verrouillée et corps réglés ensemble, taille cherchée par balayage ; `corps_echelle.py` sert de secours), `corps_silhouette.py` (pose et caméra réajustées au contour ; le calage de la forme n'est pas activé : sur des photos cachées il n'améliore pas le corps) |
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
+| Moteurs, paramètres et presets | `moteurs.py` (registre ; moteurs externes (visage, cheveux, corps, splats, vues) rangés à leur étape, dossiers d’installation réglables dans la page, presets personnels ; jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
@@ -55,6 +56,8 @@ Deux sorties différentes, à ne pas mélanger :
 
 FlexAvatar travaille en 512 px. `avatar_detail.py` découpe ensuite les points du visage et y projette les photos, la principale d'abord, jusqu'à 2048 px. Une photo où la tête fait moins de 900 px est agrandie par super-résolution : ce détail-là est deviné. Tout ce que montre la photo principale est repris, une main sous le menton comprise.
 
+**Agrandissement externe, au choix.** Créer un dossier `agrandissement/` dans la tête, puis lancer l’avatar photo : les photos d’entrée sont déposées dans `agrandissement/entrees/`. Les agrandir hors de l’atelier, ranger chaque résultat sous le même nom dans `agrandissement/sorties/`, relancer : il remplace le modèle ×4. Une image de proportions différentes ou trop éloignée de la photo est refusée. Exemple de modèle : [ID4.6_Upscale_lora](https://huggingface.co/Mayradai/ID4.6_Upscale_lora) (ComfyUI, Ideogram 4.6 dev, licence non commerciale). Son détail est inventé : il ne sert qu’à la texture, pas à la forme ni au contrôle de ressemblance. Non essayé avec ce modèle.
+
 L'avatar se crée avec la tête (`"avatar_photo": true`) ou après coup, depuis le bouton Splats. Il ne suit ni les curseurs de forme ni l'expression. Il empile beaucoup de points très transparents : la visionneuse l'affiche en 16 bits par couleur, un lecteur en 8 bits peut teinter la peau en rose ou en vert.
 
 Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et poids FLEX-1), `lflex/` (paquets Python), `sam2/`, `dino/`, `flame_np/flame2020.npz`.
@@ -77,7 +80,7 @@ Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et p
 
 **Texture (étape Peau).** Notre albédo, photo principale, sans retouches, toutes les photos, FreeUV, avatar, ou un mélange de calques : mode (détail, couleur, teinte…), opacité, masque par zone ou peint au pinceau, sur la tête ou sur la texture dépliée. La texture et les maps cochées partent dans l'export. La texture normale n'est jamais modifiée. Un mélange est limité à 4096 px.
 
-**Splats (bouton Splats, en haut de la vue).** Une méthode et ses corrections ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté.
+**Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.
 

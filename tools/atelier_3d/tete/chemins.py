@@ -21,7 +21,20 @@ _D = {
     'FA_PYTHON': (RAC + '/DenseMarks/venv/Scripts/python.exe'),
     'FA_PKGS': (RAC + '/FaceAlign/pkgs'),
     'FLAME_LMK68': (RAC + '/Face3D/MICA/data/FLAME2020/landmark_embedding.npy'),
+    # moteurs de tete externes (moteurs.py) : un depot et un python chacun, installes a part
+    'UIKA': (RAC + '/UIKA'), 'UIKA_PYTHON': (RAC + '/UIKA/venv/Scripts/python.exe'),
+    'FACELIFT': (RAC + '/FaceLift'), 'FACELIFT_PYTHON': (RAC + '/FaceLift/venv/Scripts/python.exe'),
+    'CAP4D': (RAC + '/cap4d'), 'CAP4D_PYTHON': (RAC + '/cap4d/venv/Scripts/python.exe'),
+    'PIXEL3DMM': (RAC + '/pixel3dmm'), 'BASH': 'bash',
+    'FACEANYTHING': (RAC + '/FaceAnything/src'), 'FACEANYTHING_PYTHON': (RAC + '/FaceAnything/venv/Scripts/python.exe'),   # installation que tete.py utilise deja
+    'UVFACEFUSION': (RAC + '/UVFaceFusion'), 'UVFACEFUSION_PYTHON': (RAC + '/UVFaceFusion/venv/Scripts/python.exe'),
+    **{k + s: RAC + '/' + d + fin for k, d in (('VGGTFACE', 'vggtface'), ('LAM', 'LAM'), ('IGA', 'InstantGaussianAvatar'), ('GAGAVATAR', 'GAGAvatar'), ('SAFEHAIR', 'SAFE-Hair/SAFE-Hair'),
+                                                ('LHMPP', 'LHM-plusplus'), ('PSHUMAN', 'PSHuman')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
+    # generation et multi-vues : les scripts sont dans ce depot et tournent avec le python du worker
+    'REALDENSE': (RAC + '/Face3D/RealDenseFace'), 'REALDENSE_PYTHON': (RAC + '/Face3D/venv-rdf/Scripts/python.exe'),
+    'ORBITE': SHARP2, 'MULTIVUES': (Path(CODE).parent / 'splats_multivues').as_posix(), 'ARTIFIXER': (RAC + '/ArtiFixer'),
 }
+_D.update({k + '_PYTHON': os.environ.get('TETE_WORKER_PYTHON', _D['WORKER_PYTHON']) for k in ('ORBITE', 'MULTIVUES', 'ARTIFIXER')})
 CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
 WORKER = CH['WORKER_PYTHON']
 SORTIE = os.environ.get('TETE_SORTIE', RAC + '/TESTS/Outputs/tetes')

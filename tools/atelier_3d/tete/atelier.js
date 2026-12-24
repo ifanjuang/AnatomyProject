@@ -57,10 +57,66 @@ function versions() {
 q('ver').onclick = () => q('tir').hidden ? versions() : q('tir').hidden = true;
 
 // --- petits controles : chacun porte son action, attachee apres insertion dans la page
-function splats() {                      // nuage de points : une methode, avec ses corrections ; le maillage ne change pas
-  const L = per.methodes_splats, m = L.find(x => x.cle === methode), f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Très fidèle de face, vide derrière', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange des deux précédentes', match: 'Tête complète, plus floue' }, T_ = { avatar: '2 à 4 min', sapiens: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' };
-  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle]}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
-  return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + `<details ${methode !== 'avatar' || f.some(x => x.cle !== 'avatar') ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A).map(une).join('') + '</details><h2>Corrections de ' + E(m.nom) + '</h2>' + m.fixes.map(x => caseA(x.nom, x.actif, v => x.actif = v)).join('') + bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini) + '<div id="fi"></div>';
+function splats() {                      // nuage de points : un moteur, ses presets et parametres ; le maillage ne change pas
+  if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
+  const L = per.methodes_splats, X = per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Très fidèle de face, vide derrière', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange des deux précédentes', match: 'Tête complète, plus floue' }, T_ = { avatar: '2 à 4 min', sapiens: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' };
+  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.externe ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait && !x.externe) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
+  return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + `<details ${L.some(x => x !== A && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A).map(une).join('') + '</details>'
+    + (X.some(x => x.categorie === 'splats') ? `<details ${m.externe || X.some(x => x.fait && x.categorie === 'splats') ? 'open' : ''}><summary>Moteurs externes, non calés sur la tête</summary>` + X.filter(x => x.categorie === 'splats').map(une).join('') + '</details>' : '')
+    + reglagesMoteur(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
+}
+// moteurs rangés à l'étape qu'ils servent ; un moteur ouvert à la fois par catégorie
+const CATEGORIE = { 1: ['visage', 'Autres moteurs de visage'], 3: ['cheveux', 'Autres moteurs de cheveux'], 4: ['corps', 'Autres moteurs de corps'] }, ouvert = {};
+function blocMoteurs(cat, titre) {
+  const X = (per?.moteurs_externes || []).filter(x => x.categorie === cat); if (!X.length) return '';
+  if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
+  const m = X.find(x => x.cle === ouvert[cat]);
+  return `<details ${m ? 'open' : ''}><summary>${titre}</summary>` + X.map(x => bouton(`<span><b>${E(x.nom)}</b><small>${E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt'}</span>`, () => { ouvert[cat] = x.cle === ouvert[cat] ? '' : x.cle; panneau(); }, 'li' + (x === m ? ' on' : ''))).join('')
+    + (m ? reglagesMoteur(m) + boutonExterne(m) : '') + '</details>';
+}
+async function relitMoteurs() { const n = qui, p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.moteurs_externes = p.moteurs_externes; per.methodes_splats = p.methodes_splats; panneau(); }
+const gardeReglages = m => essaie(() => poste('/api/moteur_config/' + url(qui), { methode: m.cle, valeurs: m.valeurs }))();
+function reglagesMoteur(m) {              // presets puis chaque parametre, avec sa valeur de depart
+  const egal = p => m.parametres.every(x => x.type === 'chemin' || p.valeurs[x.cle] === m.valeurs[x.cle]), choisi = m.presets.find(egal)?.nom || '';
+  const applique = n => { const p = m.presets.find(x => x.nom === n); if (!p) return; for (const x of m.parametres) if (x.type !== 'chemin' || (p.perso && p.valeurs[x.cle])) m.valeurs[x.cle] = p.valeurs[x.cle]; gardeReglages(m); panneau(); };
+  const change = (cle, v) => { m.valeurs[cle] = v; gardeReglages(m); };
+  const saisie = (x, type, v, extra, lire) => ctl(`<div class="o"><label for="#ID" title="${E(x.aide)}">${E(x.nom)}</label><input type="${type}" id="#ID" value="${E(String(v))}" ${extra}></div>`, e => e.onchange = () => change(x.cle, lire(e.value)));
+  const un = x => { const v = m.valeurs[x.cle];
+    if (x.type === 'case') return caseA(E(x.nom), v, n => change(x.cle, n));
+    if (x.type === 'choix') return liste(E(x.nom), x.choix.map(k => [k, E(k)]), v, n => change(x.cle, n));
+    if (x.type === 'chemin' || x.type === 'texte') return saisie(x, 'text', v, `placeholder="${E(x.aide)}"`, t => t);
+    return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
+  return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
+    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + m.parametres.map(un).join('')
+    + bouton('Valeurs par défaut', () => applique('Défaut')) + mesPresets(m, choisi) + (m.externe ? installation(m) : '');
+}
+const nomsPreset = {};
+function mesPresets(m, choisi) {
+  const perso = m.presets.find(p => p.nom === choisi)?.perso;
+  return ctl(`<div class="o"><label for="#ID">Mon preset</label><input type="text" id="#ID" value="${E(nomsPreset[m.cle] || '')}" placeholder="nom"></div>`, e => e.oninput = () => nomsPreset[m.cle] = e.value)
+    + bouton('Enregistrer ce réglage comme preset', essaie(async () => { await poste('/api/moteur_preset', { methode: m.cle, nom: nomsPreset[m.cle], valeurs: m.valeurs }); await relitMoteurs(); avis('Preset enregistré.'); }))
+    + (perso ? bouton('Supprimer ce preset', essaie(async () => { await poste('/api/moteur_preset', { methode: m.cle, nom: choisi, valeurs: null }); await relitMoteurs(); })) : '');
+}
+function installation(m) {
+  const I = m.installation, champ = (l, cle, d) => ctl(`<div class="o"><label for="#ID">${l}</label><input type="text" id="#ID" value="${E(I[cle])}" placeholder="${E(d)}" title="${E(d)}"></div>`, e => e.oninput = () => I[cle] = e.value);
+  return `<details ${m.manque.length ? 'open' : ''}><summary>Installation de ${E(m.nom)}</summary>` + champ('Dossier', 'dossier', I.defaut[0]) + champ('Python', 'python', I.defaut[1])
+    + bouton('Enregistrer les dossiers', essaie(async () => { await poste('/api/moteur_install', { methode: m.cle, dossier: I.dossier, python: I.python }); await relitMoteurs(); })) + '</details>';
+}
+let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
+function boutonExterne(m) {
+  if (externe && !externe.fini) return `<p class="s">${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}</p>` + bouton('Arrêter le moteur', essaie(async () => { if (await demande('Arrêter le moteur externe ? Le travail en cours est perdu.', 'Arrêter', 'Continuer')) await poste('/api/moteur_arreter'); }));
+  return (m.manque.length ? `<p class="s">Non installé :<br>${m.manque.map(E).join('<br>')}</p>` : '') + bouton(`Lancer ${E(m.nom)}<small>sortie à part, non calée sur la tête</small>`, () => faitExterne(m), 'w', m.manque.length || !tache.fini) + (m.dossier ? `<p class="s" style="overflow-wrap:anywhere">Sorties : ${E(m.dossier)}</p>` : '') + '<p class="s">Les autres calculs sont refusés tant qu’il tourne.</p>';
+}
+const faitExterne = m => essaie(async () => {
+  const n = qui;
+  await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
+})();
+async function suisExterne() {            // aussi au premier affichage : un moteur lance avant de recharger la page est retrouve
+  const tournait = externe && !externe.fini; externe = await api('/api/moteur'); if (aff.aspect === 'avatar' || CATEGORIE[etape]) panneau();
+  if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
+  if (!tournait) return;
+  avis(externe.code ? `${externe.moteur} : ${externe.arret ? 'arrêté.' : 'échec. ' + externe.lignes.slice(-2).join(' ')}` : `${externe.moteur} terminé.`);
+  if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; panneau(); }
 }
 let nCtl = 0; const aBrancher = [];
 const ctl = (h, f) => { const id = 'c' + nCtl++; aBrancher.push([id, f]); return h.replaceAll('#ID', id); };
@@ -103,7 +159,7 @@ function avatar(v) {                      // les splats remplacent la tete : les
 let enAvatar = false, methode = 'avatar';
 const faitAvatar = essaie(async () => {
   if (enAvatar) return; enAvatar = true; const n = qui; const M = per.methodes_splats.find(m => m.cle === methode); panneau(); avis(`Splats ${M.nom} en cours…`);
-  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, fixes: Object.fromEntries(M.fixes.map(f => [f.cle, f.actif])) }); if (!r.ok) throw Error(r.texte); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
+  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, valeurs: M.valeurs }); if (!r.ok) throw Error(r.texte); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
   finally { enAvatar = false; panneau(); scene(); }
 });
 // --- comparer deux formes : chacune a sa couleur, visible la ou elle depasse
@@ -473,7 +529,7 @@ function panneau() {
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. Compte 10 à 20 minutes, cheveux compris.</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / JALONS.length)}%"></div></div><ol>${JALONS.map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape](); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : ''); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }

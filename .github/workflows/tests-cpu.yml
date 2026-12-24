@@ -32,6 +32,9 @@ jobs:
       - name: Head and body join
         if: ${{ !cancelled() }}
         run: python -m pytest -q tools/head_body
+      - name: Multi-view splat launcher
+        if: ${{ !cancelled() }}
+        run: python -m pytest -q tools/splats_multivues/tests
       - name: Atelier 3D
         if: ${{ !cancelled() }}
         run: python -m pytest -q tools/atelier_3d/tests

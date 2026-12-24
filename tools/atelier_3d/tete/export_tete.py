@@ -63,6 +63,7 @@ if (TX / 'choix' / f"{RG.get('peau')}.png").exists(): tex['albedo'] = TX / 'choi
 if 'maps' in RG:                                                        # maps decochees : ni dans les fichiers ni dans le materiau
     for k in [k for k in tex if k != 'albedo' and k not in RG['maps']]: del tex[k]; (O / f'{who}_{k}.png').unlink(missing_ok=True)
 fmt = set(RG['formats']); ecrit = []
+(O / f'{who}_camera.json').write_text(json.dumps(dict(K=np.load(cam)['K'].tolist(), R0=R0.tolist(), o0=o0.tolist(), M=M.tolist(), Tt=Tt.tolist())))      # camera de la photo dans le repere de l'export : guide d'orbite (generation/sharp2/orbit_mesh.py)
 
 if 'albedo' in tex:                                                    # zones non vues : couleur vue la plus proche, floutee (comme la visionneuse)
     from scipy import ndimage as ndi

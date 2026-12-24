@@ -4,12 +4,12 @@ GET  /api/personnes                  tetes finies, plus recente d'abord        G
 GET  /api/etat?depuis=n              calcul en cours, lignes du journal        GET /api/journal/<nom>    GET /api/vignette?chemin=
 POST /api/depot/<nom>/<fichier>      photo (octets bruts)                      POST /api/chemins {texte}
 POST /api/generer {nom, photos, options}   POST /api/arreter   POST /api/controle/<nom> {photo}   POST /api/metahuman/<nom>"""
-import sys, io, json, re, subprocess, threading, time
+import sys, io, json, os, re, signal, subprocess, threading, time
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, formes, versions
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, formes, versions
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -17,6 +17,7 @@ PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'
 CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'avatar_photo', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
         **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
+EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
 TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
 
 
@@ -59,7 +60,7 @@ def personne(nom):
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
-            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
 def valide(j):
@@ -82,6 +83,7 @@ def generer(j):
     if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
     if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
+    if not EXTERNE['fini']: raise ValueError(f"un moteur externe tourne ({EXTERNE['moteur']}), attends sa fin ou arrête-le")
     if (S.SORTIE / nom / 'reglages.json').exists():                       # jamais de recalcul sans pouvoir revenir en arriere
         with VC: versions.garder(S.SORTIE / nom, 'Avant le recalcul', True, j.get('etat'), j.get('image'))
     d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
@@ -101,6 +103,32 @@ def generer(j):
         for l in p.stdout: TACHE['lignes'].append(l.rstrip())
         TACHE.update(code=p.wait(), fini=True)
     threading.Thread(target=lire, daemon=True).start(); return {'ok': True, 'nom': nom}
+
+
+def moteur_externe(nom, j):
+    m = j.get('methode'); R = S.SORTIE / nom
+    if m not in moteurs.MOTEURS or not moteurs.MOTEURS[m]['externe']: raise ValueError('moteur inconnu')
+    if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+    v = moteurs.valeurs(m, j.get('valeurs'))
+    if moteurs.manque(m): raise ValueError('moteur non installé : ' + ' ; '.join(moteurs.manque(m)))
+    with VT:
+        if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+        p = subprocess.Popen([S.W, '-I', '-u', '-X', 'utf8', str(T / 'moteurs.py'), str(R), m, json.dumps(v)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, start_new_session=True)
+        EXTERNE.update(p=p, nom=nom, moteur=m, lignes=[], fini=False, code=None, debut=time.time(), arret=False)
+
+    def lire():
+        for l in p.stdout: EXTERNE['lignes'] = [*EXTERNE['lignes'][-199:], l.rstrip()]     # sans VC : des heures ; les calculs GPU sont refuses a la place
+        EXTERNE.update(code=p.wait(), fini=True)
+    threading.Thread(target=lire, daemon=True).start(); return {'ok': True}
+
+
+def moteur_arreter():
+    p = EXTERNE['p']
+    if EXTERNE['fini'] or not p: return {'ok': False}
+    EXTERNE['arret'] = True
+    if sys.platform == 'win32': subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True)
+    else: os.killpg(p.pid, signal.SIGTERM)                               # le groupe : les etapes lancees avec
+    return {'ok': True}
 
 
 def arreter():
@@ -124,6 +152,8 @@ class A(S.H):
             if s == ['api', 'personnes']:
                 L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and (p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists()]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
             if s[:2] == ['api', 'personne'] and len(s) == 3: return self.envoie(200, personne(nom_ok(s[2])))
+            if s == ['api', 'moteur']:
+                return self.envoie(200, {**{k: EXTERNE[k] for k in ('nom', 'moteur', 'fini', 'code', 'arret')}, 'secondes': int(time.time() - EXTERNE['debut']) if EXTERNE['debut'] else 0, 'lignes': EXTERNE['lignes'][-8:]})
             if s == ['api', 'etat']:
                 n = int(q.get('depuis', ['0'])[0]); return self.envoie(200, {'nom': TACHE['nom'], 'fini': TACHE['fini'], 'code': TACHE['code'], 'arret': TACHE.get('arret', False), 'secondes': int(time.time() - TACHE['debut']) if TACHE['debut'] else 0, 'total': len(TACHE['lignes']), 'lignes': TACHE['lignes'][n:]})
             if s[:2] == ['api', 'journal'] and len(s) == 3:
@@ -153,6 +183,16 @@ class A(S.H):
             if s == ['api', 'chemins']: return self.envoie(200, [decrit(une_photo(l)) for l in lit().get('texte', '').splitlines() if l.strip()])
             if s == ['api', 'generer']: return self.envoie(200, generer(lit()))
             if s == ['api', 'arreter']: return self.envoie(200, arreter())
+            if s == ['api', 'moteur_arreter']: return self.envoie(200, moteur_arreter())
+            if s == ['api', 'moteur_install']:
+                j = lit(); moteurs.regle_installation(j.get('methode'), j.get('dossier'), j.get('python')); return self.envoie(200, {'ok': True})
+            if s == ['api', 'moteur_preset']:
+                j = lit(); moteurs.garde_preset(j.get('methode'), j.get('nom'), j.get('valeurs')); return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'moteur_config'] and len(s) == 3:
+                R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
+                if not (R / 'reglages.json').exists() or m not in moteurs.MOTEURS: raise ValueError('inconnu')
+                moteurs.garde(R, m, j.get('valeurs')); return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'moteur'] and len(s) == 3: return self.envoie(200, moteur_externe(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'coiffure'] and len(s) == 3:      # reglages : gardes, et cheveux.abc refait
                 R = S.SORTIE / nom_ok(s[2]); r = coiffure.valide(lit())
                 if not (R / 'cheveux' / 'meches.npz').exists(): raise ValueError('pas encore de cheveux en mèches')
@@ -189,8 +229,8 @@ class A(S.H):
             if s[:2] in (['api', 'splats'], ['api', 'texture'], ['api', 'pixel3dmm']) and len(s) == 3:      # methode choisie pour une tete deja faite : rien d'autre n'est recalcule
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
-                if not TACHE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
-                j = lit(); m = j.get('methode'); c = {'splats': ['splats_choix.py', R, m, json.dumps(splats_choix.options(m, j.get('fixes'))) if m in splats_choix.METHODES else ''], 'texture': ['textures_choix.py', R, m], 'pixel3dmm': ['formes.py', R]}[s[1]]
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                j = lit(); m = j.get('methode'); c = {'splats': ['splats_choix.py', R, m, json.dumps(splats_choix.options(m, j.get('valeurs'))) if m in splats_choix.METHODES else ''], 'texture': ['textures_choix.py', R, m], 'pixel3dmm': ['formes.py', R]}[s[1]]
                 if m not in {'splats': splats_choix, 'texture': textures_choix}.get(s[1], splats_choix).METHODES and s[1] != 'pixel3dmm': raise ValueError('méthode inconnue')
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})

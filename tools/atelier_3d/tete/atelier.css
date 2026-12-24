@@ -99,3 +99,4 @@ figure[hidden]+figure{border-left:0}
 }
 @media(max-width:820px) and (max-height:520px){aside{height:52dvh}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.o input[type=number],.o input[type=text]{font:inherit;color:inherit;background:#2a2a31;border:1px solid #3d3d46;border-radius:6px;padding:4px 6px}.o input[type=number]{width:92px}.o input[type=text]{width:175px}

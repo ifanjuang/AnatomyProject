@@ -231,3 +231,53 @@ Add `-GeometryRefine` to the contextual loss-aware topology command. Compares sm
 `--enhanced-topology` runs the existing loss-aware topology and bounded geometry worker after native Enhanced inference, in linear RGB, with a separate native SHARP PLY candidate. The original stays untouched. `migrate-gsplat.ps1 -Next` prepares the isolated PyTorch 2.15/CUDA 13.2 profile and requires native checks plus a real image before activation. See [docs/history/DEV14_23_ENHANCED_NEXT.md](docs/history/DEV14_23_ENHANCED_NEXT.md) for commands, restrictions and rollback.
 
 **Dev14.23.7F (candidat local)** : rejeu régional non publiant sur un job scellé, garde active des reliefs 3D, atténuation locale et audit orbital ±45° en mémoire. `replay-native.ps1 -Job <job> -Regional -PerspectiveAudit`. Masque aligné PNG/NPZ facultatif et préflight CUDA/MSVC. Voir `docs/history/DEV14_23_7F_FINAL.md` pour les limites et la qualification.
+
+## Boutons Orbit, Generative orbit 360° et ArtiFixer (expérimental)
+
+Dans le menu (`desktop_menu.py`), chaque bouton ouvre une fenêtre puis lance l’outil dans le journal, avec **Cancel**. ComfyUI doit être démarré. Aucune génération réelle n’a encore été exécutée.
+
+| Bouton | Guide | Sortie |
+|---|---|---|
+| Orbit ±15–90° / 360° (pas de 15°, 30° par défaut) | splat (PLY + focale, 45° au plus) ou maillage ; 73 images au-delà de 45° | images, vidéo, scène COLMAP ; réoptimisation du splat en option |
+| Generative orbit 360° | maillage seulement : un splat tiré d’une photo n’a pas de dos | images, vidéo, scène COLMAP |
+| ArtiFixer | scène COLMAP (la dernière orbite est proposée) | vues corrigées, via Docker |
+
+**Seconde photo (facultative)** — *Final photo* est posée comme guide à la dernière image, ou à l’azimut choisi (180 = dos) ; `--photo-finale`, `--angle-finale`. Elle doit montrer la même personne, dans la même pose et avec le même cadrage que le maillage sous cet angle, sinon les deux guides se contredisent. Elle n’entre pas dans la scène COLMAP comme observation (caméra inconnue). Non gérée avec CrossView.
+
+**Maillage** — deux sources, au choix :
+
+- corps **posé** SAM 3D Body (`.npz`, avec `morpho.npz` de l’atelier pour les faces) : pose de la photo, sans texture ni cheveux ;
+- export `.glb` de l’atelier avec `<nom>_camera.json` (écrit à chaque export depuis cette version) : texturé, visage calé sur la photo, mais corps **au repos**, donc pour un cadrage en buste.
+
+L’atelier conserve la morphologie (formes et échelles), pas la pose. Décrire cheveux et vêtements dans le champ *Prompt* : le guide ne les montre pas.
+
+**Presets et paramètres** — chaque fenêtre a une liste *Preset* puis des champs : largeur, images, graine, force du ControlNet, part des étapes guidées (Orbite) ; modèle 1.3B ou 14B (ArtiFixer). Voir [`docs/MOTEURS.md`](../../docs/MOTEURS.md). Les presets ne sont pas mesurés.
+
+En ligne de commande : `orbit_run.py`, `orbit_mesh.py`, `colmap_export.py` et `artifixer_run.py` (`--help`). `--simuler` écrit le guide et le workflow sans appeler ComfyUI.
+
+**ArtiFixer** demande Docker avec GPU NVIDIA et un clone `--recurse-submodules` du [dépôt](https://github.com/nv-tlabs/ArtiFixer). Une image sur six (réglable) et la photo servent d’ancres ; hormis la photo elles sont **générées** et ArtiFixer les tient pour vraies.
+
+## Orbite réparée puis réoptimisation (expérimental)
+
+```powershell
+python orbit_refine.py rendu 000000.ply Q:\essai\orbite --focale 3200 --taille 3000x4000 --angle 30
+# réparer Q:\essai\orbite\frames avec un modèle vidéo (ComfyUI), mêmes noms de fichiers dans Q:\essai\reparees
+python orbit_refine.py optimiser 000000.ply Q:\essai\orbite Q:\essai\resultat --reparees Q:\essai\reparees --photo photo.jpg
+```
+
+**Sujet seul** : `python subject_mask.py <job> --output Q:\essai\masque --revision <commit>` (détourage Sapiens2), puis `rendu ... --masque Q:\essai\masque\mask.png`. Les splats hors du masque, ou nettement derrière le sujet, sont retirés (`sujet.ply`, repris par `optimiser`). Le fond des images rendues est noir.
+
+**CrossView Warp (option)** : `rendu ... --crossview` écrit `crossview.json`. Coller `keyframes` et `hfov` dans le nœud [CrossViewWarp](https://github.com/cseti007/ComfyUI-CrossViewWarp) (LoRA pour LTX 2.3 ou MiniMax H3 Ref2VA), avec la photo répétée sur le même nombre d’images et le masque du sujet en `pivot_mask`. La vidéo générée est alors à réparer avec les caméras de `cameras.json` ; le nœud estime sa propre géométrie, donc contrôler l’alignement sur les rendus avant d’optimiser.
+
+**Workflow ComfyUI** : [`comfy/orbit_h3_union2.json`](comfy/orbit_h3_union2.json) (format API, à glisser dans ComfyUI) — MiniMax H3 `ref2va`, ControlNet Union 2.0 en guide gris, photo en image 0, interrupteurs **Turbo**, **CrossView**, **RefMod**, **Agrandissement latent H3** (seconde passe, 1,5×) et **Kandinsky VSR 2×**, tous éteints par défaut. Entrées validées par ComfyUI sur CPU avec des modèles factices ; **aucune génération exécutée**.
+
+1. `rendu ... --largeur 576 --images 39 --crossview`, puis copier le dossier en `ComfyUI/input/orbite` et la photo en `ComfyUI/input/photo.png`.
+2. Reporter la hauteur de `cameras.json` (`size`) dans le nœud Hauteur ; avec un autre nombre d’images ou d’autres angles, recoller `keyframes`.
+3. Extensions : [VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite), [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod), [CrossViewWarp](https://github.com/cseti007/ComfyUI-CrossViewWarp). ComfyUI contrôle aussi la voie éteinte : les fichiers de toutes les options doivent être présents (LoRA CrossView, MoGe, `minimax_h3_latent_upscaler_3d_v1_bf16`, paquet Kandinsky).
+4. RefMod : créer le fichier avec `extract_mod.py` de l’extension (`--mode encode --concept-type identity --max-tokens 2048`, sans la photo témoin), le choisir dans `mod_1`, puis activer l’option.
+5. Agrandissements : extension [Kandinsky6 SR](https://github.com/kandinskylab/kandinsky-video-sr) et ses trois fichiers (environ 17,5 Go). Sous Windows, resélectionner les fichiers Kandinsky dans les trois nœuds (séparateur de chemin). Le facteur latent change la taille, pas le nombre d’images ; Kandinsky en ajoute 8 puis les retire.
+6. Turbo : [`minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors`](https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors) (1,82 Go) dans `models/loras`. 4 étapes au lieu de 20 (coupure de la passe latente à 2 au lieu de 10), comme le gabarit ComfyUI « Fun ControlNet Union » ; celui-ci utilise le ControlNet 1.0, l’association avec le 2.0, CrossView ou RefMod n’est pas essayée. En ligne de commande : `--turbo` ; dans le menu : case *Turbo*.
+6. `optimiser` utilise chaque image à sa propre taille et la photo jusqu’à `--photo-max` (2048 de grand côté par défaut).
+7. `optimiser ... --reparees ComfyUI/output/orbite_reparee` accepte directement les images enregistrées (vider ce dossier entre deux essais).
+
+La première image est la vue source ; les caméras sont dans `cameras.json` et ne sont pas réestimées. La photo d’origine pèse la moitié des pas (`--part-photos`). Aucun splat n’est ajouté : un grand trou ne se comble pas. `--temoin IMAGE CAMERA.json` (vraie photo d’un autre angle, caméra connue dans le même repère) est le seul contrôle qui permet de dire « meilleur » ; sans lui le rapport indique `non_verifie`. Testé sur CPU avec un rasteriseur de remplacement : ni gsplat, ni modèle vidéo, ni PLY réel.

@@ -63,3 +63,22 @@ def test_manager_discovery_and_explicit_async(tmp_path,monkeypatch):
             menu.open();launch.assert_called_once();assert launch.call_args.kwargs=={'async_ply':True}
         dialog.close();assert menu.manager is None
     finally:root.destroy()
+
+
+def test_multiview_button(tmp_path,monkeypatch):
+    import tkinter as tk
+    import desktop_menu as m
+    root=tk.Tk();root.withdraw();monkeypatch.setattr(m,'CONFIG',tmp_path/'config.json')
+    ply=tmp_path/'splat.ply';ply.write_bytes(b'ply');seen=[];real=m.subprocess.Popen
+    def fake(args,**kw):
+        seen.append(args);return real([sys.executable,'-c','print('+repr('SHARP2_RESULT='+str(ply))+')'],**kw)
+    try:
+        menu=m.Menu(root);menu.source.set(str(tmp_path/'tour.mp4'));menu.output_root.set('');menu.multiview();assert menu.proc is None
+        menu.output_root.set(str(tmp_path));menu.equirect.set(True)
+        with patch.object(m.subprocess,'Popen',fake):menu.multiview()
+        assert seen[0][2]==str(m.MULTIVIEW) and seen[0][-1]=='--360'
+        deadline=time.monotonic()+8
+        while menu.proc is not None and time.monotonic()<deadline:
+            root.update();time.sleep(.02)
+        assert menu.selection.path==ply.resolve() and str(menu.multi_button.cget('state'))=='normal'
+    finally:root.destroy()

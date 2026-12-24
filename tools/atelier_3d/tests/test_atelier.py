@@ -109,7 +109,7 @@ def test_zones_de_forme_et_fondu():
 
 def test_choix_de_splats(tmp_path):
     s = _outil('splats_choix')
-    assert s.options('avatar', {'detail': False, 'inconnu': True}) == {'detail': False, 'agrandir': True}
+    assert s.options('avatar', {'detail': False, 'inconnu': True}) == {'detail': False, 'agrandir': True, 'resolution': '2048', 'pas': 300}
     (tmp_path / 'splats').mkdir(); (tmp_path / 'studio').mkdir()
     for f in ('tete_match.ply', 'autre.ply'): (tmp_path / 'splats' / f).write_bytes(b'x')
     (tmp_path / 'splats/choix.json').write_text('{"match": {"miroir": true}}')

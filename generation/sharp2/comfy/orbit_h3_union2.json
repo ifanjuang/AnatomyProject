@@ -1,0 +1,1278 @@
+{
+ "1": {
+  "class_type": "PrimitiveBoolean",
+  "inputs": {
+   "value": false
+  },
+  "_meta": {
+   "title": "OPTION CrossView Warp (au lieu du ControlNet)"
+  }
+ },
+ "2": {
+  "class_type": "PrimitiveBoolean",
+  "inputs": {
+   "value": false
+  },
+  "_meta": {
+   "title": "OPTION RefMod"
+  }
+ },
+ "3": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "The same person, standing still, photographed in soft even studio light. The camera slowly orbits around the subject. Sharp skin, hair and fabric detail, stable identity, static background."
+  },
+  "_meta": {
+   "title": "Prompt"
+  }
+ },
+ "4": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 576
+  },
+  "_meta": {
+   "title": "Largeur (= --largeur)"
+  }
+ },
+ "5": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 768
+  },
+  "_meta": {
+   "title": "Hauteur (= cameras.json)"
+  }
+ },
+ "6": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 39
+  },
+  "_meta": {
+   "title": "Images (17n+5)"
+  }
+ },
+ "10": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "H3 ref2va"
+  }
+ },
+ "11": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+   "type": "minimax",
+   "device": "default"
+  },
+  "_meta": {
+   "title": "Qwen3-VL"
+  }
+ },
+ "12": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+  },
+  "_meta": {
+   "title": "VAE video"
+  }
+ },
+ "13": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "photo.png"
+  },
+  "_meta": {
+   "title": "PHOTO source"
+  }
+ },
+ "14": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "13",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": [
+    "4",
+    0
+   ],
+   "height": [
+    "5",
+    0
+   ],
+   "crop": "center"
+  },
+  "_meta": {
+   "title": "Photo au format de l'orbite"
+  }
+ },
+ "100": {
+  "class_type": "PrimitiveBoolean",
+  "inputs": {
+   "value": false
+  },
+  "_meta": {
+   "title": "OPTION Turbo (4 étapes au lieu de 20)"
+  }
+ },
+ "101": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "10",
+    0
+   ],
+   "lora_name": "minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+   "strength_model": 1.0
+  },
+  "_meta": {
+   "title": "LoRA turbo ref2v"
+  }
+ },
+ "102": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "100",
+    0
+   ],
+   "on_false": [
+    "10",
+    0
+   ],
+   "on_true": [
+    "101",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Modèle avec ou sans turbo"
+  }
+ },
+ "103": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 20
+  },
+  "_meta": {
+   "title": "Étapes sans turbo"
+  }
+ },
+ "104": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 4
+  },
+  "_meta": {
+   "title": "Étapes turbo"
+  }
+ },
+ "105": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "100",
+    0
+   ],
+   "on_false": [
+    "103",
+    0
+   ],
+   "on_true": [
+    "104",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Nombre d'étapes"
+  }
+ },
+ "106": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 10
+  },
+  "_meta": {
+   "title": "Coupure passe 2 sans turbo"
+  }
+ },
+ "107": {
+  "class_type": "PrimitiveInt",
+  "inputs": {
+   "value": 2
+  },
+  "_meta": {
+   "title": "Coupure passe 2 turbo"
+  }
+ },
+ "108": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "100",
+    0
+   ],
+   "on_false": [
+    "106",
+    0
+   ],
+   "on_true": [
+    "107",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Coupure de la passe 2"
+  }
+ },
+ "20": {
+  "class_type": "VHS_LoadImagesPath",
+  "inputs": {
+   "directory": "input/orbite/gris",
+   "image_load_cap": 0,
+   "skip_first_images": 0,
+   "select_every_nth": 1
+  },
+  "_meta": {
+   "title": "Guide : dossier orbite/gris"
+  }
+ },
+ "21": {
+  "class_type": "ModelPatchLoader",
+  "inputs": {
+   "name": "minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors"
+  },
+  "_meta": {
+   "title": "ControlNet Union 2.0"
+  }
+ },
+ "22": {
+  "class_type": "MiniMaxH3FunControlNetApply",
+  "inputs": {
+   "model": [
+    "102",
+    0
+   ],
+   "model_patch": [
+    "21",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "strength": 1.0,
+   "start_percent": 0.0,
+   "end_percent": 1.0,
+   "control_video": [
+    "20",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Appliquer ControlNet"
+  }
+ },
+ "23": {
+  "class_type": "MiniMaxH3ReferenceToVideo",
+  "inputs": {
+   "clip": [
+    "11",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "prompt": [
+    "3",
+    0
+   ],
+   "width": [
+    "4",
+    0
+   ],
+   "height": [
+    "5",
+    0
+   ],
+   "length": [
+    "6",
+    0
+   ],
+   "ref_image_size": "match"
+  },
+  "_meta": {
+   "title": "Conditionnement ControlNet"
+  }
+ },
+ "24": {
+  "class_type": "MiniMaxH3AddGuide",
+  "inputs": {
+   "positive": [
+    "23",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "latent": [
+    "23",
+    1
+   ],
+   "image": [
+    "14",
+    0
+   ],
+   "frame_idx": 0
+  },
+  "_meta": {
+   "title": "Photo en image 0"
+  }
+ },
+ "30": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "102",
+    0
+   ],
+   "lora_name": "MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1_3500.safetensors",
+   "strength_model": 0.8
+  },
+  "_meta": {
+   "title": "LoRA CrossView H3"
+  }
+ },
+ "31": {
+  "class_type": "RepeatImageBatch",
+  "inputs": {
+   "image": [
+    "14",
+    0
+   ],
+   "amount": [
+    "6",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Photo répétée"
+  }
+ },
+ "32": {
+  "class_type": "LoadMoGeModel",
+  "inputs": {
+   "model_name": "moge_2_vitl_normal_fp16.safetensors"
+  },
+  "_meta": {
+   "title": "MoGe"
+  }
+ },
+ "33": {
+  "class_type": "MoGeInference",
+  "inputs": {
+   "moge_model": [
+    "32",
+    0
+   ],
+   "image": [
+    "31",
+    0
+   ],
+   "resolution_level": 9,
+   "fov_x_degrees": 0.0,
+   "batch_size": 4,
+   "force_projection": true,
+   "apply_mask": true,
+   "refine_steps": 3
+  },
+  "_meta": {
+   "title": "Géométrie MoGe"
+  }
+ },
+ "34": {
+  "class_type": "CrossViewWarp",
+  "inputs": {
+   "frames": [
+    "31",
+    0
+   ],
+   "moge_geometry": [
+    "33",
+    0
+   ],
+   "azimuth": -30.0,
+   "elevation": 0.0,
+   "distance": 1.0,
+   "hfov": 0.0,
+   "vertical_shift": 0.0,
+   "depth_ratio": 6.0,
+   "smooth_depth": false,
+   "invert_depth": false,
+   "use_keyframes": true,
+   "keep_source_aim": true,
+   "keyframes": "[{\"f\":1,\"az\":0.0,\"el\":0.0,\"dist\":1.0},{\"f\":2,\"az\":4.938,\"el\":0.0,\"dist\":1.0},{\"f\":3,\"az\":9.741,\"el\":0.0,\"dist\":1.0},{\"f\":4,\"az\":14.278,\"el\":0.0,\"dist\":1.0},{\"f\":5,\"az\":18.426,\"el\":0.0,\"dist\":1.0},{\"f\":6,\"az\":22.072,\"el\":0.0,\"dist\":1.0},{\"f\":7,\"az\":25.115,\"el\":0.0,\"dist\":1.0},{\"f\":8,\"az\":27.473,\"el\":0.0,\"dist\":1.0},{\"f\":9,\"az\":29.082,\"el\":0.0,\"dist\":1.0},{\"f\":10,\"az\":29.898,\"el\":0.0,\"dist\":1.0},{\"f\":11,\"az\":29.898,\"el\":0.0,\"dist\":1.0},{\"f\":12,\"az\":29.082,\"el\":0.0,\"dist\":1.0},{\"f\":13,\"az\":27.473,\"el\":0.0,\"dist\":1.0},{\"f\":14,\"az\":25.115,\"el\":0.0,\"dist\":1.0},{\"f\":15,\"az\":22.072,\"el\":0.0,\"dist\":1.0},{\"f\":16,\"az\":18.426,\"el\":0.0,\"dist\":1.0},{\"f\":17,\"az\":14.278,\"el\":0.0,\"dist\":1.0},{\"f\":18,\"az\":9.741,\"el\":0.0,\"dist\":1.0},{\"f\":19,\"az\":4.938,\"el\":0.0,\"dist\":1.0},{\"f\":20,\"az\":0.0,\"el\":0.0,\"dist\":1.0},{\"f\":21,\"az\":-4.938,\"el\":0.0,\"dist\":1.0},{\"f\":22,\"az\":-9.741,\"el\":0.0,\"dist\":1.0},{\"f\":23,\"az\":-14.278,\"el\":0.0,\"dist\":1.0},{\"f\":24,\"az\":-18.426,\"el\":0.0,\"dist\":1.0},{\"f\":25,\"az\":-22.072,\"el\":0.0,\"dist\":1.0},{\"f\":26,\"az\":-25.115,\"el\":0.0,\"dist\":1.0},{\"f\":27,\"az\":-27.473,\"el\":0.0,\"dist\":1.0},{\"f\":28,\"az\":-29.082,\"el\":0.0,\"dist\":1.0},{\"f\":29,\"az\":-29.898,\"el\":0.0,\"dist\":1.0},{\"f\":30,\"az\":-29.898,\"el\":0.0,\"dist\":1.0},{\"f\":31,\"az\":-29.082,\"el\":0.0,\"dist\":1.0},{\"f\":32,\"az\":-27.473,\"el\":0.0,\"dist\":1.0},{\"f\":33,\"az\":-25.115,\"el\":0.0,\"dist\":1.0},{\"f\":34,\"az\":-22.072,\"el\":0.0,\"dist\":1.0},{\"f\":35,\"az\":-18.426,\"el\":0.0,\"dist\":1.0},{\"f\":36,\"az\":-14.278,\"el\":0.0,\"dist\":1.0},{\"f\":37,\"az\":-9.741,\"el\":0.0,\"dist\":1.0},{\"f\":38,\"az\":-4.938,\"el\":0.0,\"dist\":1.0},{\"f\":39,\"az\":-0.0,\"el\":0.0,\"dist\":1.0}]"
+  },
+  "_meta": {
+   "title": "Warp (coller keyframes et hfov de crossview.json)"
+  }
+ },
+ "35": {
+  "class_type": "MiniMaxH3ReferenceToVideo",
+  "inputs": {
+   "clip": [
+    "11",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "prompt": "crossview",
+   "width": [
+    "4",
+    0
+   ],
+   "height": [
+    "5",
+    0
+   ],
+   "length": [
+    "6",
+    0
+   ],
+   "ref_image_size": "match",
+   "ref_videos.ref_video_0": [
+    "31",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Conditionnement CrossView"
+  }
+ },
+ "36": {
+  "class_type": "MiniMaxH3AddGuide",
+  "inputs": {
+   "positive": [
+    "35",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "latent": [
+    "35",
+    1
+   ],
+   "image": [
+    "34",
+    0
+   ],
+   "frame_idx": 0
+  },
+  "_meta": {
+   "title": "Warp en guide"
+  }
+ },
+ "40": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "1",
+    0
+   ],
+   "on_false": [
+    "22",
+    0
+   ],
+   "on_true": [
+    "30",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Modèle"
+  }
+ },
+ "41": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "1",
+    0
+   ],
+   "on_false": [
+    "24",
+    0
+   ],
+   "on_true": [
+    "36",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Conditionnement"
+  }
+ },
+ "42": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "1",
+    0
+   ],
+   "on_false": [
+    "23",
+    1
+   ],
+   "on_true": [
+    "35",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "Latent"
+  }
+ },
+ "50": {
+  "class_type": "MiniMaxH3RefModsLoader",
+  "inputs": {
+   "max_total_tokens": 2048,
+   "show_info": false,
+   "mod_1": "(none)",
+   "strength_1": 1.0,
+   "copies_1": 1,
+   "mod_2": "(none)",
+   "strength_2": 1.0,
+   "copies_2": 1,
+   "mod_3": "(none)",
+   "strength_3": 1.0,
+   "copies_3": 1,
+   "mod_4": "(none)",
+   "strength_4": 1.0,
+   "copies_4": 1,
+   "mod_5": "(none)",
+   "strength_5": 1.0,
+   "copies_5": 1,
+   "mod_6": "(none)",
+   "strength_6": 1.0,
+   "copies_6": 1,
+   "mod_7": "(none)",
+   "strength_7": 1.0,
+   "copies_7": 1,
+   "mod_8": "(none)",
+   "strength_8": 1.0,
+   "copies_8": 1
+  },
+  "_meta": {
+   "title": "RefMod (choisir mod_1)"
+  }
+ },
+ "51": {
+  "class_type": "MiniMaxH3RefModApply",
+  "inputs": {
+   "conditioning": [
+    "41",
+    0
+   ],
+   "mods": [
+    "50",
+    0
+   ],
+   "override": false,
+   "retention": 1.0,
+   "curve_direction": "constant",
+   "scramble_seed": -1,
+   "curve_shape": "linear",
+   "curve_value": 1.0
+  },
+  "_meta": {
+   "title": "Appliquer RefMod"
+  }
+ },
+ "52": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "2",
+    0
+   ],
+   "on_false": [
+    "41",
+    0
+   ],
+   "on_true": [
+    "51",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Avec ou sans RefMod"
+  }
+ },
+ "60": {
+  "class_type": "RandomNoise",
+  "inputs": {
+   "noise_seed": 1
+  },
+  "_meta": {
+   "title": "Graine"
+  }
+ },
+ "61": {
+  "class_type": "BasicGuider",
+  "inputs": {
+   "model": [
+    "40",
+    0
+   ],
+   "conditioning": [
+    "52",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Guider"
+  }
+ },
+ "62": {
+  "class_type": "KSamplerSelect",
+  "inputs": {
+   "sampler_name": "res_multistep"
+  },
+  "_meta": {
+   "title": "Sampler"
+  }
+ },
+ "63": {
+  "class_type": "BasicScheduler",
+  "inputs": {
+   "model": [
+    "40",
+    0
+   ],
+   "scheduler": "simple",
+   "steps": [
+    "105",
+    0
+   ],
+   "denoise": 1.0
+  },
+  "_meta": {
+   "title": "Étapes"
+  }
+ },
+ "64": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "60",
+    0
+   ],
+   "guider": [
+    "61",
+    0
+   ],
+   "sampler": [
+    "62",
+    0
+   ],
+   "sigmas": [
+    "63",
+    0
+   ],
+   "latent_image": [
+    "42",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Génération"
+  }
+ },
+ "7": {
+  "class_type": "PrimitiveBoolean",
+  "inputs": {
+   "value": false
+  },
+  "_meta": {
+   "title": "OPTION Agrandissement latent H3"
+  }
+ },
+ "8": {
+  "class_type": "PrimitiveBoolean",
+  "inputs": {
+   "value": false
+  },
+  "_meta": {
+   "title": "OPTION Kandinsky VSR 2x"
+  }
+ },
+ "9": {
+  "class_type": "PrimitiveFloat",
+  "inputs": {
+   "value": 1.5
+  },
+  "_meta": {
+   "title": "Facteur latent (1 à 2)"
+  }
+ },
+ "70": {
+  "class_type": "ComfyMathExpression",
+  "inputs": {
+   "expression": "max(32, round(a * min(2, max(1, b)) / 32) * 32)",
+   "values.a": [
+    "4",
+    0
+   ],
+   "values.b": [
+    "9",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Largeur agrandie"
+  }
+ },
+ "71": {
+  "class_type": "ComfyMathExpression",
+  "inputs": {
+   "expression": "max(32, round(a * min(2, max(1, b)) / 32) * 32)",
+   "values.a": [
+    "5",
+    0
+   ],
+   "values.b": [
+    "9",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Hauteur agrandie"
+  }
+ },
+ "72": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "13",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": [
+    "70",
+    1
+   ],
+   "height": [
+    "71",
+    1
+   ],
+   "crop": "center"
+  },
+  "_meta": {
+   "title": "Photo agrandie"
+  }
+ },
+ "73": {
+  "class_type": "MiniMaxH3ReferenceToVideo",
+  "inputs": {
+   "clip": [
+    "11",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "prompt": [
+    "3",
+    0
+   ],
+   "width": [
+    "70",
+    1
+   ],
+   "height": [
+    "71",
+    1
+   ],
+   "length": [
+    "6",
+    0
+   ],
+   "ref_image_size": "match"
+  },
+  "_meta": {
+   "title": "Passe 2 ControlNet"
+  }
+ },
+ "74": {
+  "class_type": "MiniMaxH3AddGuide",
+  "inputs": {
+   "positive": [
+    "73",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "latent": [
+    "73",
+    1
+   ],
+   "image": [
+    "72",
+    0
+   ],
+   "frame_idx": 0
+  },
+  "_meta": {
+   "title": "Passe 2 photo en image 0"
+  }
+ },
+ "75": {
+  "class_type": "MiniMaxH3ReferenceToVideo",
+  "inputs": {
+   "clip": [
+    "11",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "prompt": "crossview",
+   "width": [
+    "70",
+    1
+   ],
+   "height": [
+    "71",
+    1
+   ],
+   "length": [
+    "6",
+    0
+   ],
+   "ref_image_size": "match",
+   "ref_videos.ref_video_0": [
+    "31",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Passe 2 CrossView"
+  }
+ },
+ "76": {
+  "class_type": "MiniMaxH3AddGuide",
+  "inputs": {
+   "positive": [
+    "75",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "latent": [
+    "75",
+    1
+   ],
+   "image": [
+    "34",
+    0
+   ],
+   "frame_idx": 0
+  },
+  "_meta": {
+   "title": "Passe 2 warp"
+  }
+ },
+ "77": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "1",
+    0
+   ],
+   "on_false": [
+    "74",
+    0
+   ],
+   "on_true": [
+    "76",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Passe 2 conditionnement"
+  }
+ },
+ "78": {
+  "class_type": "MiniMaxH3RefModApply",
+  "inputs": {
+   "conditioning": [
+    "77",
+    0
+   ],
+   "mods": [
+    "50",
+    0
+   ],
+   "override": false,
+   "retention": 1.0,
+   "curve_direction": "constant",
+   "scramble_seed": -1,
+   "curve_shape": "linear",
+   "curve_value": 1.0
+  },
+  "_meta": {
+   "title": "Passe 2 RefMod"
+  }
+ },
+ "79": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "2",
+    0
+   ],
+   "on_false": [
+    "77",
+    0
+   ],
+   "on_true": [
+    "78",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Passe 2 avec ou sans RefMod"
+  }
+ },
+ "80": {
+  "class_type": "LatentUpscaleModelLoader",
+  "inputs": {
+   "model_name": "minimax_h3_latent_upscaler_3d_v1_bf16.safetensors"
+  },
+  "_meta": {
+   "title": "Agrandisseur latent H3"
+  }
+ },
+ "81": {
+  "class_type": "MiniMaxH3LatentUpscaleWithModel",
+  "inputs": {
+   "model": [
+    "80",
+    0
+   ],
+   "samples": [
+    "64",
+    0
+   ],
+   "width": [
+    "70",
+    1
+   ],
+   "height": [
+    "71",
+    1
+   ]
+  },
+  "_meta": {
+   "title": "Agrandir le latent"
+  }
+ },
+ "82": {
+  "class_type": "SplitSigmas",
+  "inputs": {
+   "sigmas": [
+    "63",
+    0
+   ],
+   "step": [
+    "108",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Dernière moitié des étapes"
+  }
+ },
+ "83": {
+  "class_type": "BasicGuider",
+  "inputs": {
+   "model": [
+    "40",
+    0
+   ],
+   "conditioning": [
+    "79",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Guider passe 2"
+  }
+ },
+ "84": {
+  "class_type": "SamplerCustomAdvanced",
+  "inputs": {
+   "noise": [
+    "60",
+    0
+   ],
+   "guider": [
+    "83",
+    0
+   ],
+   "sampler": [
+    "62",
+    0
+   ],
+   "sigmas": [
+    "82",
+    1
+   ],
+   "latent_image": [
+    "81",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Passe 2"
+  }
+ },
+ "85": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "7",
+    0
+   ],
+   "on_false": [
+    "64",
+    0
+   ],
+   "on_true": [
+    "84",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Avec ou sans passe 2"
+  }
+ },
+ "65": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "85",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Décodage"
+  }
+ },
+ "90": {
+  "class_type": "ImageFromBatch",
+  "inputs": {
+   "image": [
+    "65",
+    0
+   ],
+   "batch_index": -1,
+   "length": 1
+  },
+  "_meta": {
+   "title": "Dernière image"
+  }
+ },
+ "91": {
+  "class_type": "RepeatImageBatch",
+  "inputs": {
+   "image": [
+    "90",
+    0
+   ],
+   "amount": 8
+  },
+  "_meta": {
+   "title": "Répétée 8 fois"
+  }
+ },
+ "92": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "65",
+    0
+   ],
+   "image2": [
+    "91",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Vidéo allongée"
+  }
+ },
+ "93": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/transformer/diffusion_pytorch_model.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "Kandinsky SR"
+  }
+ },
+ "94": {
+  "class_type": "Kandinsky6SRVAELoader",
+  "inputs": {
+   "kvae_checkpoint": "Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/vae/diffusion_pytorch_model.safetensors"
+  },
+  "_meta": {
+   "title": "Kandinsky KVAE"
+  }
+ },
+ "95": {
+  "class_type": "Kandinsky6LatentUpscalerLoader",
+  "inputs": {
+   "latent_upscaler_checkpoint": "Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/latent_upscaler/diffusion_pytorch_model.safetensors",
+   "target_scale": "2x"
+  },
+  "_meta": {
+   "title": "Kandinsky latent x2"
+  }
+ },
+ "96": {
+  "class_type": "Kandinsky6VSRUpscale",
+  "inputs": {
+   "sr_model": [
+    "93",
+    0
+   ],
+   "sr_vae": [
+    "94",
+    0
+   ],
+   "latent_upscaler": [
+    "95",
+    0
+   ],
+   "images": [
+    "92",
+    0
+   ],
+   "seed": 1,
+   "steps": 5,
+   "tiles_batch_size": 1,
+   "scale": "2x",
+   "overlap": 0.2,
+   "frame_rate": 24.0,
+   "target_resolution": "none",
+   "use_nabla": false
+  },
+  "_meta": {
+   "title": "Kandinsky VSR"
+  }
+ },
+ "97": {
+  "class_type": "ImageFromBatch",
+  "inputs": {
+   "image": [
+    "96",
+    0
+   ],
+   "batch_index": 0,
+   "length": [
+    "6",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Retirer les images ajoutées"
+  }
+ },
+ "98": {
+  "class_type": "ComfySwitchNode",
+  "inputs": {
+   "switch": [
+    "8",
+    0
+   ],
+   "on_false": [
+    "65",
+    0
+   ],
+   "on_true": [
+    "97",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "Avec ou sans Kandinsky"
+  }
+ },
+ "66": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "98",
+    0
+   ],
+   "filename_prefix": "orbite_reparee/frame"
+  },
+  "_meta": {
+   "title": "Images réparées (pour optimiser)"
+  }
+ },
+ "67": {
+  "class_type": "CreateVideo",
+  "inputs": {
+   "images": [
+    "98",
+    0
+   ],
+   "fps": 24.0
+  },
+  "_meta": {
+   "title": "Aperçu"
+  }
+ },
+ "68": {
+  "class_type": "SaveVideo",
+  "inputs": {
+   "video": [
+    "67",
+    0
+   ],
+   "filename_prefix": "orbite_reparee/apercu",
+   "format": "auto",
+   "codec": "auto"
+  },
+  "_meta": {
+   "title": "Aperçu mp4"
+  }
+ }
+}
