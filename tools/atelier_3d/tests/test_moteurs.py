@@ -350,3 +350,24 @@ def test_purge_protege_reference_inter_moteurs(tmp_path, monkeypatch):
     g.manifeste(fusion, 'hybride', {}, {}, {}, parents=[{'moteur': 'sharp', 'generation': ids[2]}])
     assert g.purge(racine / 'sharp') == [ids[3]]
     assert all((racine / 'sharp' / identifiant).is_dir() for identifiant in ids[:3])
+
+
+def test_graphe_generations(tmp_path):
+    import generations as g
+    a, b = 'a' * 32, 'b' * 32
+    A, B = tmp_path / 'sharp' / a, tmp_path / 'hybride' / b
+    A.mkdir(parents=True); B.mkdir(parents=True)
+    ref = {'moteur': 'sharp', 'generation': a}
+    g.manifeste(A, 'sharp', {}, {}, {})
+    g.manifeste(B, 'hybride', {}, {}, {}, parents=[ref])
+    assert g.graphe(tmp_path)['ordre'] == [('sharp', a), ('hybride', b)]
+    g.manifeste(A, 'sharp', {}, {}, {}, parents=[{'moteur': 'hybride', 'generation': b}])
+    with pytest.raises(ValueError, match='cycle'):
+        g.graphe(tmp_path)
+    g.manifeste(A, 'sharp', {}, {}, {}, parents=[{'moteur': 'sapiens', 'generation': 'c' * 32}])
+    with pytest.raises(ValueError, match='absente'):
+        g.graphe(tmp_path)
+    g.manifeste(A, 'sharp', {}, {}, {})
+    g.manifeste(B, 'hybride', {}, {}, {}, parents=[ref, ref])
+    with pytest.raises(ValueError, match='dupliquee'):
+        g.graphe(tmp_path)
