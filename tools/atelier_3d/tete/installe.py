@@ -1,5 +1,5 @@
 """Dépendances d'un moteur externe : dépôt à un commit fixé, environnement Python isolé, paquets de ses requirements*.txt.
-usage : installe.py <moteur> <tout|depot|env|paquets|paquet:NOM> [--simuler]
+usage : installe.py <moteur> <tout|depot|env|paquets|paquet:NOM|web:FICHIER|outil:NOM> [--simuler]
 Chaque élément s'installe, se met à jour ou se réinstalle séparément ; « tout » installe ce qui manque, et
 réinstalle les paquets s'il ne manque rien. Seuls le dépôt et l'environnement créés ici sont modifiés : une
 installation faite à la main (ex. FaceAnything, RealDenseFace) est lue, jamais touchée. Les poids ne sont téléchargés que pour LAM et GAGAvatar.
@@ -69,6 +69,54 @@ VERSIONS = ('import json,sys\nfrom importlib import metadata\nr={}\nfor n in sys
             ' except Exception: r[n]=None\nprint(json.dumps(r))')
 
 
+# outils du poste. Identifiants winget relevés dans microsoft/winget-pkgs le 24 décembre 2026.
+WINGET = {'git': 'Git.Git', 'ffmpeg': 'Gyan.FFmpeg', 'python': 'Python.Python.3.10', 'conda': 'Anaconda.Miniconda3',
+          'cuda': 'Nvidia.CUDA', 'msvc': 'Microsoft.VisualStudio.2022.BuildTools', 'docker': 'Docker.DockerDesktop'}
+# moteur : ce que sa recette ou son dépôt demande en plus de git et du pilote NVIDIA
+BESOINS = {'facelift': {'cuda': '12.4', 'msvc': '', 'ffmpeg': ''}, 'lam': {'python': '3.10', 'cuda': '11.8', 'msvc': ''}, 'gagavatar': {'conda': '', 'cuda': '', 'msvc': ''},
+           'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}}
+
+
+def sortie_de(*argv):
+    try: r = subprocess.run(argv, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+    except (OSError, subprocess.TimeoutExpired): return None
+    return r.stdout.strip() if not r.returncode else None
+
+
+def trouve(outil, version=''):
+    """ce qui est installé (texte), ou None"""
+    if outil in ('git', 'ffmpeg', 'docker'): return shutil.which(outil)
+    if outil == 'conda': return shutil.which('conda') or os.environ.get('CONDA_EXE')
+    if outil == 'pilote': return sortie_de('nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader')
+    if outil == 'python': return sortie_de('py', f'-{version}', '-c', 'import sys;print(sys.version.split()[0])') if shutil.which('py') else shutil.which(f'python{version}')
+    if outil == 'cuda':
+        noms = [f'CUDA_PATH_V{version.replace(".", "_")}'] if version else ['CUDA_PATH']
+        racine = next((os.environ[n] for n in noms if os.environ.get(n)), None)
+        nvcc = str(Path(racine) / 'bin/nvcc') if racine else shutil.which('nvcc')
+        v = nvcc and re.search(r'release (\d+\.\d+)', sortie_de(nvcc, '--version') or '')
+        return v[1] if v and (not version or v[1] == version) else None
+    if outil == 'msvc':
+        vw = Path(os.environ.get('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Microsoft Visual Studio/Installer/vswhere.exe'
+        r = sortie_de(str(vw), '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'displayName') if vw.is_file() else None
+        return r or (chemins.VCVARS if Path(chemins.VCVARS).is_file() else None)
+
+
+def prerequis(m, cherche=None):
+    """outils du poste pour ce moteur ; « Installer » seulement si winget sait le faire"""
+    cherche = cherche or trouve; B = BESOINS.get(m, {}); winget = shutil.which('winget'); L = []
+    for o, v in [('git', ''), ('pilote', ''), *((o, v) for o, v in B.items() if o != 'linux')]:
+        nom = {'git': 'git', 'pilote': 'Pilote NVIDIA', 'ffmpeg': 'ffmpeg', 'python': f'Python {v}', 'conda': 'conda', 'docker': 'Docker', 'msvc': 'Outils C++ de Visual Studio (compilations)',
+               'cuda': f'CUDA Toolkit {v} (compilations)'.replace('  ', ' ')}[o]
+        vu = cherche(o, v)
+        if vu: etat, action = str(vu).splitlines()[0], None
+        elif winget and o in WINGET: etat, action = 'absent', 'Installer'
+        else: etat, action = 'absent, à installer à la main', None
+        if not vu and o == 'msvc': etat += ' ; puis cocher « Développement Desktop en C++ » dans Visual Studio Installer' + (' (LAM indique Visual Studio 2019)' if m == 'lam' else '')
+        L.append({'cle': f'outil:{o}', 'nom': nom, 'etat': etat, 'action': action})
+    if 'linux' in B and sys.platform == 'win32': L.append({'cle': 'outil:linux', 'nom': 'Linux', 'etat': 'ce moteur vise Linux : WSL2 à mettre en place à la main (wsl --install)', 'action': None})
+    return L
+
+
 def dossiers(m):
     """(nom du dépôt, commit, sous-modules, dossier du clone, python du moteur)"""
     if m not in DEPOTS: raise ValueError('ce moteur n’a pas de dépôt à installer')
@@ -116,7 +164,7 @@ def dependances(m):
         if c == commit: ajoute('depot', f'Dépôt {nom}', f'à la version attendue ({commit[:7]})', 'Réinstaller' if (d / '.git' / MARQUE).is_file() else None)
         elif (d / '.git' / MARQUE).is_file(): ajoute('depot', f'Dépôt {nom}', f'version {str(c)[:7]}, attendue {commit[:7]}', 'Mettre à jour')
         else: ajoute('depot', f'Dépôt {nom}', f'installé à la main ({str(c)[:7] if c else "sans git"}), non modifié')
-    if m in SANS_ENV: return L + poids_de(m)
+    if m in SANS_ENV: return prerequis(m) + L + poids_de(m)
     geree = (py.parent.parent / MARQUE).is_file()
     if py.is_file(): ajoute('env', 'Environnement Python', 'présent' if geree else 'existant, non modifié', 'Réinstaller' if geree else None)
     else: ajoute('env', 'Environnement Python', 'absent', 'Installer')
@@ -135,7 +183,7 @@ def dependances(m):
             vu = (r.stdout or r.stderr).strip()[-600:] if r.returncode else 'aucun'
         except (OSError, subprocess.TimeoutExpired) as e: vu = f'non vérifiés ({type(e).__name__})'
         ajoute('conflits', 'Conflits entre paquets (pip check)', vu)
-    return L + telechargements(m, d) + poids_de(m)
+    return prerequis(m) + L + telechargements(m, d) + poids_de(m)
 
 
 def telechargements(m, d):
@@ -159,12 +207,18 @@ def poids_de(m):
 
 
 def manquants(D):
-    return [x for x in D if x['action'] in ('Installer', 'Mettre à jour')]
+    return [x for x in D if x['action'] in ('Installer', 'Mettre à jour') and not x['cle'].startswith('outil:')]      # outils du poste : un par un
 
 
 def etapes(m, cle):
     """commandes d'un élément ; refuse tout ce qui n'est pas installable ou mettable à jour"""
-    nom, commit, sous, d, py = dossiers(m); D = dependances(m)
+    nom, commit, sous, d, py = dossiers(m)
+    if cle.startswith('outil:'):
+        o = cle[6:]
+        if not any(x['cle'] == cle and x['action'] for x in prerequis(m)): raise ValueError('outil déjà présent, ou à installer à la main')
+        v = BESOINS.get(m, {}).get(o) if o == 'cuda' else ''
+        return [['winget', 'install', '-e', '--id', WINGET[o], *(['--version', v] if v else []), '--accept-package-agreements', '--accept-source-agreements']]
+    D = dependances(m)
     if cle == 'paquets':                     # ce qui manque, sinon tout réinstaller
         Q = [x for x in D if x['cle'].startswith('paquet:')]; cles = [x['cle'] for x in (manquants(Q) or [x for x in Q if x['action']])]
     else: cles = [x['cle'] for x in D if x['cle'] == cle and x['action']]

@@ -359,7 +359,7 @@ def test_dependances(tmp_path, monkeypatch):
     d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
     assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'multivues'}
     assert len({c for _, c, _ in installe.DEPOTS.values()}) == len(installe.DEPOTS) and all(len(c) == 40 for _, c, _ in installe.DEPOTS.values())
-    D = installe.dependances('uika'); assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
+    D = [x for x in installe.dependances('uika') if not x['cle'].startswith('outil:')]; assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
     assert installe.etapes('uika', 'depot')[0][1] == 'clone'
     d.mkdir(); (d / 'requirements.txt').write_text('numpy==0.0.1\n# c\n-e .\ngit+https://exemple/x\nabsent-paquet>=1  # c\n', encoding='utf-8')
     # installation faite a la main : rien n'est propose
@@ -411,3 +411,17 @@ def test_telechargement(tmp_path):
     assert not (tmp_path / 'x.pt').exists()
     installe.telecharge(('web', 'u', tmp_path / 'tmp/x.tar', len(b), True, ''), tmp_path, ouvre=lambda u: io.BytesIO(b))
     assert (tmp_path / 'a.txt').read_text() == 'ok' and (tmp_path / '.git' / f'{installe.MARQUE}-x.tar').is_file()
+
+
+def test_prerequis(monkeypatch):
+    import installe
+    monkeypatch.setattr(installe.shutil, 'which', lambda n: 'winget' if n == 'winget' else None)
+    L = {x['cle']: x for x in installe.prerequis('lam', cherche=lambda o, v: None)}
+    assert set(L) == {'outil:git', 'outil:pilote', 'outil:python', 'outil:cuda', 'outil:msvc'}
+    assert L['outil:pilote']['action'] is None and L['outil:cuda']['action'] == 'Installer' and '2019' in L['outil:msvc']['etat']
+    assert not installe.manquants(L.values())                  # jamais installés par le bouton principal
+    monkeypatch.setattr(installe, 'trouve', lambda o, v='': None)
+    assert installe.etapes('lam', 'outil:cuda')[0][4:7] == ['Nvidia.CUDA', '--version', '11.8']
+    with pytest.raises(ValueError): installe.etapes('lam', 'outil:pilote')
+    monkeypatch.setattr(installe.shutil, 'which', lambda n: None)
+    assert not any(x['action'] for x in installe.prerequis('lam', cherche=lambda o, v: None))

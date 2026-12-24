@@ -24,6 +24,8 @@ Le bouton « État de l’installation » d’un moteur externe donne son dossie
 ## Installer, mettre à jour, réinstaller
 
 Dans « Installation de <moteur> » :
+
+- les outils du poste d’abord (git, pilote NVIDIA, et selon le moteur Python 3.10, CUDA, outils C++, ffmpeg, conda, Docker) : « Installer » passe par `winget` quand il le peut. Ces boutons sont séparés : « Installer ce qui manque » ne touche pas au système. Le pilote NVIDIA, la charge « C++ » de Visual Studio et WSL2 restent à la main ;
 - « Vérifier » : dépôt, environnement Python, chaque paquet des `requirements*.txt`, conflits (`pip check`) et poids ;
 - « Installer ce qui manque », ou « Réinstaller » quand rien ne manque ; chaque élément a aussi son bouton ;
 - les commandes sont affichées avant d’être lancées, le journal est dans `_installation/journaux/` sous le dossier des sorties.

@@ -165,13 +165,14 @@ const dependances = {};                    // par moteur, relues a la demande et
 const litDependances = async m => { dependances[m.cle] = (await poste('/api/moteur_dependances', { methode: m.cle })).dependances; panneau(); };
 async function installeMoteur(m, cle) {
   const { commandes } = await poste('/api/moteur_installer', { methode: m.cle, cle });
+  const winget = commandes.some(c => c.startsWith('winget ')) ? ' Windows peut demander les droits administrateur ; la licence du paquet est acceptée. Relancer l’atelier ensuite pour qu’il voie le nouvel outil.' : '';
   const efface = commandes.some(c => /--force |--clear/.test(c)) ? ' La réinstallation écrase les modifications locales du dépôt et les paquets de l’environnement.' : '';
-  if (!await demande(commandes.join(' ; ') + ' — Cela télécharge et exécute du code tiers.' + efface, 'Lancer', 'Annuler')) return;
+  if (!await demande(commandes.join(' ; ') + ' — Cela télécharge et exécute du code tiers.' + efface + winget, 'Lancer', 'Annuler')) return;
   await poste('/api/moteur_installer', { methode: m.cle, cle, confirme: true }); await suisExterne();
 }
 function listeDependances(m) {
   const D = dependances[m.cle], occupe_ = externe && !externe.fini, b = (t, cle) => bouton(t, essaie(() => installeMoteur(m, cle)), 'w', occupe_);
-  const manque = D && D.some(x => x.action === 'Installer' || x.action === 'Mettre à jour'), gere = D && D.some(x => x.action);
+  const P = (D || []).filter(x => !x.cle.startsWith('outil:')), manque = P.some(x => x.action === 'Installer' || x.action === 'Mettre à jour'), gere = P.some(x => x.action);
   return bouton('Vérifier', essaie(() => litDependances(m))) + (gere ? b(manque ? 'Installer ce qui manque' : 'Réinstaller', 'tout') : '')
     + (D ? D.map(x => `<p class="s" style="overflow-wrap:anywhere"><b>${E(x.nom)}</b> : ${E(x.etat)}</p>` + (x.action ? b(x.action, x.cle) : '')).join('') : '');
 }
