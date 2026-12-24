@@ -97,3 +97,25 @@ et les données qui en sont tirées, à placer dans `tete/` :
 Deux outils externes demandent un correctif, à poser avec `git apply` dans leur dossier : `correctifs/pixel3dmm_focale_imposee.patch` (focale imposée par l'atelier) et `correctifs/deep_mvlm_numpy_recent.patch`.
 
 Ne jamais ajouter de photo de personne, de sortie ni de carte de texture d'une personne : le `.gitignore` du dossier les écarte.
+
+
+## Extension des moteurs — qualification (non activée)
+
+FLEX-1 reste la référence de non-régression jusqu'à qualification de FlexAvatar++.
+Les moteurs ci-dessous sont des candidats, pas des méthodes exécutables du registre.
+
+| Moteur | Source | Entrée | Qualification |
+|---|---|---|---|
+| FlexAvatar++ | https://pengc02.github.io/flexavatarpp/ | portrait | attendre code et poids officiels |
+| GTAvatar | https://github.com/KelianB/GTAvatar | vidéo monoculaire | démo Linux/WSL2, licences FLAME et rasteriseur, export UV/G-buffer |
+| CAP4D | https://github.com/felixtaubner/cap4d | photos ou vidéo | Python 3.10 isolé, Pixel3DMM, FLAME2023, export animation PLY |
+| PhysHead | https://github.com/bernakabadayi/physhead | vidéos multivues | vérifier composants, poids, licences, bindings visage/cheveux |
+
+### Critères d'activation
+- Épingler les commits et empreintes des poids, vérifier les licences avant installation.
+- Environnements isolés hors Git ; aucune photo, texture personnelle ou sortie dans Git.
+- Tester les démos officielles puis les mêmes entrées que les moteurs existants, lorsque compatibles.
+- Mesurer VRAM (budget 24 Gio), temps, fidélité sur vues cachées, stabilité temporelle et provenance des zones synthétisées.
+- Préserver les données natives : UV, matériaux, repères, unités, liaisons maillage/gaussiennes et animation. Ne pas réduire les GS texturés à un PLY RGB en prétendant conserver le PBR.
+- Export vers UE uniquement ; aucun calcul de reconstruction dans le viewer.
+- Ajouter les adaptateurs et tests avant de rendre les moteurs sélectionnables ; aucune substitution silencieuse par FLEX-1.
