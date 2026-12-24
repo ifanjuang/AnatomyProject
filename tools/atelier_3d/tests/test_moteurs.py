@@ -313,3 +313,20 @@ def test_ressources_groupees_et_chemins_refuses(tmp_path):
         g.ressources_de(A, [{'id': 'x', 'type': 't', 'artefacts': ['absent.ply']}])
     assert not any(g.chemin_sortie_valide(tmp_path, n) for n in ('../x', '/x', 'a\\b', 'c:x', ''))
     assert g.chemin_sortie_valide(tmp_path, 'sous/a.ply')
+
+
+def test_integrite_generation_externe_publiee(tmp_path):
+    import generations as g
+    identifiant = 'a' * 32
+    D = tmp_path / 'splats/generations/facelift' / identifiant
+    (D / 'sortie').mkdir(parents=True)
+    (D / 'sortie/avatar.ply').write_bytes(b'original')
+    g.manifeste(D, 'facelift', {}, {}, {}, recursif=True)
+    actif = tmp_path / 'splats/externe/facelift'
+    moteurs.publie(actif, D, {'moteur': 'facelift', 'etat': 'fini'})
+    assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'verifiee'
+    (actif / 'sortie/avatar.ply').write_bytes(b'corrupt')
+    assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'alteree'
+    (actif / 'sortie/avatar.ply').write_bytes(b'original')
+    (actif / 'run.json').write_text(json.dumps({'moteur': 'facelift', 'generation': 'b' * 32}))
+    assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'alteree'
