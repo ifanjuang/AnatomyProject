@@ -30,7 +30,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre), `corps_echelle.py` (taille du corps par rapport à la tête, mesurée sur les photos ; case « Taille du corps calée sur les photos »), `corps_commun.py` (tête verrouillée et corps réglés ensemble, taille cherchée par balayage ; `corps_echelle.py` sert de secours), `corps_silhouette.py` (pose et caméra réajustées au contour ; le calage de la forme n'est pas activé : sur des photos cachées il n'améliore pas le corps) |
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
-| Moteurs, paramètres et presets | `moteurs.py` (registre ; UIKA, FaceLift, CAP4D, Face Anything et UVFaceFusion externes, jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
+| Moteurs, paramètres et presets | `moteurs.py` (registre ; douze moteurs externes de tête, corps et cheveux, jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |

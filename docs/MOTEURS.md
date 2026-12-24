@@ -9,7 +9,7 @@ Les **presets sont des points de départ non mesurés** : aucun n’a été comp
 | Moteurs | Interface | Ligne de commande |
 |---|---|---|
 | Tête en splats de l’atelier (FlexAvatar, Sapiens2, SHARP, hybride, MATCH) | atelier, bouton *Splats* : preset puis paramètres | `splats_choix.py <tête> <moteur> '{json}'` |
-| Moteurs externes (UIKA, FaceLift, CAP4D, Face Anything, UVFaceFusion) | atelier, *Moteurs externes* | `moteurs.py <tête> <moteur> '{json}' [--simuler]` |
+| Moteurs externes (tête, corps, cheveux) | atelier, *Moteurs externes* | `moteurs.py <tête> <moteur> '{json}' [--simuler]` |
 | Orbite ±15–90°, 360°, ArtiFixer | menu Sharp2 : preset puis champs | `orbit_run.py`, `artifixer_run.py` |
 | Multi-vues Nerfstudio | aucune | `gs_multivues.py` |
 
@@ -103,8 +103,18 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | CAP4D | [felixtaubner/cap4d](https://github.com/felixtaubner/cap4d) | CC BY-NC 4.0 | `TETE_CAP4D`, `TETE_CAP4D_PYTHON`, `TETE_PIXEL3DMM`, `TETE_BASH` |
 | Face Anything | [kocasariumut/FaceAnything](https://github.com/kocasariumut/FaceAnything) | CC BY-NC 4.0 | `TETE_FACEANYTHING`, `TETE_FACEANYTHING_PYTHON` |
 | UVFaceFusion | [grignarder/UVFaceFusion](https://github.com/grignarder/UVFaceFusion) | GPL v3 ; VGGT et Pixel3DMM sous leurs propres licences | `TETE_UVFACEFUSION`, `TETE_UVFACEFUSION_PYTHON` |
+| VGGTFace | [grignarder/vggtface](https://github.com/grignarder/vggtface) | MIT ; VGGT et Pixel3DMM à part | `TETE_VGGTFACE`, `_PYTHON` |
+| LAM | [aigc3d/LAM](https://github.com/aigc3d/LAM) | Apache 2.0 | `TETE_LAM`, `_PYTHON` |
+| InstantGaussianAvatar | [RaymondJiangkw/InstantGaussianAvatar](https://github.com/RaymondJiangkw/InstantGaussianAvatar) | non trouvée | `TETE_IGA`, `_PYTHON` |
+| GAGAvatar | [xg-chu/GAGAvatar](https://github.com/xg-chu/GAGAvatar) | MIT | `TETE_GAGAVATAR`, `_PYTHON` |
+| SAFE-Hair | [SAFE-Hair/Code](https://github.com/SAFE-Hair/Code) | poids non commerciaux (données d’entraînement) | `TETE_SAFEHAIR` (sous-dossier `SAFE-Hair/`), `_PYTHON` ; gabarit `assets/usc_template.npz` à construire |
+| LHM++ | [aigc3d/LHM-plusplus](https://github.com/aigc3d/LHM-plusplus) | Apache 2.0 | `TETE_LHMPP`, `_PYTHON` |
+| PSHuman | [pengHTYX/PSHuman](https://github.com/pengHTYX/PSHuman) | voir `LICENSE.txt` du dépôt | `TETE_PSHUMAN`, `_PYTHON` |
 
-Par défaut : `<ATELIER_RACINE>/UIKA`, `/FaceLift`, `/cap4d`, `/UVFaceFusion`, avec `venv/Scripts/python.exe` ; Face Anything réutilise `<ATELIER_RACINE>/FaceAnything/src` et son `venv`, comme le reste de l’atelier. Le code de UVFaceFusion annonce un nettoyage à venir et attend `pretrained_weights/vggt_weights.pt` et `fusion_net.pth`. Si vos installations sont ailleurs, renseigner les variables.
+Écartés après lecture : [IDOL](https://github.com/yiyuzhuang/IDOL) (entrées écrites en dur dans `run_demo.py`, poses SMPL-X exigées), [DiGS-Avatar](https://github.com/KLMAV-CUC/DiGS-Avatar) (ne lit que des lots prétraités), Fast SAM 3D Body et Human3R (orientés vitesse ou scène), 3DRealHead (lien du modèle en « TODO »), LHM (remplacé par LHM++).
+
+
+Par défaut : `<ATELIER_RACINE>/UIKA`, `/FaceLift`, `/cap4d`, `/UVFaceFusion`, etc. (voir `chemins.py`), avec `venv/Scripts/python.exe` ; Face Anything réutilise `<ATELIER_RACINE>/FaceAnything/src` et son `venv`, comme le reste de l’atelier. Le code de UVFaceFusion annonce un nettoyage à venir et attend `pretrained_weights/vggt_weights.pt` et `fusion_net.pth`. Si vos installations sont ailleurs, renseigner les variables.
 
 Les sorties vont dans `<tête>/splats/externe/<moteur>/` avec `run.json` (paramètres et commandes). Elles sont **dans le repère du moteur, pas calées sur la tête de l’atelier**, donc absentes du studio. CAP4D demande un shell bash pour le suivi FLAME (WSL ou Git Bash, non essayé) et annonce plus de 64 Go de RAM.
 
@@ -197,6 +207,119 @@ Presets : **Défaut**, **Géométrie seule** (`outputs`=ply,raw), **Détail, une
 | Photos données au moteur (`photos`) | toutes | principale / toutes |
 
 Presets : **Défaut**.
+
+### VGGTFace
+
+- **Entrées** : Plusieurs photos
+- **Sorties** : result.ply (maillage), prétraitement
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+
+Presets : **Défaut**.
+
+### LAM
+
+- **Entrées** : Une photo et une séquence de mouvement
+- **Sorties** : PLY canonique (splats), vidéo, images
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Séquence de mouvement (`mouvement`) | vide | chemin ; vide : exemple « Look_In_My_Eyes » des ressources LAM |
+| Poids (`modele`) | vide | chemin ; vide : LAM-20K dans model_zoo/ |
+| Images par seconde (`render_fps`) | 30 | 1 à 60 |
+| Exporter le PLY (`save_ply`) | oui | oui / non |
+
+Presets : **Défaut**.
+
+### InstantGaussianAvatar
+
+- **Entrées** : Une photo et un dossier d’images de pilotage
+- **Sorties** : images animées
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Images de pilotage (`pilotage`) | vide | chemin ; vide : demo/motion_sequences |
+| Dossier des poids (`poids`) | vide | chemin ; vide : checkpoints/ |
+| Modèle de l’article (ancien) (`legacy`) | non | oui / non |
+| Même cadrage pour toutes les images de pilotage (`cadrage_fixe`) | non | oui / non |
+
+Presets : **Défaut**, **Modèle de l’article** (`legacy`=oui).
+
+### GAGAvatar
+
+- **Entrées** : Une photo et un pilote (image ou dossier)
+- **Sorties** : images dans sortie/
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Image ou dossier pilote (`pilote`) | vide | chemin ; vide : demos/drivers/vfhq_demo |
+| Poids (`poids`) | vide | chemin ; vide : assets/GAGAvatar.pt |
+| Refaire le suivi (`resuivre`) | non | oui / non |
+
+Presets : **Défaut**.
+
+### SAFE-Hair
+
+- **Entrées** : Un portrait
+- **Sorties** : mèches .npz, .ply, .obj, .hair, .data et aperçu
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Formats (`formats`) | npz,ply,obj,hair,data | npz,ply,obj,hair,data / obj,ply / hair |
+| Itérations d’affinage (`iters`) | 500 | 0 à 5000 |
+| Sans affinage (`no_refine`) | non | oui / non |
+| Hauteur de la tête dans l’image (max) (`fill`) | 0.5 | 0.2 à 0.9 |
+| Graine (-1 : au hasard) (`seed`) | -1 | -1 à 2147483647 |
+| Garder aussi la sortie brute (`save_raw`) | non | oui / non |
+| Poids (`poids`) | vide | chemin ; vide : checkpoints/safehair_hair20k.pt |
+
+Presets : **Défaut**, **Affinage long** (`iters`=1500), **Réseau seul** (`no_refine`=oui, `save_raw`=non).
+
+### LHM++
+
+- **Entrées** : Photos du corps
+- **Sorties** : corps.ply (splats)
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps / principale |
+| Modèle (`modele`) | LHMPP-700M-PixelShuffle | LHMPP-700M-PixelShuffle / LHMPP-700M-SMPLX-FREE |
+| Vues de référence au plus (`ref_view`) | 8 | 1 à 64 |
+| Pose SMPL-X (.json) (`pose`) | vide | chemin ; vide : pose en T |
+
+Presets : **Défaut**, **Sans SMPL-X** (`modele`=LHMPP-700M-SMPLX-FREE).
+
+### PSHuman
+
+- **Entrées** : Une photo du corps (chaque photo est traitée seule)
+- **Sorties** : vues générées et maillage
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps / principale |
+| Taille du sujet dans la vue (`crop_size`) | 740 | 400 à 768 |
+| Graine (`seed`) | 600 | 0 à 2147483647 |
+| Guidage (`guidage`) | 3.0 | 0.0 à 20.0 |
+| Étapes de diffusion (`etapes`) | 40 | 1 à 200 |
+| Itérations du maillage (`iters`) | 700 | 50 à 3000 |
+| Itérations de couleur (`clr_iters`) | 200 | 0 à 2000 |
+| Exporter en GLB (`save_glb`) | non | oui / non |
+| Remplacer les mains (`replace_hand`) | non | oui / non |
+
+Presets : **Défaut**, **Aperçu** (`etapes`=20, `iters`=300), **Poussé** (`iters`=1200, `clr_iters`=400).
 
 ## 4. Autres moteurs du dépôt
 

@@ -54,6 +54,40 @@ def test_commandes_externes():
     assert u2[1][1][-1] == u2[0][1][-1] == 's/pretraite'
 
 
+def test_commandes_des_nouveaux_moteurs():
+    C = lambda m, o=None, preset=None: moteurs.commandes(m, moteurs.valeurs(m, o, preset), 'e', 's')
+    lam = C('lam', {'mouvement': 'C:/m/geste'})[0][1]
+    assert {'image_input=e', 'motion_seqs_dir=C:/m/geste/', 'save_img=true', 'save_ply=true', 'video_dump=s/video'} <= set(lam)
+    assert '--legacy' in C('iga', preset='Modèle de l’article')[0][1] and 'e/photo_000.png' in C('iga')[0][1]
+    g = C('gagavatar')[0][1]; assert g[g.index('-d') + 1] == 'demos/drivers/vfhq_demo' and '-f' not in g
+    h = C('safehair')[0][1]; assert '--seed' not in h and h[h.index('--iters') + 1] == '500'
+    assert '--no_refine' in C('safehair', preset='Réseau seul')[0][1]
+    assert C('lhmpp')[0][1][-2:] == ['--work_dir', 's/travail']
+    p = C('pshuman', preset='Aperçu'); assert [n for n, *_ in p] == ['detourage', 'tri', 'maillage'] and 'recon_opt.iters=300' in p[2][1]
+    assert C('vggtface')[1][1][1] == 'vggtface_infer.py'
+    assert set(moteurs.RECOLTE) <= set(moteurs.MOTEURS)
+
+
+def test_tri_des_photos_detourees_et_recolte(tmp_path):
+    import subprocess
+    e = tmp_path / 'e'; e.mkdir(); (e / 'photo_000.png').write_bytes(b'a'); (e / 'photo_000_rmbg.png').write_bytes(b'b')
+    tri = moteurs.commandes('pshuman', moteurs.valeurs('pshuman'), e, 's')[1][1]
+    subprocess.run([sys.executable, *tri[1:]], check=True)
+    assert [p.name for p in (tmp_path / 'e_detoure').iterdir()] == ['photo_000_rmbg.png']
+    (tmp_path / 'depot/render_results/GAGAvatar').mkdir(parents=True); (tmp_path / 'depot/render_results/GAGAvatar/a.jpg').write_bytes(b'x'); (tmp_path / 's').mkdir()
+    moteurs.recolte(tmp_path / 'depot', moteurs.RECOLTE['gagavatar'], tmp_path / 's', 0)
+    assert (tmp_path / 's/a.jpg').exists()
+
+
+def test_photos_du_corps(tmp_path, monkeypatch):
+    R = tmp_path / 'p'; (R / 'travail' / '9F-bake-uv-p-multi-20261216').mkdir(parents=True)
+    (R / 'travail' / '9F-bake-uv-p-multi-20261216' / 'forme.json').write_text(json.dumps({'principale': 'a', 'vues': ['a']}))
+    (R / 'reglages.json').write_text(json.dumps({'photos_corps': []}))
+    monkeypatch.setitem(sys.modules, 'studio_serveur', types.SimpleNamespace(chemin_photo=lambda *a: None))
+    with pytest.raises(SystemExit, match='Corps'):
+        moteurs.photos_de(R, 'corps')
+
+
 def test_lancement_simule(tmp_path, monkeypatch, capsys):
     Image = pytest.importorskip('PIL.Image')
     R = tmp_path / 'essai'; (R / 'travail' / '9F-bake-uv-essai-multi-20261216').mkdir(parents=True)
@@ -70,7 +104,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 

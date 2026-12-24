@@ -28,6 +28,8 @@ _D = {
     'PIXEL3DMM': (RAC + '/pixel3dmm'), 'BASH': 'bash',
     'FACEANYTHING': (RAC + '/FaceAnything/src'), 'FACEANYTHING_PYTHON': (RAC + '/FaceAnything/venv/Scripts/python.exe'),   # installation que tete.py utilise deja
     'UVFACEFUSION': (RAC + '/UVFaceFusion'), 'UVFACEFUSION_PYTHON': (RAC + '/UVFaceFusion/venv/Scripts/python.exe'),
+    **{k + s: RAC + '/' + d + fin for k, d in (('VGGTFACE', 'vggtface'), ('LAM', 'LAM'), ('IGA', 'InstantGaussianAvatar'), ('GAGAVATAR', 'GAGAvatar'), ('SAFEHAIR', 'SAFE-Hair/SAFE-Hair'),
+                                                ('LHMPP', 'LHM-plusplus'), ('PSHUMAN', 'PSHuman')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
 }
 CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
 WORKER = CH['WORKER_PYTHON']

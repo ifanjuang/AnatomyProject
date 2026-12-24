@@ -1,5 +1,5 @@
 """Registre des moteurs de tete : entrees, sorties, parametres (defaut, bornes) et presets ; lance aussi les moteurs externes. worker, -I.
-usage : moteurs.py <dossier tete> <uika|facelift|cap4d|faceanything|uvfacefusion> [valeurs json] [--simuler]
+usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH; _sys.path.pop()
@@ -7,6 +7,8 @@ import json, math, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 PHOTOS_EXTERNES = ('principale', 'toutes')
+PHOTOS_CORPS = ('corps', 'principale')                        # corps : les photos « Corps » deposees dans l'atelier
+RECOLTE = {'lam': 'exps/cano_gs/*', 'gagavatar': 'render_results/GAGAvatar/*'}    # ces moteurs ecrivent dans leur depot
 
 
 def case(cle, nom, defaut, aide=''): return {'cle': cle, 'nom': nom, 'type': 'case', 'defaut': defaut, 'aide': aide}
@@ -67,6 +69,31 @@ MOTEURS = {
         {'Géométrie seule': {'outputs': 'ply,raw'}, 'Détail, une par une': {'process_mode': 'one-by-one', 'process_res': 756}}, externe=True),
     'uvfacefusion': moteur('UVFaceFusion', 'Maillage à topologie constante depuis plusieurs vues (pas des splats).', 'Plusieurs photos (la démo en ligne en demande 16)', 'result.ply (maillage, résolution de base), cartes UV et masques du prétraitement', 'moins de 3 s annoncées, hors prétraitement', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes')], externe=True),
+    'vggtface': moteur('VGGTFace', 'Maillage à topologie constante depuis plusieurs vues ; prédécesseur d’UVFaceFusion.', 'Plusieurs photos', 'result.ply (maillage), prétraitement', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes')], externe=True),
+    'lam': moteur('LAM', 'Une photo vers une tête en splats animable.', 'Une photo et une séquence de mouvement', 'PLY canonique (splats), vidéo, images', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('mouvement', 'Séquence de mouvement', '', 'vide : exemple « Look_In_My_Eyes » des ressources LAM'),
+        chemin('modele', 'Poids', '', 'vide : LAM-20K dans model_zoo/'), entier('render_fps', 'Images par seconde', 30, 1, 60), case('save_ply', 'Exporter le PLY', True)], externe=True),
+    'iga': moteur('InstantGaussianAvatar', 'Une photo vers un avatar expressif, piloté par des images.', 'Une photo et un dossier d’images de pilotage', 'images animées', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('pilotage', 'Images de pilotage', '', 'vide : demo/motion_sequences'),
+        chemin('poids', 'Dossier des poids', '', 'vide : checkpoints/'), case('legacy', 'Modèle de l’article (ancien)', False), case('cadrage_fixe', 'Même cadrage pour toutes les images de pilotage', False)],
+        {'Modèle de l’article': {'legacy': True}}, externe=True),
+    'gagavatar': moteur('GAGAvatar', 'Une photo vers une tête animable (2024).', 'Une photo et un pilote (image ou dossier)', 'images dans sortie/', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('pilote', 'Image ou dossier pilote', '', 'vide : demos/drivers/vfhq_demo'),
+        chemin('poids', 'Poids', '', 'vide : assets/GAGAvatar.pt'), case('resuivre', 'Refaire le suivi', False)], externe=True),
+    'safehair': moteur('SAFE-Hair', 'Mèches 3D ancrées au crâne depuis un portrait.', 'Un portrait', 'mèches .npz, .ply, .obj, .hair, .data et aperçu', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('formats', 'Formats', ('npz,ply,obj,hair,data', 'obj,ply', 'hair'), 'npz,ply,obj,hair,data'),
+        entier('iters', 'Itérations d’affinage', 500, 0, 5000), case('no_refine', 'Sans affinage', False), nombre('fill', 'Hauteur de la tête dans l’image (max)', .5, .2, .9),
+        entier('seed', 'Graine (-1 : au hasard)', -1, -1, 2**31 - 1), case('save_raw', 'Garder aussi la sortie brute', False), chemin('poids', 'Poids', '', 'vide : checkpoints/safehair_hair20k.pt')],
+        {'Affinage long': {'iters': 1500}, 'Réseau seul': {'no_refine': True, 'save_raw': False}}, externe=True),
+    'lhmpp': moteur('LHM++', 'Corps animable depuis quelques photos sans pose.', 'Photos du corps', 'corps.ply (splats)', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', PHOTOS_CORPS, 'corps'), choix('modele', 'Modèle', ('LHMPP-700M-PixelShuffle', 'LHMPP-700M-SMPLX-FREE'), 'LHMPP-700M-PixelShuffle'),
+        entier('ref_view', 'Vues de référence au plus', 8, 1, 64), chemin('pose', 'Pose SMPL-X (.json)', '', 'vide : pose en T')], {'Sans SMPL-X': {'modele': 'LHMPP-700M-SMPLX-FREE'}}, externe=True),
+    'pshuman': moteur('PSHuman', 'Maillage texturé et habillé depuis une photo (6 vues générées).', 'Une photo du corps (chaque photo est traitée seule)', 'vues générées et maillage', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', PHOTOS_CORPS, 'corps'), entier('crop_size', 'Taille du sujet dans la vue', 740, 400, 768), entier('seed', 'Graine', 600, 0, 2**31 - 1),
+        nombre('guidage', 'Guidage', 3., 0., 20.), entier('etapes', 'Étapes de diffusion', 40, 1, 200), entier('iters', 'Itérations du maillage', 700, 50, 3000),
+        entier('clr_iters', 'Itérations de couleur', 200, 0, 2000), case('save_glb', 'Exporter en GLB', False), case('replace_hand', 'Remplacer les mains', False)],
+        {'Aperçu': {'etapes': 20, 'iters': 300}, 'Poussé': {'iters': 1200, 'clr_iters': 400}}, externe=True),
 }
 
 
@@ -121,6 +148,37 @@ def commandes(m, v, entrees, sortie):
              '--orbit-amplitude', str(v['orbit_amplitude']), '--orbit-frames', str(v['orbit_frames']), '--conf-percentile', str(v['conf_percentile'])]
         o += [f'--{k.replace("_", "-")}' for k in ('use_predicted_poses', 'no_background_removal') if v[k]] + (['--checkpoint', Path(v['checkpoint']).as_posix()] if v['checkpoint'] else [])
         return [('faceanything', [P, 'run_inference.py', '--input', E, '--output', S, *o], d, {})]
+    photo = f'{E}/photo_000.png'
+    if m == 'vggtface':
+        return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'vggtface_infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
+    if m == 'lam':
+        mouvement = (Path(v['mouvement']).as_posix() if v['mouvement'] else 'assets/sample_motion/export/Look_In_My_Eyes').rstrip('/') + '/'     # LAM lit l'avant-dernier morceau
+        o = {'model_name': Path(v['modele']).as_posix() if v['modele'] else 'model_zoo/lam_models/releases/lam/lam-20k/step_045500/', 'image_input': E, 'motion_seqs_dir': mouvement, 'motion_img_dir': 'null',
+             'export_video': 'true', 'export_mesh': 'false', 'save_img': 'true', 'save_ply': b(v['save_ply']), 'vis_motion': 'false', 'motion_img_need_mask': 'true', 'render_fps': v['render_fps'],
+             'video_dump': f'{S}/video', 'image_dump': f'{S}/images', 'mesh_dump': f'{S}/maillages', 'save_tmp_dump': f'{S}/travail'}
+        return [('lam', [P, '-m', 'lam.launch', 'infer.lam', '--config', 'configs/inference/lam-20k-8gpu.yaml', *(f'{k}={x}' for k, x in o.items())], d, {'PYTHONPATH': d.as_posix()})]
+    if m == 'iga':
+        o = ['--source_image', photo, '--output_folder', S] + (['--driving_images_folder', Path(v['pilotage']).as_posix()] if v['pilotage'] else []) + (['--checkpoint_folder', Path(v['poids']).as_posix()] if v['poids'] else [])
+        o += (['--legacy'] if v['legacy'] else []) + (['--assume_fixed_crop_box_for_driving_images'] if v['cadrage_fixe'] else [])
+        return [('iga', [P, 'inference.py', *o], d, {})]
+    if m == 'gagavatar':
+        o = ['-i', photo, '-d', Path(v['pilote']).as_posix() if v['pilote'] else 'demos/drivers/vfhq_demo'] + (['-r', Path(v['poids']).as_posix()] if v['poids'] else []) + (['-f'] if v['resuivre'] else [])
+        return [('gagavatar', [P, 'inference.py', *o], d, {})]
+    if m == 'safehair':
+        o = ['--ckpt', Path(v['poids']).as_posix() if v['poids'] else 'checkpoints/safehair_hair20k.pt', '--image', photo, '--out', S, '--fill', str(v['fill']), '--iters', str(v['iters']), '--formats', v['formats']]
+        o += (['--seed', str(v['seed'])] if v['seed'] >= 0 else []) + [f'--{k}' for k in ('no_refine', 'save_raw') if v[k]]
+        return [('meches', [P, '-m', 'safe_hair.infer_wild', *o], d, {})]
+    if m == 'lhmpp':
+        o = ['--model_name', v['modele'], '--images_dir', E, '--ref_view', str(v['ref_view']), '--output', f'{S}/corps.ply', '--work_dir', f'{S}/travail'] + (['--pose_dir', Path(v['pose']).as_posix()] if v['pose'] else [])
+        return [('lhmpp', [P, 'scripts/inference/to_gs_ply.py', *o], d, {'PYTHONPATH': d.as_posix()})]
+    if m == 'pshuman':
+        detoure = f'{E}_detoure'
+        garde = 'import shutil,sys,pathlib; a,b=map(pathlib.Path,sys.argv[1:]); shutil.rmtree(b,ignore_errors=True); b.mkdir(); [shutil.copy(p,b/p.name) for p in a.glob("*_rmbg.png")]'
+        o = {'pretrained_model_name_or_path': 'pengHTYX/PSHuman_Unclip_768_6views', 'validation_dataset.crop_size': v['crop_size'], 'validation_dataset.root_dir': detoure, 'with_smpl': 'false', 'seed': v['seed'],
+             'num_views': 7, 'save_mode': 'rgb', 'validation_guidance_scales': v['guidage'], 'pipe_validation_kwargs.num_inference_steps': v['etapes'], 'save_dir': f'{S}/vues', 'recon_opt.res_path': f'{S}/maillage',
+             'recon_opt.iters': v['iters'], 'recon_opt.clr_iters': v['clr_iters'], 'recon_opt.save_glb': b(v['save_glb']), 'recon_opt.replace_hand': b(v['replace_hand'])}
+        return [('detourage', [P, 'utils/remove_bg.py', '--path', E], d, {}), ('tri', [P, '-c', garde, E, detoure], d, {}),
+                ('maillage', [P, 'inference.py', '--config', 'configs/inference-768-6view.yaml', *(f'{k}={x}' for k, x in o.items())], d, {})]
     if m == 'uvfacefusion':
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m != 'cap4d': raise ValueError(f'moteur externe inconnu : {m}')
@@ -139,6 +197,10 @@ def photos_de(R, lesquelles):
     fo = json.loads((next(R.glob('travail/9F-bake-uv-*')) / 'forme.json').read_text(encoding='utf-8')); rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8'))
     sys.path.insert(0, str(Path(__file__).parent)); from studio_serveur import chemin_photo
     vues = [fo['principale'], *(v for v in fo['vues'] if v != fo['principale'])]
+    if lesquelles == 'corps':
+        L = [p for p in map(Path, rg.get('photos_corps') or []) if p.is_file()]
+        if not L: sys.exit('aucune photo « Corps » pour cette personne : en deposer une, ou choisir « principale »')
+        return L
     L = [chemin_photo(rg, v, R.name) for v in (vues if lesquelles == 'toutes' else vues[:1])]
     if not L or not L[0]: sys.exit('photo principale introuvable')
     return [p for p in L if p]
@@ -177,6 +239,12 @@ def externes(R):
     return L
 
 
+def recolte(depot, motif, sortie, depuis):
+    """copie ce que le moteur vient d'ecrire dans son depot"""
+    for p in Path(depot).glob(motif):
+        if p.is_file() and p.stat().st_mtime >= depuis - 2: shutil.copy2(p, Path(sortie) / p.name)
+
+
 def lance(R, m, v, simuler=False):
     R = Path(R).resolve(); S = R / 'splats/externe' / m; E = S / 'entrees'; t0 = time.time()
     if not simuler and manque(m): sys.exit(f'{MOTEURS[m]["nom"]} n’est pas installe : ' + ' ; '.join(manque(m)))
@@ -189,7 +257,9 @@ def lance(R, m, v, simuler=False):
         if simuler: print('  ' + subprocess.list2cmdline(c)); continue
         r = subprocess.run(c, cwd=d, env={**os.environ, 'PYTHONIOENCODING': 'utf-8', **env})
         if r.returncode: run.update(etat=f'echec a l’etape {n} (code {r.returncode})'); ecrit(); sys.exit(run['etat'])
-    if not simuler: run.update(etat='fini', secondes=int(time.time() - t0)); ecrit()
+    if not simuler:
+        if m in RECOLTE: recolte(installation(m)[0], RECOLTE[m], S / 'sortie', t0)
+        run.update(etat='fini', secondes=int(time.time() - t0)); ecrit()
     print(f'MOTEUR_FINI={(S / "sortie").as_posix()}')
     return run
 
