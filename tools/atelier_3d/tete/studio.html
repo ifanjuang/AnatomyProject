@@ -393,7 +393,7 @@ async function preparer(sc, maps) {
     const m0 = o.material, map = m0.map || null;
     const pbr = new THREE.MeshPhysicalMaterial({ map, normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, roughness: 1, metalness: 0, side: m0.side,
       specularIntensityMap: spec, specularIntensity: spec ? 1 : 0.5, specularColor: new THREE.Color(1, 1, 1), ior: 1.4 });
-    pbr.userData.orig = { map, photo, choix, teint: teintDe(map), normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, specularIntensityMap: spec };
+    pbr.userData.orig = { map, photo, choix, teint: teintDe(map), normalMap: m0.normalMap, normalScale: m0.normalScale.clone(), roughnessMap: m0.roughnessMap, specularIntensityMap: spec };
     const u = { peauPhoto: { value: 0 }, sssMap: { value: sss }, sssForce: { value: sss ? 0.45 : 0 } }; pbr.userData.sss = u; pbr.defines = { USE_UV: '' };
     pbr.onBeforeCompile = sh => {                // SSS approche : lumiere rouge diffuse qui adoucit les ombres, ponderee par la map SSS (canal rouge)
       Object.assign(sh.uniforms, u);
@@ -468,7 +468,7 @@ function appliqueMaps() {
     const tx = avec.has('diffuse') && peau !== 'unie', autre = g.choix?.[peau]; let ph = tx && peau === 'photo' && g.photo; if (tx && autre?.tex) ph = autre.lumiere && autre.tex; m.map = tx ? (ph || autre?.tex || g.map) : null; const un = o.userData.modes.unlit; if (un) { un.map = autre?.tex || g.photo || g.map; un.needsUpdate = true; } m.userData.sss.peauPhoto.value = ph ? 1 : 0; if (tx) m.color.set(0xffffff); else if (peau === 'unie') m.color.copy(g.teint); else m.color.set(0xd9b8a4);
     m.normalMap = avec.has('normal') ? g.normalMap : null; m.roughnessMap = avec.has('roughness') ? g.roughnessMap : null; m.roughness = avec.has('roughness') ? 1 : 0.55;
     m.specularIntensityMap = avec.has('specular') ? g.specularIntensityMap : null; m.specularIntensity = avec.has('specular') && g.specularIntensityMap ? 1 : 0.5;
-    m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.set(matiere.relief, matiere.relief); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss * (contre.actif ? .10 : 1) : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
+    m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.copy(g.normalScale).multiplyScalar(matiere.relief); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss * (contre.actif ? .10 : 1) : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
 }
 document.querySelectorAll('.mp').forEach(x => x.onchange = appliqueMaps);
 function rendu() {
