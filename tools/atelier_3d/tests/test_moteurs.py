@@ -195,3 +195,39 @@ def test_la_fiche_des_moteurs_suit_le_registre():
     for M in moteurs.MOTEURS.values():
         assert f"### {M['nom']}" in doc
         assert all(f"(`{p['cle']}`)" in doc for p in M['parametres']) and all(n in doc for n in M['presets'])
+
+
+def test_generation_integrite_et_sources(tmp_path):
+    identifiant = 'a' * 32
+    D = tmp_path / 'splats/generations/sharp' / identifiant
+    D.mkdir(parents=True)
+    sources = {}
+    for cle in ('camera', 'forme', 'reglages', 'photo:face'):
+        p = tmp_path / cle.replace(':', '_')
+        p.write_bytes(cle.encode())
+        sources[cle] = {'chemin': str(p), **splats_choix.empreinte(p)}
+    ply = D / 'tete_sharp.ply'
+    ply.write_bytes(b'fixture')
+    j = splats_choix.manifeste(D, 'sharp', {}, sources, {})
+    assert j['schema'] == 1 and j['id'] == identifiant
+    assert j['sorties'] == ['tete_sharp.ply']
+    assert not (D / 'generation.json.tmp').exists()
+    v = splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)
+    assert (v['integrite'], v['sources'], v['activation']) == ('verifiee', 'identiques', False)
+    (tmp_path / 'camera').write_bytes(b'change')
+    v = splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)
+    assert v['sources_modifiees'] == ['camera'] and v['integrite'] == 'verifiee'
+    ply.write_bytes(b'altered')
+    assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['integrite'] == 'alteree'
+    ply.unlink()
+    assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['sorties_invalides'] == ['tete_sharp.ply']
+
+
+def test_generation_ancienne_et_identifiant_invalide(tmp_path):
+    identifiant = 'b' * 32
+    D = tmp_path / 'splats/generations/sharp' / identifiant
+    D.mkdir(parents=True)
+    (D / 'generation.json').write_text(json.dumps({'moteur': 'sharp'}))
+    assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['integrite'] == 'inconnue'
+    with pytest.raises(ValueError):
+        splats_choix.verifier_generation(tmp_path, 'sharp', '../ailleurs')
