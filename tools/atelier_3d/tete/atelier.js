@@ -87,10 +87,9 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
     if (x.type === 'choix') return liste(E(x.nom), x.choix.map(k => [k, E(k)]), v, n => change(x.cle, n));
     if (x.type === 'chemin' || x.type === 'texte') return saisie(x, 'text', v, `placeholder="${E(x.aide)}"`, t => t);
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
-  if (niv === 'simple') return '';
   return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
-    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + m.parametres.map(un).join('')
-    + bouton('Valeurs par défaut', () => applique('Défaut')) + (niv === 'expert' ? mesPresets(m, choisi) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
+    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (niv === 'expert' ? m.parametres.map(un).join('') : '')
+    + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
 }
 // mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
 const MESURES = [['stature_cm', 'Stature (cm)'], ['masse_kg', 'Masse (kg)'], ['tour_poitrine_cm', 'Tour de poitrine (cm)'], ['tour_taille_cm', 'Tour de taille (cm)'], ['tour_hanches_cm', 'Tour de hanches (cm)'], ['longueur_bras_cm', 'Longueur du bras (cm)'], ['entrejambe_cm', 'Entrejambe (cm)']];
@@ -105,10 +104,24 @@ function mesuresPersonne() {
 }
 const nomsPreset = {};
 function mesPresets(m, choisi) {
-  const perso = m.presets.find(p => p.nom === choisi)?.perso;
+  const personnels = m.presets.filter(p => p.perso);
+  const sauver = async nom => {
+    nom = String(nom || '').trim().slice(0, 60);
+    if (!nom) throw Error('Nom de preset vide.');
+    const ancien = m.presets.find(p => p.nom === nom);
+    if (ancien && !ancien.perso) throw Error('Preset fourni protégé.');
+    if (ancien && !await demande('Remplacer le preset « ' + nom + ' » ?', 'Remplacer', 'Annuler')) return;
+    await poste('/api/moteur_preset', { methode: m.cle, nom, valeurs: { ...m.valeurs } });
+    await relitMoteurs(); avis('Preset enregistré.');
+  };
   return ctl(`<div class="o"><label for="#ID">Mon preset</label><input type="text" id="#ID" value="${E(nomsPreset[m.cle] || '')}" placeholder="nom"></div>`, e => e.oninput = () => nomsPreset[m.cle] = e.value)
-    + bouton('Enregistrer ce réglage comme preset', essaie(async () => { await poste('/api/moteur_preset', { methode: m.cle, nom: nomsPreset[m.cle], valeurs: m.valeurs }); await relitMoteurs(); avis('Preset enregistré.'); }))
-    + (perso ? bouton('Supprimer ce preset', essaie(async () => { await poste('/api/moteur_preset', { methode: m.cle, nom: choisi, valeurs: null }); await relitMoteurs(); })) : '');
+    + bouton('Enregistrer sous…', essaie(() => sauver(nomsPreset[m.cle])))
+    + (personnels.length ? personnels.map(p => '<div class="lg"><span>' + E(p.nom) + '</span>'
+      + bouton('Remplacer', essaie(() => sauver(p.nom)), 'w')
+      + bouton('Supprimer', essaie(async () => {
+        if (!await demande('Supprimer le preset « ' + p.nom + ' » ?', 'Supprimer', 'Annuler')) return;
+        await poste('/api/moteur_preset', { methode: m.cle, nom: p.nom, valeurs: null }); await relitMoteurs(); avis('Preset supprimé.');
+      }), 'w') + '</div>').join('') : '');
 }
 function installation(m) {
   const I = m.installation, champ = (l, cle, d) => ctl(`<div class="o"><label for="#ID">${l}</label><input type="text" id="#ID" value="${E(I[cle])}" placeholder="${E(d)}" title="${E(d)}"></div>`, e => e.oninput = () => I[cle] = e.value);
