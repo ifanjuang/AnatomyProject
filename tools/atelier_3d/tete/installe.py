@@ -44,6 +44,8 @@ RECETTES = {
                              'scikit-learn==1.3.2', 'einops==0.8.0', 'jaxtyping==0.2.19', 'pytorch-msssim==1.0.0', 'easydict==1.13', 'pyyaml==6.0.2', 'wandb==0.19.1', 'termcolor==2.4.0', 'plyfile==1.0.3',
                              'tqdm', 'gradio==5.49.1', 'videoio==0.3.0', 'ffmpeg-python==0.2.0'],
                  'notes': ['pip install git+https://github.com/graphdeco-inria/diff-gaussian-rasterization (compilation CUDA)', 'ffmpeg installé sur le poste', 'poids : téléchargés par FaceLift au premier lancement']},
+    'webavatar': {'python': '3.10', 'torch': (['torch==2.4.1', 'torchvision==0.19.1'], 'cu121'),
+                  'notes': ['le reste des paquets est décrit par leur pyproject.toml : « pip install uv » puis « uv sync » dans le dépôt', 'compiler PointInterpolant (AnimatableGaussians) et le placer dans script/']},
     'lam': {'python': '3.10', 'torch': (['torch==2.3.0', 'torchvision==0.18.0', 'torchaudio==2.3.0', 'xformers==0.0.26.post1'], 'cu118'),
             'notes': ['Windows : leur guide part de la branche feat/windows et de Visual Studio 2019 (scripts/install/WINDOWS_INSTALL.md)',
                       'compiler FaceBoxesV2 : python build.py build_ext --inplace dans external/landmark_detection/FaceBoxesV2/utils/']},
@@ -75,7 +77,7 @@ WINGET = {'git': 'Git.Git', 'ffmpeg': 'Gyan.FFmpeg', 'python': 'Python.Python.3.
           'cuda': 'Nvidia.CUDA', 'msvc': 'Microsoft.VisualStudio.2022.BuildTools', 'docker': 'Docker.DockerDesktop'}
 # moteur : ce que sa recette ou son dépôt demande en plus de git et du pilote NVIDIA
 BESOINS = {'facelift': {'cuda': '12.4', 'msvc': '', 'ffmpeg': ''}, 'lam': {'python': '3.10', 'cuda': '11.8', 'msvc': ''}, 'gagavatar': {'conda': '', 'cuda': '', 'msvc': ''},
-           'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}, 'webavatar': {'linux': '', 'cuda': '12.1'}}
+           'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}, 'webavatar': {'linux': '', 'python': '3.10', 'cuda': '12.1'}}
 
 
 def sortie_de(*argv):
