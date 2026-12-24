@@ -376,8 +376,28 @@ def dernier(R, m):
     return json.loads(j.read_text(encoding='utf-8')) if j.exists() else None
 
 
+def capacites(m):
+    """Contrat déclaratif v1. Une sortie annoncée ne vaut pas qualification GPU."""
+    M = MOTEURS[m]
+    types = {
+        'sharp': ['gs_statique'],
+        'sapiens': ['gs_statique', 'segmentation', 'gs_complement'],
+        'hybride': ['gs_statique', 'provenance_points'],
+        'avatar': ['gs_statique'],
+        'match': ['gs_statique'],
+        'cap4d': ['gs_statique', 'gs_anime'],
+        'uika': ['video'],
+    }
+    return {'schema': 1, 'representations': types.get(m, []),
+            'sorties_multiples': m in ('sapiens', 'hybride', 'cap4d'),
+            'execution': 'externe' if M['externe'] else 'worker',
+            'qualification': 'non_evaluee',
+            'edition_interactive': False,
+            'historique_generations': m in ('sharp', 'sapiens', 'hybride')}
+
+
 def fiche(m, val):
-    M = MOTEURS[m]; return {'cle': m, **{k: M[k] for k in ('nom', 'texte', 'entrees', 'sorties', 'duree', 'parametres', 'externe', 'categorie')},
+    M = MOTEURS[m]; return {'cle': m, 'capacites': capacites(m), **{k: M[k] for k in ('nom', 'texte', 'entrees', 'sorties', 'duree', 'parametres', 'externe', 'categorie')},
                             'presets': [{'nom': n, 'valeurs': valeurs(m, preset=n), 'perso': n not in M['presets']} for n in presets(m)], 'valeurs': val}
 
 
