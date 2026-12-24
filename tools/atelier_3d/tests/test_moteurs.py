@@ -180,9 +180,14 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     faux = types.SimpleNamespace(chemin_photo=lambda rg, v, nom='': Path(rg['vues'][v]))   # le serveur du studio charge FLAME
     monkeypatch.setitem(sys.modules, 'studio_serveur', faux)
     for m, n in (('facelift', 1), ('cap4d', 2)):
+        actif = R / 'splats/externe' / m / 'sortie'
+        actif.mkdir(parents=True)
+        temoin = actif / 'precedent.ply'; temoin.write_bytes(b'precedent')
         run = moteurs.lance(R, m, moteurs.valeurs(m), simuler=True)
+        assert temoin.read_bytes() == b'precedent'
+        assert not (actif.parent / 'run.json').exists()
         assert run['etat'] == 'simule' and run['cale_sur_la_tete'] is False
-        assert len(list((R / 'splats/externe' / m / 'entrees').glob('*.png'))) == n
+        assert len(list((Path(run['dossier_execution']) / 'entrees').glob('*.png'))) == n
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
