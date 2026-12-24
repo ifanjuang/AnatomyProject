@@ -3,7 +3,7 @@ usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] 
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; _sys.path.pop()
-import json, math, os, re, shutil, subprocess, sys, time
+import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading
 from pathlib import Path
 
 PHOTOS_EXTERNES = ('principale', 'toutes')
@@ -147,10 +147,22 @@ CONFIG = Path(RAC) / 'moteurs_local.json'                     # hors du depot : 
 def config():
     try: c = json.loads(CONFIG.read_text(encoding='utf-8'))
     except (OSError, ValueError): c = {}
-    return {'installations': c.get('installations', {}), 'presets': c.get('presets', {})}
+    return {'installations': c.get('installations', {}), 'presets': c.get('presets', {}), 'historique_presets': c.get('historique_presets', {})}
 
 
-def ecrit_config(c): CONFIG.parent.mkdir(parents=True, exist_ok=True); CONFIG.write_text(json.dumps(c, indent=1, ensure_ascii=False), encoding='utf-8')
+VERROU_CONFIG = threading.RLock()
+
+def ecrit_config(c):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    fd, nom = tempfile.mkstemp(dir=CONFIG.parent, prefix=CONFIG.name + '.', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(c, f, indent=1, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(nom, CONFIG)
+    finally:
+        if os.path.exists(nom): os.unlink(nom)
 
 
 def presets(m): return {**MOTEURS[m]['presets'], **{n: v for n, v in config()['presets'].get(m, {}).items() if n not in MOTEURS[m]['presets']}}
@@ -196,20 +208,26 @@ def regle_installation(m, dossier, python):
     if m not in MOTEURS or not MOTEURS[m]['externe']: raise ValueError('moteur inconnu')
     dossier, python = (str(x or '').strip().strip('"') for x in (dossier, python))
     if python: python_sur(python)
-    c = config(); c['installations'][m] = {k: x for k, x in (('dossier', dossier), ('python', python)) if x}
-    if not c['installations'][m]: del c['installations'][m]
-    ecrit_config(c)
+    with VERROU_CONFIG:
+        c = config(); c['installations'][m] = {k: x for k, x in (('dossier', dossier), ('python', python)) if x}
+        if not c['installations'][m]: del c['installations'][m]
+        ecrit_config(c)
 
 
-def garde_preset(m, nom, o):
-    """preset personnel ; o = None le supprime"""
+def garde_preset(m, nom, o, confirme=False):
+    """Preset personnel ; remplacement et suppression exigent une confirmation."""
     nom = str(nom or '').strip()[:60]
     if m not in MOTEURS or not nom: raise ValueError('nom de preset vide' if m in MOTEURS else 'moteur inconnu')
     if nom in MOTEURS[m]['presets']: raise ValueError('ce nom est pris par un preset fourni')
-    c = config(); L = c['presets'].setdefault(m, {})
-    if o is None: L.pop(nom, None)
-    else: L[nom] = valeurs(m, o)
-    ecrit_config(c)
+    with VERROU_CONFIG:
+        c = config(); L = c['presets'].setdefault(m, {})
+        if nom in L:
+            if confirme is not True: raise ValueError('confirmation du remplacement ou de la suppression requise')
+            H = c['historique_presets'].setdefault(m, {}).setdefault(nom, [])
+            H.append({'date': time.time(), 'valeurs': L[nom], 'action': 'supprimer' if o is None else 'remplacer'})
+        if o is None: L.pop(nom, None)
+        else: L[nom] = valeurs(m, o)
+        ecrit_config(c)
 
 
 def gardes(R):
