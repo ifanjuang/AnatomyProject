@@ -191,7 +191,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
@@ -341,6 +341,15 @@ def test_spark(tmp_path):
     with pytest.raises(ValueError): C({})
     _, argv, dossier, _ = C({'donnees': str(tmp_path), 'sequences': '1  3', 'iterations': 600})[0]
     assert dossier.name == 'MultiFLARE' and argv[argv.index('--train_dir') + 1:argv.index('--output_dir')] == ['1', '3'] and argv[-1] == '600'
+
+
+def test_webavatar(tmp_path):
+    C = lambda v: moteurs.commandes('webavatar', moteurs.valeurs('webavatar', v), tmp_path / 'e', tmp_path / 's', tmp_path)
+    with pytest.raises(ValueError): C({'donnees': str(tmp_path)})
+    v = {'donnees': str(tmp_path), 'config': 'config/avrex_a.yaml', 'iterations': 20000}
+    assert [x[0] for x in C(v)] == ['poids_lbs', 'entrainement', 'rendus']
+    (tmp_path / 'gaussian').mkdir(); (tmp_path / 'gaussian/lbs_weights_grid.npz').write_bytes(b'x')
+    L = C(v); assert [x[0] for x in L] == ['entrainement', 'rendus'] and L[0][1][-1] == '20000'
 
 
 def test_poids_attendus(tmp_path, monkeypatch):

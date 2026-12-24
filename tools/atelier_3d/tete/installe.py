@@ -30,6 +30,7 @@ DEPOTS = {
     'persona': ('mks0601/PERSONA_RELEASE', '0461b6749950f8966c0e5be4085e90c9fc199a30', False),
     'disco4d': ('disco-4d/Disco4D', '8355f14154a66ed888d46fb4d03966e1c34a715e', False),
     'spark': ('KelianB/SPARK', '715fd308bf4b9b5ee365841a7439f0c58b966a11', True),
+    'webavatar': ('1231234zhan/webavatar', '1dbe0206025b4d7d229e4acb3cf5b20bee9d64cc', False),
     'sipp': ('biomac-group/sipp2', 'c337cd8506b62c47afc304be1510f332f111e169', False),
     'artifixer': ('nv-tlabs/ArtiFixer', '753543c2b39090c54517b8ed59f7f7c72fffbd6d', True),
 }
@@ -74,7 +75,7 @@ WINGET = {'git': 'Git.Git', 'ffmpeg': 'Gyan.FFmpeg', 'python': 'Python.Python.3.
           'cuda': 'Nvidia.CUDA', 'msvc': 'Microsoft.VisualStudio.2022.BuildTools', 'docker': 'Docker.DockerDesktop'}
 # moteur : ce que sa recette ou son dépôt demande en plus de git et du pilote NVIDIA
 BESOINS = {'facelift': {'cuda': '12.4', 'msvc': '', 'ffmpeg': ''}, 'lam': {'python': '3.10', 'cuda': '11.8', 'msvc': ''}, 'gagavatar': {'conda': '', 'cuda': '', 'msvc': ''},
-           'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}}
+           'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}, 'webavatar': {'linux': '', 'cuda': '12.1'}}
 
 
 def sortie_de(*argv):

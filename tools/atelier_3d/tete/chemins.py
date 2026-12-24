@@ -34,6 +34,7 @@ _D = {
     'REALDENSE': (RAC + '/Face3D/RealDenseFace'), 'REALDENSE_PYTHON': (RAC + '/Face3D/venv-rdf/Scripts/python.exe'),
     **{k + s: RAC + '/' + d + fin for k, d in (('UP2YOU', 'UP2You'), ('ETCHX', 'ETCH-X')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
     **{k + s: RAC + '/' + d + fin for k, d in (('GTAVATAR', 'GTAvatar'), ('PERSONA', 'PERSONA_RELEASE'), ('DISCO4D', 'Disco4D'), ('SPARK', 'SPARK')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
+    'WEBAVATAR': (RAC + '/webavatar'), 'WEBAVATAR_PYTHON': (RAC + '/webavatar/.venv/Scripts/python.exe'),      # « uv sync » crée .venv
     'SIPP': (Path(CODE) / 'tete').as_posix(),                                            # le client est ici ; SIPP tourne a part (docker)
     'ORBITE': SHARP2, 'MULTIVUES': (Path(CODE).parent / 'splats_multivues').as_posix(), 'ARTIFIXER': (RAC + '/ArtiFixer'),
 }

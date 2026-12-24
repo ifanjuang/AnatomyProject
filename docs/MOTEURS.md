@@ -132,8 +132,11 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | PERSONA | [mks0601/PERSONA_RELEASE](https://github.com/mks0601/PERSONA_RELEASE) | non indiquée | `TETE_PERSONA`, `_PYTHON` |
 | Disco4D | [disco-4d/Disco4D](https://github.com/disco-4d/Disco4D) | S-Lab License annoncée, fichier non trouvé | `TETE_DISCO4D`, `_PYTHON` |
 | SPARK | [KelianB/SPARK](https://github.com/KelianB/SPARK) | CC BY-NC-SA ; parties MPI non commerciales | `TETE_SPARK`, `_PYTHON` |
+| WebAvatar | [1231234zhan/webavatar](https://github.com/1231234zhan/webavatar) | MIT ; SMPL-X non commercial | `TETE_WEBAVATAR`, `_PYTHON` |
 
 **Candidats non intégrés** (lecture du 24 décembre 2026) : Avat3r et FlexAvatar++ (pas de code trouvé), AniGS (code non publié), LayGA et LoGAvatar (dépôt non trouvé), TaoAvatar (page de projet seulement), HumanSplat (aucun script trouvé qui charge des poids et produise des gaussiennes depuis une photo), HAHA (aucun moyen documenté d’y faire entrer nos vidéos), PhysHead (captures multivues Ava-256). Les pages `github.io` et l’université de Tianjin n’étaient pas joignables depuis la session : « non trouvé » ne veut pas dire « n’existe pas ».
+
+Non intégré comme générateur : [HRM2Avatar](https://github.com/alibaba/Taobao3D/tree/main/HRM2Avatar) (Apache 2.0). Le code publié affiche et anime des avatars déjà construits, sur iOS, visionOS et macOS seulement ; ni reconstruction ni entraînement.
 
 Écartés après lecture : [IDOL](https://github.com/yiyuzhuang/IDOL) (entrées écrites en dur dans `run_demo.py`, poses SMPL-X exigées), [DiGS-Avatar](https://github.com/KLMAV-CUC/DiGS-Avatar) (ne lit que des lots prétraités), Fast SAM 3D Body et Human3R (orientés vitesse ou scène), 3DRealHead (lien du modèle en « TODO »), LHM (remplacé par LHM++).
 
@@ -512,6 +515,19 @@ Depuis `MultiFLARE/` ; FLAME 2020 et texture BFM convertie à installer selon le
 | Configuration de base (`config`) | configs/example.txt | chemin |
 
 Presets : **Défaut**, **Aperçu** (`iterations`=600).
+
+### WebAvatar
+
+Code de l’article « High-Fidelity Mobile Avatars with Pruned Local Blendshapes » (CVPR 2026). C’est un entraînement sur capture multivue calibrée : des photos isolées d’une personne ne suffisent pas. Étapes : grille de poids si elle manque, `train.py`, puis `test.py`. À fournir : `smpl_model/smplx/SMPLX_NEUTRAL.npz` et l’exécutable `script/PointInterpolant` (AnimatableGaussians). Installation de leur README : `pip install uv` puis `uv sync` (Python 3.10, CUDA 12.1, torch 2.4.1). Aucune instruction Windows. Leur visionneuse WebGPU est un dépôt séparé ([webavatar-rust](https://github.com/1231234zhan/webavatar-rust)), non intégré. Les noms des fichiers de `config/` n’ont pas été lus.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier du sujet (`donnees`) | vide | chemin |
+| Configuration (`config`) | vide | chemin relatif au dépôt |
+| Itérations (`iterations`) | 1100000 | 1000 à 2000000 |
+| Images de contrôle (`images_test`) | 500 | 1 à 5000 |
+
+Presets : **Défaut**, **Aperçu** (`iterations`=20000, `images_test`=20).
 
 ## 4. Réglages dans l’atelier
 

@@ -138,6 +138,11 @@ MOTEURS = {
         chemin('donnees', 'Dossier des vidéos prétraitées', '', 'obligatoire'), texte_libre('sequences', 'Sous-dossiers d’entraînement', '1 2 3 4', 'séparés par des espaces'),
         entier('iterations', 'Itérations', 3000, 100, 20000), chemin('config', 'Configuration de base', 'configs/example.txt', 'relative à MultiFLARE/')],
         {'Aperçu': {'iterations': 600}}, externe=True, categorie='visage'),
+    'webavatar': moteur('WebAvatar', 'Corps entier animable depuis une capture multivue calibrée (entraînement). Pas depuis des photos isolées.', 'Jeu multivue au format AvatarReX, ActorsHQ, TalkBody4D ou DREAMS, avec poses SMPL-X',
+                         'avatar entraîné (.pth, .npz après élagage) et images de contrôle', 'environ 7 h 30 sur RTX 4090 (annoncé par les auteurs)', [
+        chemin('donnees', 'Dossier du sujet (multivue)', '', 'obligatoire'), chemin('config', 'Configuration (config/…yaml)', '', 'obligatoire, relative au dépôt'),
+        entier('iterations', 'Itérations', 1100000, 1000, 2000000, 'sous 800 001 : pas d’élagage, avatar inutilisable dans leur visionneuse web'),
+        entier('images_test', 'Images de contrôle', 500, 1, 5000)], {'Aperçu': {'iterations': 20000, 'images_test': 20}}, externe=True, categorie='corps'),
     'orbite': moteur('Orbite H3 ControlNet', 'Vues inventées autour de la personne, guidées par le maillage de l’atelier.', 'Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré', 'images, vidéo, scène COLMAP avec provenance', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('angle', 'Angle (± degrés, ou 360)', ('15', '30', '45', '60', '75', '90', '360'), '30'),
         chemin('comfy_dir', 'Dossier de ComfyUI', '', 'obligatoire'), texte_libre('comfy', 'Adresse de ComfyUI', 'http://127.0.0.1:8188'),
@@ -275,6 +280,7 @@ POIDS = {
     'safehair': [('poids', 'checkpoints/safehair_hair20k.pt'), (None, 'assets/usc_template.npz')],
     'realdense': [(None, 'weights/realdenseface/{modele}.pth')],
     'up2you': [(None, 'pretrained_models'), (None, 'human_models')],
+    'webavatar': [(None, 'smpl_model/smplx/SMPLX_NEUTRAL.npz')],
 }
 
 
@@ -382,6 +388,12 @@ def commandes(m, v, entrees, sortie, tete=None):
         mf = d / 'MultiFLARE'
         return [('avatar', [P, 'train.py', '--config', Path(v['config']).as_posix(), '--input_dir', Path(v['donnees']).as_posix(), '--train_dir', *v['sequences'].split(),
                             '--output_dir', S, '--run_name', 'atelier', '--iterations', str(v['iterations']), '--save_frequency', str(v['iterations'])], mf, {})]
+    if m == 'webavatar':
+        if not v['donnees'] or not v['config']: raise ValueError('WebAvatar : indiquer le dossier du sujet et sa configuration (config/…yaml du dépôt)')
+        D, C = Path(v['donnees']).as_posix(), Path(v['config']).as_posix(); o = ['--config', C, '--data_dir', D]
+        L = [] if Path(D, 'gaussian/lbs_weights_grid.npz').is_file() else [('poids_lbs', [P, 'script/gen_weight_volume.py', '--data_dir', D, '--smpl_path', 'smpl_model/smplx/SMPLX_NEUTRAL.npz'], d, {})]
+        return L + [('entrainement', [P, 'train.py', *o, '--out_dir', f'{S}/modele', '--iterations', str(v['iterations'])], d, {}),
+                    ('rendus', [P, 'test.py', f'{S}/modele', *o, '--out_dir', f'{S}/rendus', '--num_frames', str(v['images_test'])], d, {})]
     if m == 'vggtface':
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'vggtface_infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m == 'lam':
@@ -481,6 +493,7 @@ def capacites(m):
         'persona': ['modele_avatar', 'images_animees', 'nuage_points'],
         'disco4d': ['gs_corps', 'maillage'],
         'spark': ['modele_avatar', 'maillage', 'cartes_uv'],
+        'webavatar': ['modele_avatar', 'gs_corps', 'images_animees'],
         'orbite': ['images_generees', 'video', 'scene_colmap'],
         'artifixer': ['images_corrigees'],
         'multivues': ['gs_statique', 'scene_colmap'],
