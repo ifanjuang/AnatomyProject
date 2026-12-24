@@ -116,6 +116,26 @@ def chemin_sortie_valide(D, n):
                         for i in range(1, len(p.parts) + 1)))
 
 
+def chemin_artefact(D, m, n):
+    """Résout une sortie déplacée uniquement si le pointeur publié désigne cette génération."""
+    D = Path(D)
+    if not isinstance(n, str) or not chemin_sortie_valide(D, n):
+        raise ValueError('chemin artefact invalide')
+    local = D / n
+    if local.is_file() or not n.startswith('sortie/'):
+        return local
+    if D.parent.name != m or D.parent.parent.name != 'generations':
+        return local
+    actif = D.parent.parent.parent / 'externe' / m
+    try:
+        run = json.loads((actif / 'run.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return local
+    if run.get('generation') == D.name and run.get('moteur') == m and chemin_sortie_valide(actif, n):
+        return actif / n
+    return local
+
+
 def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requises=()):
     """Contrôle explicite, sans écriture ni activation. Les anciens manifestes restent inconnus."""
     if len(identifiant) != 32 or any(x not in '0123456789abcdef' for x in identifiant):
@@ -133,7 +153,7 @@ def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requi
             return False
     sorties = j.get('sorties', [])
     I = j.get('integrite', {})
-    erreurs = [n for n in sorties if not isinstance(n, str) or not chemin_sortie_valide(D, n) or not conforme(D / n, I.get(n, {}))]
+    erreurs = [n for n in sorties if not isinstance(n, str) or not chemin_sortie_valide(D, n) or not conforme(chemin_artefact(D, m, n), I.get(n, {}))]
     for n in sorties_requises:
         if n not in sorties: erreurs.append(n)
     S = j.get('sources', {})
