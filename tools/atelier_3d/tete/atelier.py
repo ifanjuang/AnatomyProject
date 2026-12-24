@@ -200,7 +200,7 @@ class A(S.H):
             if s == ['api', 'moteur_install']:
                 j = lit(); moteurs.regle_installation(j.get('methode'), j.get('dossier'), j.get('python')); return self.envoie(200, {'ok': True})
             if s == ['api', 'moteur_preset']:
-                j = lit(); moteurs.garde_preset(j.get('methode'), j.get('nom'), j.get('valeurs')); return self.envoie(200, {'ok': True})
+                j = lit(); moteurs.garde_preset(j.get('methode'), j.get('nom'), j.get('valeurs'), confirme=j.get('confirme', False)); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'mesures'] and len(s) == 3:
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('inconnu')

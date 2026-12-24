@@ -31,6 +31,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
 | Moteurs, paramètres et presets | `moteurs.py` (registre ; moteurs externes (visage, cheveux, corps, splats, vues) rangés à leur étape, dossiers d’installation réglables dans la page, presets personnels ; jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
+| Générations | `generations.py` : chaque calcul de splats ou de moteur externe a son dossier `splats/generations/<moteur>/` ; les 3 dernières réussites sont gardées, les plus anciennes effacées. Un échec laisse le résultat publié en place et le signale |
 | Mesures de la personne | `mesures.py` (stature, masse, tours ; écart avec la hauteur du modèle, échelle de l’export) ; `sipp_client.py` (envoi à un SIPP 2.0 local) |
 | Diagnostic du poste | `diagnostic.py` : carte, disque, pythons et chaque moteur externe, puis `--essai <tête> <moteur>` (durée, mémoire GPU, fichiers) ; rapport dans `<racine>/diagnostic/` |
 | Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |

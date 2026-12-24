@@ -2,8 +2,8 @@
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; _sys.path.pop()
-import json, math, os, re, shutil, subprocess, sys, time
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; import generations as registre_generations; _sys.path.pop()
+import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading, uuid
 from pathlib import Path
 
 PHOTOS_EXTERNES = ('principale', 'toutes')
@@ -34,7 +34,19 @@ MOTEURS = {
         entier('pas', 'Pas de réglage fin', 300, 0, 1000, '0 : sortie directe du réseau')],
         {'Rapide, sans détail': {'detail': False}, 'Sans détail deviné': {'agrandir': False}}),
     'sapiens': moteur('Sapiens2 5B', 'Très fidèle sous l’angle de la photo principale. Vide derrière.', 'Photo principale (pointmap Sapiens2) et albedo', 'tete_sapiens.ply, comble_flame.ply', '10 s', [
-        CALER, case('combler', 'Combler le non-vu avec la texture', True), FORCE, entier('pas', 'Un point tous les n pixels', 2, 1, 4)],
+        CALER, case('combler', 'Combler le non-vu avec la texture', True), FORCE, entier('pas', 'Un point tous les n pixels', 2, 1, 4),
+        entier('net', 'Ruptures de profondeur (fenêtre px)', 0, 0, 15, '0 : désactivé ; 1 : automatique'),
+        nombre('net_saut', 'Seuil de rupture (m)', .006, .001, .03),
+        case('conformer_peau_seule', 'Limiter le calage à la peau', False),
+        nombre('lisse', 'Lissage par classe (pixels de grille)', 0., 0., 5.),
+        nombre('rampe', 'Seuil de pente parasite (0 : désactivé)', 0., 0., 100.),
+        nombre('rampe_lisse', 'Lissage du détecteur de pente', 1.5, .1, 5.),
+        nombre('normale_mm', 'Lissage des normales (mm)', 0., 0., 10.),
+        case('limiter_etirement', 'Limiter l’étirement des splats', False),
+        nombre('etirement_max', 'Étirement maximal (empreintes pixel)', 10., 1., 100.),
+        nombre('volants', 'Seuil des points volants (m ; 0 : désactivé)', 0., 0., .05),
+        nombre('rasant', 'Seuil des rideaux (cosinus ; 0 : désactivé)', 0., 0., 1.),
+        entier('points_comble', 'Points de comblement', 150000, 1000, 500000)],
         {'Dense, 1 point par pixel': {'pas': 1}, 'Brut': {'caler': False, 'combler': False}}),
     'sharp': moteur('SHARP', 'Une seule photo, très net de face, déformé de côté.', 'Photo principale', 'tete_sharp.ply', '20 s', [
         CALER, FORCE, nombre('marge', 'Marge autour de la tête', .25, 0., 1.)], {'Brut': {'caler': False}}),
@@ -135,10 +147,22 @@ CONFIG = Path(RAC) / 'moteurs_local.json'                     # hors du depot : 
 def config():
     try: c = json.loads(CONFIG.read_text(encoding='utf-8'))
     except (OSError, ValueError): c = {}
-    return {'installations': c.get('installations', {}), 'presets': c.get('presets', {})}
+    return {'installations': c.get('installations', {}), 'presets': c.get('presets', {}), 'historique_presets': c.get('historique_presets', {})}
 
 
-def ecrit_config(c): CONFIG.parent.mkdir(parents=True, exist_ok=True); CONFIG.write_text(json.dumps(c, indent=1, ensure_ascii=False), encoding='utf-8')
+VERROU_CONFIG = threading.RLock()
+
+def ecrit_config(c):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    fd, nom = tempfile.mkstemp(dir=CONFIG.parent, prefix=CONFIG.name + '.', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(c, f, indent=1, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(nom, CONFIG)
+    finally:
+        if os.path.exists(nom): os.unlink(nom)
 
 
 def presets(m): return {**MOTEURS[m]['presets'], **{n: v for n, v in config()['presets'].get(m, {}).items() if n not in MOTEURS[m]['presets']}}
@@ -184,20 +208,26 @@ def regle_installation(m, dossier, python):
     if m not in MOTEURS or not MOTEURS[m]['externe']: raise ValueError('moteur inconnu')
     dossier, python = (str(x or '').strip().strip('"') for x in (dossier, python))
     if python: python_sur(python)
-    c = config(); c['installations'][m] = {k: x for k, x in (('dossier', dossier), ('python', python)) if x}
-    if not c['installations'][m]: del c['installations'][m]
-    ecrit_config(c)
+    with VERROU_CONFIG:
+        c = config(); c['installations'][m] = {k: x for k, x in (('dossier', dossier), ('python', python)) if x}
+        if not c['installations'][m]: del c['installations'][m]
+        ecrit_config(c)
 
 
-def garde_preset(m, nom, o):
-    """preset personnel ; o = None le supprime"""
+def garde_preset(m, nom, o, confirme=False):
+    """Preset personnel ; remplacement et suppression exigent une confirmation."""
     nom = str(nom or '').strip()[:60]
     if m not in MOTEURS or not nom: raise ValueError('nom de preset vide' if m in MOTEURS else 'moteur inconnu')
     if nom in MOTEURS[m]['presets']: raise ValueError('ce nom est pris par un preset fourni')
-    c = config(); L = c['presets'].setdefault(m, {})
-    if o is None: L.pop(nom, None)
-    else: L[nom] = valeurs(m, o)
-    ecrit_config(c)
+    with VERROU_CONFIG:
+        c = config(); L = c['presets'].setdefault(m, {})
+        if nom in L:
+            if confirme is not True: raise ValueError('confirmation du remplacement ou de la suppression requise')
+            H = c['historique_presets'].setdefault(m, {}).setdefault(nom, [])
+            H.append({'date': time.time(), 'valeurs': L[nom], 'action': 'supprimer' if o is None else 'remplacer'})
+        if o is None: L.pop(nom, None)
+        else: L[nom] = valeurs(m, o)
+        ecrit_config(c)
 
 
 def gardes(R):
@@ -346,8 +376,50 @@ def dernier(R, m):
     return json.loads(j.read_text(encoding='utf-8')) if j.exists() else None
 
 
+def capacites(m):
+    """Contrat v2 : sorties déclarées, sans présumer leur import ni leur qualification."""
+    M = MOTEURS[m]
+    types = {
+        'sharp': ['gs_statique'],
+        'sapiens': ['gs_statique', 'segmentation', 'gs_complement'],
+        'hybride': ['gs_statique', 'provenance_points'],
+        'avatar': ['gs_statique'],
+        'match': ['gs_statique'],
+        'uika': ['video', 'images_rgba', 'metadata'],
+        'facelift': ['gs_statique', 'images_multivues', 'video'],
+        'cap4d': ['modele_avatar', 'gs_anime', 'images_generees'],
+        'faceanything': ['nuage_points', 'coordonnees_canoniques', 'suivi', 'cameras', 'cartes', 'video'],
+        'uvfacefusion': ['maillage', 'cartes_uv', 'masques'],
+        'vggtface': ['maillage', 'pretraitement'],
+        'lam': ['gs_canonique', 'video', 'images'],
+        'iga': ['images_animees'],
+        'gagavatar': ['images_animees'],
+        'safehair': ['meches', 'images'],
+        'lhmpp': ['gs_corps'],
+        'pshuman': ['maillage_texture', 'images_generees'],
+        'realdense': ['parametres_flame', 'images'],
+        'up2you': ['maillage', 'normales', 'images'],
+        'sipp': ['modele_opensim', 'tissus'],
+        'etchx': ['modele_smplx'],
+        'orbite': ['images_generees', 'video', 'scene_colmap'],
+        'artifixer': ['images_corrigees'],
+        'multivues': ['gs_statique', 'scene_colmap'],
+    }
+    representations = types.get(m, [])
+    sorties = [{'type': t, 'repere': None, 'unite': None, 'topologie': None,
+                'uv': None, 'provenance': None, 'import_v3': 'non_evalue',
+                'qualification': 'non_evaluee'} for t in representations]
+    return {'schema': 2, 'representations': representations,
+            'sorties_declarees': sorties,
+            'sorties_multiples': len(sorties) > 1,
+            'execution': 'externe' if M['externe'] else 'worker',
+            'qualification': 'non_evaluee',
+            'edition_interactive': False,
+            'historique_generations': m in ('sharp', 'sapiens', 'hybride')}
+
+
 def fiche(m, val):
-    M = MOTEURS[m]; return {'cle': m, **{k: M[k] for k in ('nom', 'texte', 'entrees', 'sorties', 'duree', 'parametres', 'externe', 'categorie')},
+    M = MOTEURS[m]; return {'cle': m, 'capacites': capacites(m), **{k: M[k] for k in ('nom', 'texte', 'entrees', 'sorties', 'duree', 'parametres', 'externe', 'categorie')},
                             'presets': [{'nom': n, 'valeurs': valeurs(m, preset=n), 'perso': n not in M['presets']} for n in presets(m)], 'valeurs': val}
 
 
@@ -364,7 +436,7 @@ def externes(R):
         if not M['externe']: continue
         d = dernier(R, m) or {}; S = R / 'splats/externe' / m
         r = config()['installations'].get(m, {}); depot, py = installation(m)
-        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None,
+        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None,
                  'installation': {'dossier': r.get('dossier', ''), 'python': r.get('python', ''), 'defaut': [depot.as_posix(), py.as_posix()]}})
     return L
 
@@ -375,8 +447,36 @@ def recolte(depot, motif, sortie, depuis):
         if p.is_file() and p.stat().st_mtime >= depuis - 2: shutil.copy2(p, Path(sortie) / p.name)
 
 
+def ecrit_json(p, j):
+    p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_name(p.name + '.tmp')
+    tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False), encoding='utf-8'); os.replace(tmp, p)
+
+
+def publie(actif, S, run):
+    """Déplace la sortie de la génération S à l'emplacement publié, sans la copier. La sortie publiée avant retourne dans sa
+    propre génération (celles d'avant les générations sont remplacées, comme auparavant). Tout ou rien."""
+    try: avant = json.loads((actif / 'run.json').read_text(encoding='utf-8')).get('generation')
+    except (OSError, ValueError): avant = None
+    range_ = S.parent / str(avant)
+    connu = bool(avant) and re.fullmatch('[0-9a-f]{32}', str(avant)) and range_.is_dir() and not (range_ / 'sortie').exists()
+    ancien = (range_ if connu else S) / ('sortie' if connu else 'sortie_remplacee')
+    actif.mkdir(parents=True, exist_ok=True)
+    deplace = publiee = False
+    try:
+        if (actif / 'sortie').exists(): os.replace(actif / 'sortie', ancien); deplace = True
+        os.replace(S / 'sortie', actif / 'sortie'); publiee = True
+        ecrit_json(actif / 'run.json', run | {'generation': S.name})
+    except OSError:
+        if publiee: os.replace(actif / 'sortie', S / 'sortie')
+        if deplace: os.replace(ancien, actif / 'sortie')
+        raise
+    if deplace and not connu: shutil.rmtree(ancien, ignore_errors=True)
+
+
 def lance(R, m, v, simuler=False):
-    R = Path(R).resolve(); S = R / 'splats/externe' / m; E = S / 'entrees'; t0 = time.time()
+    R = Path(R).resolve(); actif = R / 'splats/externe' / m; t0 = time.time()
+    S = (R / 'splats/simulations' / m if simuler else R / 'splats/generations' / m) / uuid.uuid4().hex
+    E = S / 'entrees'
     if not simuler and manque(m): sys.exit(f'{MOTEURS[m]["nom"]} n’est pas installe : ' + ' ; '.join(manque(m)))
     C = commandes(m, v, E, S / 'sortie', R)                                 # verifie les parametres avant d'effacer quoi que ce soit
     photos = photos_de(R, v['photos']) if 'photos' in v else None; shutil.rmtree(S / 'sortie', ignore_errors=True); S.mkdir(parents=True, exist_ok=True)
@@ -384,16 +484,28 @@ def lance(R, m, v, simuler=False):
     (S / 'sortie').mkdir()
     run = {'moteur': m, 'valeurs': v, 'commandes': [{'etape': n, 'argv': c, 'dossier': d.as_posix()} for n, c, d, _ in C], 'etat': 'simule' if simuler else 'en cours', 'cale_sur_la_tete': False}
     ecrit = lambda: (S / 'run.json').write_text(json.dumps(run, indent=1, ensure_ascii=False), encoding='utf-8'); ecrit()
+    def echec(etat):
+        """garde le résultat publié, mais note l'échec à côté pour que la page le dise"""
+        run.update(etat=etat); ecrit()
+        precedent = dernier(R, m) or {'moteur': m, 'valeurs': v, 'etat': etat}
+        ecrit_json(actif / 'run.json', precedent | {'dernier_echec': {'etat': etat, 'date': time.time(), 'generation': S.name}})
+        registre_generations.purge(S.parent, proteger=(S.name,))
+        sys.exit(etat)
     for n, c, d, env in C:
         print(f'{MOTEURS[m]["nom"]} : {n}', flush=True)
         if simuler: print('  ' + subprocess.list2cmdline(c)); continue
         r = subprocess.run(c, cwd=d, env={**os.environ, 'PYTHONIOENCODING': 'utf-8', **env})
-        if r.returncode: run.update(etat=f'echec a l’etape {n} (code {r.returncode})'); ecrit(); sys.exit(run['etat'])
+        if r.returncode: echec(f'echec a l’etape {n} (code {r.returncode})')
     if not simuler:
         if m in RECOLTE: recolte(installation(m)[0], RECOLTE[m], S / 'sortie', t0)
+        if not any(p.is_file() for p in (S / 'sortie').rglob('*')): echec('echec : aucune sortie')
         run.update(etat='fini', secondes=int(time.time() - t0)); ecrit()
-    print(f'MOTEUR_FINI={(S / "sortie").as_posix()}')
-    return run
+        registre_generations.manifeste(S, m, v, {}, {'commandes': run['commandes']},
+                                        niveau='sortie_moteur', recursif=True)
+        publie(actif, S, run)
+        registre_generations.purge(S.parent)
+    print(f'MOTEUR_FINI={((S if simuler else actif) / "sortie").as_posix()}')
+    return run | {'dossier_execution': S.as_posix()}
 
 
 if __name__ == '__main__':

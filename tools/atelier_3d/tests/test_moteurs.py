@@ -117,7 +117,14 @@ def test_installation_presets_et_reglages_gardes(tmp_path, monkeypatch):
     assert moteurs.valeurs('sharp', preset='Le mien')['marge'] == .4 and any(p['perso'] for p in moteurs.fiche('sharp', {})['presets'])
     with pytest.raises(ValueError, match='fourni'):
         moteurs.garde_preset('sharp', 'Brut', {})
-    moteurs.garde_preset('sharp', 'Le mien', None)
+    with pytest.raises(ValueError, match='confirmation'):
+        moteurs.garde_preset('sharp', 'Le mien', {'marge': .5})
+    with pytest.raises(ValueError, match='confirmation'):
+        moteurs.garde_preset('sharp', 'Le mien', None)
+    moteurs.garde_preset('sharp', 'Le mien', {'marge': .5}, confirme=True)
+    moteurs.garde_preset('sharp', 'Le mien', None, confirme=True)
+    H = moteurs.config()['historique_presets']['sharp']['Le mien']
+    assert [h['valeurs']['marge'] for h in H] == [.4, .5]
     assert 'Le mien' not in moteurs.presets('sharp')
     moteurs.garde(tmp_path, 'sharp', {'marge': .3})
     assert moteurs.gardes(tmp_path)['sharp']['marge'] == .3 and splats_choix.etat(tmp_path)[2]['valeurs']['marge'] == .3
@@ -173,9 +180,14 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     faux = types.SimpleNamespace(chemin_photo=lambda rg, v, nom='': Path(rg['vues'][v]))   # le serveur du studio charge FLAME
     monkeypatch.setitem(sys.modules, 'studio_serveur', faux)
     for m, n in (('facelift', 1), ('cap4d', 2)):
+        actif = R / 'splats/externe' / m / 'sortie'
+        actif.mkdir(parents=True)
+        temoin = actif / 'precedent.ply'; temoin.write_bytes(b'precedent')
         run = moteurs.lance(R, m, moteurs.valeurs(m), simuler=True)
+        assert temoin.read_bytes() == b'precedent'
+        assert not (actif.parent / 'run.json').exists()
         assert run['etat'] == 'simule' and run['cale_sur_la_tete'] is False
-        assert len(list((R / 'splats/externe' / m / 'entrees').glob('*.png'))) == n
+        assert len(list((Path(run['dossier_execution']) / 'entrees').glob('*.png'))) == n
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
@@ -188,3 +200,116 @@ def test_la_fiche_des_moteurs_suit_le_registre():
     for M in moteurs.MOTEURS.values():
         assert f"### {M['nom']}" in doc
         assert all(f"(`{p['cle']}`)" in doc for p in M['parametres']) and all(n in doc for n in M['presets'])
+
+
+def test_generation_integrite_et_sources(tmp_path):
+    identifiant = 'a' * 32
+    D = tmp_path / 'splats/generations/sharp' / identifiant
+    D.mkdir(parents=True)
+    sources = {}
+    for cle in ('camera', 'forme', 'reglages', 'photo:face'):
+        p = tmp_path / cle.replace(':', '_')
+        p.write_bytes(cle.encode())
+        sources[cle] = {'chemin': str(p), **splats_choix.empreinte(p)}
+    ply = D / 'tete_sharp.ply'
+    ply.write_bytes(b'fixture')
+    j = splats_choix.manifeste(D, 'sharp', {}, sources, {})
+    assert j['schema'] == 1 and j['id'] == identifiant
+    assert j['sorties'] == ['tete_sharp.ply']
+    assert not (D / 'generation.json.tmp').exists()
+    v = splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)
+    assert (v['integrite'], v['sources'], v['activation']) == ('verifiee', 'identiques', False)
+    (tmp_path / 'camera').write_bytes(b'change')
+    v = splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)
+    assert v['sources_modifiees'] == ['camera'] and v['integrite'] == 'verifiee'
+    ply.write_bytes(b'altered')
+    assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['integrite'] == 'alteree'
+    ply.unlink()
+    assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['sorties_invalides'] == ['tete_sharp.ply']
+
+
+def test_generation_ancienne_et_identifiant_invalide(tmp_path):
+    identifiant = 'b' * 32
+    D = tmp_path / 'splats/generations/sharp' / identifiant
+    D.mkdir(parents=True)
+    (D / 'generation.json').write_text(json.dumps({'moteur': 'sharp'}))
+    assert splats_choix.verifier_generation(tmp_path, 'sharp', identifiant)['integrite'] == 'inconnue'
+    with pytest.raises(ValueError):
+        splats_choix.verifier_generation(tmp_path, 'sharp', '../ailleurs')
+
+
+def test_capacites_de_tous_les_moteurs():
+    for m in moteurs.MOTEURS:
+        c = moteurs.capacites(m)
+        assert c['schema'] == 2
+        assert c['representations'], m
+        assert c['representations'] == [s['type'] for s in c['sorties_declarees']]
+        assert len(set(c['representations'])) == len(c['representations'])
+        assert c['sorties_multiples'] == (len(c['representations']) > 1)
+        assert all(s['qualification'] == 'non_evaluee' and s['import_v3'] == 'non_evalue' for s in c['sorties_declarees'])
+    assert 'nuage_points' in moteurs.capacites('faceanything')['representations']
+    assert 'gs_statique' not in moteurs.capacites('faceanything')['representations']
+    assert 'video' in moteurs.capacites('uika')['representations']
+
+
+def faux_moteur(tmp_path, monkeypatch, etat):
+    """moteur externe factice : écrit un fichier dans un sous-dossier, ou échoue si etat['code']"""
+    import sys
+    code = "import sys,pathlib; p=pathlib.Path(sys.argv[1])/'sous'; p.mkdir(); (p/'gaussians.ply').write_text(sys.argv[3]); sys.exit(int(sys.argv[2]))"
+    monkeypatch.setattr(moteurs, 'manque', lambda m: [])
+    monkeypatch.setattr(moteurs, 'commandes', lambda m, v, e, s, tete=None: [('essai', [sys.executable, '-c', code, str(s), str(etat['code']), etat['texte']], tmp_path, {})])
+    monkeypatch.setattr(moteurs, 'photos_de', lambda R, l: [])
+    monkeypatch.setattr(moteurs, 'prepare_photos', lambda p, e: None)
+    monkeypatch.setattr(moteurs, 'config', lambda: {'installations': {}, 'presets': {}, 'historique_presets': {}})
+
+
+def test_publication_sans_double_purge_et_echec(tmp_path, monkeypatch):
+    etat = {'code': 0, 'texte': ''}; faux_moteur(tmp_path, monkeypatch, etat)
+    R = tmp_path / 'tete'; R.mkdir(); G = R / 'splats/generations/facelift'; actif = R / 'splats/externe/facelift'
+    for k in range(5):
+        etat['texte'] = f'sortie {k}'; moteurs.lance(R, 'facelift', {})
+    assert (actif / 'sortie/sous/gaussians.ply').read_text() == 'sortie 4'
+    assert len(list(R.rglob('gaussians.ply'))) == moteurs.registre_generations.GARDE     # une seule copie de chacune
+    publiee = json.loads((actif / 'run.json').read_text(encoding='utf-8'))['generation']
+    assert not (G / publiee / 'sortie').exists()                                          # déplacée, pas copiée
+    for d in G.iterdir():                                                                  # les autres restent vérifiables
+        if d.name != publiee:
+            v = moteurs.registre_generations.verifier_generation(d, 'facelift', d.name)
+            assert v['integrite'] == 'verifiee', v
+    etat['code'] = 1
+    with pytest.raises(SystemExit, match='echec'):
+        moteurs.lance(R, 'facelift', {})
+    d = moteurs.dernier(R, 'facelift')
+    assert d['etat'] == 'fini' and 'echec' in d['dernier_echec']['etat']
+    assert (actif / 'sortie/sous/gaussians.ply').read_text() == 'sortie 4'
+    fiche = next(x for x in moteurs.externes(R) if x['cle'] == 'facelift')
+    assert fiche['fait'] and 'echec' in fiche['echec']
+    etat['code'] = 0; etat['texte'] = 'sortie 6'; moteurs.lance(R, 'facelift', {})
+    assert 'dernier_echec' not in moteurs.dernier(R, 'facelift')
+
+
+def test_publication_annulee_si_les_metadonnees_echouent(tmp_path, monkeypatch):
+    etat = {'code': 0, 'texte': 'avant'}; faux_moteur(tmp_path, monkeypatch, etat)
+    R = tmp_path / 'tete'; R.mkdir(); actif = R / 'splats/externe/facelift'
+    moteurs.lance(R, 'facelift', {}); avant = (actif / 'run.json').read_bytes()
+    vrai = moteurs.ecrit_json
+
+    def refuse(p, j):
+        if p == actif / 'run.json': raise OSError('disque plein')
+        vrai(p, j)
+    monkeypatch.setattr(moteurs, 'ecrit_json', refuse)
+    etat['texte'] = 'apres'
+    with pytest.raises(OSError):
+        moteurs.lance(R, 'facelift', {})
+    assert (actif / 'sortie/sous/gaussians.ply').read_text() == 'avant' and (actif / 'run.json').read_bytes() == avant
+
+
+def test_ressources_groupees_et_chemins_refuses(tmp_path):
+    g = moteurs.registre_generations
+    A = [{'nom': n, 'type_detecte': 'gs'} for n in ('a.ply', 'b.ply')]
+    R = g.ressources_de(A, [{'id': 'corps', 'type': 'gs_statique', 'artefacts': ['a.ply']}])
+    assert [r['id'] for r in R] == ['corps', 'fichier:b.ply']
+    with pytest.raises(ValueError):
+        g.ressources_de(A, [{'id': 'x', 'type': 't', 'artefacts': ['absent.ply']}])
+    assert not any(g.chemin_sortie_valide(tmp_path, n) for n in ('../x', '/x', 'a\\b', 'c:x', ''))
+    assert g.chemin_sortie_valide(tmp_path, 'sous/a.ply')
