@@ -15,7 +15,18 @@ def purge(D, *, proteger=()):
     L.sort(key=date, reverse=True)
     finies = [d for d in L if (d / 'generation.json').is_file()]
     garder = set(finies[:GARDE]) | set([d for d in L if d not in finies][:1])
-    effaces = [d for d in L if d not in garder and d.name not in proteger]
+    protections = set(proteger)
+    # Un verrou explicite reste valable au-delà de la limite de rétention.
+    protections.update(d.name for d in L if (d / 'protection.json').exists())
+    # Ne jamais purger la génération publiée, même si sa date est ancienne.
+    actif = D.parent.parent / 'externe' / D.name / 'run.json'
+    if actif.exists():
+        try:
+            run = json.loads(actif.read_text(encoding='utf-8'))
+            if run.get('generation'): protections.add(run['generation'])
+        except (OSError, ValueError, TypeError):
+            return []  # en cas de doute, aucune suppression
+    effaces = [d for d in L if d not in garder and d.name not in protections]
     for d in effaces: shutil.rmtree(d, ignore_errors=True)
     return [d.name for d in effaces]
 
