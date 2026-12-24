@@ -2,7 +2,7 @@
 usage : splats_choix.py <dossier tete> <methode> [options json]   ecrit splats/<fichier>.ply et garde les options dans splats/choix.json
 Rien d'autre n'est recalcule : la forme, les textures et les autres methodes ne bougent pas."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import sys, json, subprocess, os, time, uuid, shutil
+import sys, json, subprocess, os, time, uuid, shutil, hashlib
 from pathlib import Path
 sys.path.append(str(Path(__file__).parent)); import moteurs
 T = Path(__file__).parent; W = sys.executable
@@ -15,6 +15,28 @@ METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) fo
 def options(m, o, preset=None):
     cles = {p['cle'] for p in moteurs.MOTEURS[m]['parametres']}       # une cle d'un autre moteur ou d'une ancienne page est ignoree
     return moteurs.valeurs(m, {k: x for k, x in (o or {}).items() if k in cles}, preset)
+
+
+def empreinte(p):
+    p = Path(p)
+    h = hashlib.sha256()
+    with p.open('rb') as f:
+        for b in iter(lambda: f.read(1024 * 1024), b''): h.update(b)
+    return {'sha256': h.hexdigest(), 'octets': p.stat().st_size}
+
+
+def manifeste(D, m, o, sources, dependances):
+    """Manifeste v1 : sorties dérivées, jamais présentées comme natives."""
+    fichiers = sorted(p for p in D.iterdir() if p.is_file() and p.name != 'generation.json')
+    j = {'schema': 1, 'id': D.name, 'moteur': m, 'date': time.time(),
+         'valeurs': o, 'dependances': dependances, 'parents': [],
+         'niveau': 'derive', 'repere': 'camera_principale_opencv', 'unite': 'm',
+         'sources': sources, 'sorties': [p.name for p in fichiers],
+         'integrite': {p.name: empreinte(p) for p in fichiers}}
+    tmp = D / 'generation.json.tmp'
+    tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False), encoding='utf-8')
+    os.replace(tmp, D / 'generation.json')
+    return j
 
 
 def generations(R, m):
@@ -81,6 +103,12 @@ if __name__ == '__main__':
     if m in ('sharp', 'sapiens', 'hybride'):
         SP = actif / 'generations' / m / uuid.uuid4().hex
         SP.mkdir(parents=True)
+    sources = {}
+    if m in ('sharp', 'sapiens', 'hybride'):
+        entrees = {'camera': cam, 'forme': raw / 'forme.json', 'reglages': R / 'reglages.json'}
+        entrees.update({f'photo:{v}': p for v, p in ph.items() if p})
+        if m != 'sharp': entrees.update(pointmap=raw / pr / 'sapiens_raw_0.npz', albedo=R / 'textures/albedo.png')
+        sources = {k: {'chemin': str(p), **empreinte(p)} for k, p in entrees.items() if Path(p).is_file()}
     faits = {m: o}
     if m == 'avatar':
         if o['detail']: lance(T / 'avatar_photo.py', R, o['resolution'], f"pas={o['pas']}", *([] if o['agrandir'] else ['sans-agrandir']))
@@ -99,7 +127,6 @@ if __name__ == '__main__':
                 if (SP / 'tete_hybride.ply').exists(): pass
                 else: b.rename(SP / 'tete_hybride.ply')
     if m in ('sharp', 'sapiens', 'hybride'):
-        (SP / 'generation.json').write_text(json.dumps({'moteur': m, 'date': time.time(), 'valeurs': o, 'dependances': {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}} if m == 'hybride' else {}, 'source': raw.as_posix(), 'sorties': sorted(p.name for p in SP.iterdir() if p.is_file())}, indent=1), encoding='utf-8')
         sorties = {
             'sharp': ('tete_sharp.ply', 'tete_sharp_brut.ply', 'controle_sharp.json', 'travail.json'),
             'sapiens': ('tete_sapiens.ply', 'tete_sapiens_classe.npy', 'controle_sapiens.json', 'travail_sapiens.json'),
@@ -108,6 +135,7 @@ if __name__ == '__main__':
         if m == 'sapiens' and o['combler']: sorties += ('comble_flame.ply',)
         for nom in sorties:
             if not (SP / nom).is_file(): raise RuntimeError(f'Sortie manquante : {nom}')
+        manifeste(SP, m, o, sources, {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}} if m == 'hybride' else {})
         for nom in sorties:
             tmp = actif / (nom + '.tmp-' + uuid.uuid4().hex)
             shutil.copy2(SP / nom, tmp); os.replace(tmp, actif / nom)
