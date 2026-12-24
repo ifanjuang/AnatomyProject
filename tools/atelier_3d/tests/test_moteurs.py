@@ -442,3 +442,61 @@ def test_installation_coupee(tmp_path, monkeypatch):
     (d / 'venv/reste').write_text(''); py.parent.mkdir(parents=True, exist_ok=True); py.write_text('')
     installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=0))     # réinstaller
     assert not (d / 'venv/reste').exists() and (d / 'venv' / installe.MARQUE).is_file()
+
+
+def test_integrite_generation_externe_publiee(tmp_path):
+    import generations as g
+    identifiant = 'a' * 32
+    D = tmp_path / 'splats/generations/facelift' / identifiant
+    (D / 'sortie').mkdir(parents=True)
+    (D / 'sortie/avatar.ply').write_bytes(b'original')
+    g.manifeste(D, 'facelift', {}, {}, {}, recursif=True)
+    actif = tmp_path / 'splats/externe/facelift'
+    moteurs.publie(actif, D, {'moteur': 'facelift', 'etat': 'fini'})
+    assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'verifiee'
+    (actif / 'sortie/avatar.ply').write_bytes(b'corrupt')
+    assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'alteree'
+    (actif / 'sortie/avatar.ply').write_bytes(b'original')
+    (actif / 'run.json').write_text(json.dumps({'moteur': 'facelift', 'generation': 'b' * 32}))
+    assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'alteree'
+
+
+def test_purge_protege_reference_inter_moteurs(tmp_path, monkeypatch):
+    import generations as g
+    monkeypatch.setattr(g, 'GARDE', 0)
+    racine = tmp_path / 'splats/generations'
+    ids = [f'{i:032x}' for i in range(1, 5)]
+    for identifiant in ids:
+        D = racine / 'sharp' / identifiant
+        D.mkdir(parents=True)
+        g.manifeste(D, 'sharp', {}, {}, {})
+    (racine / 'sharp' / ids[0] / 'protection.json').write_text('{}')
+    actif = tmp_path / 'splats/externe/sharp'
+    actif.mkdir(parents=True)
+    (actif / 'run.json').write_text(json.dumps({'generation': ids[1]}))
+    fusion = racine / 'hybride' / ('f' * 32)
+    fusion.mkdir(parents=True)
+    g.manifeste(fusion, 'hybride', {}, {}, {}, parents=[{'moteur': 'sharp', 'generation': ids[2]}])
+    assert g.purge(racine / 'sharp') == [ids[3]]
+    assert all((racine / 'sharp' / identifiant).is_dir() for identifiant in ids[:3])
+
+
+def test_graphe_generations(tmp_path):
+    import generations as g
+    a, b = 'a' * 32, 'b' * 32
+    A, B = tmp_path / 'sharp' / a, tmp_path / 'hybride' / b
+    A.mkdir(parents=True); B.mkdir(parents=True)
+    ref = {'moteur': 'sharp', 'generation': a}
+    g.manifeste(A, 'sharp', {}, {}, {})
+    g.manifeste(B, 'hybride', {}, {}, {}, parents=[ref])
+    assert g.graphe(tmp_path)['ordre'] == [('sharp', a), ('hybride', b)]
+    g.manifeste(A, 'sharp', {}, {}, {}, parents=[{'moteur': 'hybride', 'generation': b}])
+    with pytest.raises(ValueError, match='cycle'):
+        g.graphe(tmp_path)
+    g.manifeste(A, 'sharp', {}, {}, {}, parents=[{'moteur': 'sapiens', 'generation': 'c' * 32}])
+    with pytest.raises(ValueError, match='absente'):
+        g.graphe(tmp_path)
+    g.manifeste(A, 'sharp', {}, {}, {})
+    g.manifeste(B, 'hybride', {}, {}, {}, parents=[ref, ref])
+    with pytest.raises(ValueError, match='dupliquee'):
+        g.graphe(tmp_path)

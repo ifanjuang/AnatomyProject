@@ -15,9 +15,70 @@ def purge(D, *, proteger=()):
     L.sort(key=date, reverse=True)
     finies = [d for d in L if (d / 'generation.json').is_file()]
     garder = set(finies[:GARDE]) | set([d for d in L if d not in finies][:1])
-    effaces = [d for d in L if d not in garder and d.name not in proteger]
+    protections = set(proteger)
+    # Un verrou explicite reste valable au-delà de la limite de rétention.
+    protections.update(d.name for d in L if (d / 'protection.json').exists())
+    # Ne jamais purger la génération publiée, même si sa date est ancienne.
+    actif = D.parent.parent / 'externe' / D.name / 'run.json'
+    if actif.exists():
+        try:
+            run = json.loads(actif.read_text(encoding='utf-8'))
+            if run.get('generation'): protections.add(run['generation'])
+        except (OSError, ValueError, TypeError):
+            return []  # en cas de doute, aucune suppression
+    # Les parents sont des références structurées {moteur, generation}.
+    # Parcourir tous les moteurs du sujet, y compris les dérivations inter-moteurs.
+    for manifeste_parent in D.parent.glob('*/*/generation.json'):
+        try:
+            j = json.loads(manifeste_parent.read_text(encoding='utf-8'))
+            for parent in j.get('parents', []):
+                if not isinstance(parent, dict):
+                    return []  # ancien contrat ambigu : conserver plutôt que perdre
+                moteur, identifiant = parent.get('moteur'), parent.get('generation')
+                if not isinstance(moteur, str) or not isinstance(identifiant, str) or not re.fullmatch('[0-9a-f]{32}', identifiant):
+                    return []
+                if moteur == D.name: protections.add(identifiant)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return []
+    effaces = [d for d in L if d not in garder and d.name not in protections]
     for d in effaces: shutil.rmtree(d, ignore_errors=True)
     return [d.name for d in effaces]
+
+
+def graphe(D):
+    """Graphe du sujet : références (moteur, génération), parents avant enfants."""
+    D = Path(D)
+    noeuds = {}
+    for p in sorted(D.glob('*/*/generation.json')):
+        if p.is_symlink() or p.parent.is_symlink() or p.parent.parent.is_symlink():
+            raise ValueError('lien symbolique dans le graphe')
+        j = json.loads(p.read_text(encoding='utf-8'))
+        cle = (p.parent.parent.name, p.parent.name)
+        if j.get('moteur') != cle[0] or j.get('id') != cle[1] or not re.fullmatch('[0-9a-f]{32}', cle[1]):
+            raise ValueError('identite de generation incoherente')
+        parents = []
+        for ref in j.get('parents', []):
+            if not isinstance(ref, dict):
+                raise ValueError('reference parente invalide')
+            m, i = ref.get('moteur'), ref.get('generation')
+            if not isinstance(m, str) or not isinstance(i, str) or not re.fullmatch('[0-9a-f]{32}', i):
+                raise ValueError('reference parente invalide')
+            parents.append((m, i))
+        if len(set(parents)) != len(parents):
+            raise ValueError('reference parente dupliquee')
+        noeuds[cle] = parents
+    ordre, visites, actifs = [], set(), set()
+    def visite(cle):
+        if cle in actifs: raise ValueError('cycle de generations')
+        if cle in visites: return
+        if cle not in noeuds: raise ValueError('generation parente absente')
+        actifs.add(cle)
+        for parent in noeuds[cle]: visite(parent)
+        actifs.remove(cle)
+        visites.add(cle)
+        ordre.append(cle)
+    for cle in noeuds: visite(cle)
+    return {'parents': noeuds, 'ordre': ordre}
 
 
 def empreinte(p):
@@ -116,6 +177,26 @@ def chemin_sortie_valide(D, n):
                         for i in range(1, len(p.parts) + 1)))
 
 
+def chemin_artefact(D, m, n):
+    """Résout une sortie déplacée uniquement si le pointeur publié désigne cette génération."""
+    D = Path(D)
+    if not isinstance(n, str) or not chemin_sortie_valide(D, n):
+        raise ValueError('chemin artefact invalide')
+    local = D / n
+    if local.is_file() or not n.startswith('sortie/'):
+        return local
+    if D.parent.name != m or D.parent.parent.name != 'generations':
+        return local
+    actif = D.parent.parent.parent / 'externe' / m
+    try:
+        run = json.loads((actif / 'run.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return local
+    if run.get('generation') == D.name and run.get('moteur') == m and chemin_sortie_valide(actif, n):
+        return actif / n
+    return local
+
+
 def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requises=()):
     """Contrôle explicite, sans écriture ni activation. Les anciens manifestes restent inconnus."""
     if len(identifiant) != 32 or any(x not in '0123456789abcdef' for x in identifiant):
@@ -133,7 +214,7 @@ def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requi
             return False
     sorties = j.get('sorties', [])
     I = j.get('integrite', {})
-    erreurs = [n for n in sorties if not isinstance(n, str) or not chemin_sortie_valide(D, n) or not conforme(D / n, I.get(n, {}))]
+    erreurs = [n for n in sorties if not isinstance(n, str) or not chemin_sortie_valide(D, n) or not conforme(chemin_artefact(D, m, n), I.get(n, {}))]
     for n in sorties_requises:
         if n not in sorties: erreurs.append(n)
     S = j.get('sources', {})

@@ -41,7 +41,7 @@ python -m pytest -q tools/atelier_3d/tests
 deactivate
 ```
 
-Attendu : **226 tests réussis** (résultat de la CI Linux). Sous Windows, tout écart est à noter avec le nom du test.
+Attendu : **229 tests réussis** (résultat de la CI Linux). Sous Windows, tout écart est à noter avec le nom du test.
 
 ## 2. État du poste, sans rien installer
 
