@@ -449,7 +449,7 @@ def recolte(depot, motif, sortie, depuis):
 
 def lance(R, m, v, simuler=False):
     R = Path(R).resolve(); actif = R / 'splats/externe' / m; t0 = time.time()
-    S = actif if simuler else R / 'splats/generations' / m / uuid.uuid4().hex
+    S = (R / 'splats/simulations' / m if simuler else R / 'splats/generations' / m) / uuid.uuid4().hex
     E = S / 'entrees'
     if not simuler and manque(m): sys.exit(f'{MOTEURS[m]["nom"]} n’est pas installe : ' + ' ; '.join(manque(m)))
     C = commandes(m, v, E, S / 'sortie', R)                                 # verifie les parametres avant d'effacer quoi que ce soit
@@ -485,8 +485,8 @@ def lance(R, m, v, simuler=False):
         tmp = actif / ('run.tmp-' + S.name)
         tmp.write_text(json.dumps(run | {'generation': S.name}, indent=1, ensure_ascii=False), encoding='utf-8')
         os.replace(tmp, actif / 'run.json')
-    print(f'MOTEUR_FINI={(S / "sortie").as_posix()}')
-    return run
+    print(f'MOTEUR_FINI={((S if simuler else actif) / "sortie").as_posix()}')
+    return run | {'dossier_execution': S.as_posix()}
 
 
 if __name__ == '__main__':
