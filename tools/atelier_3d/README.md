@@ -34,6 +34,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Générations | `generations.py` : chaque calcul de splats ou de moteur externe a son dossier `splats/generations/<moteur>/` ; les 3 dernières réussites sont gardées, les plus anciennes effacées. Un échec laisse le résultat publié en place et le signale |
 | Mesures de la personne | `mesures.py` (stature, masse, tours ; écart avec la hauteur du modèle, échelle de l’export) ; `sipp_client.py` (envoi à un SIPP 2.0 local) |
 | Diagnostic du poste | `diagnostic.py` : carte, disque, pythons et chaque moteur externe, puis `--essai <tête> <moteur>` (durée, mémoire GPU, fichiers) ; rapport dans `<racine>/diagnostic/` |
+| Erreurs et mémoire | vérification avant lancement, journal, libération GPU/RAM : `docs/ERREURS_ATELIER.md` à la racine |
 | Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |

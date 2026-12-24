@@ -158,8 +158,9 @@ function installation(m) {
     + bouton('Enregistrer les dossiers', essaie(async () => { await poste('/api/moteur_install', { methode: m.cle, dossier: I.dossier, python: I.python }); await relitMoteurs(); })) + '</details>';
 }
 let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
+const etatExterne = () => `${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}`;
 function boutonExterne(m) {
-  if (externe && !externe.fini) return `<p class="s">${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}</p>` + bouton('Arrêter le moteur', essaie(async () => { if (await demande('Arrêter le moteur externe ? Le travail en cours est perdu.', 'Arrêter', 'Continuer')) await poste('/api/moteur_arreter'); }));
+  if (externe && !externe.fini) return `<p class="s etat-ext">${etatExterne()}</p>` + bouton('Arrêter le moteur', essaie(async () => { if (await demande('Arrêter le moteur externe ? Le travail en cours est perdu.', 'Arrêter', 'Continuer')) await poste('/api/moteur_arreter'); }));
   return (m.echec ? `<p class="s"><b>Dernier lancement en échec</b> : ${E(m.echec)}${m.fait ? '. Le résultat affiché est le précédent.' : ''}</p>` : '') + (m.manque.length ? `<p class="s">Non installé :<br>${m.manque.map(E).join('<br>')}</p>` : '') + bouton(`Lancer ${E(m.nom)}<small>sortie à part, non calée sur la tête</small>`, () => faitExterne(m), 'w', m.manque.length || !tache.fini) + bouton('Vérifier avant de lancer', essaie(async () => {
     const c = await poste('/api/verifie/' + url(qui), { methode: m.cle, valeurs: m.valeurs });
     alerte(c.erreurs.length ? 'Ne peut pas être lancé' : 'Peut être lancé', [...c.erreurs.map(x => 'Erreur : ' + x), ...c.avertissements.map(x => 'Avertissement : ' + x), ...(c.erreurs.length || c.avertissements.length ? [] : ['Rien à signaler. La vérification ne garantit pas le résultat.'])]);
@@ -170,7 +171,10 @@ const faitExterne = m => essaie(async () => {
   const lance_ = await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); previent(lance_.avertissements, 'Lancé avec des avertissements'); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
 })();
 async function suisExterne() {            // aussi au premier affichage : un moteur lance avant de recharger la page est retrouve
-  const tournait = externe && !externe.fini; externe = await api('/api/moteur'); if (aff.aspect === 'avatar' || CATEGORIE[etape]) panneau();
+  const tournait = externe && !externe.fini; externe = await api('/api/moteur');
+  const etats = document.querySelectorAll('.etat-ext');
+  if (tournait && !externe.fini && etats.length) etats.forEach(x => { x.innerHTML = etatExterne(); });
+  else if (aff.aspect === 'avatar' || CATEGORIE[etape]) panneau();
   if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
   if (!tournait) return;
   if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
@@ -388,7 +392,6 @@ function zones() {                       // une correction de forme par zone : 1
   return '<h2>Forme, zone par zone</h2>' + L.map(([n, t]) => { const i = glissiere(n); return curs(t, Math.round(100 * (1 + (St().poids()[n] || 0))), 100, v => { i.value = v / 100 - 1; i.oninput(); }, n === 'zone yeux' ? 50 : 0, 150, 5, '%'); }).join('')
     + bouton('Tout remettre à 100 %', () => { for (const [n] of L) { const i = glissiere(n); i.value = 0; i.oninput(); } panneau(); }) + '<p class="s">100 % : correction calculée. 0 % : retirée (les yeux s’arrêtent à 50 %, sinon la paupière se décolle). Double-clic sur un curseur : retour à 100 %.</p>';
 }
-const NS = { calculee: 'Notre forme', brute: 'GNM sans correction', sapiens: 'Sapiens2', p3d: 'Pixel3DMM' };
 const pose1 = (n, v) => { const i = glissiere(n); if (i) { i.value = v; i.oninput(); } }, sourceDe = (z, n) => { const p = St().poids(); return p[`mix sapiens ${z}`] > 0 ? 'sapiens' : p[`mix p3d ${z}`] > 0 ? 'p3d' : n !== 'zone yeux' && p[n] === -1 ? 'brute' : 'calculee'; };
 function source(z, n, s, dose = 1) { pousse(); muet = true; try { source1(z, n, s, dose); } finally { muet = false; } }
 function source1(z, n, s, dose) { pose1('correction Sapiens2', 0); for (const k of ['sapiens', 'p3d']) pose1(`mix ${k} ${z}`, k === s ? dose : 0); if (s === 'brute') pose1(n, -1); else if ((St().poids()[n] || 0) === -1 || s !== 'calculee') pose1(n, 0); }
@@ -424,7 +427,6 @@ async function vignettes() {               // dessinees une a une, apres le pann
 const formePure = s => { const p = {}; for (const m of St().expr().morphs) if (m.groupe === 'forme') { const w = s === 'brute' && m.nom.startsWith('zone ') ? (m.nom === 'zone yeux' ? -.5 : -1) : m.nom.startsWith(`mix ${s} `) ? 1 : 0; if (w) p[m.nom] = w; } return p; };
 const jauge = (l, v, d, f, g, mi, ma, pas, u) => ctl(`<div class="cu"><label for="#ID">${l}</label><output>${v}${u}</output><input type="range" id="#ID" min="${mi}" max="${ma}" step="${pas}" value="${v}" title="Double-clic : valeur de départ"></div>`, e => { e.oninput = () => { pousse(g); e.previousElementSibling.value = e.value + u; muet = true; try { f(+e.value); } finally { muet = false; } }; e.ondblclick = () => { e.value = d; e.oninput(); }; });
 const niveaux = () => '<div class="seg niv">' + bouton('Expert : ' + (niv === 'expert' ? 'activé' : 'désactivé'), () => { niv = niv === 'expert' ? 'zone' : 'expert'; localStorage.setItem('atelier-niveau', niv); if (niv !== 'expert' && aff.aspect === 'aretes') aff.aspect = 'pbr'; panneau(); scene(); }, niv === 'expert' ? 'on' : '') + '</div>';
-const pretes = () => ph.filter(p => p.role.startsWith('Tête')).length;
 function visageZone() {
   const [z, t, n] = ZM.find(x => x[0] === zone), S = sourcesDe(z, n), s = sourceDe(z, n), p = St().poids(), [a, c] = etatZone(z, n), cs = conseil(z), b = jugement()?.zones[z], k = `mix ${s} ${z}`, x = niv === 'expert';
   return `<div class="ti"><h1>${t}</h1><span class="et ${c}">${a}</span></div><p class="s">Touche une autre zone sur la tête, ou choisis-la ici.</p>` + (x ? '' : bouton(enAuto ? 'Je compare aux photos…' : 'Améliorer automatiquement<small>environ 20 s</small>', reglerAuto, 'p', enAuto || !libre || !tache.fini) + (Object.values(jugement()?.zones || {}).some(o => /une seule photo/.test(o.raison)) ? '<p class="s">Une seule photo est assez de face pour juger. Ajoute une deuxième vue presque de face.</p>' : '')) + `<div class="pu">` + ZM.map(([z2, t2, n2]) => bouton(t2, () => { zone = z2; panneau(); scene(); }, (z2 === z ? 'on' : '') + (sourceDe(z2, n2) !== 'calculee' || (p[n2] || 0) ? ' mo' : ''))).join('') + '</div>'
@@ -528,7 +530,6 @@ function outils() {
 let minCalq, calqSale = false; const NOMS_T = () => Object.fromEntries([['albedo', 'Notre albédo'], ['photo', 'Photo principale'], ...(St().donnees().maps.choix || []).map(c => [c.cle, c.nom])]);
 async function ecritCalques() { clearTimeout(minCalq); calqSale = false; await poste('/api/calques/' + url(qui), St().calques.exporte()); if (q('ec')) q('ec').textContent = 'Mélange enregistré.'; }
 function gardeCalques() { calqSale = true; clearTimeout(minCalq); if (q('ec')) q('ec').textContent = 'Enregistrement…'; const n = qui; minCalq = setTimeout(essaie(async () => { if (qui === n && libre && St().calques.ouvert()) await ecritCalques(); }), 1500); }
-const ajouteCalque = async (v = 'photo') => { const s = await St().texDe(v, await assure(v)); if (!s) throw Error('Cette texture n’existe pas pour cette tête.'); St().calques.ajouter(s, { mode: v === 'photo' ? 'detail' : 'normal' }); gardeCalques(); };
 function peintre() {                     // panneau du mode peinture
   const C = St().calques, L = C.liste(), a = C.actif(), T_ = NOMS_T(), P = C.pinceau, c = L[a], fait = f => (...x) => { f(...x); gardeCalques(); }, re = f => fait((...x) => { f(...x); setTimeout(panneau); }), prep = f => () => { if (preTrait()) { muet = false; f(); gardeCalques(); setTimeout(panneau); } };
   return '<h1>Peindre la peau</h1><p class="s">Passe le pinceau sur la tête : la texture choisie apparaît dessous.</p><h2>Texture à peindre</h2><div class="pu">' + Object.keys(T_).map(k => bouton(E(PN[k]?.[0] || T_[k]), () => aPeindre(k), k === peinture ? 'on' : '', enTexture)).join('') + '</div><h2>Remplir une zone d’un coup</h2><div class="pu">' + (St().expr()?.zones ? ZM.map(([z, t]) => bouton(t, prep(() => C.zone(z)), c?.src === peinture && C.aZone(z) ? 'on' : '')).join('') : '') + '</div>' + jauge('Fondu des zones', P.fondu, 12, fait(v => C.fondu(v)), 'fonduC', 0, 40, 1, ' mm')

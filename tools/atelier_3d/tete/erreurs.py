@@ -9,7 +9,6 @@ DOSSIER = Path(RAC) / 'logs'; TAILLE = 2_000_000; VERROU = threading.Lock()
 # (motif, conseil) : le premier qui correspond ; ordre du plus precis au plus general
 CONSEILS = [
     (r'/web3d/', 'Bibliothèque 3D locale absente : la vue 3D ne s’affichera pas. Vérifier le dossier des bibliothèques web du poste.'),
-    (r'/web3d/', 'Bibliothèque 3D locale absente : la vue 3D ne s’affichera pas. Vérifier le dossier des bibliothèques web du poste.'),
     (r'CUDA out of memory|OutOfMemoryError|CUBLAS_STATUS_ALLOC_FAILED', 'Mémoire GPU insuffisante : « Libérer la mémoire », fermer les autres logiciels 3D, ou choisir un preset plus léger.'),
     (r'no CUDA-capable device|Torch not compiled with CUDA|CUDA is not available', 'Ce Python ne voit pas la carte : vérifier qu’il a un torch avec CUDA (diagnostic.py le dit).'),
     (r'ModuleNotFoundError: No module named [\'"]?([\w.]+)', 'Dépendance Python absente dans l’environnement de ce moteur : {0}.'),
