@@ -5,6 +5,7 @@ Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](
 ## Vue d’ensemble
 
 - [Méthodes : entrées, sorties, limites, mesures et correctifs](METHODES.md)
+- [MOTEURS.md](MOTEURS.md) — par moteur : entrées, sorties, variantes, réglages et presets
 
 ## 9E : géométrie et multi-source
 

@@ -30,6 +30,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Corps | `corps_photos.py` (découpe Sapiens2 puis SAM-3D-Body), `corps_worker.py` (morphologie commune à plusieurs photos), `corps_construit.py` (raccord tête–corps, textures), `corps_stabilite.py` (écart des proportions d'une photo à l'autre), `corps_echelle.py` (taille du corps par rapport à la tête, mesurée sur les photos ; case « Taille du corps calée sur les photos »), `corps_commun.py` (tête verrouillée et corps réglés ensemble, taille cherchée par balayage ; `corps_echelle.py` sert de secours), `corps_silhouette.py` (pose et caméra réajustées au contour ; le calage de la forme n'est pas activé : sur des photos cachées il n'améliore pas le corps) |
 | Juges | `juge.py` (face-alignment), `relief_juge.py` (Sapiens2), `juge_profondeur.py`, `profil_juge.py`, `controle_yeux.py` |
 | Avatar photo (option) | `avatar_photo.py` : `avatar_flex.py` (FlexAvatar), puis `avatar_detail.py` (détail des photos) |
+| Moteurs, paramètres et presets | `moteurs.py` (registre ; UIKA, FaceLift, CAP4D, Face Anything et UVFaceFusion externes, jamais exécutés ici) — fiche : [`docs/MOTEURS.md`](../../docs/MOTEURS.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
@@ -79,7 +80,7 @@ Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et p
 
 **Texture (étape Peau).** Notre albédo, photo principale, sans retouches, toutes les photos, FreeUV, avatar, ou un mélange de calques : mode (détail, couleur, teinte…), opacité, masque par zone ou peint au pinceau, sur la tête ou sur la texture dépliée. La texture et les maps cochées partent dans l'export. La texture normale n'est jamais modifiée. Un mélange est limité à 4096 px.
 
-**Splats (bouton Splats, en haut de la vue).** Une méthode et ses corrections ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté.
+**Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.
 

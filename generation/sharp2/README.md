@@ -251,6 +251,8 @@ Dans le menu (`desktop_menu.py`), chaque bouton ouvre une fenêtre puis lance l�
 
 L’atelier conserve la morphologie (formes et échelles), pas la pose. Décrire cheveux et vêtements dans le champ *Prompt* : le guide ne les montre pas.
 
+**Presets et paramètres** — chaque fenêtre a une liste *Preset* puis des champs : largeur, images, graine, force du ControlNet, part des étapes guidées (Orbite) ; modèle 1.3B ou 14B (ArtiFixer). Voir [`docs/MOTEURS.md`](../../docs/MOTEURS.md). Les presets ne sont pas mesurés.
+
 En ligne de commande : `orbit_run.py`, `orbit_mesh.py`, `colmap_export.py` et `artifixer_run.py` (`--help`). `--simuler` écrit le guide et le workflow sans appeler ComfyUI.
 
 **ArtiFixer** demande Docker avec GPU NVIDIA et un clone `--recurse-submodules` du [dépôt](https://github.com/nv-tlabs/ArtiFixer). Une image sur six (réglable) et la photo servent d’ancres ; hormis la photo elles sont **générées** et ArtiFixer les tient pour vraies.

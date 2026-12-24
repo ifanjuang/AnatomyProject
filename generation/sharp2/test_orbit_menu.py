@@ -37,6 +37,20 @@ def test_command_lines(tmp_path):
         orbit_menu.arguments("artifixer", {})
 
 
+def test_parameters_and_presets(tmp_path):
+    base = dict(photo="p.png", comfy_dir="c", out=str(tmp_path), mesh="m.npz", **orbit_menu.DEFAULTS)
+    plain = orbit_menu.arguments("orbit360", base)
+    assert not any(o in plain for o in orbit_menu.OPTIONS.values())  # valeurs de départ : rien à passer
+    tuned = orbit_menu.arguments("orbit360", dict(base, width="768", seed="7", strength="0.8", images="90"))
+    for option, value in [("--largeur", "768"), ("--graine", "7"), ("--force", "0.8"), ("--images", "90")]:
+        assert tuned[tuned.index(option) + 1] == value
+    for kind, presets in orbit_menu.PRESETS.items():
+        keys = {k for k, _, _ in orbit_menu.FIELDS[kind]}
+        assert all(set(p) <= keys for p in presets.values()), kind
+    big = orbit_menu.arguments("artifixer", dict(scene="s", repo="r", data="d", model="14b"))
+    assert big[big.index("--modele") + 1] == "14b"
+
+
 def test_artifixer_stages_the_scene_and_keeps_the_photo_as_anchor(tmp_path, capsys):
     scene = tmp_path / "run" / "colmap"
     (scene / "sparse" / "0").mkdir(parents=True)
@@ -81,6 +95,9 @@ def test_menu_buttons_launch_and_report(tmp_path, monkeypatch):
         dialog = orbit_menu.open_dialog(menu, "orbit360", tmp_path / "orbit.json")
         for key, value in dict(photo="p.png", comfy_dir="c", out=str(tmp_path), mesh="m.npz").items():
             dialog.values[key].set(value)
+        dialog.preset.set('Preview (turbo)')
+        dialog.apply_preset()
+        assert dialog.values['turbo'].get() and not dialog.values['kandinsky'].get() and dialog.values['mesh'].get() == 'm.npz'
         with patch.object(m.subprocess, "Popen", fake):
             dialog.start()
         deadline = time.monotonic() + 8

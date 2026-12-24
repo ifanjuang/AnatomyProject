@@ -1,0 +1,214 @@
+# Fiche par moteur : entrées, sorties, variantes, réglages
+
+Établie le 24 décembre 2026 depuis le code. Les mesures, limites de résolution et correctifs sont dans [METHODES.md](METHODES.md).
+
+Les **presets sont des points de départ non mesurés** : aucun n’a été comparé aux autres sur de vraies photos.
+
+## 1. Où régler
+
+| Moteurs | Interface | Ligne de commande |
+|---|---|---|
+| Tête en splats de l’atelier (FlexAvatar, Sapiens2, SHARP, hybride, MATCH) | atelier, bouton *Splats* : preset puis paramètres | `splats_choix.py <tête> <moteur> '{json}'` |
+| Moteurs externes (UIKA, FaceLift, CAP4D, Face Anything, UVFaceFusion) | atelier, *Moteurs externes* | `moteurs.py <tête> <moteur> '{json}' [--simuler]` |
+| Orbite ±15–90°, 360°, ArtiFixer | menu Sharp2 : preset puis champs | `orbit_run.py`, `artifixer_run.py` |
+| Multi-vues Nerfstudio | aucune | `gs_multivues.py` |
+
+Le registre des moteurs de tête est `tools/atelier_3d/tete/moteurs.py` : y ajouter un paramètre ou un preset le fait apparaître dans l’atelier.
+
+## 2. Tête en splats, moteurs de l’atelier
+
+### FlexAvatar
+
+- **Entrées** : Photos des vues de la tête (1 suffit)
+- **Sorties** : avatar_photo.ply (splats, lumière des photos)
+- **Durée** : 2 à 4 min
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Détail des photos sur le visage (`detail`) | oui | oui / non |
+| Agrandir les petites photos (détail deviné) (`agrandir`) | oui | oui / non |
+| Définition du détail (`resolution`) | 2048 | 1024 / 2048 ; avec détail seulement |
+| Pas de réglage fin (`pas`) | 300 | 0 à 1000 ; 0 : sortie directe du réseau |
+
+Presets : **Défaut**, **Rapide, sans détail** (`detail`=non), **Sans détail deviné** (`agrandir`=non).
+
+### Sapiens2 5B
+
+- **Entrées** : Photo principale (pointmap Sapiens2) et albedo
+- **Sorties** : tete_sapiens.ply, comble_flame.ply
+- **Durée** : 10 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Relief calé sur notre forme (`caler`) | oui | oui / non |
+| Combler le non-vu avec la texture (`combler`) | oui | oui / non |
+| Force du calage (`force_calage`) | 0.7 | 0.0 à 1.0 ; sans effet si le calage est décoché |
+| Un point tous les n pixels (`pas`) | 2 | 1 à 4 |
+
+Presets : **Défaut**, **Dense, 1 point par pixel** (`pas`=1), **Brut** (`caler`=non, `combler`=non).
+
+### SHARP
+
+- **Entrées** : Photo principale
+- **Sorties** : tete_sharp.ply
+- **Durée** : 20 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Relief calé sur notre forme (`caler`) | oui | oui / non |
+| Force du calage (`force_calage`) | 0.7 | 0.0 à 1.0 ; sans effet si le calage est décoché |
+| Marge autour de la tête (`marge`) | 0.25 | 0.0 à 1.0 |
+
+Presets : **Défaut**, **Brut** (`caler`=non).
+
+### Hybride
+
+- **Entrées** : Toutes les photos, maillage et textures de la tête
+- **Sorties** : tete_hybride.ply
+- **Durée** : 40 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Peau posée sur le maillage (`maillage`) | oui | oui / non |
+| Cheveux SHARP au lieu de Sapiens2 (`cheveux_sharp`) | non | oui / non |
+| Couleur réglée sur toutes les photos (`couleur`) | oui | oui / non |
+| Points de peau (`points`) | 800000 | 100000 à 2000000 |
+| Densité près des détails (`dense`) | 10.0 | 1.0 à 30.0 |
+| Coque des cheveux (mm) (`coque_mm`) | 8.0 | 0.0 à 30.0 |
+| Itérations de couleur (`iterations_couleur`) | 300 | 0 à 3000 |
+| Pas d’optimisation de la couleur (`lr_couleur`) | 0.01 | 0.0001 à 0.1 |
+
+Presets : **Défaut**, **Léger** (`points`=400000, `iterations_couleur`=100), **Cheveux SHARP** (`cheveux_sharp`=oui).
+
+### MATCH
+
+- **Entrées** : Toutes les photos (multi-vues)
+- **Sorties** : tete_match.ply
+- **Durée** : 25 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos aussi en miroir (`miroir`) | oui | oui / non |
+
+Presets : **Défaut**, **Sans miroir** (`miroir`=non).
+
+## 3. Moteurs externes
+
+**Jamais exécutés depuis ce dépôt.** Les lignes de commande suivent les dépôts officiels tels que lus le 24 décembre 2026 ; seules la simulation et un faux moteur ont été essayés. Il faut les installer à part, chacun avec son environnement.
+
+| Moteur | Dépôt | Licence annoncée | Emplacements (variables) |
+|---|---|---|---|
+| UIKA | [ant-research/UIKA](https://github.com/ant-research/UIKA) | voir `LICENSE` et `LICENSES/` du dépôt ; FLAME et DINOv3 à obtenir à part | `TETE_UIKA`, `TETE_UIKA_PYTHON` |
+| FaceLift | [weijielyu/FaceLift](https://github.com/weijielyu/FaceLift) | Apache 2.0 et *Adobe Research License* | `TETE_FACELIFT`, `TETE_FACELIFT_PYTHON` |
+| CAP4D | [felixtaubner/cap4d](https://github.com/felixtaubner/cap4d) | CC BY-NC 4.0 | `TETE_CAP4D`, `TETE_CAP4D_PYTHON`, `TETE_PIXEL3DMM`, `TETE_BASH` |
+| Face Anything | [kocasariumut/FaceAnything](https://github.com/kocasariumut/FaceAnything) | CC BY-NC 4.0 | `TETE_FACEANYTHING`, `TETE_FACEANYTHING_PYTHON` |
+| UVFaceFusion | [grignarder/UVFaceFusion](https://github.com/grignarder/UVFaceFusion) | GPL v3 ; VGGT et Pixel3DMM sous leurs propres licences | `TETE_UVFACEFUSION`, `TETE_UVFACEFUSION_PYTHON` |
+
+Par défaut : `<ATELIER_RACINE>/UIKA`, `/FaceLift`, `/cap4d`, `/UVFaceFusion`, avec `venv/Scripts/python.exe` ; Face Anything réutilise `<ATELIER_RACINE>/FaceAnything/src` et son `venv`, comme le reste de l’atelier. Le code de UVFaceFusion annonce un nettoyage à venir et attend `pretrained_weights/vggt_weights.pt` et `fusion_net.pth`. Si vos installations sont ailleurs, renseigner les variables.
+
+Les sorties vont dans `<tête>/splats/externe/<moteur>/` avec `run.json` (paramètres et commandes). Elles sont **dans le repère du moteur, pas calées sur la tête de l’atelier**, donc absentes du studio. CAP4D demande un shell bash pour le suivi FLAME (WSL ou Git Bash, non essayé) et annonce plus de 64 Go de RAM.
+
+### UIKA
+
+- **Entrées** : 1 à N photos sans pose, et une séquence de mouvement suivie par VHAP
+- **Sorties** : video.mp4, frames/ RGBA, metadata.json (pas de PLY)
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+| Dossier de mouvement (VHAP) (`motion_dir`) | vide | chemin ; obligatoire |
+| Caméra (`camera_path`) | motion | motion / orbit |
+| Taille de rendu (`render_size`) | 512 | 256 à 2048 |
+| Images par passe (0 : toutes) (`render_chunk_size`) | 0 | 0 à 512 ; baisser si la mémoire manque |
+| Orbite : rayon x (`radius_x`) | 0.35 | 0.0 à 2.0 |
+| Orbite : rayon y (`radius_y`) | 0.8 | 0.0 à 2.0 |
+| Enregistrer la vidéo (`save_video`) | oui | oui / non |
+| Enregistrer les images (`save_frames`) | oui | oui / non |
+| Planche des références (`ref_grid`) | non | oui / non |
+
+Presets : **Défaut**, **Tour en orbite** (`camera_path`=orbit), **Peu de mémoire** (`render_chunk_size`=16).
+
+### FaceLift
+
+- **Entrées** : Une photo (chaque photo est traitée seule)
+- **Sorties** : gaussians.ply, multiview.png, output.png, turntable.mp4
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale / toutes |
+| Graine (`seed`) | 4 | 0 à 2147483647 |
+| Guidage des vues générées (`guidance_scale_2D`) | 3.0 | 0.0 à 20.0 |
+| Étapes de diffusion (`step_2D`) | 50 | 1 à 200 |
+
+Presets : **Défaut**, **Aperçu** (`step_2D`=20), **Poussé** (`step_2D`=75).
+
+### CAP4D
+
+- **Entrées** : 1 à 100 photos ; suivi FLAME par Pixel3DMM
+- **Sorties** : images générées, modèle d’avatar, animation et exported_animation.ply
+- **Durée** : des heures (annoncé par le dépôt)
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+| Vues générées (`generation`) | default | debug / low_quality / medium_quality / default ; 28, 210, 420 ou 840 images de 512 px |
+| Entraînement de l’avatar (`avatar`) | default | debug / low_quality / medium_quality / default / high_quality ; 1 000 à 100 000 itérations |
+| Taille de lot (`batch_size`) | 1 | 1 à 16 |
+| Animation (fit.npz) (`animation`) | vide | chemin ; vide : exemple du dépôt CAP4D |
+| Trajectoire caméra (.npz) (`trajectoire`) | vide | chemin ; vide : orbite d’exemple |
+| Exporter le PLY animé (`export_ply`) | oui | oui / non |
+| PLY compressé (`compress_ply`) | non | oui / non ; peut provoquer un tremblement |
+
+Presets : **Défaut**, **Essai d’installation** (`generation`=debug, `avatar`=debug), **Rapide** (`generation`=low_quality, `avatar`=low_quality), **Moyen** (`generation`=medium_quality, `avatar`=medium_quality).
+
+### Face Anything
+
+- **Entrées** : Une photo, plusieurs, ou une vidéo (ici : les photos de la tête)
+- **Sorties** : ply/ (géométrie, canonique, suivi), cameras.json, raw_predictions.npz, maps/, vidéos
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+| Sorties (`outputs`) | all | all / ply,raw / pointcloud,depth,normals / canonical,tracks |
+| Traitement (`process_mode`) | all-at-once | all-at-once / one-by-one ; ensemble : plus cohérent ; une par une : plus détaillé |
+| Définition du modèle (`process_res`) | 504 | 252 à 2016 |
+| Taille des vidéos (`render_size`) | 1024 | 256 à 4096 |
+| Mouvement de caméra (`orbit`) | sway | sway / turntable / none |
+| Amplitude (degrés) (`orbit_amplitude`) | 80 | 0 à 180 |
+| Images d’orbite (une seule photo) (`orbit_frames`) | 80 | 1 à 600 |
+| Écarter les points peu sûrs (centile) (`conf_percentile`) | 0.0 | 0.0 à 99.0 |
+| Repère commun aux vues (poses prédites) (`use_predicted_poses`) | non | oui / non |
+| Garder le fond (`no_background_removal`) | non | oui / non |
+| Poids (`checkpoint`) | vide | chemin ; vide : checkpoints/checkpoint.pt du dépôt |
+
+Presets : **Défaut**, **Géométrie seule** (`outputs`=ply,raw), **Détail, une par une** (`process_mode`=one-by-one, `process_res`=756).
+
+### UVFaceFusion
+
+- **Entrées** : Plusieurs photos (la démo en ligne en demande 16)
+- **Sorties** : result.ply (maillage, résolution de base), cartes UV et masques du prétraitement
+- **Durée** : moins de 3 s annoncées, hors prétraitement
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+
+Presets : **Défaut**.
+
+## 4. Autres moteurs du dépôt
+
+| Moteur | Entrées | Sorties | Variantes | Réglages (défaut) |
+|---|---|---|---|---|
+| Atelier, tête (maillage) | 1 à N photos | OBJ, PLY, GLB, USDA ; albedo, normal, roughness, specular, SSS ; cheveux | forme `gnm` / `p3d` ; calcul médian (3 photos) | texture 1024 à 16384 ou auto (1024) ; couleur des photos `non`/`peau`/`hvd`/`hvd+peau` (non) ; relief (1) ; coque des cheveux (8 mm) ; corrections en cases |
+| Atelier, textures au choix | tête faite | albedo choisi | sans retouches, toutes les photos, FreeUV, depuis l’avatar, mélange de calques | par calque : mode, opacité, masque |
+| Atelier, corps | photos « Corps » | maillage MHR au repos, textures | à l’échelle ou non | texture 4096 |
+| Sharp2 une photo | 1 photo | PLY 3DGS | SHARP natif, Depth Pro 2 → Direct GS, SHARP + DP2 (*Enhanced*), Sapiens XYZ | menu *Prepare* : 4 MP (0 = natif) |
+| Orbite H3, ±15–90° ou 360° | photo, splat ou maillage, photo finale facultative | images, MP4, scène COLMAP avec provenance | guide splat (45° au plus) ou maillage ; CrossView ; turbo ; latent ; Kandinsky | angle (30), largeur (576), images (auto), graine (1), force (1), part guidée (1), prompt, RefMod |
+| ArtiFixer | scène COLMAP | vues corrigées | 1.3B / 14B | modèle (1.3b), une ancre toutes les 6 vues (0 = toutes) |
+| Multi-vues Nerfstudio | vidéo, photos ou 360 | COLMAP, PLY | équirectangulaire `--360` | `--images` (300), `--iterations` (30000) |
+| VGGT-Ω + RoMa-Ω + pycolmap | plusieurs vues | PLY, export COLMAP | — | voir `multiview_pipeline.py` |
+
+Presets de la fenêtre Orbite : *Default*, *Preview (turbo)*, *High definition (latent + Kandinsky)* ; ArtiFixer : *Default (1.3B)*, *14B*, *Every view as anchor*. Le turbo avec ControlNet Union 2.0 n’a pas été essayé.

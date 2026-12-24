@@ -13,7 +13,7 @@ def lance(*c):
     if r.returncode: sys.exit('avatar photo impossible : ' + ' | '.join((r.stdout + r.stderr).strip().splitlines()[-3:]))
     return r.stdout
 raw = RT / 'travail' / f'9F-bake-uv-{RT.name}-multi-20261216'; fo = json.loads((raw / 'forme.json').read_text(encoding='utf-8'))
-print('avatar photo : FlexAvatar', flush=True); s = lance(sys.executable, '-I', '-X', 'utf8', T / 'avatar_flex.py', RT, 300); print('  ' + next((l for l in s.splitlines() if l.startswith('calcul')), ''), flush=True)
+print('avatar photo : FlexAvatar', flush=True); s = lance(sys.executable, '-I', '-X', 'utf8', T / 'avatar_flex.py', RT, next((int(a[4:]) for a in sys.argv if a.startswith('pas=')), 300)); print('  ' + next((l for l in s.splitlines() if l.startswith('calcul')), ''), flush=True)
 J, SR, EXT = [], O / 'agrandies', 0
 sys.path.insert(0, str(T)); import agrandi_externe; DE = agrandi_externe.dossier(RT)
 for v in fo['vues']:
