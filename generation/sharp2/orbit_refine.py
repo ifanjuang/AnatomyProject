@@ -72,6 +72,40 @@ def picture(path, size):
     return np.asarray(im.resize(size, Image.Resampling.LANCZOS), np.float32) / 255
 
 
+def keep_subject(means, mask, focal, source_size):
+    """splats du sujet : centre dans le masque, à une profondeur proche de la sienne.
+
+    mask : masque de la photo source (0 = fond ; incertain et sujet gardés). Le décor situé juste derrière
+    le sujet est écarté par la profondeur : profondeur de la surface visible ± la plus petite dimension apparente du sujet.
+    """
+    w, h = source_size
+    m = Image.open(mask)
+    if m.mode not in ("1", "L") or abs(m.height / m.width / (h / w) - 1) > .02:
+        raise ValueError("masque attendu : image en niveaux de gris aux proportions de la photo source")
+    m = np.asarray(m.convert("L").resize(source_size, Image.Resampling.NEAREST)) > 0
+    if not m.any() or m.all():
+        raise ValueError("masque entièrement vide ou plein")
+    m = binary_dilation(m, iterations=max(1, w // 200))  # cheveux et bords
+    z = means[:, 2]
+    front = z > 1e-6
+    u = np.where(front, means[:, 0] / np.where(front, z, 1) * focal + w / 2, -1)
+    v = np.where(front, means[:, 1] / np.where(front, z, 1) * focal + h / 2, -1)
+    inside = front & (u >= 0) & (u < w) & (v >= 0) & (v < h)
+    inside[inside] = m[v[inside].astype(int), u[inside].astype(int)]
+    if not inside.any():
+        raise ValueError("aucun splat dans le masque : vérifier la focale et la taille")
+    # profondeur du sujet : la surface la plus proche, case par case, et non tous les splats (le décor pèserait)
+    cell = max(1, w // 64)
+    keys = (v[inside].astype(int) // cell) * (w // cell + 1) + u[inside].astype(int) // cell
+    _, slot = np.unique(keys, return_inverse=True)
+    nearest = np.full(slot.max() + 1, np.inf)
+    np.minimum.at(nearest, slot.ravel(), z[inside])
+    middle = float(np.median(nearest))
+    rows, cols = np.nonzero(m)
+    extent = min(np.ptp(rows) + 1, np.ptp(cols) + 1) * middle / focal
+    return inside & (np.abs(z - middle) <= extent)
+
+
 def new_folder(path):
     path = Path(path)
     if path.exists() and any(path.iterdir()):
@@ -81,7 +115,7 @@ def new_folder(path):
 
 
 def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=81, width=960,
-                 backend=None, device="cuda"):
+                 mask=None, backend=None, device="cuda"):
     import torch
     from perspective_audit import camera
     if not (0 < angle <= MAX_ANGLE and 0 <= pitch <= MAX_ANGLE and images >= 5 and focal > 0):
@@ -92,7 +126,12 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
     sw, sh = source_size
     size = (width // 16 * 16, max(16, round(width // 16 * 16 * sh / sw / 16) * 16))
     K = camera_for_resize(focal, sw, sh, *size)
-    _, params = load(ply, device)
+    vertices, params = load(ply, device)
+    subject = None
+    if mask:
+        keep = keep_subject(params["means"].cpu().numpy(), mask, focal, source_size)
+        subject = vertices[keep]
+        params = {k: v[torch.tensor(keep, device=device)] for k, v in params.items()}
     Kt = torch.tensor(K, device=device)
     with torch.no_grad():
         # pivot : sur l'axe, à la profondeur médiane de ce que voit la caméra source
@@ -105,6 +144,8 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
         pivot = params["means"].new_tensor([0.0, 0.0, 0.0])
         pivot[2] = z[seen].median()
         out = new_folder(out)
+        if subject is not None:
+            write(out / "sujet.ply", subject)
         (out / "frames").mkdir()
         (out / "alpha").mkdir()
         views = []
@@ -115,7 +156,8 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
             save(out / "alpha" / f"{i:04d}.png", alpha.cpu().numpy())
             views.append(dict(name=f"{i:04d}.png", yaw=float(yaw), pitch=float(up), world_to_camera=V.tolist()))
     data = dict(schema=SCHEMA, size=list(size), source_size=[sw, sh], focal_px=focal, K=K.tolist(),
-                pivot=pivot.tolist(), views=views, provenance="rendered")
+                pivot=pivot.tolist(), views=views, provenance="rendered",
+                sujet=None if subject is None else dict(splats=len(subject), sur=len(vertices)))
     (out / "cameras.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
     return data
 
@@ -141,6 +183,9 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
         from raster_backend import RasterBackend
         backend = RasterBackend()
     size = tuple(cams["size"])
+    if cams.get("sujet"):  # orbite faite sur le sujet seul : on optimise les mêmes splats
+        ply = orbit / "sujet.ply"
+        log(f"sujet seul : {ply}")
     vertices, params = load(ply, device)
     initial = {k: v.clone() for k, v in params.items()}
     K = torch.tensor(cams["K"], device=device, dtype=torch.float32)
@@ -239,6 +284,7 @@ def main(argv=None, **injected):
     r.add_argument("--hauteur", type=float, default=0.0, help="angle vertical")
     r.add_argument("--images", type=int, default=81)
     r.add_argument("--largeur", type=int, default=960)
+    r.add_argument("--masque", help="masque de la photo source (mask.png de subject_mask.py) : retire le décor")
     o = sub.add_parser("optimiser")
     o.add_argument("ply")
     o.add_argument("orbite")
@@ -254,7 +300,7 @@ def main(argv=None, **injected):
         if a.command == "rendu":
             w, h = (int(x) for x in a.taille.lower().split("x"))
             render_orbit(a.ply, a.sortie, a.focale, (w, h), angle=a.angle, pitch=a.hauteur, images=a.images,
-                         width=a.largeur, **injected)
+                         width=a.largeur, mask=a.masque, **injected)
         else:
             return refine(a.ply, a.orbite, a.sortie, a.reparees, a.photo, witness=a.temoin, photo_share=a.part_photos,
                           steps=a.pas, colors_only=a.couleurs_seules, **injected)

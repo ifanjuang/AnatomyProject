@@ -94,3 +94,26 @@ def test_refuses_missing_or_reshaped_frames(scene):
     Image.new("RGB", (64, 32)).save(scene / "wide.png")
     with pytest.raises(ValueError, match="proportions"):
         ob.refine(scene / "bad.ply", scene / "orbit", scene / "b", scene / "ref" / "frames", scene / "wide.png", **args)
+
+
+def test_mask_removes_the_background_and_optimisation_keeps_the_subject_only(scene):
+    vertices = read_vertices(scene / "bad.ply", mmap=False)[0]
+    wall = vertices.copy()
+    wall["z"] += 6  # décor loin derrière, visible à travers le masque
+    write(scene / "room.ply", np.concatenate((vertices, wall)))
+    mask = np.zeros((64, 64), np.uint8)
+    mask[8:56, 8:56] = 255
+    mask[8:56, 8:14] = 128  # incertain : gardé
+    Image.fromarray(mask).save(scene / "mask.png")
+    args = dict(backend=raster, device="cpu")
+    data = ob.render_orbit(scene / "room.ply", scene / "masked", 80, SIZE, images=5, width=64, mask=scene / "mask.png", **args)
+    kept = read_vertices(scene / "masked" / "sujet.ply", mmap=False)[0]
+    assert data["sujet"] == dict(splats=len(kept), sur=288)
+    assert 0 < len(kept) <= 144 and kept["z"].max() < 5
+    report = ob.refine(scene / "room.ply", scene / "masked", scene / "out", scene / "masked" / "frames",
+                       scene / "masked" / "frames" / "0000.png", steps=2, log=lambda _: None, **args)
+    assert len(read_vertices(scene / "out" / "refined.ply", mmap=False)[0]) == len(kept)
+    assert report["input"].endswith("sujet.ply")
+    Image.new("L", (64, 64)).save(scene / "empty.png")
+    with pytest.raises(ValueError, match="vide"):
+        ob.render_orbit(scene / "room.ply", scene / "none", 80, SIZE, images=5, mask=scene / "empty.png", **args)

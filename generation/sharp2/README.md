@@ -240,4 +240,6 @@ python orbit_refine.py rendu 000000.ply Q:\essai\orbite --focale 3200 --taille 3
 python orbit_refine.py optimiser 000000.ply Q:\essai\orbite Q:\essai\resultat --reparees Q:\essai\reparees --photo photo.jpg
 ```
 
+**Sujet seul** : `python subject_mask.py <job> --output Q:\essai\masque --revision <commit>` (détourage Sapiens2), puis `rendu ... --masque Q:\essai\masque\mask.png`. Les splats hors du masque, ou nettement derrière le sujet, sont retirés (`sujet.ply`, repris par `optimiser`). Le fond des images rendues est noir.
+
 La première image est la vue source ; les caméras sont dans `cameras.json` et ne sont pas réestimées. La photo d’origine pèse la moitié des pas (`--part-photos`). Aucun splat n’est ajouté : un grand trou ne se comble pas. `--temoin IMAGE CAMERA.json` (vraie photo d’un autre angle, caméra connue dans le même repère) est le seul contrôle qui permet de dire « meilleur » ; sans lui le rapport indique `non_verifie`. Testé sur CPU avec un rasteriseur de remplacement : ni gsplat, ni modèle vidéo, ni PLY réel.
