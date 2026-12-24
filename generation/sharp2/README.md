@@ -244,4 +244,12 @@ python orbit_refine.py optimiser 000000.ply Q:\essai\orbite Q:\essai\resultat --
 
 **CrossView Warp (option)** : `rendu ... --crossview` écrit `crossview.json`. Coller `keyframes` et `hfov` dans le nœud [CrossViewWarp](https://github.com/cseti007/ComfyUI-CrossViewWarp) (LoRA pour LTX 2.3 ou MiniMax H3 Ref2VA), avec la photo répétée sur le même nombre d’images et le masque du sujet en `pivot_mask`. La vidéo générée est alors à réparer avec les caméras de `cameras.json` ; le nœud estime sa propre géométrie, donc contrôler l’alignement sur les rendus avant d’optimiser.
 
+**Workflow ComfyUI** : [`comfy/orbit_h3_union2.json`](comfy/orbit_h3_union2.json) (format API, à glisser dans ComfyUI) — MiniMax H3 `ref2va`, ControlNet Union 2.0 en guide gris, photo en image 0, interrupteurs **CrossView** et **RefMod** (éteints par défaut). Entrées validées par ComfyUI sur CPU avec des modèles factices ; **aucune génération exécutée**.
+
+1. `rendu ... --largeur 576 --images 39 --crossview`, puis copier le dossier en `ComfyUI/input/orbite` et la photo en `ComfyUI/input/photo.png`.
+2. Reporter la hauteur de `cameras.json` (`size`) dans le nœud Hauteur ; avec un autre nombre d’images ou d’autres angles, recoller `keyframes`.
+3. Extensions : [VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite), [MiniMaxH3Mod](https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod), [CrossViewWarp](https://github.com/cseti007/ComfyUI-CrossViewWarp). ComfyUI contrôle aussi la voie éteinte : les fichiers des deux voies doivent être présents (LoRA CrossView, MoGe).
+4. RefMod : créer le fichier avec `extract_mod.py` de l’extension (`--mode encode --concept-type identity --max-tokens 2048`, sans la photo témoin), le choisir dans `mod_1`, puis activer l’option.
+5. `optimiser ... --reparees ComfyUI/output/orbite_reparee` accepte directement les images enregistrées (vider ce dossier entre deux essais).
+
 La première image est la vue source ; les caméras sont dans `cameras.json` et ne sont pas réestimées. La photo d’origine pèse la moitié des pas (`--part-photos`). Aucun splat n’est ajouté : un grand trou ne se comble pas. `--temoin IMAGE CAMERA.json` (vraie photo d’un autre angle, caméra connue dans le même repère) est le seul contrôle qui permet de dire « meilleur » ; sans lui le rapport indique `non_verifie`. Testé sur CPU avec un rasteriseur de remplacement : ni gsplat, ni modèle vidéo, ni PLY réel.

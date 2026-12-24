@@ -1,5 +1,6 @@
 """Chaîne orbite sur CPU, avec un rasteriseur différentiable de remplacement (gsplat demande CUDA)."""
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -89,7 +90,7 @@ def test_colors_only_keeps_geometry_and_reports_unverified(scene):
 def test_refuses_missing_or_reshaped_frames(scene):
     args = dict(backend=raster, device="cpu", log=lambda _: None)
     (scene / "partial").mkdir()
-    with pytest.raises(ValueError, match="manquante"):
+    with pytest.raises(ValueError, match="réparée"):
         ob.refine(scene / "bad.ply", scene / "orbit", scene / "a", scene / "partial", scene / "ref" / "frames" / "0000.png", **args)
     Image.new("RGB", (64, 32)).save(scene / "wide.png")
     with pytest.raises(ValueError, match="proportions"):
@@ -142,3 +143,19 @@ def test_crossview_path_places_the_same_cameras(scene):
     for view, key in zip(data["views"], path["keyframes"]):
         camera_to_world = np.linalg.inv(np.array(view["world_to_camera"]))
         assert np.allclose(camera_to_world, node_camera(key["az"], key["el"], np.array(data["pivot"])), atol=2e-4)
+
+
+def test_shipped_comfy_workflow_matches_the_tool():
+    graph = json.loads((Path(__file__).parent / "comfy" / "orbit_h3_union2.json").read_text(encoding="utf-8"))
+    for node in graph.values():
+        for value in node["inputs"].values():
+            assert not isinstance(value, list) or value[0] in graph
+    by_type = {n["class_type"]: n["inputs"] for n in graph.values()}
+    frames = next(n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("Images"))
+    assert (frames - 5) % 17 == 0
+    assert [n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("OPTION")] == [False, False]
+    views = [dict(yaw=y, pitch=p) for y, p in zip(*ob.path_angles(30, 0, frames))]
+    expected = ob.crossview_path(views, 576, 800)["keyframes"]
+    keys = json.loads(by_type["CrossViewWarp"]["keyframes"])
+    assert [k["f"] for k in keys] == [k["f"] for k in expected]
+    assert np.allclose([k["az"] for k in keys], [k["az"] for k in expected], atol=1e-3)

@@ -160,12 +160,14 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
             write(out / "sujet.ply", subject)
         (out / "frames").mkdir()
         (out / "alpha").mkdir()
+        (out / "gris").mkdir()  # guide « Gray » de ControlNet Union 2.0
         views = []
         for i, (yaw, up) in enumerate(zip(*path_angles(angle, pitch, images))):
             V = camera(pivot, float(yaw), float(up))
             rgb, alpha = render(backend, params, V, Kt, size)
             save(out / "frames" / f"{i:04d}.png", rgb.cpu().numpy())
             save(out / "alpha" / f"{i:04d}.png", alpha.cpu().numpy())
+            Image.open(out / "frames" / f"{i:04d}.png").convert("L").convert("RGB").save(out / "gris" / f"{i:04d}.png")
             views.append(dict(name=f"{i:04d}.png", yaw=float(yaw), pitch=float(up), world_to_camera=V.tolist()))
     data = dict(schema=SCHEMA, size=list(size), source_size=[sw, sh], focal_px=focal, K=K.tolist(),
                 pivot=pivot.tolist(), views=views, provenance="rendered",
@@ -175,6 +177,18 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
         (out / "crossview.json").write_text(json.dumps(crossview_path(views, size[0], float(K[0, 0])), indent=1),
                                             encoding="utf-8")
     return data
+
+
+def repaired_files(folder, views):
+    """images réparées : mêmes noms que les vues, sinon autant de PNG, pris dans l'ordre (SaveImage de ComfyUI)."""
+    folder = Path(folder)
+    named = [folder / v["name"] for v in views]
+    if all(p.is_file() for p in named):
+        return named
+    found = sorted(folder.glob("*.png"))
+    if len(found) != len(views):
+        raise ValueError(f"{len(found)} image(s) réparée(s) pour {len(views)} vues")
+    return found
 
 
 def psnr(a, b, mask):
@@ -191,9 +205,7 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
     cams = json.loads((orbit / "cameras.json").read_text(encoding="utf-8"))
     if cams.get("schema") != SCHEMA:
         raise ValueError("cameras.json inattendu")
-    missing = [v["name"] for v in cams["views"] if not (Path(repaired) / v["name"]).is_file()]
-    if missing:
-        raise ValueError(f"{len(missing)} image(s) réparée(s) manquante(s), dont {missing[0]}")
+    files = repaired_files(repaired, cams["views"])
     if backend is None:
         from raster_backend import RasterBackend
         backend = RasterBackend()
@@ -219,8 +231,7 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
     identity = torch.eye(4, device=device)
     real = view(photo, identity, K, 0, .5)
     # images réparées : un peu au-delà de la silhouette, pour que le modèle puisse compléter les bords
-    fake = [view(Path(repaired) / v["name"], tensor(v["world_to_camera"]), K, size[0] // 100, .05)
-            for v in cams["views"]]
+    fake = [view(f, tensor(v["world_to_camera"]), K, size[0] // 100, .05) for f, v in zip(files, cams["views"])]
     check = None
     if witness:
         camera_file = json.loads(Path(witness[1]).read_text(encoding="utf-8"))
