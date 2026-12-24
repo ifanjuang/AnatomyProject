@@ -215,6 +215,8 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
     cams = json.loads((orbit / "cameras.json").read_text(encoding="utf-8"))
     if cams.get("schema") != SCHEMA:
         raise ValueError("cameras.json inattendu")
+    if cams.get("maillage"):
+        raise ValueError("orbite de maillage : caméras hors du repère du splat ; reconstruire depuis colmap_export.py")
     files = repaired_files(repaired, cams["views"])
     if backend is None:
         from raster_backend import RasterBackend

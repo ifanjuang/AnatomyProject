@@ -12,6 +12,7 @@ from tkinter import ttk, filedialog, messagebox
 from viewer_bridge import prepare_command, resolve_result, launch_viewer
 from worker_runtime import worker_env
 from ui_state import Progress
+import orbit_menu
 
 ROOT=Path(__file__).resolve().parent
 MULTIVIEW=ROOT.parents[1]/'tools'/'splats_multivues'/'gs_multivues.py'
@@ -44,6 +45,9 @@ class Menu:
             ttk.Label(cam,text=label).grid(row=0,column=col,sticky='w',padx=4);self.field(cam,value,choices,width).grid(row=1,column=col,sticky='w',padx=4)
         actions=ttk.Frame(prep);actions.grid(row=5,column=0,columnspan=3,sticky='ew');self.prepare_button=ttk.Button(actions,text='Prepare',command=self.prepare);self.prepare_button.pack(side='left');self.cancel_button=ttk.Button(actions,text='Cancel',command=self.cancel,state='disabled');self.cancel_button.pack(side='left',padx=5);ttk.Checkbutton(actions,text='Open viewer after successful preparation',variable=self.auto).pack(side='left',padx=12)
         multi=ttk.Frame(prep);multi.grid(row=6,column=0,columnspan=3,sticky='ew',pady=(6,0));self.multi_button=ttk.Button(multi,text='Multi-view splat (video / photo folder)',command=self.multiview);self.multi_button.pack(side='left');ttk.Checkbutton(multi,text='360° (equirectangular) input',variable=self.equirect).pack(side='left',padx=8)
+        orbit=ttk.Frame(prep);orbit.grid(row=7,column=0,columnspan=3,sticky='ew',pady=(6,0));self.last_orbit=None;self.finished=None;self.video=None;self.orbit_buttons={}
+        for kind,title in orbit_menu.TITLES.items():
+            self.orbit_buttons[kind]=ttk.Button(orbit,text=title+'…',command=lambda k=kind:orbit_menu.open_dialog(self,k,CONFIG.with_name('orbit.json')));self.orbit_buttons[kind].pack(side='left',padx=(0,6))
         view=ttk.LabelFrame(body,text='2   Visualize',padding=10);view.grid(row=1,column=0,sticky='ew',pady=(0,8));view.columnconfigure(1,weight=1)
         self.pathrow(view,0,'Result / asset',self.result,lambda:self.pick(self.result,[('Splats / asset','*.ply *.spz *.spx *.sog *.asset.json'),('All files','*')]))
         ttk.Button(view,text='Output folder…',command=self.pick_folder).grid(row=1,column=2,sticky='e');ttk.Checkbutton(view,text='Prefer verified accepted refinement',variable=self.prefer).grid(row=1,column=0,columnspan=2,sticky='w')
@@ -106,7 +110,20 @@ class Menu:
         try:self.proc=subprocess.Popen(args,cwd=ROOT,env=worker_env(ROOT),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',shell=False,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         except (OSError,ValueError) as e: self.status.set(str(e));return
         self.follow()
+    def launch(self,args):
+        """orbit / ArtiFixer tools: same log, progress and Cancel as a preparation."""
+        if self.proc is not None:self.status.set('A task is already running.');return False
+        if self.viewer is not None and self.viewer.poll() is None:self.status.set('Close the viewer first to release GPU memory.');return False
+        try:self.proc=subprocess.Popen(args,cwd=ROOT,env=worker_env(ROOT),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',shell=False,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        except (OSError,ValueError) as e:self.status.set(str(e));return False
+        self.follow();return True
+    @staticmethod
+    def play(path):
+        if os.name=='nt':os.startfile(path)
+        else:subprocess.Popen(['xdg-open',path])
     def follow(self):
+        self.finished=None;self.video=None
+        for b in self.orbit_buttons.values():b.configure(state='disabled')
         self.cancelled=False;self.progress=Progress();self.cancel_button.configure(state='normal');self.multi_button.configure(state='disabled');self.prepare_button.configure(state='disabled');self.open_button.configure(state='disabled');self.status.set('Preparing…'); self.append('Started preparation');self.result.set('');self.selection=None
         proc=self.proc
         def read():
@@ -115,6 +132,11 @@ class Menu:
                 for line in proc.stdout:
                     line=line.rstrip('\r\n');self.events.put(('log',line))
                     if line.startswith('SHARP2_RESULT='):job=line.split('=',1)[1]
+                    key,_,value=line.partition('=')
+                    if key=='ORBIT_VIDEO':self.video=value
+                    elif key in ('ORBIT_DONE','ARTIFIXER_DONE'):
+                        self.finished=value
+                        if key=='ORBIT_DONE':self.last_orbit=value
                 self.events.put(('done',(proc.wait(),job)))
             except Exception as e:
                 self.events.put(('log','Log reader error: '+str(e)));self.events.put(('done',(proc.wait(),None)))
@@ -129,7 +151,13 @@ class Menu:
             elif event=='done':
                 self.proc=None;self.prepare_button.configure(state='normal');self.multi_button.configure(state='normal');self.open_button.configure(state='normal');self.cancel_button.configure(state='disabled')
                 code,job=value
-                if self.cancelled:self.status.set('Cancelled; no viewer launched. Partial outputs may remain on disk.')
+                for b in self.orbit_buttons.values():b.configure(state='normal')
+                if code==0 and self.finished and not self.cancelled:
+                    self.status.set('Done: '+self.finished)
+                    if self.video:
+                        try:self.play(self.video)
+                        except OSError as e:self.append('Cannot open the video: '+str(e))
+                elif self.cancelled:self.status.set('Cancelled; no viewer launched. Partial outputs may remain on disk.')
                 elif code==0 and job:
                     try:
                         self.selection=resolve_result(job,self.prefer.get());self.result.set(job);self.status.set(self.selection.label+' — '+self.selection.path.name+' '+self.selection.warning)

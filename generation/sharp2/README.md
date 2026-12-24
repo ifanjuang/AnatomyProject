@@ -232,6 +232,27 @@ Add `-GeometryRefine` to the contextual loss-aware topology command. Compares sm
 
 **Dev14.23.7F (candidat local)** : rejeu régional non publiant sur un job scellé, garde active des reliefs 3D, atténuation locale et audit orbital ±45° en mémoire. `replay-native.ps1 -Job <job> -Regional -PerspectiveAudit`. Masque aligné PNG/NPZ facultatif et préflight CUDA/MSVC. Voir `docs/history/DEV14_23_7F_FINAL.md` pour les limites et la qualification.
 
+## Boutons Orbit 30°, Generative orbit 360° et ArtiFixer (expérimental)
+
+Dans le menu (`desktop_menu.py`), chaque bouton ouvre une fenêtre puis lance l’outil dans le journal, avec **Cancel**. ComfyUI doit être démarré. Aucune génération réelle n’a encore été exécutée.
+
+| Bouton | Guide | Sortie |
+|---|---|---|
+| Orbit 30° | splat (PLY + focale) ou maillage | images, vidéo, scène COLMAP ; réoptimisation du splat en option |
+| Generative orbit 360° | maillage seulement : un splat tiré d’une photo n’a pas de dos | images, vidéo, scène COLMAP |
+| ArtiFixer | scène COLMAP (la dernière orbite est proposée) | vues corrigées, via Docker |
+
+**Maillage** — deux sources, au choix :
+
+- corps **posé** SAM 3D Body (`.npz`, avec `morpho.npz` de l’atelier pour les faces) : pose de la photo, sans texture ni cheveux ;
+- export `.glb` de l’atelier avec `<nom>_camera.json` (écrit à chaque export depuis cette version) : texturé, visage calé sur la photo, mais corps **au repos**, donc pour un cadrage en buste.
+
+L’atelier conserve la morphologie (formes et échelles), pas la pose. Décrire cheveux et vêtements dans le champ *Prompt* : le guide ne les montre pas.
+
+En ligne de commande : `orbit_run.py`, `orbit_mesh.py`, `colmap_export.py` et `artifixer_run.py` (`--help`). `--simuler` écrit le guide et le workflow sans appeler ComfyUI.
+
+**ArtiFixer** demande Docker avec GPU NVIDIA et un clone `--recurse-submodules` du [dépôt](https://github.com/nv-tlabs/ArtiFixer). Une image sur six (réglable) et la photo servent d’ancres ; hormis la photo elles sont **générées** et ArtiFixer les tient pour vraies.
+
 ## Orbite réparée puis réoptimisation (expérimental)
 
 ```powershell

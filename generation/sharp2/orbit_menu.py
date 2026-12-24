@@ -1,0 +1,121 @@
+"""Fenêtres des trois boutons « Orbit 30° », « Generative orbit 360° » et « ArtiFixer » du menu Sharp2.
+
+Chaque fenêtre ne fait que construire la ligne de commande de orbit_run.py ou artifixer_run.py ; le menu la lance
+avec son journal et son bouton Cancel. Les derniers chemins saisis sont gardés à côté des réglages du menu.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, ttk
+
+ROOT = Path(__file__).resolve().parent
+TITLES = dict(orbit30="Orbit 30°", orbit360="Generative orbit 360°", artifixer="ArtiFixer")
+# clé, libellé, genre : fichier, dossier, texte ou case
+FIELDS = dict(
+    orbit30=[("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
+             ("ply", "Splat PLY (or mesh below)", "file"), ("focal", "Photo focal (px)", "text"),
+             ("mask", "Subject mask (optional)", "file"), ("mesh", "Mesh .npz / .glb", "file"),
+             ("camera", "Camera .json (.glb)", "file"), ("faces", "Faces .npz (.npz mesh)", "file"),
+             ("refmod", "RefMod name (optional)", "text"), ("crossview", "CrossView Warp", "check"),
+             ("latent", "H3 latent upscale", "check"), ("kandinsky", "Kandinsky 2x", "check"),
+             ("refine", "Refine the splat afterwards", "check")],
+    orbit360=[("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
+              ("mesh", "Mesh .npz / .glb", "file"), ("camera", "Camera .json (.glb)", "file"),
+              ("faces", "Faces .npz (.npz mesh)", "file"), ("prompt", "Prompt (hair, clothes…)", "text"),
+              ("refmod", "RefMod name (optional)", "text"), ("latent", "H3 latent upscale", "check"),
+              ("kandinsky", "Kandinsky 2x", "check")],
+    artifixer=[("scene", "COLMAP scene", "dir"), ("repo", "ArtiFixer clone", "dir"),
+               ("data", "ArtiFixer data folder", "dir"), ("every", "Anchor every N views (0 = all)", "text")])
+
+
+def arguments(kind, v):
+    """ligne de commande (sans l'interpréteur) ; ValueError avec le champ manquant."""
+    def need(*keys):
+        for key in keys:
+            if not v.get(key):
+                raise ValueError("Missing: " + dict((k, label) for k, label, _ in FIELDS[kind])[key])
+
+    if kind == "artifixer":
+        need("scene", "repo", "data")
+        return [str(ROOT / "artifixer_run.py"), v["scene"], "--depot", v["repo"], "--donnees", v["data"],
+                "--ancres-toutes-les", v.get("every") or "6"]
+    need("photo", "comfy_dir", "out")
+    out = Path(v["out"]) / f"{Path(v['photo']).stem}-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
+    args = [str(ROOT / "orbit_run.py"), str(out), "--photo", v["photo"], "--comfy-dir", v["comfy_dir"],
+            "--angle", "360" if kind == "orbit360" else "30"]
+    if kind == "orbit360" or not v.get("ply"):
+        need("mesh")
+        args += ["--maillage", v["mesh"]]
+        for key in ("camera", "faces"):
+            if v.get(key):
+                args += [f"--{key}", v[key]]
+    else:
+        need("focal")
+        args += ["--ply", v["ply"], "--focale", v["focal"]]
+        if v.get("mask"):
+            args += ["--masque", v["mask"]]
+        if v.get("refine"):
+            args.append("--optimiser")
+    for key in ("refmod", "prompt"):
+        if v.get(key):
+            args += [f"--{key}", v[key]]
+    args += [f"--{key}" for key in ("crossview", "latent", "kandinsky") if v.get(key)]
+    return args
+
+
+def open_dialog(menu, kind, settings_path):
+    try:
+        saved = json.loads(settings_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    window = tk.Toplevel(menu.window)
+    window.title(TITLES[kind])
+    window.columnconfigure(1, weight=1)
+    values = {}
+    for row, (key, label, what) in enumerate(FIELDS[kind]):
+        if what == "check":
+            values[key] = tk.BooleanVar(value=False)
+            ttk.Checkbutton(window, text=label, variable=values[key]).grid(row=row, column=1, sticky="w")
+            continue
+        values[key] = tk.StringVar(value=saved.get(key, ""))
+        ttk.Label(window, text=label).grid(row=row, column=0, sticky="w", padx=8, pady=2)
+        ttk.Entry(window, textvariable=values[key], width=58).grid(row=row, column=1, sticky="ew", pady=2)
+        if what in ("file", "dir"):
+            ask = filedialog.askdirectory if what == "dir" else filedialog.askopenfilename
+
+            def browse(var=values[key], ask=ask):
+                chosen = ask(parent=window)
+                if chosen:
+                    var.set(chosen)
+
+            ttk.Button(window, text="Browse…", command=browse).grid(row=row, column=2, padx=6)
+    if kind == "artifixer" and menu.last_orbit:
+        values["scene"].set(str(Path(menu.last_orbit) / "colmap"))
+    message = tk.StringVar()
+    ttk.Label(window, textvariable=message, wraplength=520).grid(row=len(FIELDS[kind]), column=0, columnspan=3, padx=8)
+
+    def start():
+        v = {k: (var.get() if isinstance(var, tk.BooleanVar) else var.get().strip()) for k, var in values.items()}
+        try:
+            args = arguments(kind, v)
+        except ValueError as e:
+            message.set(str(e))
+            return
+        try:
+            settings_path.parent.mkdir(parents=True, exist_ok=True)
+            settings_path.write_text(json.dumps({**saved, **{k: x for k, x in v.items() if isinstance(x, str)}}),
+                                     encoding="utf-8")
+        except OSError:
+            pass
+        if menu.launch([sys.executable, "-u", *args]):
+            window.destroy()
+        else:
+            message.set(menu.status.get())
+
+    ttk.Button(window, text="Run", command=start).grid(row=len(FIELDS[kind]) + 1, column=1, sticky="w", pady=8)
+    window.values, window.start = values, start
+    return window
