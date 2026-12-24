@@ -100,3 +100,43 @@ et les données qui en sont tirées, à placer dans `tete/` :
 Deux outils externes demandent un correctif, à poser avec `git apply` dans leur dossier : `correctifs/pixel3dmm_focale_imposee.patch` (focale imposée par l'atelier) et `correctifs/deep_mvlm_numpy_recent.patch`.
 
 Ne jamais ajouter de photo de personne, de sortie ni de carte de texture d'une personne : le `.gitignore` du dossier les écarte.
+
+
+## Extension des moteurs — qualification (non activée)
+
+FLEX-1 reste la référence de non-régression jusqu'à qualification de FlexAvatar++.
+Les moteurs ci-dessous sont des candidats à qualifier. CAP4D dispose depuis #40 d'un lanceur externe dans moteurs.py, non validé sur GPU ; ne pas le dupliquer.
+
+| Moteur | Source | Entrée | Qualification |
+|---|---|---|---|
+| FlexAvatar++ | https://pengc02.github.io/flexavatarpp/ | portrait | attendre code et poids officiels |
+| GTAvatar | https://github.com/KelianB/GTAvatar | vidéo monoculaire | démo Linux/WSL2, licences FLAME et rasteriseur, export UV/G-buffer |
+| CAP4D | https://github.com/felixtaubner/cap4d | photos ou vidéo | Python 3.10 isolé, Pixel3DMM, FLAME2023, export animation PLY |
+| PhysHead | https://github.com/bernakabadayi/physhead | vidéos multivues | vérifier composants, poids, licences, bindings visage/cheveux |
+
+### Critères d'activation
+- Épingler les commits et empreintes des poids, vérifier les licences avant installation.
+- Environnements isolés hors Git ; aucune photo, texture personnelle ou sortie dans Git.
+- Tester les démos officielles puis les mêmes entrées que les moteurs existants, lorsque compatibles.
+- Mesurer VRAM (budget 24 Gio), temps, fidélité sur vues cachées, stabilité temporelle et provenance des zones synthétisées.
+- Préserver les données natives : UV, matériaux, repères, unités, liaisons maillage/gaussiennes et animation. Ne pas réduire les GS texturés à un PLY RGB en prétendant conserver le PBR.
+- Export vers UE uniquement ; aucun calcul de reconstruction dans le viewer.
+- Ajouter les adaptateurs et tests avant de rendre les moteurs sélectionnables ; aucune substitution silencieuse par FLEX-1.
+
+
+## Correctifs par moteur — protocole R&D proposé
+
+Réutiliser le registre `tete/moteurs.py`, les réglages par sujet, les presets, les versions, les masques et les juges existants. Ne pas déplacer les modules actuels ni créer un second registre de moteurs. Distinguer les patches de dépendances des corrections de résultats.
+
+- Chaque moteur/version possède son catalogue propre, issu de défauts reproduits sur ses sorties natives. Aucun correctif générique obligatoire, aucune activation par défaut sans qualification. Les correctifs existants conservent leur comportement et leurs paramètres jusqu'à migration testée.
+- Baseline immuable : entrée, caméra, paramètres natifs, version/poids, représentation, unités, repère, couverture, provenance et empreintes des sorties. Les données privées restent hors Git.
+- Pour chaque défaut : observation, hypothèse, références vérifiées, opérateur candidat, domaine compatible, paramètres et bornes, dépendances, coût, preuves et limites. Statuts distincts : hypothèse, implémenté, testé CPU, testé GPU, qualifié sur vues indépendantes.
+- Comparer natif, correctif isolé, combinaisons et ablation sur plusieurs sujets. Verrouiller les caméras fiables ; séparer les vues utilisées des vues témoins réelles. Mesurer fidélité, géométrie, couverture, stabilité et VRAM selon la représentation ; ne pas récompenser une vue synthétique comme observation indépendante.
+- Ne pas imposer de taille, densité, topologie, UV ou nombre de points identiques. Recalage rigide puis échelle documentée ; déformation locale facultative. Préserver les données natives et distinguer l'alignement d'une amélioration morphologique.
+- Correctifs post-génération : définir pour chacun la sémantique de l'intensité, les masques, les dépendances et le mode live / recalcul local / recalcul complet. Zéro restitue la référence de l'étape ; désactiver tous les correctifs restitue le natif. Aucun mélange générique de sorties incompatibles. Transporter covariance, normales et bindings lorsque la déformation l'exige.
+- Cache indexé par entrée, version, paramètres et dépendances ; invalider les descendants seulement. Prévisualisation et résultat final distingués ; ne jamais exporter un aperçu périmé. Budget 24 Gio à mesurer, géométrie FP32.
+- Les opérateurs communs sont réutilisables mais les profils et preuves restent spécifiques au moteur. Les moteurs vidéo-only ne reçoivent pas de correctifs 3D sans export approprié.
+- Premier lot : inventorier les correctifs SHARP et Sapiens2 existants, conserver les CLI, établir les baselines et tester l'édition non destructive sur un opérateur à correspondances stables. Ensuite FLEX-1, MATCH et GNM ; nouveaux moteurs après exécution native réelle. CAP4D : qualifier le lanceur existant. GTAvatar, PhysHead et FlexAvatar++ : vérifier les sources avant adaptateur.
+- Unreal reçoit les résultats et métadonnées validés ; pas de reconstruction dans le viewer.
+
+Ce protocole est une spécification, pas une preuve d'implémentation ou de qualification.
