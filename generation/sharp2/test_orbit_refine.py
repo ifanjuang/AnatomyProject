@@ -153,9 +153,28 @@ def test_shipped_comfy_workflow_matches_the_tool():
     by_type = {n["class_type"]: n["inputs"] for n in graph.values()}
     frames = next(n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("Images"))
     assert (frames - 5) % 17 == 0
-    assert [n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("OPTION")] == [False, False]
+    assert [n["inputs"]["value"] for n in graph.values() if n["_meta"]["title"].startswith("OPTION")] == [False] * 4
     views = [dict(yaw=y, pitch=p) for y, p in zip(*ob.path_angles(30, 0, frames))]
     expected = ob.crossview_path(views, 576, 800)["keyframes"]
     keys = json.loads(by_type["CrossViewWarp"]["keyframes"])
     assert [k["f"] for k in keys] == [k["f"] for k in expected]
     assert np.allclose([k["az"] for k in keys], [k["az"] for k in expected], atol=1e-3)
+
+
+def test_photo_and_upscaled_frames_keep_their_own_size(scene):
+    (scene / "big").mkdir()
+    for f in sorted((scene / "ref" / "frames").glob("*.png")):
+        Image.open(f).resize((128, 128), Image.Resampling.BICUBIC).save(scene / "big" / f.name)
+    Image.open(scene / "ref" / "frames" / "0000.png").resize((240, 240)).save(scene / "photo.png")
+    sizes = []
+
+    def recording(means, quats, scales, opacities, colors, world_to_camera, K, width, height, **kwargs):
+        sizes.append((width, height, round(float(K[0, 0, 0]), 2)))
+        return raster(means, quats, scales, opacities, colors, world_to_camera, K, width, height, **kwargs)
+
+    report = ob.refine(scene / "bad.ply", scene / "orbit", scene / "hd", scene / "big", scene / "photo.png", steps=20,
+                       photo_max=192, backend=recording, device="cpu", log=lambda _: None)
+    assert report["taille_photo"] == [192, 192] and report["tailles_images"] == [(128, 128)]
+    cams = json.loads((scene / "orbit" / "cameras.json").read_text())
+    focal = {(w, w, round(cams["focal_px"] * w / cams["source_size"][0], 2)) for w in (128, 192)}
+    assert set(sizes) == focal

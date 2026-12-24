@@ -196,8 +196,18 @@ def psnr(a, b, mask):
     return -10 * math.log10(max(mse, 1e-12))
 
 
+def fitted_size(path, wide, high, long_side=None):
+    """taille propre de l'image (proportions attendues wide x high), bornée si demandé, jamais agrandie."""
+    with Image.open(path) as im:
+        w, h = im.size
+    if abs(h / w / (high / wide) - 1) > .02:
+        raise ValueError(f"{Path(path).name} : proportions {w}x{h}, attendu {wide}x{high}")
+    scale = min(1.0, long_side / max(w, h)) if long_side else 1.0
+    return max(16, round(w * scale)), max(16, round(h * scale))
+
+
 def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, steps=600, colors_only=False,
-           backend=None, device="cuda", seed=0, log=print):
+           photo_max=2048, backend=None, device="cuda", seed=0, log=print):
     import torch
     if not 0 < photo_share <= 1 or not 1 <= steps <= 20000:
         raise ValueError("--part-photos dans ]0, 1], --pas entre 1 et 20000")
@@ -215,34 +225,43 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
         log(f"sujet seul : {ply}")
     vertices, params = load(ply, device)
     initial = {k: v.clone() for k, v in params.items()}
-    K = torch.tensor(cams["K"], device=device, dtype=torch.float32)
     tensor = lambda a: torch.tensor(np.asarray(a, np.float32), device=device)
 
-    def view(image, V, Kv, dilate, alpha_min):
+    source = cams["source_size"]
+
+    def scaled_K(wh):  # même focale que la photo source, ramenée à la taille de cette image
+        return tensor(camera_for_resize(cams["focal_px"], *source, *wh))
+
+    def view(image, V, Kv, wh, dilate, alpha_min):
         with torch.no_grad():
-            alpha = render(backend, initial, V, Kv, size)[1].cpu().numpy()
+            alpha = render(backend, initial, V, Kv, wh)[1].cpu().numpy()
         mask = alpha >= alpha_min
         if dilate:
-            mask = binary_dilation(mask, iterations=dilate)
+            mask = binary_dilation(mask, iterations=max(1, round(wh[0] * dilate)))
         if mask.mean() < .01:
             raise ValueError("couverture insuffisante : caméra ou PLY incorrects")
-        return dict(target=tensor(picture(image, size)), V=V, K=Kv, mask=torch.tensor(mask, device=device))
+        return dict(target=tensor(picture(image, wh)), V=V, K=Kv, size=wh, mask=torch.tensor(mask, device=device))
 
     identity = torch.eye(4, device=device)
-    real = view(photo, identity, K, 0, .5)
+    wh = fitted_size(photo, *source, photo_max)
+    real = view(photo, identity, scaled_K(wh), wh, 0, .5)
     # images réparées : un peu au-delà de la silhouette, pour que le modèle puisse compléter les bords
-    fake = [view(f, tensor(v["world_to_camera"]), K, size[0] // 100, .05) for f, v in zip(files, cams["views"])]
+    fake = []
+    for f, v in zip(files, cams["views"]):  # chaque image générée à sa propre taille (agrandie ou non)
+        wh = fitted_size(f, *size)
+        fake.append(view(f, tensor(v["world_to_camera"]), scaled_K(wh), wh, .01, .05))
     check = None
     if witness:
         camera_file = json.loads(Path(witness[1]).read_text(encoding="utf-8"))
-        check = view(witness[0], tensor(camera_file["world_to_camera"]), tensor(camera_file["K"]), 0, .5)
+        check = view(witness[0], tensor(camera_file["world_to_camera"]), tensor(camera_file["K"]),
+                     tuple(camera_file.get("size", size)), 0, .5)
 
     def score(p):
         with torch.no_grad():
             values = {}
             for name, v in (("photo", real), ("temoin", check)):
                 if v is not None:
-                    values[name] = psnr(render(backend, p, v["V"], v["K"], size)[0].clamp(0, 1), v["target"], v["mask"])
+                    values[name] = psnr(render(backend, p, v["V"], v["K"], v["size"])[0].clamp(0, 1), v["target"], v["mask"])
         return values
 
     before = score(params)
@@ -256,7 +275,7 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
     for step in range(1, steps + 1):
         v = real if pick.random() < photo_share else fake[pick.integers(len(fake))]
         optimizer.zero_grad(set_to_none=True)
-        rgb = render(backend, params, v["V"], v["K"], size)[0]
+        rgb = render(backend, params, v["V"], v["K"], v["size"])[0]
         loss = (rgb - v["target"])[v["mask"]].abs().mean()
         # rappel léger vers le splat d'origine
         loss = loss + sum(.01 * ((params[k] - initial[k]) / (depth if k == "means" else 1)).square().mean() for k in names)
@@ -287,11 +306,12 @@ def refine(ply, orbit, out, repaired, photo, *, witness=None, photo_share=0.5, s
     with torch.no_grad():
         for name, v in (("photo", real), ("temoin", check)):
             if v is not None:
-                save(out / f"{name}_avant.png", render(backend, initial, v["V"], v["K"], size)[0].cpu().numpy())
-                save(out / f"{name}_apres.png", render(backend, params, v["V"], v["K"], size)[0].cpu().numpy())
+                save(out / f"{name}_avant.png", render(backend, initial, v["V"], v["K"], v["size"])[0].cpu().numpy())
+                save(out / f"{name}_apres.png", render(backend, params, v["V"], v["K"], v["size"])[0].cpu().numpy())
     status = "non_verifie" if check is None else "meilleur" if after["temoin"] > before["temoin"] else "pas_meilleur"
     report = dict(schema="sharp2.orbit_refine/1", status=status, psnr_avant=before, psnr_apres=after, pas=steps,
-                  part_photos=photo_share, images_generees=len(fake), parametres=names, input=str(ply),
+                  part_photos=photo_share, images_generees=len(fake),
+                  taille_photo=list(real["size"]), tailles_images=sorted({v["size"] for v in fake}), parametres=names, input=str(ply),
                   output=str(out / "refined.ply"), provenance_orbite="generated", metric_validated=False)
     (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     log(json.dumps(report))
@@ -322,6 +342,7 @@ def main(argv=None, **injected):
     o.add_argument("--part-photos", type=float, default=.5)
     o.add_argument("--pas", type=int, default=600)
     o.add_argument("--couleurs-seules", action="store_true")
+    o.add_argument("--photo-max", type=int, default=2048, help="grand côté maximal de la photo pendant l'optimisation")
     a = ap.parse_args(argv)
     try:
         if a.command == "rendu":
@@ -330,7 +351,8 @@ def main(argv=None, **injected):
                          width=a.largeur, mask=a.masque, crossview=a.crossview, **injected)
         else:
             return refine(a.ply, a.orbite, a.sortie, a.reparees, a.photo, witness=a.temoin, photo_share=a.part_photos,
-                          steps=a.pas, colors_only=a.couleurs_seules, **injected)
+                          steps=a.pas, colors_only=a.couleurs_seules,
+                          photo_max=a.photo_max, **injected)
     except ValueError as e:
         raise SystemExit(str(e))
 
