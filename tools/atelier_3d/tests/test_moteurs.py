@@ -117,7 +117,14 @@ def test_installation_presets_et_reglages_gardes(tmp_path, monkeypatch):
     assert moteurs.valeurs('sharp', preset='Le mien')['marge'] == .4 and any(p['perso'] for p in moteurs.fiche('sharp', {})['presets'])
     with pytest.raises(ValueError, match='fourni'):
         moteurs.garde_preset('sharp', 'Brut', {})
-    moteurs.garde_preset('sharp', 'Le mien', None)
+    with pytest.raises(ValueError, match='confirmation'):
+        moteurs.garde_preset('sharp', 'Le mien', {'marge': .5})
+    with pytest.raises(ValueError, match='confirmation'):
+        moteurs.garde_preset('sharp', 'Le mien', None)
+    moteurs.garde_preset('sharp', 'Le mien', {'marge': .5}, confirme=True)
+    moteurs.garde_preset('sharp', 'Le mien', None, confirme=True)
+    H = moteurs.config()['historique_presets']['sharp']['Le mien']
+    assert [h['valeurs']['marge'] for h in H] == [.4, .5]
     assert 'Le mien' not in moteurs.presets('sharp')
     moteurs.garde(tmp_path, 'sharp', {'marge': .3})
     assert moteurs.gardes(tmp_path)['sharp']['marge'] == .3 and splats_choix.etat(tmp_path)[2]['valeurs']['marge'] == .3
