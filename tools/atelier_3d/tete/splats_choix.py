@@ -39,6 +39,34 @@ def manifeste(D, m, o, sources, dependances):
     return j
 
 
+def verifier_generation(R, m, identifiant):
+    """Contrôle explicite, sans écriture ni activation. Les anciens manifestes restent inconnus."""
+    if m not in METHODES or len(identifiant) != 32 or any(x not in '0123456789abcdef' for x in identifiant):
+        raise ValueError('generation inconnue')
+    D = Path(R) / 'splats' / 'generations' / m / identifiant
+    j = json.loads((D / 'generation.json').read_text(encoding='utf-8'))
+    if j.get('schema') != 1:
+        return {'integrite': 'inconnue', 'sources': 'inconnues', 'activation': False}
+    if j.get('id') != identifiant or j.get('moteur') != m:
+        raise ValueError('manifeste incoherent')
+    def conforme(p, attendu):
+        try:
+            return empreinte(p) == {k: attendu[k] for k in ('sha256', 'octets')}
+        except (OSError, KeyError, TypeError):
+            return False
+    sorties = j.get('sorties', [])
+    I = j.get('integrite', {})
+    erreurs = [n for n in sorties if not isinstance(n, str) or Path(n).name != n or not conforme(D / n, I.get(n, {}))]
+    if METHODES[m][1][0] + '.ply' not in sorties: erreurs.append('sortie principale absente')
+    S = j.get('sources', {})
+    changements = [k for k, v in S.items() if not conforme(v.get('chemin', ''), v)]
+    complet = all(k in S for k in ('camera', 'forme', 'reglages')) and any(k.startswith('photo:') for k in S)
+    return {'integrite': 'alteree' if erreurs else 'verifiee',
+            'sources': 'modifiees' if changements else 'identiques' if complet else 'inconnues',
+            'sorties_invalides': erreurs, 'sources_modifiees': changements,
+            'activation': False}  # identité des fichiers != compatibilité spatiale démontrée
+
+
 def generations(R, m):
     """Inventaire des générations terminées, sans activer ni modifier leurs fichiers."""
     if m not in METHODES: raise ValueError('moteur inconnu')
