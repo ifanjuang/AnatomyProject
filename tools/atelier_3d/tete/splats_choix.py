@@ -60,8 +60,8 @@ if __name__ == '__main__':
         lance(T / 'sapiens_splats.py', SP / 'travail_sapiens.json')
 
     actif = SP
-    if m == 'hybride':
-        SP = actif / 'generations' / 'hybride' / uuid.uuid4().hex
+    if m in ('sharp', 'sapiens', 'hybride'):
+        SP = actif / 'generations' / m / uuid.uuid4().hex
         SP.mkdir(parents=True)
     faits = {m: o}
     if m == 'avatar':
@@ -80,9 +80,21 @@ if __name__ == '__main__':
             finally:
                 if (SP / 'tete_hybride.ply').exists(): pass
                 else: b.rename(SP / 'tete_hybride.ply')
-        (SP / 'generation.json').write_text(json.dumps({'moteur': m, 'valeurs': o, 'dependances': {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}}, 'source': raw.as_posix(), 'sorties': sorted(p.name for p in SP.iterdir() if p.is_file())}, indent=1), encoding='utf-8')
-        for nom in ('tete_hybride.ply', 'tete_hybride_source.npy'):
+    if m in ('sharp', 'sapiens', 'hybride'):
+        (SP / 'generation.json').write_text(json.dumps({'moteur': m, 'valeurs': o, 'dependances': {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}} if m == 'hybride' else {}, 'source': raw.as_posix(), 'sorties': sorted(p.name for p in SP.iterdir() if p.is_file())}, indent=1), encoding='utf-8')
+        sorties = {
+            'sharp': ('tete_sharp.ply', 'tete_sharp_brut.ply', 'controle_sharp.json', 'travail.json'),
+            'sapiens': ('tete_sapiens.ply', 'tete_sapiens_classe.npy', 'controle_sapiens.json', 'travail_sapiens.json'),
+            'hybride': ('tete_hybride.ply', 'tete_hybride_source.npy'),
+        }[m]
+        if m == 'sapiens' and o['combler']: sorties += ('comble_flame.ply',)
+        for nom in sorties:
+            if not (SP / nom).is_file(): raise RuntimeError(f'Sortie manquante : {nom}')
+        for nom in sorties:
             tmp = actif / (nom + '.tmp-' + uuid.uuid4().hex)
             shutil.copy2(SP / nom, tmp); os.replace(tmp, actif / nom)
+        if m == 'sapiens' and not o['combler']:
+            (actif / 'comble_flame.ply').unlink(missing_ok=True)
+            (R / 'studio' / 'comble_flame.splat').unlink(missing_ok=True)
         SP = actif
     j = SP / 'choix.json'; g = json.loads(j.read_text(encoding='utf-8')) if j.exists() else {}; j.write_text(json.dumps({**g, **faits}, indent=1), encoding='utf-8'); print(f'OK splats {METHODES[m][0]} en {time.time() - t0:.0f} s')
