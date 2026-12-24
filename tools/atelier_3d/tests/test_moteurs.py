@@ -191,7 +191,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
@@ -313,3 +313,24 @@ def test_ressources_groupees_et_chemins_refuses(tmp_path):
         g.ressources_de(A, [{'id': 'x', 'type': 't', 'artefacts': ['absent.ply']}])
     assert not any(g.chemin_sortie_valide(tmp_path, n) for n in ('../x', '/x', 'a\\b', 'c:x', ''))
     assert g.chemin_sortie_valide(tmp_path, 'sous/a.ply')
+
+
+def test_gtavatar_persona_disco4d(tmp_path, monkeypatch):
+    """les lignes suivent les scripts lus dans les depots ; les petites etapes (copie, ecriture) sont executees pour de vrai"""
+    import subprocess
+    C = lambda m, v, s: moteurs.commandes(m, moteurs.valeurs(m, v), tmp_path / 'e', s, tmp_path)
+    with pytest.raises(ValueError, match='prétraitée'): C('gtavatar', {}, tmp_path / 's')
+    g = C('gtavatar', {'donnees': str(tmp_path), 'epochs': 5}, tmp_path / 'g/sortie')
+    assert [x[0] for x in g] == ['donnees', 'entrainement', 'rendus'] and g[2][1][g[2][1].index('--resume_epoch') + 1] == '5'
+    subprocess.run([sys.executable, *g[0][1][1:]], check=True)
+    assert f'train_dirs: ["{tmp_path.as_posix()}"]' in (tmp_path / 'g/sortie/donnees.yaml').read_text(encoding='utf-8')
+
+    p = C('persona', {}, tmp_path / 'abc/sortie')
+    assert [x[0] for x in p][:4] == ['photo', 'preparation', 'vues generees', 'transfert'] and p[1][1][-1].endswith('/atelier_abc')
+    with pytest.raises(ValueError, match='espace'): C('persona', {}, tmp_path / 'a b/sortie')
+
+    d = C('disco4d', {}, tmp_path / 'xyz/sortie')
+    assert [x[0] for x in d] == ['photo', 'preparation', 'maillage', 'separation', 'gaussiennes', 'recolte'] and '--recenter' in d[1][1]
+    (tmp_path / 'src').mkdir(); (tmp_path / 'src/a.txt').write_text('x'); (tmp_path / 'f.png').write_bytes(b'y')
+    subprocess.run([sys.executable, '-c', moteurs.COPIE, str(tmp_path / 'src'), str(tmp_path / 'dst/d'), str(tmp_path / 'f.png'), str(tmp_path / 'n/f.png')], check=True)
+    assert (tmp_path / 'dst/d/a.txt').read_text() == 'x' and (tmp_path / 'n/f.png').read_bytes() == b'y'

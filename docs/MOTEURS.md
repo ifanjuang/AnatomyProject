@@ -128,6 +128,11 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | SAFE-Hair | [SAFE-Hair/Code](https://github.com/SAFE-Hair/Code) | poids non commerciaux (données d’entraînement) | `TETE_SAFEHAIR` (sous-dossier `SAFE-Hair/`), `_PYTHON` ; gabarit `assets/usc_template.npz` à construire |
 | LHM++ | [aigc3d/LHM-plusplus](https://github.com/aigc3d/LHM-plusplus) | Apache 2.0 | `TETE_LHMPP`, `_PYTHON` |
 | PSHuman | [pengHTYX/PSHuman](https://github.com/pengHTYX/PSHuman) | voir `LICENSE.txt` du dépôt | `TETE_PSHUMAN`, `_PYTHON` |
+| GTAvatar | [KelianB/GTAvatar](https://github.com/KelianB/GTAvatar) | Apache 2.0 ; FLAME et rasteriseur gaussien non commerciaux | `TETE_GTAVATAR`, `_PYTHON` |
+| PERSONA | [mks0601/PERSONA_RELEASE](https://github.com/mks0601/PERSONA_RELEASE) | non indiquée | `TETE_PERSONA`, `_PYTHON` |
+| Disco4D | [disco-4d/Disco4D](https://github.com/disco-4d/Disco4D) | S-Lab License annoncée, fichier non trouvé | `TETE_DISCO4D`, `_PYTHON` |
+
+**Candidats non intégrés** (lecture du 24 décembre 2026) : Avat3r et FlexAvatar++ (pas de code trouvé), AniGS (code non publié), LayGA et LoGAvatar (dépôt non trouvé), TaoAvatar (page de projet seulement), HumanSplat (pas de commande de génération documentée), HAHA (prétraitement de nos vidéos non documenté), SPARK (plusieurs vidéos et une configuration par personne, pas d’inférence séparée), PhysHead (captures multivues Ava-256). Les pages `github.io` et l’université de Tianjin n’étaient pas joignables depuis la session : « non trouvé » ne veut pas dire « n’existe pas ».
 
 Écartés après lecture : [IDOL](https://github.com/yiyuzhuang/IDOL) (entrées écrites en dur dans `run_demo.py`, poses SMPL-X exigées), [DiGS-Avatar](https://github.com/KLMAV-CUC/DiGS-Avatar) (ne lit que des lots prétraités), Fast SAM 3D Body et Human3R (orientés vitesse ou scène), 3DRealHead (lien du modèle en « TODO »), LHM (remplacé par LHM++).
 
@@ -458,6 +463,41 @@ Presets : **Défaut**, **14B** (`modele`=14b), **Toutes les vues en ancres** (`a
 | Itérations (`iterations`) | 30000 | 1000 à 100000 |
 
 Presets : **Défaut**, **Aperçu** (`images`=120, `iterations`=7000).
+
+### GTAvatar
+
+Installer selon le dépôt (`setup_env.sh`, FLAME 2020 à la main, `setup_assets.sh`) ; 5 Go de GPU annoncés. La vidéo se prétraite hors de l’atelier. Sorties : `atelier/checkpoints/`, `atelier/render/`. Aucun export de maillage n’est documenté.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier de données prétraitées (`donnees`) | vide | chemin ; obligatoire |
+| Prétraitement utilisé (`type`) | MonoFace | MonoFace, HRAvatar |
+| Époques (`epochs`) | 15 | 1 à 100 |
+| Images de test réservées (fin de vidéo) (`test`) | 350 | 1 à 5000 |
+| Images par seconde de la vidéo (`ips`) | 25 | 1 à 120 |
+
+Presets : **Défaut**, **Aperçu** (`epochs`=5).
+
+### PERSONA
+
+Une photo, mais les vues d’entraînement sont **générées** (MimicMotion) : rien n’est observé hors de la photo. Ses scripts écrivent dans son dépôt (`avatar/data`, `avatar/output`) et créent un lien avec `ln -s`. L’animation (pose tirée d’une vidéo) n’est pas lancée. La lecture des données par `avatar/` n’a pas été vérifiée : le transfert du dossier préparé est à confirmer au premier essai.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps, principale |
+
+Presets : **Défaut**.
+
+### Disco4D
+
+Enchaînement de `run_img_synthesis.sh`, avec nos noms de dossier ; les vues de côté et de dos sont **générées** (SV3D). Testé par les auteurs sous Ubuntu 22, CUDA 11.8. Photo et intermédiaires restent dans `data/` du dépôt.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps, principale |
+| Détourer et recentrer la photo (`detourer`) | oui | oui / non |
+
+Presets : **Défaut**.
 
 ## 4. Réglages dans l’atelier
 
