@@ -124,7 +124,8 @@ def render_orbit(ply, out, focal, source_size, *, angle=30.0, pitch=0.0, images=
         from raster_backend import RasterBackend
         backend = RasterBackend()
     sw, sh = source_size
-    size = (width // 16 * 16, max(16, round(width // 16 * 16 * sh / sw / 16) * 16))
+    wide = max(32, width // 32 * 32)  # multiples de 32 : exigés par LTX, acceptés par Wan et MiniMax
+    size = (wide, max(32, round(wide * sh / sw / 32) * 32))
     K = camera_for_resize(focal, sw, sh, *size)
     vertices, params = load(ply, device)
     subject = None
