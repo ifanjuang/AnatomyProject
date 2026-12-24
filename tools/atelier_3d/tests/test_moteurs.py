@@ -352,3 +352,37 @@ def test_poids_attendus(tmp_path, monkeypatch):
     assert moteurs.poids('cap4d', moteurs.valeurs('cap4d')) == []
     cles = {m: {p['cle'] for p in moteurs.MOTEURS[m]['parametres']} for m in moteurs.POIDS}
     assert all(c is None or c in cles[m] for m, L in moteurs.POIDS.items() for c, _ in L)
+
+
+def test_dependances(tmp_path, monkeypatch):
+    import installe, sys
+    d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
+    assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'multivues'}
+    assert len({c for _, c, _ in installe.DEPOTS.values()}) == len(installe.DEPOTS) and all(len(c) == 40 for _, c, _ in installe.DEPOTS.values())
+    D = installe.dependances('facelift'); assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
+    assert installe.etapes('facelift', 'depot')[0][1] == 'clone'
+    d.mkdir(); (d / 'requirements.txt').write_text('numpy==0.0.1\n# c\n-e .\ngit+https://exemple/x\nabsent-paquet>=1  # c\n', encoding='utf-8')
+    # installation faite a la main : rien n'est propose
+    py.parent.mkdir(parents=True); py.write_text('', encoding='utf-8'); monkeypatch.setattr(installe, 'installees', lambda p, n: {'numpy': '2.0'})
+    D = installe.dependances('facelift'); assert not any(x['action'] for x in D) and sum(x['cle'] == 'main' for x in D) == 2
+    with pytest.raises(ValueError): installe.etapes('facelift', 'paquets')
+    (d / 'venv' / installe.MARQUE).write_text('', encoding='utf-8')
+    A = {x['cle']: x['action'] for x in installe.dependances('facelift')}
+    assert A['paquet:numpy'] == 'Mettre à jour' and A['paquet:absent-paquet'] == 'Installer' and A['depot'] is None
+    assert installe.etapes('facelift', 'paquets')[0][-2:] == ['numpy==0.0.1', 'absent-paquet>=1']
+    with pytest.raises(ValueError): installe.etapes('facelift', 'paquet:requests')
+    # plus rien ne manque : on propose de reinstaller
+    monkeypatch.setattr(installe, 'installees', lambda p, n: {'numpy': '0.0.1', 'absent-paquet': '2'})
+    assert {x['cle']: x['action'] for x in installe.dependances('facelift')}['paquet:numpy'] == 'Réinstaller'
+    assert '--force-reinstall' in installe.etapes('facelift', 'paquets')[0] and '--clear' not in installe.commandes_prevues('facelift', 'paquets')[0]
+    assert '--clear' in installe.etapes('facelift', 'env')[0]
+
+
+def test_installation_depot(tmp_path, monkeypatch):
+    import installe, types
+    d = tmp_path / 'depot'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, d / 'venv/bin/python'))
+    def faux(argv, env):
+        if argv[1] == 'clone': (d / '.git').mkdir(parents=True)
+        return types.SimpleNamespace(returncode=0)
+    installe.installe('facelift', 'depot', lance=faux)
+    assert (d / '.git' / installe.MARQUE).is_file()

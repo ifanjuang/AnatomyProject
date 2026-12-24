@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -252,6 +252,11 @@ class A(S.H):
                 m = lit().get('methode')
                 if not moteurs.MOTEURS.get(m, {}).get('externe'): raise ValueError('moteur externe inconnu')
                 return self.envoie(200, diagnostic.moteur(m, moteurs))
+            if s == ['api', 'moteur_dependances']: return self.envoie(200, {'dependances': installe.dependances(lit().get('methode'))})
+            if s == ['api', 'moteur_installer']:
+                j = lit(); m, cle = j.get('methode'), j.get('cle'); C = installe.commandes_prevues(m, cle)
+                if not j.get('confirme'): return self.envoie(200, {'commandes': C})
+                return self.envoie(200, en_fond('_installation', 'installation-' + m, [str(T / 'installe.py'), m, cle]))
             if s == ['api', 'moteur_preset']:
                 j = lit(); moteurs.garde_preset(j.get('methode'), j.get('nom'), j.get('valeurs'), confirme=j.get('confirme', False)); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'mesures'] and len(s) == 3:

@@ -161,9 +161,24 @@ async function etatInstallation(m) {
     ...(r.a_regler ? ['À régler avant de lancer : ' + r.a_regler] : []),
     ...(r.depot !== undefined && !P.length ? ['Poids : non vérifiés pour ce moteur, voir son dépôt.'] : [])]);
 }
+const dependances = {};                    // par moteur, relues a la demande et apres chaque installation
+const litDependances = async m => { dependances[m.cle] = (await poste('/api/moteur_dependances', { methode: m.cle })).dependances; panneau(); };
+async function installeMoteur(m, cle) {
+  const { commandes } = await poste('/api/moteur_installer', { methode: m.cle, cle });
+  const efface = commandes.some(c => /--force |--clear/.test(c)) ? ' La réinstallation écrase les modifications locales du dépôt et les paquets de l’environnement.' : '';
+  if (!await demande(commandes.join(' ; ') + ' — Cela télécharge et exécute du code tiers.' + efface, 'Lancer', 'Annuler')) return;
+  await poste('/api/moteur_installer', { methode: m.cle, cle, confirme: true }); await suisExterne();
+}
+function listeDependances(m) {
+  const D = dependances[m.cle], occupe_ = externe && !externe.fini, b = (t, cle) => bouton(t, essaie(() => installeMoteur(m, cle)), 'w', occupe_);
+  const manque = D && D.some(x => x.action === 'Installer' || x.action === 'Mettre à jour'), gere = D && D.some(x => x.action);
+  return bouton('Vérifier', essaie(() => litDependances(m))) + (gere ? b(manque ? 'Installer ce qui manque' : 'Réinstaller', 'tout') : '')
+    + (D ? D.map(x => `<p class="s" style="overflow-wrap:anywhere"><b>${E(x.nom)}</b> : ${E(x.etat)}</p>` + (x.action ? b(x.action, x.cle) : '')).join('') : '');
+}
 function installation(m) {
   const I = m.installation, champ = (l, cle, d) => ctl(`<div class="o"><label for="#ID">${l}</label><input type="text" id="#ID" value="${E(I[cle])}" placeholder="${E(d)}" title="${E(d)}"></div>`, e => e.oninput = () => I[cle] = e.value);
-  return `<details ${m.manque.length ? 'open' : ''}><summary>Installation de ${E(m.nom)}</summary>` + champ('Dossier', 'dossier', I.defaut[0]) + champ('Python', 'python', I.defaut[1])
+  if (!dependances[m.cle] && !['orbite', 'multivues'].includes(m.cle)) { dependances[m.cle] = []; essaie(() => litDependances(m))(); }
+  return `<details ${m.manque.length ? 'open' : ''}><summary>Installation de ${E(m.nom)}</summary>` + (['orbite', 'multivues'].includes(m.cle) ? '' : listeDependances(m)) + champ('Dossier', 'dossier', I.defaut[0]) + champ('Python', 'python', I.defaut[1])
     + bouton('Enregistrer les dossiers', essaie(async () => { await poste('/api/moteur_install', { methode: m.cle, dossier: I.dossier, python: I.python }); await relitMoteurs(); })) + '</details>';
 }
 let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
@@ -188,6 +203,7 @@ async function suisExterne() {            // aussi au premier affichage : un mot
   if (!tournait) return;
   if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
   else avis(`${externe.moteur} ${externe.code ? 'arrêté' : 'terminé'}.`);
+  if (externe.nom === '_installation' && per) { delete dependances[externe.moteur.replace('installation-', '')]; return relitMoteurs(); }
   if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); }
 }
 let nCtl = 0; const aBrancher = [];

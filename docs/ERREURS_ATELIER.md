@@ -19,4 +19,15 @@ La liste des programmes sur la carte dépend de `nvidia-smi` ; sous Windows la m
 
 ## État de l’installation
 
-Le bouton « État de l’installation » d’un moteur externe donne son dossier, la version du dépôt, Python, torch, CUDA, les scripts manquants et les poids attendus par son lanceur. Les poids ne sont vérifiés que pour Face Anything, LAM, InstantGaussianAvatar, GAGAvatar, SAFE-Hair, RealDenseFace et UP2You (présence, sans contrôle du contenu). Rien n’est installé ni téléchargé.
+Le bouton « État de l’installation » d’un moteur externe donne son dossier, la version du dépôt, Python, torch, CUDA, les scripts manquants et les poids attendus par son lanceur. Les poids ne sont vérifiés que pour Face Anything, LAM, InstantGaussianAvatar, GAGAvatar, SAFE-Hair, RealDenseFace et UP2You (présence, sans contrôle du contenu). Cette vérification n’installe ni ne télécharge rien.
+
+## Installer, mettre à jour, réinstaller
+
+Dans « Installation de <moteur> » :
+- « Vérifier » : dépôt, environnement Python, chaque paquet des `requirements*.txt`, conflits (`pip check`) et poids ;
+- « Installer ce qui manque », ou « Réinstaller » quand rien ne manque ; chaque élément a aussi son bouton ;
+- les commandes sont affichées avant d’être lancées, le journal est dans `_installation/journaux/` sous le dossier des sorties.
+
+Seuls le dépôt et l’environnement créés par l’atelier sont modifiés. Une installation faite à la main est lue, jamais touchée. Le dépôt est pris au commit relevé le 24 décembre 2026 (`tete/installe.py`). `TETE_PYTHON_BASE` choisit le Python qui crée les environnements.
+
+Limites : les poids ne sont pas téléchargés ; les lignes `git+`, URL ou `-e` d’un requirements restent à installer à la main ; torch avec CUDA, les extensions à compiler et les scripts `setup` de chaque dépôt ne sont pas pris en charge. Aucune installation n’a été essayée avec un vrai moteur.
