@@ -2,7 +2,7 @@
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; _sys.path.pop()
 import json, math, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -101,6 +101,15 @@ MOTEURS = {
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('modele', 'Modèle', ('vitb', 'vits'), 'vitb', 'ViT-B : une image ; ViT-S : plus rapide'),
         nombre('fov', 'Champ vertical (degrés, 0 : cherché)', 0., 0., 120.), choix('expressions', 'Coefficients d’expression', ('100', '50'), '100'), nombre('alpha', 'Opacité du maillage sur la planche', .5, 0., 1.),
         case('compile', 'Compiler le modèle (plus rapide après le premier passage)', False, 'peut demander les outils Visual C++')], {'Rapide': {'modele': 'vits'}}, externe=True, categorie='visage'),
+    'up2you': moteur('UP2You', 'Corps habillé et texturé depuis des photos libres (poses, cadrages et vues quelconques).', 'Plusieurs photos de la personne', 'vues redressées, normales et maillage .obj', 'non mesurée (1,5 min annoncées par les auteurs)', [
+        choix('photos', 'Photos données au moteur', ('corps', 'toutes', 'principale'), 'corps'), texte_libre('base', 'Modèle de diffusion de base', 'Manojb/stable-diffusion-2-1-base'),
+        texte_libre('segmentation', 'Modèle de détourage', 'ZhengPeng7/BiRefNet')], externe=True, categorie='corps'),
+    'sipp': moteur('SIPP 2.0 (anatomie)', 'Corps, tissus internes et modèle OpenSim estimés depuis une photo. Résultat inféré, jamais une mesure.', 'Une photo en pied, stature, masse et sexe (mesures de la personne) ; SIPP démarré sur ce poste', 'paquet SIPP (modèle OpenSim, tissus)', 'non mesurée', [
+        choix('photos', 'Photos données au moteur', PHOTOS_CORPS, 'corps'), texte_libre('url', 'Adresse de SIPP', 'http://127.0.0.1:8080', 'ce poste seulement'),
+        choix('tissus', 'Modèle de tissus', ('hit', 'soma', 'smpl'), 'hit', 'smpl : sans tissus internes')], externe=True, categorie='corps'),
+    'etchx': moteur('ETCH-X', 'Retrouve le corps SMPL-X sous les vêtements, à partir d’un maillage ou d’un scan habillé.', 'Maillage habillé à l’échelle du mètre (scan, ou sortie d’un autre moteur remise à l’échelle)', 'corps SMPL-X recalé', 'non mesurée', [
+        chemin('maillage', 'Maillage habillé (.obj, .ply)', '', 'obligatoire'), choix('variante', 'Données d’entraînement', ('4d-dress', 'cape', 'cloth3d_amass'), '4d-dress'), case('mains', 'Ajuster aussi les mains', False),
+        chemin('python2', 'Python du second environnement', '', 'obligatoire (étape de recalage)')], externe=True, categorie='corps'),
     'orbite': moteur('Orbite H3 ControlNet', 'Vues inventées autour de la personne, guidées par le maillage de l’atelier.', 'Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré', 'images, vidéo, scène COLMAP avec provenance', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('angle', 'Angle (± degrés, ou 360)', ('15', '30', '45', '60', '75', '90', '360'), '30'),
         chemin('comfy_dir', 'Dossier de ComfyUI', '', 'obligatoire'), texte_libre('comfy', 'Adresse de ComfyUI', 'http://127.0.0.1:8188'),
@@ -164,11 +173,17 @@ def installation(m):
     return Path(r.get('dossier') or CH[k]), Path(r.get('python') or CH[k + '_PYTHON'])
 
 
+def python_sur(chemin_):
+    """un programme venu de la page doit etre un python"""
+    if not re.fullmatch(r'python(w|\d(\.\d+)?)?(\.exe)?', Path(str(chemin_).replace('\\', '/')).name, re.I): raise ValueError('le programme doit être un python')
+    return str(chemin_)
+
+
 def regle_installation(m, dossier, python):
     """vide : retour a l'emplacement de chemins.py"""
     if m not in MOTEURS or not MOTEURS[m]['externe']: raise ValueError('moteur inconnu')
     dossier, python = (str(x or '').strip().strip('"') for x in (dossier, python))
-    if python and not re.fullmatch(r'python(w|\d(\.\d+)?)?(\.exe)?', Path(python.replace('\\', '/')).name, re.I): raise ValueError('le programme doit être un python')
+    if python: python_sur(python)
     c = config(); c['installations'][m] = {k: x for k, x in (('dossier', dossier), ('python', python)) if x}
     if not c['installations'][m]: del c['installations'][m]
     ecrit_config(c)
@@ -249,6 +264,18 @@ def commandes(m, v, entrees, sortie, tete=None):
         o += (['--fov_y_deg', str(v['fov'])] if v['fov'] else []) + ([] if v['compile'] else ['--no_compile'])
         cuda = {'CUDA_HOME': CUDA, 'CUDA_PATH': CUDA, 'PATH': CUDA + '/bin' + os.pathsep + os.environ.get('PATH', '')}      # comme rdf.bat dans tete.py
         return [('realdense', [P, 'fit_single_image.py', *o], d, cuda)]
+    if m == 'up2you':
+        return [('up2you', [P, 'inference_low_gpu.py', '--base_model_path', v['base'], '--segment_model_name', v['segmentation'], '--data_dir', E, '--output_dir', S], d, {})]
+    if m == 'sipp':
+        q = mesures.lire(R); manque_ = [n for k, n in (('stature_cm', 'stature'), ('masse_kg', 'masse'), ('sexe', 'sexe')) if not q.get(k)]
+        if manque_: raise ValueError(f'SIPP : renseigner {", ".join(manque_)} dans les mesures de la personne (étape Corps)')
+        o = ['--photo', photo, '--sortie', S, '--url', v['url'], '--tissus', v['tissus'], '--sexe', q['sexe'], '--masse', str(q['masse_kg']), '--taille', str(q['stature_cm'] / 100)]
+        return [('sipp', [P, (Path(__file__).parent / 'sipp_client.py').as_posix(), *o], d, {})]
+    if m == 'etchx':
+        if not v['maillage'] or not v['python2']: raise ValueError('ETCH-X : indiquer le maillage habillé et le python du second environnement')
+        o = ['--variant', v['variante'], '--input', Path(v['maillage']).as_posix(), '--output', f'{S}/etape1']
+        return [('tension', [P, 'infer_stage1.py', *o], d, {}),
+                ('recalage', [python_sur(v['python2']), 'infer_stage2.py', '--variant', v['variante'], '--input', f'{S}/etape1/vis', '--output', f'{S}/etape2', *(['--hand'] if v['mains'] else [])], d, {})]
     if m == 'vggtface':
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'vggtface_infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m == 'lam':

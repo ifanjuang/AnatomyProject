@@ -30,6 +30,8 @@ def rot(deg):
 u_ = 100.0 if RG.get('unite') == 'cm' else 1.0
 CJ = R / 'corps' / 'corps.json'; DROIT = np.array(json.loads(CJ.read_text())['rotation']) if CJ.exists() and RG.get('corps', True) and RG.get('dossier', 'export') == 'export' else np.eye(3)      # avec un corps : debout, pas penche comme le repere de la tete
 M = rot(RG.get('rotation_deg', [0, 0, 0])) @ np.diag(np.asarray(RG.get('echelle', [1, 1, 1]), float)) @ DROIT * u_     # lineaire, applique apres le repere tete
+if RG.get('corps', True) and RG.get('dossier', 'export') == 'export':
+    import mesures; M = M * mesures.facteur_stature(R)                         # stature connue, si la personne demande de caler l'export dessus
 Tt = np.asarray(RG.get('translation_m', [0, 0, 0]), float) * u_
 vers = lambda P: ((P - o0) @ R0) @ M.T + Tt                            # points camera -> export
 EX = {k: float(v) for k, v in (RG.get('expression') or {}).items()}; XJ, XB, Dx = None, b'', 0.                     # expression choisie dans le studio (expressions.py) : memes deplacements qu'a l'ecran

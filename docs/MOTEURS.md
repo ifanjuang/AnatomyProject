@@ -104,6 +104,9 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | Face Anything | [kocasariumut/FaceAnything](https://github.com/kocasariumut/FaceAnything) | CC BY-NC 4.0 | `TETE_FACEANYTHING`, `TETE_FACEANYTHING_PYTHON` |
 | UVFaceFusion | [grignarder/UVFaceFusion](https://github.com/grignarder/UVFaceFusion) | GPL v3 ; VGGT et Pixel3DMM sous leurs propres licences | `TETE_UVFACEFUSION`, `TETE_UVFACEFUSION_PYTHON` |
 | RealDenseFace | [LinzhouLi/RealDenseFace](https://github.com/LinzhouLi/RealDenseFace) | MIT ; FLAME à part | installation actuelle `Face3D/RealDenseFace` et `venv-rdf` ; `TETE_REALDENSE`, `_PYTHON` |
+| UP2You | [zcai0612/UP2You](https://github.com/zcai0612/UP2You) | MIT (code) ; corps SMPL-X à part | `TETE_UP2YOU`, `_PYTHON` ; poids dans `pretrained_models/` et `human_models/` |
+| SIPP 2.0 | [biomac-group/sipp2](https://github.com/biomac-group/sipp2) | voir `LICENSE` ; SMPL, SKEL, HIT non commerciaux | tourne à part (`docker compose up`) ; `tete/sipp_client.py` lui envoie la photo, sur ce poste seulement |
+| ETCH-X | [XiaobenLi00/ETCH-X](https://github.com/XiaobenLi00/ETCH-X) | voir le dépôt | `TETE_ETCHX`, `_PYTHON` (premier environnement) ; le second python est un paramètre |
 | VGGTFace | [grignarder/vggtface](https://github.com/grignarder/vggtface) | MIT ; VGGT et Pixel3DMM à part | `TETE_VGGTFACE`, `_PYTHON` |
 | LAM | [aigc3d/LAM](https://github.com/aigc3d/LAM) | Apache 2.0 | `TETE_LAM`, `_PYTHON` |
 | InstantGaussianAvatar | [RaymondJiangkw/InstantGaussianAvatar](https://github.com/RaymondJiangkw/InstantGaussianAvatar) | non trouvée | `TETE_IGA`, `_PYTHON` |
@@ -339,6 +342,49 @@ Presets : **Défaut**, **Aperçu** (`etapes`=20, `iters`=300), **Poussé** (`ite
 
 Presets : **Défaut**, **Rapide** (`modele`=vits).
 
+### UP2You
+
+- **Entrées** : Plusieurs photos de la personne
+- **Sorties** : vues redressées, normales et maillage .obj
+- **Durée** : non mesurée (1,5 min annoncées par les auteurs)
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps / toutes / principale |
+| Modèle de diffusion de base (`base`) | Manojb/stable-diffusion-2-1-base | texte |
+| Modèle de détourage (`segmentation`) | ZhengPeng7/BiRefNet | texte |
+
+Presets : **Défaut**.
+
+### SIPP 2.0 (anatomie)
+
+- **Entrées** : Une photo en pied, stature, masse et sexe (mesures de la personne) ; SIPP démarré sur ce poste
+- **Sorties** : paquet SIPP (modèle OpenSim, tissus)
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | corps | corps / principale |
+| Adresse de SIPP (`url`) | http://127.0.0.1:8080 | texte ; ce poste seulement |
+| Modèle de tissus (`tissus`) | hit | hit / soma / smpl ; smpl : sans tissus internes |
+
+Presets : **Défaut**.
+
+### ETCH-X
+
+- **Entrées** : Maillage habillé à l’échelle du mètre (scan, ou sortie d’un autre moteur remise à l’échelle)
+- **Sorties** : corps SMPL-X recalé
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Maillage habillé (.obj, .ply) (`maillage`) | vide | chemin ; obligatoire |
+| Données d’entraînement (`variante`) | 4d-dress | 4d-dress / cape / cloth3d_amass |
+| Ajuster aussi les mains (`mains`) | non | oui / non |
+| Python du second environnement (`python2`) | vide | chemin ; obligatoire (étape de recalage) |
+
+Presets : **Défaut**.
+
 ### Orbite H3 ControlNet
 
 - **Entrées** : Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré
@@ -401,11 +447,19 @@ Presets : **Défaut**, **Aperçu** (`images`=120, `iterations`=7000).
 
 ## 4. Réglages dans l’atelier
 
-Chaque moteur est rangé à son étape : *Visage* (RealDenseFace, Face Anything, UVFaceFusion, VGGTFace), *Cheveux* (SAFE-Hair), *Corps* (LHM++, PSHuman), *Splats* (les autres, plus l’orbite, ArtiFixer et le multi-vues). Sous chaque moteur :
+Chaque moteur est rangé à son étape : *Visage* (RealDenseFace, Face Anything, UVFaceFusion, VGGTFace), *Cheveux* (SAFE-Hair), *Corps* (LHM++, PSHuman, UP2You, SIPP 2.0, ETCH-X), *Splats* (les autres, plus l’orbite, ArtiFixer et le multi-vues). Sous chaque moteur :
 
 - **Installation** : dossier et python, enregistrés dans `<ATELIER_RACINE>/moteurs_local.json` (hors du dépôt) ; vide revient à `chemins.py` ;
 - les réglages sont **gardés par personne** dès qu’on les change (`<tête>/splats/moteurs.json`) ;
 - **Mon preset** enregistre le réglage courant sous un nom, pour toutes les personnes.
+
+Selon le mode de l’atelier : **Simple** ne montre aucun moteur ; **Par zone** montre moteurs, presets et paramètres ; **Expert** ajoute l’installation et les presets personnels (l’installation s’affiche aussi tant qu’un moteur n’est pas installé).
+
+### Mesures de la personne
+
+Étape *Corps* : stature, masse, sexe et tours au mètre ruban, gardés dans `<tête>/mesures.json`. L’écart entre la hauteur du modèle et la stature s’affiche ; la case « Caler l’échelle de l’export sur la stature » met le maillage exporté à cette taille (échelle uniforme : les proportions ne changent pas). Les tours sont enregistrés pour comparaison, sans calcul automatique.
+
+Non branchés : [SOMA-X](https://github.com/NVlabs/SOMA-X) (son convertisseur lit les fichiers d’entraînement de SAM 3D Body, pas nos sorties), [SKEL-X](https://github.com/MiliLab/SKELX) (code annoncé, pas publié), Anny (modèle de corps, pas une reconstruction). HIT est appelé par SIPP 2.0.
 
 ## 5. Autres moteurs du dépôt
 
