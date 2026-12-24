@@ -377,7 +377,7 @@ def dernier(R, m):
 
 
 def capacites(m):
-    """Contrat déclaratif v1. Une sortie annoncée ne vaut pas qualification GPU."""
+    """Contrat v2 : sorties déclarées, sans présumer leur import ni leur qualification."""
     M = MOTEURS[m]
     types = {
         'sharp': ['gs_statique'],
@@ -385,11 +385,33 @@ def capacites(m):
         'hybride': ['gs_statique', 'provenance_points'],
         'avatar': ['gs_statique'],
         'match': ['gs_statique'],
-        'cap4d': ['gs_statique', 'gs_anime'],
-        'uika': ['video'],
+        'uika': ['video', 'images_rgba', 'metadata'],
+        'facelift': ['gs_statique', 'images_multivues', 'video'],
+        'cap4d': ['modele_avatar', 'gs_anime', 'images_generees'],
+        'faceanything': ['nuage_points', 'coordonnees_canoniques', 'suivi', 'cameras', 'cartes', 'video'],
+        'uvfacefusion': ['maillage', 'cartes_uv', 'masques'],
+        'vggtface': ['maillage', 'pretraitement'],
+        'lam': ['gs_canonique', 'video', 'images'],
+        'iga': ['images_animees'],
+        'gagavatar': ['images_animees'],
+        'safehair': ['meches', 'images'],
+        'lhmpp': ['gs_corps'],
+        'pshuman': ['maillage_texture', 'images_generees'],
+        'realdense': ['parametres_flame', 'images'],
+        'up2you': ['maillage', 'normales', 'images'],
+        'sipp': ['modele_opensim', 'tissus'],
+        'etchx': ['modele_smplx'],
+        'orbite': ['images_generees', 'video', 'scene_colmap'],
+        'artifixer': ['images_corrigees'],
+        'multivues': ['gs_statique', 'scene_colmap'],
     }
-    return {'schema': 1, 'representations': types.get(m, []),
-            'sorties_multiples': m in ('sapiens', 'hybride', 'cap4d'),
+    representations = types.get(m, [])
+    sorties = [{'type': t, 'repere': None, 'unite': None, 'topologie': None,
+                'uv': None, 'provenance': None, 'import_v3': 'non_evalue',
+                'qualification': 'non_evaluee'} for t in representations]
+    return {'schema': 2, 'representations': representations,
+            'sorties_declarees': sorties,
+            'sorties_multiples': len(sorties) > 1,
             'execution': 'externe' if M['externe'] else 'worker',
             'qualification': 'non_evaluee',
             'edition_interactive': False,
