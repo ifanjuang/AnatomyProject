@@ -4,7 +4,7 @@ usage : textures_choix.py <dossier tete> <methode>   ecrit textures/choix/<metho
  photos  toutes les photos melangees, lumiere comprise
  freeuv  peau entierement redessinee par FreeUV d'apres les photos : sans trou ni couture, mais imaginee
  avatar  detail repris de l'avatar photo (il faut l'avoir cree)"""
-import sys, json, subprocess, shutil
+import sys, json, subprocess
 from pathlib import Path
 T = Path(__file__).parent
 METHODES = {'brute': 'Sans retouches', 'photos': 'Toutes les photos', 'freeuv': 'Redessinée (FreeUV)', 'avatar': 'Depuis l’avatar'}

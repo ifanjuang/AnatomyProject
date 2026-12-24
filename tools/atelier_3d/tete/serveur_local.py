@@ -7,8 +7,6 @@ sys.path.append(str(Path(__file__).parent)); import acces
 RACINE = Path(sys.argv[1]).resolve(); PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'; timeout = 30
-    def log_message(self, *a): pass
-
     def finish(self):                                # fermeture douce : sinon Windows coupe (RST) la fin des gros fichiers
         super().finish()
         try:

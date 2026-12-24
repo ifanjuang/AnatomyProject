@@ -19,7 +19,6 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Partie | Fichiers |
 |---|---|
 | Interface HTML | `tete/atelier.py`, `.js`, `.css`, `.html` ; visionneuse `studio.html`, `studio_serveur.py` |
-| Ancienne interface Gradio | `tete/ui_tete.py` |
 | Enchaînement | `tete/tete.py`, `config.json`, aides dans `scripts/` |
 | Forme | `gnm_fit.py`, `gnm_flame.py`, `forme_p3d.py`, `paupieres.py`, `nez_forme.py`, `nez_dos.py`, `visage_contour.py`, `menton.py`, `levres_forme.py`, `sapiens_forme.py` |
 | Curseurs de forme | `zones.py` : une dose par zone (front, yeux, nez, lèvres, bas du visage), 100 % = correction calculée ; suivie par la vue 3D, le juge et les exports |
@@ -69,7 +68,7 @@ Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et p
 
 ## Interface v3
 
-- **Simple, Par zone, Expert** : un bouton, une zone à la fois, ou tous les réglages.
+- **Par zone, ou Expert** : une zone à la fois avec le réglage automatique, ou tous les réglages.
 - **Toucher la tête** choisit la zone, glisser la tourne (`zones3d.js`). Les vignettes montrent chaque forme et son écart en couleur : orange dépasse, bleu rentre.
 - **Annuler, Rétablir** (Ctrl+Z, Ctrl+Y) : forme, peau, maps et peinture. « Maintenir : avant » montre l'état précédent.
 - **Versions** (`versions.py`) : une version complète est gardée avant chaque recalcul et avant chaque retour en arrière. Les cinq dernières automatiques restent, celles de l'utilisateur toujours. Un fichier identique n'est stocké qu'une fois.

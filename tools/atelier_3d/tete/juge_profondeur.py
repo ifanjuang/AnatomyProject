@@ -10,7 +10,7 @@ Mesures sur la peau de la photo n (Sapiens2 3 + 24/25, la ou le rendu est opaque
   psnr_couleur_ajustee : psnr apres un gain/offset de couleur par canal (les photos n'ont pas la meme balance).
 L'expression differe d'une photo a l'autre : ces mesures servent a COMPARER des variantes (conformer, relief, focale), pas dans l'absolu."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import os, sys, os, json, glob, numpy as np, cv2
+import os, sys, json, numpy as np, cv2
 from pathlib import Path
 from PIL import Image, ImageOps
 from scipy import ndimage as ndi

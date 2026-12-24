@@ -1,7 +1,7 @@
 """Reperes MediaPipe 478 d'images deja cadrees (rendus du banc). usage (venv-mp) : banc_reperes.py <job.json>
 job = {images: [...], sortie: r.json} -> {image: [[x, y] x 478] ou null}"""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import sys, os, json, numpy as np, mediapipe as mp
+import sys, json, numpy as np, mediapipe as mp
 from PIL import Image
 from mediapipe.tasks import python as mpt
 from mediapipe.tasks.python import vision

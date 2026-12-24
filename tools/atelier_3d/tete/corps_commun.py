@@ -2,7 +2,7 @@
 usage : corps_commun.py <dossier corps_photos> <sortie.npz> <json : tete (npz), focales, sures, echelle, groupes, controle>
 Notre tete est rigide et accrochee a l'os de la tete du corps par un decalage et une rotation communs a toutes les photos. Inconnues communes : taille du corps, accroche ;
 par photo : pose, camera, focale (presque fixe si elle vient de l'EXIF). La taille est balayee, la forme reste celle de corps_photos.py (la liberer ne gagne rien sur photo cachee). On regle ensemble les reperes du visage (notre tete projetee) et le contour du corps."""
-import sys, os, json; from pathlib import Path
+import sys, json; from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import corps_silhouette as C
 from corps_silhouette import np, torch, t, dev, hd, A, G, S0, E0, SIG, associe, ecarts, SORTIE, M, F

@@ -2,8 +2,7 @@
 usage : gnm_vue.py <gnm.npz> <photo> <cam_tete_repos.npz FLAME> <sortie.jpg>
 Rendu simple (ombrage plat, peintre) pour ne pas dependre de Mitsuba."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
-import sys, json
-from pathlib import Path
+import sys
 import numpy as np, cv2
 from PIL import Image, ImageOps
 
