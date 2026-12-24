@@ -250,3 +250,66 @@ def test_capacites_de_tous_les_moteurs():
     assert 'nuage_points' in moteurs.capacites('faceanything')['representations']
     assert 'gs_statique' not in moteurs.capacites('faceanything')['representations']
     assert 'video' in moteurs.capacites('uika')['representations']
+
+
+def faux_moteur(tmp_path, monkeypatch, etat):
+    """moteur externe factice : écrit un fichier dans un sous-dossier, ou échoue si etat['code']"""
+    import sys
+    code = "import sys,pathlib; p=pathlib.Path(sys.argv[1])/'sous'; p.mkdir(); (p/'gaussians.ply').write_text(sys.argv[3]); sys.exit(int(sys.argv[2]))"
+    monkeypatch.setattr(moteurs, 'manque', lambda m: [])
+    monkeypatch.setattr(moteurs, 'commandes', lambda m, v, e, s, tete=None: [('essai', [sys.executable, '-c', code, str(s), str(etat['code']), etat['texte']], tmp_path, {})])
+    monkeypatch.setattr(moteurs, 'photos_de', lambda R, l: [])
+    monkeypatch.setattr(moteurs, 'prepare_photos', lambda p, e: None)
+    monkeypatch.setattr(moteurs, 'config', lambda: {'installations': {}, 'presets': {}, 'historique_presets': {}})
+
+
+def test_publication_sans_double_purge_et_echec(tmp_path, monkeypatch):
+    etat = {'code': 0, 'texte': ''}; faux_moteur(tmp_path, monkeypatch, etat)
+    R = tmp_path / 'tete'; R.mkdir(); G = R / 'splats/generations/facelift'; actif = R / 'splats/externe/facelift'
+    for k in range(5):
+        etat['texte'] = f'sortie {k}'; moteurs.lance(R, 'facelift', {})
+    assert (actif / 'sortie/sous/gaussians.ply').read_text() == 'sortie 4'
+    assert len(list(R.rglob('gaussians.ply'))) == moteurs.registre_generations.GARDE     # une seule copie de chacune
+    publiee = json.loads((actif / 'run.json').read_text(encoding='utf-8'))['generation']
+    assert not (G / publiee / 'sortie').exists()                                          # déplacée, pas copiée
+    for d in G.iterdir():                                                                  # les autres restent vérifiables
+        if d.name != publiee:
+            v = moteurs.registre_generations.verifier_generation(d, 'facelift', d.name)
+            assert v['integrite'] == 'verifiee', v
+    etat['code'] = 1
+    with pytest.raises(SystemExit, match='echec'):
+        moteurs.lance(R, 'facelift', {})
+    d = moteurs.dernier(R, 'facelift')
+    assert d['etat'] == 'fini' and 'echec' in d['dernier_echec']['etat']
+    assert (actif / 'sortie/sous/gaussians.ply').read_text() == 'sortie 4'
+    fiche = next(x for x in moteurs.externes(R) if x['cle'] == 'facelift')
+    assert fiche['fait'] and 'echec' in fiche['echec']
+    etat['code'] = 0; etat['texte'] = 'sortie 6'; moteurs.lance(R, 'facelift', {})
+    assert 'dernier_echec' not in moteurs.dernier(R, 'facelift')
+
+
+def test_publication_annulee_si_les_metadonnees_echouent(tmp_path, monkeypatch):
+    etat = {'code': 0, 'texte': 'avant'}; faux_moteur(tmp_path, monkeypatch, etat)
+    R = tmp_path / 'tete'; R.mkdir(); actif = R / 'splats/externe/facelift'
+    moteurs.lance(R, 'facelift', {}); avant = (actif / 'run.json').read_bytes()
+    vrai = moteurs.ecrit_json
+
+    def refuse(p, j):
+        if p == actif / 'run.json': raise OSError('disque plein')
+        vrai(p, j)
+    monkeypatch.setattr(moteurs, 'ecrit_json', refuse)
+    etat['texte'] = 'apres'
+    with pytest.raises(OSError):
+        moteurs.lance(R, 'facelift', {})
+    assert (actif / 'sortie/sous/gaussians.ply').read_text() == 'avant' and (actif / 'run.json').read_bytes() == avant
+
+
+def test_ressources_groupees_et_chemins_refuses(tmp_path):
+    g = moteurs.registre_generations
+    A = [{'nom': n, 'type_detecte': 'gs'} for n in ('a.ply', 'b.ply')]
+    R = g.ressources_de(A, [{'id': 'corps', 'type': 'gs_statique', 'artefacts': ['a.ply']}])
+    assert [r['id'] for r in R] == ['corps', 'fichier:b.ply']
+    with pytest.raises(ValueError):
+        g.ressources_de(A, [{'id': 'x', 'type': 't', 'artefacts': ['absent.ply']}])
+    assert not any(g.chemin_sortie_valide(tmp_path, n) for n in ('../x', '/x', 'a\\b', 'c:x', ''))
+    assert g.chemin_sortie_valide(tmp_path, 'sous/a.ply')

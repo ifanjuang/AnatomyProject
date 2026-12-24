@@ -436,7 +436,7 @@ def externes(R):
         if not M['externe']: continue
         d = dernier(R, m) or {}; S = R / 'splats/externe' / m
         r = config()['installations'].get(m, {}); depot, py = installation(m)
-        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None,
+        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None,
                  'installation': {'dossier': r.get('dossier', ''), 'python': r.get('python', ''), 'defaut': [depot.as_posix(), py.as_posix()]}})
     return L
 
@@ -445,6 +445,32 @@ def recolte(depot, motif, sortie, depuis):
     """copie ce que le moteur vient d'ecrire dans son depot"""
     for p in Path(depot).glob(motif):
         if p.is_file() and p.stat().st_mtime >= depuis - 2: shutil.copy2(p, Path(sortie) / p.name)
+
+
+def ecrit_json(p, j):
+    p.parent.mkdir(parents=True, exist_ok=True); tmp = p.with_name(p.name + '.tmp')
+    tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False), encoding='utf-8'); os.replace(tmp, p)
+
+
+def publie(actif, S, run):
+    """Déplace la sortie de la génération S à l'emplacement publié, sans la copier. La sortie publiée avant retourne dans sa
+    propre génération (celles d'avant les générations sont remplacées, comme auparavant). Tout ou rien."""
+    try: avant = json.loads((actif / 'run.json').read_text(encoding='utf-8')).get('generation')
+    except (OSError, ValueError): avant = None
+    range_ = S.parent / str(avant)
+    connu = bool(avant) and re.fullmatch('[0-9a-f]{32}', str(avant)) and range_.is_dir() and not (range_ / 'sortie').exists()
+    ancien = (range_ if connu else S) / ('sortie' if connu else 'sortie_remplacee')
+    actif.mkdir(parents=True, exist_ok=True)
+    deplace = publiee = False
+    try:
+        if (actif / 'sortie').exists(): os.replace(actif / 'sortie', ancien); deplace = True
+        os.replace(S / 'sortie', actif / 'sortie'); publiee = True
+        ecrit_json(actif / 'run.json', run | {'generation': S.name})
+    except OSError:
+        if publiee: os.replace(actif / 'sortie', S / 'sortie')
+        if deplace: os.replace(ancien, actif / 'sortie')
+        raise
+    if deplace and not connu: shutil.rmtree(ancien, ignore_errors=True)
 
 
 def lance(R, m, v, simuler=False):
@@ -458,43 +484,26 @@ def lance(R, m, v, simuler=False):
     (S / 'sortie').mkdir()
     run = {'moteur': m, 'valeurs': v, 'commandes': [{'etape': n, 'argv': c, 'dossier': d.as_posix()} for n, c, d, _ in C], 'etat': 'simule' if simuler else 'en cours', 'cale_sur_la_tete': False}
     ecrit = lambda: (S / 'run.json').write_text(json.dumps(run, indent=1, ensure_ascii=False), encoding='utf-8'); ecrit()
+    def echec(etat):
+        """garde le résultat publié, mais note l'échec à côté pour que la page le dise"""
+        run.update(etat=etat); ecrit()
+        precedent = dernier(R, m) or {'moteur': m, 'valeurs': v, 'etat': etat}
+        ecrit_json(actif / 'run.json', precedent | {'dernier_echec': {'etat': etat, 'date': time.time(), 'generation': S.name}})
+        registre_generations.purge(S.parent, proteger=(S.name,))
+        sys.exit(etat)
     for n, c, d, env in C:
         print(f'{MOTEURS[m]["nom"]} : {n}', flush=True)
         if simuler: print('  ' + subprocess.list2cmdline(c)); continue
         r = subprocess.run(c, cwd=d, env={**os.environ, 'PYTHONIOENCODING': 'utf-8', **env})
-        if r.returncode: run.update(etat=f'echec a l’etape {n} (code {r.returncode})'); ecrit(); sys.exit(run['etat'])
+        if r.returncode: echec(f'echec a l’etape {n} (code {r.returncode})')
     if not simuler:
         if m in RECOLTE: recolte(installation(m)[0], RECOLTE[m], S / 'sortie', t0)
-        if not any(p.is_file() for p in (S / 'sortie').rglob('*')):
-            run.update(etat='echec : aucune sortie'); ecrit(); sys.exit(run['etat'])
+        if not any(p.is_file() for p in (S / 'sortie').rglob('*')): echec('echec : aucune sortie')
         run.update(etat='fini', secondes=int(time.time() - t0)); ecrit()
         registre_generations.manifeste(S, m, v, {}, {'commandes': run['commandes']},
                                         niveau='sortie_moteur', recursif=True)
-        actif.mkdir(parents=True, exist_ok=True)
-        nouveau = actif / ('sortie.tmp-' + S.name)
-        ancien = actif / ('sortie.bak-' + S.name)
-        tmp = actif / ('run.tmp-' + S.name)
-        # Préparer les métadonnées avant de toucher au résultat actif.
-        tmp.write_text(json.dumps(run | {'generation': S.name}, indent=1, ensure_ascii=False), encoding='utf-8')
-        deplace = publie = False
-        try:
-            shutil.copytree(S / 'sortie', nouveau)
-            if (actif / 'sortie').exists():
-                os.replace(actif / 'sortie', ancien)
-                deplace = True
-            os.replace(nouveau, actif / 'sortie')
-            publie = True
-            os.replace(tmp, actif / 'run.json')
-        except OSError:
-            if publie:
-                os.replace(actif / 'sortie', nouveau)
-            if deplace:
-                os.replace(ancien, actif / 'sortie')
-            raise
-        finally:
-            shutil.rmtree(nouveau, ignore_errors=True)
-            tmp.unlink(missing_ok=True)
-        shutil.rmtree(ancien, ignore_errors=True)
+        publie(actif, S, run)
+        registre_generations.purge(S.parent)
     print(f'MOTEUR_FINI={((S if simuler else actif) / "sortie").as_posix()}')
     return run | {'dossier_execution': S.as_posix()}
 

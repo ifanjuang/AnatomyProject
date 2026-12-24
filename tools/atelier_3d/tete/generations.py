@@ -1,6 +1,24 @@
 """Manifestes de résultats indépendants des moteurs et des formats."""
-import hashlib, json, os, time
+import hashlib, json, os, re, shutil, time
 from pathlib import Path
+
+GARDE = 3                      # générations réussies conservées par moteur ; les plus anciennes sont effacées
+
+
+def purge(D, *, proteger=()):
+    """Efface les anciennes générations d'un moteur : garde les GARDE dernières réussies (avec manifeste) et la dernière
+    inachevée (pour son journal). Seuls les dossiers à identifiant de génération sont touchés."""
+    D = Path(D)
+    if not D.is_dir(): return []
+    L = [d for d in D.iterdir() if d.is_dir() and not d.is_symlink() and re.fullmatch('[0-9a-f]{32}', d.name)]
+    date = lambda d: ((d / 'generation.json').stat().st_mtime_ns if (d / 'generation.json').is_file() else d.stat().st_mtime_ns)
+    L.sort(key=date, reverse=True)
+    finies = [d for d in L if (d / 'generation.json').is_file()]
+    garder = set(finies[:GARDE]) | set([d for d in L if d not in finies][:1])
+    effaces = [d for d in L if d not in garder and d.name not in proteger]
+    for d in effaces: shutil.rmtree(d, ignore_errors=True)
+    return [d.name for d in effaces]
+
 
 def empreinte(p):
     p = Path(p)

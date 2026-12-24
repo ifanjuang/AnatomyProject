@@ -149,9 +149,10 @@ if __name__ == '__main__':
         manifeste(SP, m, o, sources, {'sharp': {'force_calage': .7, 'marge': .25}, 'sapiens': {'force_calage': .7, 'combler': True, 'pas': 2}} if m == 'hybride' else {})
         for nom in sorties:
             tmp = actif / (nom + '.tmp-' + uuid.uuid4().hex)
-            shutil.copy2(SP / nom, tmp); os.replace(tmp, actif / nom)
+            shutil.copy2(SP / nom, tmp); os.replace(tmp, actif / nom)     # copie : les calculs suivants récrivent ces fichiers en place
         if m == 'sapiens' and not o['combler']:
             (actif / 'comble_flame.ply').unlink(missing_ok=True)
             (R / 'studio' / 'comble_flame.splat').unlink(missing_ok=True)
+        registre_generations.purge(SP.parent, proteger=(SP.name,))
         SP = actif
     j = SP / 'choix.json'; g = json.loads(j.read_text(encoding='utf-8')) if j.exists() else {}; j.write_text(json.dumps({**g, **faits}, indent=1), encoding='utf-8'); print(f'OK splats {METHODES[m][0]} en {time.time() - t0:.0f} s')
