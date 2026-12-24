@@ -382,7 +382,7 @@ def test_installation_depot(tmp_path, monkeypatch):
     import installe, types
     d = tmp_path / 'depot'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, d / 'venv/bin/python'))
     def faux(argv, env):
-        if argv[1] == 'clone': (d / '.git').mkdir(parents=True)
+        if argv[1] == 'clone': (Path(argv[-1]) / '.git').mkdir(parents=True)
         return types.SimpleNamespace(returncode=0)
     installe.installe('facelift', 'depot', lance=faux)
     assert (d / '.git' / installe.MARQUE).is_file()
@@ -425,3 +425,20 @@ def test_prerequis(monkeypatch):
     with pytest.raises(ValueError): installe.etapes('lam', 'outil:pilote')
     monkeypatch.setattr(installe.shutil, 'which', lambda n: None)
     assert not any(x['action'] for x in installe.prerequis('lam', cherche=lambda o, v: None))
+
+
+def test_installation_coupee(tmp_path, monkeypatch):
+    import installe, types
+    d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
+    def coupe(argv, env):
+        if argv[1] == 'clone': (Path(argv[-1]) / '.git').mkdir(parents=True)
+        return types.SimpleNamespace(returncode=1)
+    with pytest.raises(SystemExit): installe.installe('uika', 'depot', lance=coupe)
+    assert not d.exists()                                                       # rien qui passe pour une installation à la main
+    d.mkdir(); (d / '.git').mkdir(); (d / '.git' / installe.MARQUE).write_text('')
+    with pytest.raises(SystemExit): installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=1))
+    assert {x['cle']: x['action'] for x in installe.dependances('uika')}['env'] == 'Installer'
+    installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=0))     # on peut relancer
+    (d / 'venv/reste').write_text(''); py.parent.mkdir(parents=True, exist_ok=True); py.write_text('')
+    installe.installe('uika', 'env', lance=lambda a, env: types.SimpleNamespace(returncode=0))     # réinstaller
+    assert not (d / 'venv/reste').exists() and (d / 'venv' / installe.MARQUE).is_file()

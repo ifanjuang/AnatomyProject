@@ -5,7 +5,7 @@ réinstalle les paquets s'il ne manque rien. Seuls le dépôt et l'environnement
 installation faite à la main (ex. FaceAnything, RealDenseFace) est lue, jamais touchée. Les poids ne sont téléchargés que pour LAM et GAGAvatar.
 Pour FaceLift, LAM et GAGAvatar, RECETTES reprend les étapes écrites par leurs dépôts aux commits fixés. Aucune n'a été
 essayée sur GPU ; les autres moteurs n'ont que leurs requirements*.txt."""
-import json, os, re, shutil, subprocess, sys, tarfile, urllib.request
+import json, os, re, shutil, stat, subprocess, sys, tarfile, urllib.request
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent)); import chemins, moteurs
 
@@ -234,7 +234,7 @@ def etapes(m, cle):
         return [('web', url, d / rel, taille, archive, note) for url, rel, taille, archive, note in TELECHARGE[m] if f'web:{Path(rel).name}' in cles]
     if cle == 'env':
         v = py.parent.parent
-        if v.exists() and not refaire: raise ValueError(f'{v.as_posix()} existe mais ne contient pas {py.name} : à vérifier à la main')
+        if v.exists() and any(v.iterdir()) and not (v / MARQUE).is_file() and not refaire: raise ValueError(f'{v.as_posix()} existe mais ne contient pas {py.name} : à vérifier à la main')
         veut = RECETTES.get(m, {}).get('python'); choisi = os.environ.get('TETE_PYTHON_BASE')
         base = [choisi] if choisi else ['py', f'-{veut}'] if veut and shutil.which('py') else [sys.executable]
         return [[*base, '-m', 'venv', *(['--clear'] if refaire else []), str(v)]]
@@ -296,19 +296,36 @@ def tout(m, simuler=False, lance=subprocess.run):
         if x['cle'].startswith('web:'): installe(m, x['cle'], lance=lance)
 
 
+def supprime(p):
+    """dossier ou fichier à nous ; git laisse des fichiers en lecture seule sous Windows"""
+    def force(f, chemin, _): os.chmod(chemin, stat.S_IWRITE); f(chemin)
+    if p.is_dir() and not p.is_symlink(): shutil.rmtree(p, onerror=force)
+    else: p.unlink(missing_ok=True)
+
+
 def installe(m, cle, simuler=False, lance=subprocess.run):
     if cle == 'tout': return tout(m, simuler, lance)
     C = etapes(m, cle); _, _, _, d, py = dossiers(m); neuf = cle == 'depot' and C[0][1] == 'clone'
+    tmp = d.with_name(d.name + '.atelier-tmp')            # cloné à côté puis renommé : une coupure ne laisse pas un dossier « à la main »
     for argv in C:
         print('> ' + ecrit(argv), flush=True)
         if simuler: continue
         if argv[0] == 'web': telecharge(argv, d); continue
+        if neuf and argv[1] == 'clone': supprime(tmp); argv = [*argv[:-1], str(tmp)]
+        if cle == 'env':                                  # la marque est posée avant : une coupure reste réparable
+            v = py.parent.parent; v.mkdir(parents=True, exist_ok=True)
+            if '--clear' in argv:
+                for x in v.iterdir():
+                    if x.name != MARQUE: supprime(x)
+                argv = [a for a in argv if a != '--clear']
+            (v / MARQUE).write_text('', encoding='utf-8')
         r = lance(argv, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
         if r.returncode: sys.exit(f'échec (code {r.returncode})')
-        if neuf and argv[1] == 'clone': (d / '.git' / MARQUE).write_text('', encoding='utf-8')
-        if cle == 'env':
-            (py.parent.parent / MARQUE).write_text('', encoding='utf-8')
-            if not py.is_file(): print(f'Attention : Python attendu en {py.as_posix()}, à indiquer dans « Installation ».')
+        if neuf and argv[1] == 'clone':
+            (tmp / '.git' / MARQUE).write_text('', encoding='utf-8')
+            if d.is_dir(): d.rmdir()                      # vide, sinon le dépôt n'aurait pas été à installer
+            d.parent.mkdir(parents=True, exist_ok=True); os.replace(tmp, d)
+        if cle == 'env' and not py.is_file(): print(f'Attention : Python attendu en {py.as_posix()}, à indiquer dans « Installation ».')
     if not simuler: print('fini')
 
 
