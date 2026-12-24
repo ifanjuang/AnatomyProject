@@ -11,7 +11,7 @@ const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export'], MAT0 
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
 let aff = { mode: 'seul', aspect: 'pbr', vue: 0 }, tache = { fini: true }, log = [], mat = { ...MAT0 }, choixExp = 'Blender', chemins = '';
 let coif = null, courbe = 'epaisseur', filtre = 'tous', expAuto = true, accordAuto = true;
-let niv = localStorage.getItem('atelier-niveau') || 'zone', zone = 'nez', peinture = null;      // niveau : simple, zone, expert ; peinture : null ou la texture a peindre
+let niv = localStorage.getItem('atelier-niveau') === 'expert' ? 'expert' : 'zone', zone = 'nez', peinture = null;      // niveau : simple, zone, expert ; peinture : null ou la texture a peindre
 const signe = L => JSON.stringify(L.map(p => [p.chemin, p.role, p.focale, !!p.principale]));
 
 // --- historique : un etat = curseurs, peau, maps et calques ; tout changement garde d'abord l'etat d'avant
@@ -375,12 +375,12 @@ async function vignettes() {               // dessinees une a une, apres le pann
 }
 const formePure = s => { const p = {}; for (const m of St().expr().morphs) if (m.groupe === 'forme') { const w = s === 'brute' && m.nom.startsWith('zone ') ? (m.nom === 'zone yeux' ? -.5 : -1) : m.nom.startsWith(`mix ${s} `) ? 1 : 0; if (w) p[m.nom] = w; } return p; };
 const jauge = (l, v, d, f, g, mi, ma, pas, u) => ctl(`<div class="cu"><label for="#ID">${l}</label><output>${v}${u}</output><input type="range" id="#ID" min="${mi}" max="${ma}" step="${pas}" value="${v}" title="Double-clic : valeur de départ"></div>`, e => { e.oninput = () => { pousse(g); e.previousElementSibling.value = e.value + u; muet = true; try { f(+e.value); } finally { muet = false; } }; e.ondblclick = () => { e.value = d; e.oninput(); }; });
-const niveaux = () => '<div class="seg niv">' + [['simple', 'Simple'], ['zone', 'Par zone'], ['expert', 'Expert']].map(([k, t]) => bouton(t, () => { niv = k; localStorage.setItem('atelier-niveau', k); if (k !== 'expert' && aff.aspect === 'aretes') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }, k === niv ? 'on' : '')).join('') + '</div>';
+const niveaux = () => '<div class="seg niv">' + bouton('Expert : ' + (niv === 'expert' ? 'activé' : 'désactivé'), () => { niv = niv === 'expert' ? 'zone' : 'expert'; localStorage.setItem('atelier-niveau', niv); if (niv !== 'expert' && aff.aspect === 'aretes') aff.aspect = 'pbr'; panneau(); scene(); }, niv === 'expert' ? 'on' : '') + '</div>';
 const pretes = () => ph.filter(p => p.role.startsWith('Tête')).length;
 function visageSimple() {
   const J = jugement(), S = J && Object.values(J.zones).some(b => /une seule photo/.test(b.raison));
   return '<h1>Le visage ressemble-t-il ?</h1><p class="s">L’outil compare la tête aux photos et ne garde que ce qui la rapproche vraiment.</p>' + bouton(enAuto ? 'Je compare aux photos…' : 'Améliorer automatiquement<small>environ 20 s</small>', reglerAuto, 'p', enAuto || !libre || !tache.fini) + (S ? '<p class="s" style="margin-top:12px">Une seule photo est assez de face pour juger. Ajoute une deuxième vue presque de face pour aller plus loin.</p>' : '')
-    + '<h2>Zone par zone</h2>' + ZM.map(([z, t, n]) => { const [a, c] = etatZone(z, n); return bouton(`<span>${t}</span><span class="et ${c}">${a}</span>`, () => { zone = z; niv = 'zone'; localStorage.setItem('atelier-niveau', niv); q('g').scrollTop = 0; panneau(); scene(); }, 'li'); }).join('');
+    + '<h2>Zone par zone</h2>' + ZM.map(([z, t, n]) => { const [a, c] = etatZone(z, n); return bouton(`<span>${t}</span><span class="et ${c}">${a}</span>`, () => { zone = z; q('g').scrollTop = 0; panneau(); scene(); }, 'li'); }).join('');
 }
 function visageZone() {
   const [z, t, n] = ZM.find(x => x[0] === zone), S = sourcesDe(z, n), s = sourceDe(z, n), p = St().poids(), [a, c] = etatZone(z, n), cs = conseil(z), b = jugement()?.zones[z], k = `mix ${s} ${z}`, x = niv === 'expert';
