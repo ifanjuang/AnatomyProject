@@ -330,3 +330,23 @@ def test_integrite_generation_externe_publiee(tmp_path):
     (actif / 'sortie/avatar.ply').write_bytes(b'original')
     (actif / 'run.json').write_text(json.dumps({'moteur': 'facelift', 'generation': 'b' * 32}))
     assert g.verifier_generation(D, 'facelift', identifiant)['integrite'] == 'alteree'
+
+
+def test_purge_protege_reference_inter_moteurs(tmp_path, monkeypatch):
+    import generations as g
+    monkeypatch.setattr(g, 'GARDE', 0)
+    racine = tmp_path / 'splats/generations'
+    ids = [f'{i:032x}' for i in range(1, 5)]
+    for identifiant in ids:
+        D = racine / 'sharp' / identifiant
+        D.mkdir(parents=True)
+        g.manifeste(D, 'sharp', {}, {}, {})
+    (racine / 'sharp' / ids[0] / 'protection.json').write_text('{}')
+    actif = tmp_path / 'splats/externe/sharp'
+    actif.mkdir(parents=True)
+    (actif / 'run.json').write_text(json.dumps({'generation': ids[1]}))
+    fusion = racine / 'hybride' / ('f' * 32)
+    fusion.mkdir(parents=True)
+    g.manifeste(fusion, 'hybride', {}, {}, {}, parents=[{'moteur': 'sharp', 'generation': ids[2]}])
+    assert g.purge(racine / 'sharp') == [ids[3]]
+    assert all((racine / 'sharp' / identifiant).is_dir() for identifiant in ids[:3])
