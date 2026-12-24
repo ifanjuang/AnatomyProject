@@ -26,7 +26,9 @@ def main(argv=None):
     a.add_argument('--masse', type=float, required=True); a.add_argument('--taille', type=float, required=True)
     a.add_argument('--url', default='http://127.0.0.1:8080'); a.add_argument('--tissus', default='hit', choices=('hit', 'soma', 'smpl')); a = a.parse_args(argv)
     base = local(a.url); corps, type_ = formulaire({'mode': 'PICTURE_DIRECT_OPENSIM', 'gender': a.sexe, 'body_mass_kg': a.masse, 'height_m': a.taille, 'tissue_model': a.tissus}, a.photo)
-    j = json.load(urlopen(Request(base + '/api/jobs', corps, {'Content-Type': type_}), timeout=120)); q = urlencode({'token': j['access_token']}); vu = None
+    try: j = json.load(urlopen(Request(base + '/api/jobs', corps, {'Content-Type': type_}), timeout=120))
+    except OSError as x: sys.exit(f'SIPP ne répond pas sur {base} (docker compose up dans son dossier) : {x}')
+    q = urlencode({'token': j['access_token']}); vu = None
     while True:
         e = json.load(urlopen(f"{base}/api/jobs/{j['job_id']}?{q}", timeout=60))
         if e.get('current_step') != vu: vu = e.get('current_step'); print(e.get('status'), vu, flush=True)

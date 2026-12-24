@@ -72,7 +72,7 @@ function blocMoteurs(cat, titre) {
   if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
   if (niv === 'simple') return '';
   const m = X.find(x => x.cle === ouvert[cat]);
-  return `<details ${m ? 'open' : ''}><summary>${titre}</summary>` + X.map(x => bouton(`<span><b>${E(x.nom)}</b><small>${E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt'}</span>`, () => { ouvert[cat] = x.cle === ouvert[cat] ? '' : x.cle; panneau(); }, 'li' + (x === m ? ' on' : ''))).join('')
+  return `<details ${m ? 'open' : ''}><summary>${titre}</summary>` + X.map(x => bouton(`<span><b>${E(x.nom)}</b><small>${E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? 'Créé' : x.manque.length ? 'Non installé' : x.cle === 'sipp' ? 'À démarrer' : 'Prêt'}</span>`, () => { ouvert[cat] = x.cle === ouvert[cat] ? '' : x.cle; panneau(); }, 'li' + (x === m ? ' on' : ''))).join('')
     + (m ? reglagesMoteur(m) + boutonExterne(m) : '') + '</details>';
 }
 async function relitMoteurs() { const n = qui, p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.moteurs_externes = p.moteurs_externes; per.methodes_splats = p.methodes_splats; panneau(); }
