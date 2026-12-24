@@ -18,6 +18,8 @@
 <div id="panneau">
   <h3>Peau — mode WebGPU</h3>
   <select id="tete"></select>
+  <label>Importer un modèle (.glb, .gltf, .fbx, .obj + textures, sélectionnés ensemble) <input id="fichiers" type="file" multiple></label>
+  <label><input id="dx" type="checkbox"> Normal map DirectX (Unreal) : vert inversé</label>
   <label>Éclairage <select id="preset"></select></label>
   <label>Angle <input id="angle" type="range" min="-180" max="180" step="5"></label>
   <label>Force <input id="force" type="range" min="0" max="2" step="0.05" value="1"></label>
@@ -148,12 +150,70 @@ async function demarrer() {
   // --- la tete
   const tete = new THREE.Group(); tete.rotation.order = 'ZYX'; scene.add(tete);
   const image = url => new Promise(ok => url ? new THREE.TextureLoader().load(url, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; ok(t); }, undefined, () => ok(null)) : ok(null));
-  function carteCreux(t) {
+  function carteCreux(t, dx) {
     if (!t?.image) return null; const k = Math.min(1, 2048 / t.image.width), c = document.createElement('canvas'); c.width = t.image.width * k; c.height = t.image.height * k;
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), g = creux(d.data, c.width, c.height);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), g = creux(dx ? d.data.map((v, i) => i % 4 === 1 ? 255 - v : v) : d.data, c.width, c.height);
     for (let i = 0; i < g.length; i++) { d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = g[i]; d.data[4 * i + 3] = 255; }
-    x.putImageData(d, 0, 0); const r = new THREE.CanvasTexture(c); r.flipY = false; r.colorSpace = THREE.NoColorSpace; return r;
+    x.putImageData(d, 0, 0); const r = new THREE.CanvasTexture(c); r.flipY = t.flipY; r.colorSpace = THREE.NoColorSpace; return r;
   }
+  // epaisseur et matiere de peau sur un maillage (positions en metres)
+  function habille(o, maps, dx) {
+    const geo = o.geometry; if (!geo.attributes.normal) geo.computeVertexNormals();
+    const index = geo.index ? geo.index.array : Uint32Array.from({ length: geo.attributes.position.count }, (_, i) => i);
+    geo.setAttribute('epaisseur', new THREE.BufferAttribute(Float32Array.from(epaisseurs(geo.attributes.position.array, geo.attributes.normal.array, index), v => Math.min(1, v / 0.02)), 1));
+    o.material = peau(o.material, { sss: maps.sss, specular: maps.specular, creux: carteCreux(o.material.normalMap, dx) }); if (dx) o.material.normalScale.y *= -1;
+    o.castShadow = o.receiveShadow = true;
+  }
+
+  // --- modele importe depuis le disque : rien n'est envoye au serveur. Les textures sont reconnues a leur nom quand le fichier ne les porte pas.
+  const NOMS = { normalMap: /normal|_nrm|_n$/i, roughnessMap: /rough|_r$/i, map: /albedo|base_?color|diffuse|_color|_col$|_d$|_bc$/i, specular: /spec/i, sss: /sss|scatter|subsurf/i };
+  const PAS_PEAU = /eye|iris|cornea|oeil|hair|lash|brow|teeth|tongue|cloth|shirt/i;
+  async function importer(liste) {
+    const fichiers = [...liste], modele = fichiers.find(f => /\.(glb|gltf|fbx|obj)$/i.test(f.name));
+    if (!modele) throw Error('Choisir un fichier .glb, .gltf, .fbx ou .obj (avec ses textures). Les fichiers Unreal (.uasset) ne sont pas lisibles : exporter le modèle en FBX ou glTF depuis Unreal.');
+    etat('lecture de ' + modele.name + '…'); tete.clear(); $('tete').value = '';
+    const urls = new Map(fichiers.map(f => [f.name.toLowerCase(), URL.createObjectURL(f)])), gestion = new THREE.LoadingManager();
+    gestion.setURLModifier(u => urls.get(decodeURIComponent(u).split(/[\\/]/).pop().toLowerCase()) || u);      // les fichiers voisins sont retrouves par leur nom
+    try {
+      const gltf = /\.(glb|gltf)$/i.test(modele.name), url = urls.get(modele.name.toLowerCase());
+      let racine;
+      if (gltf) racine = (await new GLTFLoader(gestion).loadAsync(url)).scene;
+      else if (/\.fbx$/i.test(modele.name)) racine = await new (await import('three/addons/loaders/FBXLoader.js')).FBXLoader(gestion).loadAsync(url);
+      else racine = await new (await import('three/addons/loaders/OBJLoader.js')).OBJLoader(gestion).loadAsync(url);
+      // textures choisies a part
+      const lues = {};
+      for (const f of fichiers) {
+        if (!/\.(png|jpe?g|webp)$/i.test(f.name)) continue; const nom = f.name.replace(/\.\w+$/, ''), cle = Object.keys(NOMS).find(k => NOMS[k].test(nom)); if (!cle || lues[cle]) continue;
+        const tx = await new THREE.TextureLoader().loadAsync(urls.get(f.name.toLowerCase())); tx.flipY = !gltf; tx.colorSpace = cle === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace; lues[cle] = tx;
+      }
+      // tout ramener en metres, centre, hauteur 25 cm : l'epaisseur et la diffusion sont des longueurs reelles
+      racine.updateMatrixWorld(true); const maillages = [], boite = new THREE.Box3();
+      racine.traverse(o => {
+        if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld); g.computeBoundingBox(); boite.union(g.boundingBox);
+        if (!Array.isArray(o.material)) return void maillages.push({ g, m0: o.material, nom: o.name });
+        const plat = g.index ? g.toNonIndexed() : g;                       // un maillage a plusieurs matieres : une piece par matiere
+        for (const gr of plat.groups) { const p = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(plat.attributes)) p.setAttribute(n, new THREE.BufferAttribute(a.array.slice(gr.start * a.itemSize, (gr.start + gr.count) * a.itemSize), a.itemSize, a.normalized)); maillages.push({ g: p, m0: o.material[gr.materialIndex], nom: o.name }); }
+      });
+      if (!maillages.length) throw Error('Aucun maillage dans ce fichier.');
+      const centre = boite.getCenter(new THREE.Vector3()), k = 0.25 / (boite.max.y - boite.min.y || 1);
+      let peaux = 0;
+      for (const { g, m0, nom } of maillages) {
+        g.translate(-centre.x, -centre.y, -centre.z); g.scale(k, k, k);
+        const m = new THREE.Mesh(g, m0); m.name = nom; g.clearGroups();
+        if (PAS_PEAU.test(nom + ' ' + (m0?.name || '')) || m0?.transparent) m.material = m0;
+        else {
+          const base = new THREE.MeshStandardMaterial({ map: lues.map || m0?.map || null, normalMap: lues.normalMap || m0?.normalMap || null, roughnessMap: lues.roughnessMap || m0?.roughnessMap || null, side: m0?.side ?? THREE.FrontSide });
+          if (!base.map) base.color.set(0xd9b8a4); m.material = base; habille(m, lues, $('dx').checked); if (!base.map) m.material.color.set(0xd9b8a4); peaux++;
+        }
+        tete.add(m);
+      }
+      tete.scale.set(1, 1, 1); tete.rotation.set(0, 0, 0); tete.position.set(0, 0, 0); salir();
+      const sans = Object.entries({ map: 'couleur', normalMap: 'normal', roughnessMap: 'rugosité' }).filter(([c]) => !tete.children.some(m => m.material[c])).map(x => x[1]);
+      etat(`Prêt. ${modele.name} : ${maillages.length} maillage(s), ${peaux} en peau, ramené à 25 cm de haut.` + (sans.length ? ' Textures absentes : ' + sans.join(', ') + '.' : ''));
+    } finally { setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 30000); }
+  }
+  $('fichiers').onchange = e => e.target.files.length && importer(e.target.files).catch(x => etat('Erreur : ' + x.message, true));
+
   async function charger(nom) {
     etat('préparation de ' + nom + '…'); tete.clear();
     const r = await fetch('/api/tete/' + encodeURIComponent(nom)), D = await r.json(); if (!r.ok) throw Error(D.erreur || 'tête illisible (' + r.status + ')');
@@ -165,12 +225,8 @@ async function demarrer() {
       g.scene.traverse(o => {
         if (!o.isMesh) return;
         if (c.type === 'glb') {
-          const geo = o.geometry; if (!geo.attributes.normal) geo.computeVertexNormals();
-          const index = geo.index ? geo.index.array : Uint32Array.from({ length: geo.attributes.position.count }, (_, i) => i);
-          const e = epaisseurs(geo.attributes.position.array, geo.attributes.normal.array, index);
-          geo.setAttribute('epaisseur', new THREE.BufferAttribute(Float32Array.from(e, v => Math.min(1, v / 0.02)), 1));
-          o.material = peau(o.material, { sss, specular, creux: carteCreux(o.material.normalMap) }); o.castShadow = o.receiveShadow = true;
           if (!o.material.normalMap) manque.push('normal');
+          habille(o, { sss, specular }, false);
         } else if (c.reflet) { const m = o.material; m.color.set(0); m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; o.renderOrder = 2; }
         else { o.material.depthWrite = !c.coche || !!c.bouche; o.renderOrder = c.bouche ? 0 : 1; }
       });
