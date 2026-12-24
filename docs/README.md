@@ -2,6 +2,10 @@
 
 Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](9E_CLOSURE.md) · [roadmap](../ROADMAP.md) · [import initial](IMPORT.md)
 
+## Vue d’ensemble
+
+- [Méthodes : entrées, sorties, limites, mesures et correctifs](METHODES.md)
+
 ## 9E : géométrie et multi-source
 
 - [9E — Caméra et comparaison multi-source](9E_CAMERA_AND_MULTISOURCE.md)
