@@ -473,18 +473,28 @@ def lance(R, m, v, simuler=False):
         actif.mkdir(parents=True, exist_ok=True)
         nouveau = actif / ('sortie.tmp-' + S.name)
         ancien = actif / ('sortie.bak-' + S.name)
-        shutil.copytree(S / 'sortie', nouveau)
+        tmp = actif / ('run.tmp-' + S.name)
+        # Préparer les métadonnées avant de toucher au résultat actif.
+        tmp.write_text(json.dumps(run | {'generation': S.name}, indent=1, ensure_ascii=False), encoding='utf-8')
+        deplace = publie = False
         try:
-            if (actif / 'sortie').exists(): os.replace(actif / 'sortie', ancien)
+            shutil.copytree(S / 'sortie', nouveau)
+            if (actif / 'sortie').exists():
+                os.replace(actif / 'sortie', ancien)
+                deplace = True
             os.replace(nouveau, actif / 'sortie')
+            publie = True
+            os.replace(tmp, actif / 'run.json')
         except OSError:
-            if ancien.exists() and not (actif / 'sortie').exists():
+            if publie:
+                os.replace(actif / 'sortie', nouveau)
+            if deplace:
                 os.replace(ancien, actif / 'sortie')
             raise
+        finally:
+            shutil.rmtree(nouveau, ignore_errors=True)
+            tmp.unlink(missing_ok=True)
         shutil.rmtree(ancien, ignore_errors=True)
-        tmp = actif / ('run.tmp-' + S.name)
-        tmp.write_text(json.dumps(run | {'generation': S.name}, indent=1, ensure_ascii=False), encoding='utf-8')
-        os.replace(tmp, actif / 'run.json')
     print(f'MOTEUR_FINI={((S if simuler else actif) / "sortie").as_posix()}')
     return run | {'dossier_execution': S.as_posix()}
 
