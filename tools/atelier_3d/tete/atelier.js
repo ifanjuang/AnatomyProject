@@ -306,12 +306,14 @@ q('vues').onchange = e => { const [t, k] = e.target.value.split(':'), c = k === 
 q('pip').onclick = () => { aff.mode = 'duo'; carte = null; if (libre) aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); scene(); };
 q('ph').addEventListener('click', () => { if (carte) { carte = null; panneau(); } aff.mode = 'seul'; scene(); });
 q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete', e.target.value); else D('c').style.clipPath = `inset(0 0 0 ${e.target.value * 100}%)`; };
-let angle = 35, force = 50, champ = 30;
-function lumiere() { const s = St().soleil, r = angle * Math.PI / 180; s.position.set(Math.sin(r) * 1.1, .6, Math.cos(r) * 1.1); s.intensity = 1.4 * force / 50; }
+let champ = 30;
+// lumiere de l'apercu : le studio garde l'etat ; ici on ne fait que le montrer et le changer
+const lumiere = r => St().eclairage(r);
 q('aff').onclick = () => {
   const p = q('pop'); if (p.style.display === 'block') { p.style.display = 'none'; return; }
   p.innerHTML = '<h2>Couches</h2>' + [...(D('couches')?.querySelectorAll('label') || [])].map(l => { const e = l.querySelector('input'); return caseA(E(l.textContent.trim()), e.checked, v => { e.checked = v; e.onchange({ target: e }); panneau(); }); }).join('')
-    + '<h2>Lumière</h2>' + caseA('Contre-jour, ambiance sombre', !!St()?.ambiance?.(), v => { St().ambiance(v); }) + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + curs('Angle', angle, 35, v => { angle = v; lumiere(); }, -90, 90) + curs('Force', force, 50, v => { force = v; lumiere(); })
+    + '<h2>Lumière</h2>' + (St()?.eclairage ? liste('Éclairage (rendu PBR)', lumiere().choix, lumiere().preset, v => { lumiere({ preset: v }); q('aff').onclick(); q('aff').onclick(); }) : '') + caseA('Contre-jour, ambiance sombre', !!St()?.ambiance?.(), v => { St().ambiance(v); }) + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + (St()?.eclairage ? curs('Angle', lumiere().angle, 35, v => lumiere({ angle: v }), -180, 180) + curs('Force', Math.round(lumiere().force * 50), 50, v => lumiere({ force: v / 50 })) + curs('Exposition', Math.round(lumiere().expo * 100), 100, v => lumiere({ expo: v / 100 }), 40, 200, 5, ' %')
+      + bouton('Ouvrir en mode WebGPU (peau)', () => window.open('/pbr_webgpu.html?tete=' + url(qui), '_blank')) : '')
     + '<h2>Caméra (3D seule)</h2>' + curs('Champ', champ, 30, v => { champ = v; met('fov', v); }, 5, 90, 1, '°');
   p.style.display = 'block'; branche();
 };
@@ -675,7 +677,7 @@ function brancheTete() {                   // a refaire a chaque ouverture de la
   St().zones?.regle({ choix: z => { zone = z; q('app').classList.remove('replie'); q('g').scrollTop = 0; panneau(); scene(); }, passe: (z, x, y) => { const b = q('bulle'); b.hidden = !z; if (!z) return; const f = q('s3').getBoundingClientRect(), m = q('z').getBoundingClientRect(); b.textContent = ZM.find(k => k[0] === z)[1]; b.style.left = f.left - m.left + x + 'px'; b.style.top = f.top - m.top + y + 'px'; } });
 }
 async function choisir(n) {
-  qui = n; q('qui').value = n; carte = null; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'seul', aspect: 'pbr', vue: 0 }; H = []; R_ = []; peinture = null; auto_ = null; q('tir').hidden = true; q('app').classList.remove('replie'); vuePosee = ''; angle = 35; force = 50; champ = 30; q('pop').style.display = 'none';
+  qui = n; q('qui').value = n; carte = null; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'seul', aspect: 'pbr', vue: 0 }; H = []; R_ = []; peinture = null; auto_ = null; q('tir').hidden = true; q('app').classList.remove('replie'); vuePosee = ''; champ = 30; q('pop').style.display = 'none';
   if (n === NEUF) { per = null; nom = !tache.fini ? tache.nom : ''; ph = []; opt = structuredClone(defaut); opt0 = structuredClone(defaut); libre = false; essaiOuvre++; q('s3').src = 'about:blank'; va(0); return; }
   const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per = p; nom = n; ph = structuredClone(p.photos); opt = structuredClone(p.options); opt0 = structuredClone(p.options); ph0 = signe(ph); va(etape);
   if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { avis('La vue 3D ne répond pas.'); return; }

@@ -1,0 +1,268 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Atelier 3D — peau WebGPU</title>
+<style>
+  body { margin: 0; display: flex; height: 100vh; font: 13px system-ui, sans-serif; background: #1d1f22; color: #ddd; }
+  #panneau { width: 270px; overflow: auto; padding: 10px; border-right: 1px solid #333; }
+  #zone { flex: 1; position: relative; } canvas { display: block; }
+  label { display: block; margin: 6px 0; } input[type=range], select { width: 100%; }
+  .note { color: #999; font-size: 12px; } #etat.erreur { color: #ff9a8a; white-space: pre-wrap; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "/web3d/three/build/three.webgpu.js",
+    "three/webgpu": "/web3d/three/build/three.webgpu.js",
+    "three/tsl": "/web3d/three/build/three.tsl.js",
+    "three/addons/": "/web3d/three/examples/jsm/" } }
+</script>
+<div id="panneau">
+  <h3>Peau — mode WebGPU</h3>
+  <select id="tete"></select>
+  <label>Importer un modèle (.glb, .gltf, .fbx, .obj + textures, sélectionnés ensemble) <input id="fichiers" type="file" multiple></label>
+  <label><input id="dx" type="checkbox"> Normal map DirectX (Unreal) : vert inversé</label>
+  <label><input id="couleur" type="checkbox" checked> Modèle importé sans masque : reconnaître la peau à sa couleur</label>
+  <p id="cadrage" hidden><button id="entier">Personnage entier</button> <button id="visage">Visage</button></p>
+  <label>Éclairage <select id="preset"></select></label>
+  <label>Angle <input id="angle" type="range" min="-180" max="180" step="5"></label>
+  <label>Force <input id="force" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label>Exposition <input id="expo" type="range" min="0.4" max="2" step="0.05" value="1"></label>
+  <label>Diffusion sous la peau <input id="diffusion" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label>Transparence des zones fines <input id="fin" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label>Second reflet (film gras) <input id="lobe" type="range" min="0" max="1" step="0.05" value="0.35"></label>
+  <label>Occlusion des creux <input id="creux" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+  <label><input id="ecran" type="checkbox" checked> Diffusion en espace écran</label>
+  <p class="note">Aperçu du maillage seulement : pas de splats, de cheveux, d’iris réfractant ni d’expressions. Les réglages ne changent ni les maps ni les exports.</p>
+  <p id="etat" class="note">chargement…</p>
+</div>
+<div id="zone"></div>
+<script type="module">
+import { PRESETS, direction } from '/eclairages.js';
+import { epaisseurs, creux } from '/peau_geo.js';
+const $ = id => document.getElementById(id), zone = $('zone');
+const etat = (t, erreur) => { $('etat').textContent = t; $('etat').className = erreur ? 'erreur' : 'note'; window.etatPbr = { texte: t, erreur: !!erreur }; };
+addEventListener('error', e => etat('Erreur : ' + e.message, true));
+addEventListener('unhandledrejection', e => etat('Erreur : ' + (e.reason?.message || e.reason), true));
+
+async function demarrer() {
+  if (!navigator.gpu || !await navigator.gpu.requestAdapter()) throw Error('WebGPU indisponible dans ce navigateur ou sur ce poste. Essayer Chrome ou Edge à jour ; la vue WebGL de l’atelier reste utilisable.');
+  let THREE, T, OrbitControls, GLTFLoader, RoomEnvironment;
+  try {
+    [THREE, T, { OrbitControls }, { GLTFLoader }, { RoomEnvironment }] = await Promise.all([import('three'), import('three/tsl'),
+      import('three/addons/controls/OrbitControls.js'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/environments/RoomEnvironment.js')]);
+  } catch (e) { throw Error('Bibliothèque 3D sans WebGPU : le dossier web3d/three doit contenir build/three.webgpu.js et build/three.tsl.js (three.js r180 ou plus).\n' + e.message); }
+  const { float, vec3, vec4, vec2, uniform, texture, attribute, uv, mix, Fn, Loop, int, output, normalView, positionViewDirection, diffuseColor, perspectiveDepthToViewZ, smoothstep, exp, step, abs } = T;
+
+  const renderer = new THREE.WebGPURenderer({ antialias: false }); await renderer.init();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.NeutralToneMapping; zone.append(renderer.domElement);
+  renderer.backend.device?.lost.then(i => etat('La carte graphique a interrompu le rendu : ' + i.message, true));
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d1f22);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20); camera.position.set(0, 0.02, 0.7);
+  const orbit = new OrbitControls(camera, renderer.domElement);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.01).texture;
+  const soleil = new THREE.DirectionalLight(0xffffff, 2); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.002;
+  Object.assign(soleil.shadow.camera, { left: -0.4, right: 0.4, top: 0.4, bottom: -0.4, near: 0.01, far: 4 });
+  const appoints = [0, 1].map(() => new THREE.DirectionalLight(0xffffff, 0)), ciel = new THREE.HemisphereLight(0xffffff, 0x444450, 0.2);
+  scene.add(soleil, ciel, ...appoints);
+
+  const U = { diffusion: uniform(1), fin: uniform(1), lobe: uniform(0.35), creux: uniform(0.6), passe: uniform(0), spec: uniform(1), couleur: uniform(1) };
+
+  // --- la peau : PBR + lumiere qui deborde du terminateur (rouge) + lumiere qui traverse les zones fines
+  function peau(m0, maps) {
+    const m = new THREE.MeshPhysicalNodeMaterial({ map: m0.map, normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, roughness: 1, metalness: 0, side: m0.side, ior: 1.4 });
+    m.normalScale.copy(m0.normalScale);
+    // modele importe (peau, habits et cheveux dans la meme matiere) : un masque fourni (blanc = peau), sinon la couleur chaude, desactivable
+    const teinte = smoothstep(0.1, 0.3, diffuseColor.r.sub(diffuseColor.b).div(diffuseColor.r.max(0.001))).mul(smoothstep(0.01, 0.05, diffuseColor.r));
+    const chair = maps.masque ? texture(maps.sss, uv()).r : maps.parCouleur ? mix(float(1), teinte, U.couleur) : float(1);
+    const carte = (maps.sss && !maps.masque ? texture(maps.sss, uv()).r : float(0.6)).mul(chair), fine = float(1).sub(attribute('epaisseur', 'float'));
+    const ao = maps.creux ? mix(float(1), texture(maps.creux, uv()).r, U.creux) : float(1);
+    const specMap = maps.specular ? texture(maps.specular, uv()).r : float(0.5);
+    m.specularIntensityNode = specMap.mul(ao).mul(U.spec);
+     m.clearcoatRoughnessNode = float(0.3);
+    m.aoNode = ao;
+    m.clearcoatNode = U.lobe.mul(0.5).mul(ao).mul(chair).mul(U.spec);
+    const base = m.setupLightingModel.bind(m);
+    m.setupLightingModel = builder => {
+      const L = base(builder), direct = L.direct.bind(L);
+      L.direct = (lumiere, b) => {
+        direct(lumiere, b);
+        const { lightDirection, lightColor, reflectedLight } = lumiere, ndl = normalView.dot(lightDirection), w = float(0.35);
+        const debord = ndl.add(w).div(w.add(1)).clamp().sub(ndl.clamp()).max(0);
+        reflectedLight.directDiffuse.addAssign(diffuseColor.rgb.mul(lightColor).mul(vec3(0.20, 0.05, 0.02)).mul(debord).mul(carte).mul(U.diffusion));
+        const travers = positionViewDirection.dot(lightDirection.add(normalView.mul(0.3)).normalize().negate()).clamp().pow(3).add(ndl.negate().clamp().mul(0.3));
+        reflectedLight.directDiffuse.addAssign(diffuseColor.rgb.mul(lightColor).mul(vec3(0.45, 0.10, 0.05)).mul(travers).mul(fine.pow(2)).mul(chair).mul(U.fin));
+      };
+      return L;
+    };
+    // passe « diffus seul » : l'alpha porte la force de diffusion (0 a 0,5) pour que la passe ecran reconnaisse la peau
+    m.outputNode = vec4(output.rgb, mix(float(1), carte.mul(0.45).add(0.01), U.passe));
+    return m;
+  }
+
+  // --- diffusion en espace ecran : profil de Burley, rouge plus loin que vert et bleu ; le reflet n'est jamais floute
+  const rtDiffus = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }), rtPlein = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  rtDiffus.depthTexture = new THREE.DepthTexture(1, 1);
+  const N = 32, echelle = uniform(1), taille = uniform(new THREE.Vector2(1, 1)), proche = uniform(camera.near), loin = uniform(camera.far);
+  const PORTEE = [0.00144, 0.00055, 0.00025];                     // metres : diffusion rouge, verte, bleue (valeurs de peau publiees, reglage d'apercu)
+  const composer = Fn(() => {
+    const p = uv(), C = texture(rtDiffus.texture, p), plein = texture(rtPlein.texture, p);
+    const z = perspectiveDepthToViewZ(texture(rtDiffus.depthTexture, p).r, proche, loin).negate();
+    const peauIci = step(0.005, C.a).mul(step(C.a, 0.75)), force = C.a.mul(2).mul(U.diffusion);
+    const somme = vec3(0).toVar(), poids = vec3(0).toVar(), d = vec3(...PORTEE).mul(force.max(0.001)).toVar();
+    Loop({ start: int(0), end: int(N), type: 'int', condition: '<' }, ({ i }) => {
+      const xi = float(i).add(0.5).div(N), r = xi.oneMinus().log().negate().mul(d.x), a = float(i).mul(2.39996323);
+      const q = p.add(vec2(a.cos(), a.sin()).mul(r.mul(echelle).div(z.max(0.05))).div(taille));
+      const S = texture(rtDiffus.texture, q), zq = perspectiveDepthToViewZ(texture(rtDiffus.depthTexture, q).r, proche, loin).negate();
+      const ok = step(0.005, S.a).mul(step(S.a, 0.75)).mul(exp(abs(zq.sub(z)).div(0.004).negate()));
+      // profil de Burley en aire : (exp(-r/d) + exp(-r/3d)) / d, divise par la densite du tirage (exp(-r/dr) / dr)
+      const w = exp(r.negate().div(d)).add(exp(r.negate().div(d.mul(3)))).div(d).mul(exp(r.div(d.x))).mul(ok);
+      somme.addAssign(S.rgb.mul(w)); poids.addAssign(w);
+    });
+    const flou = mix(C.rgb, somme.div(poids.max(1e-5)), step(1e-5, poids));
+    return vec4(plein.rgb.add(flou.sub(C.rgb).mul(peauIci).mul(step(0.001, force))).max(0), 1);
+  });
+  const materiauFinal = new THREE.NodeMaterial(); materiauFinal.fragmentNode = composer(); const quad = new THREE.QuadMesh(materiauFinal);
+
+  // rendu a la demande : une vue fixe n'occupe pas la carte graphique
+  let aDessiner = 2, images = 0; const salir = () => { aDessiner = 2; };
+  function dessine(cible = null) {                 // cible : rendu en memoire (verification), sinon l'ecran
+    images++;
+    if ($('ecran').checked && U.diffusion.value > 0) {
+      U.passe.value = 1; U.spec.value = 0; const fond = scene.background; scene.background = null; renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(rtDiffus); renderer.render(scene, camera);
+      U.passe.value = 0; U.spec.value = 1; scene.background = fond;
+      renderer.setRenderTarget(rtPlein); renderer.render(scene, camera);
+      renderer.setRenderTarget(cible); quad.render(renderer);
+    } else { U.passe.value = 0; U.spec.value = 1; renderer.setRenderTarget(cible); renderer.render(scene, camera); }
+    renderer.setRenderTarget(null);
+  }
+  function redimensionne() {
+    const l = zone.clientWidth, h = zone.clientHeight; renderer.setSize(l, h); camera.aspect = l / h; camera.updateProjectionMatrix();
+    const d = renderer.getDrawingBufferSize(new THREE.Vector2()); rtDiffus.setSize(d.x, d.y); rtPlein.setSize(d.x, d.y); taille.value.copy(d); echelle.value = d.y / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  }
+  addEventListener('resize', () => { redimensionne(); salir(); }); redimensionne(); orbit.addEventListener('change', salir); $('panneau').addEventListener('input', salir); $('panneau').addEventListener('change', salir);
+
+  // --- eclairage
+  const choix = Object.entries(PRESETS).filter(([, p]) => p.cle);
+  $('preset').innerHTML = choix.map(([k, p]) => `<option value="${k}">${p.nom}</option>`).join('');
+  $('preset').value = choix.some(([k]) => k === localStorage.getItem('studio-eclairage')) ? localStorage.getItem('studio-eclairage') : 'studio';
+  let portee = 1;                                  // eloigne la lumiere avec la taille du modele, pour que les ombres le couvrent
+  function eclairage(neuf) {
+    const P = PRESETS[$('preset').value]; if (neuf) $('angle').value = P.az; const az = +$('angle').value, f = +$('force').value;
+    soleil.color.set(P.cle[0]); soleil.intensity = P.cle[1] * f; soleil.position.set(...direction(az, P.el)).multiplyScalar(portee); ciel.intensity = P.ciel;
+    scene.environmentIntensity = P.env; scene.environmentRotation.set(0, THREE.MathUtils.degToRad(az - P.az), 0); renderer.toneMappingExposure = +$('expo').value;
+    appoints.forEach((l, i) => { const a = P.feux[i]; l.intensity = a ? a[1] : 0; if (a) { l.color.set(a[0]); l.position.set(...direction(az + a[2], a[3])); } });
+  }
+  $('preset').onchange = () => eclairage(true); for (const id of ['angle', 'force', 'expo']) $(id).oninput = () => eclairage(false); eclairage(true);
+  for (const id of ['diffusion', 'fin', 'lobe', 'creux']) $(id).oninput = () => U[id].value = +$(id).value;
+  $('couleur').onchange = () => U.couleur.value = $('couleur').checked ? 1 : 0;
+
+  // --- la tete
+  const tete = new THREE.Group(); tete.rotation.order = 'ZYX'; scene.add(tete);
+  const image = url => new Promise(ok => url ? new THREE.TextureLoader().load(url, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; ok(t); }, undefined, () => ok(null)) : ok(null));
+  function carteCreux(t, dx) {
+    if (!t?.image) return null; const k = Math.min(1, 2048 / t.image.width), c = document.createElement('canvas'); c.width = t.image.width * k; c.height = t.image.height * k;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, c.width, c.height); const d = x.getImageData(0, 0, c.width, c.height), g = creux(dx ? d.data.map((v, i) => i % 4 === 1 ? 255 - v : v) : d.data, c.width, c.height);
+    for (let i = 0; i < g.length; i++) { d.data[4 * i] = d.data[4 * i + 1] = d.data[4 * i + 2] = g[i]; d.data[4 * i + 3] = 255; }
+    x.putImageData(d, 0, 0); const r = new THREE.CanvasTexture(c); r.flipY = t.flipY; r.colorSpace = THREE.NoColorSpace; return r;
+  }
+  // epaisseur et matiere de peau sur un maillage (positions en metres)
+  function habille(o, maps, dx) {
+    const geo = o.geometry; if (!geo.attributes.normal) geo.computeVertexNormals();
+    const index = geo.index ? geo.index.array : Uint32Array.from({ length: geo.attributes.position.count }, (_, i) => i);
+    geo.setAttribute('epaisseur', new THREE.BufferAttribute(Float32Array.from(epaisseurs(geo.attributes.position.array, geo.attributes.normal.array, index), v => Math.min(1, v / 0.02)), 1));
+    o.material = peau(o.material, { sss: maps.sss, specular: maps.specular, parCouleur: maps.parCouleur, masque: maps.masque, creux: carteCreux(o.material.normalMap, dx) }); if (dx) o.material.normalScale.y *= -1;
+    o.castShadow = o.receiveShadow = true;
+  }
+
+  // --- modele importe depuis le disque : rien n'est envoye au serveur. Les textures sont reconnues a leur nom quand le fichier ne les porte pas.
+  const NOMS = { normalMap: /normal|_nrm|_n$/i, roughnessMap: /rough|_r$/i, map: /albedo|base_?color|diffuse|_color|_col$|_d$|_bc$/i, specular: /spec/i, sss: /sss|scatter|subsurf|skin_?mask|peau_?masque|_mask$/i };
+  const PAS_PEAU = /eye|iris|cornea|oeil|hair|lash|brow|teeth|tongue|cloth|shirt/i;
+  async function importer(liste) {
+    const fichiers = [...liste], modele = fichiers.find(f => /\.(glb|gltf|fbx|obj)$/i.test(f.name));
+    if (!modele) throw Error('Choisir un fichier .glb, .gltf, .fbx ou .obj (avec ses textures). Les fichiers Unreal (.uasset) ne sont pas lisibles : exporter le modèle en FBX ou glTF depuis Unreal.');
+    etat('lecture de ' + modele.name + '…'); tete.clear(); $('tete').value = '';
+    const urls = new Map(fichiers.map(f => [f.name.toLowerCase(), URL.createObjectURL(f)])), gestion = new THREE.LoadingManager();
+    gestion.setURLModifier(u => urls.get(decodeURIComponent(u).split(/[\\/]/).pop().toLowerCase()) || u);      // les fichiers voisins sont retrouves par leur nom
+    try {
+      const gltf = /\.(glb|gltf)$/i.test(modele.name), url = urls.get(modele.name.toLowerCase());
+      let racine;
+      if (gltf) racine = (await new GLTFLoader(gestion).loadAsync(url)).scene;
+      else if (/\.fbx$/i.test(modele.name)) racine = await new (await import('three/addons/loaders/FBXLoader.js')).FBXLoader(gestion).loadAsync(url);
+      else racine = await new (await import('three/addons/loaders/OBJLoader.js')).OBJLoader(gestion).loadAsync(url);
+      // textures choisies a part
+      const lues = {};
+      for (const f of fichiers) {
+        if (!/\.(png|jpe?g|webp)$/i.test(f.name)) continue; const nom = f.name.replace(/\.\w+$/, ''), cle = Object.keys(NOMS).find(k => NOMS[k].test(nom)); if (!cle || lues[cle]) continue;
+        const tx = await new THREE.TextureLoader().loadAsync(urls.get(f.name.toLowerCase())); tx.flipY = !gltf; tx.colorSpace = cle === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace; lues[cle] = tx;
+      }
+      // tout ramener en metres, centre, hauteur 25 cm : l'epaisseur et la diffusion sont des longueurs reelles
+      racine.updateMatrixWorld(true); const maillages = [], boite = new THREE.Box3();
+      racine.traverse(o => {
+        if (!o.isMesh) return; const g = o.geometry.clone().applyMatrix4(o.matrixWorld); g.computeBoundingBox(); boite.union(g.boundingBox);
+        if (!Array.isArray(o.material)) return void maillages.push({ g, m0: o.material, nom: o.name });
+        const plat = g.index ? g.toNonIndexed() : g;                       // un maillage a plusieurs matieres : une piece par matiere
+        for (const gr of plat.groups) { const p = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(plat.attributes)) p.setAttribute(n, new THREE.BufferAttribute(a.array.slice(gr.start * a.itemSize, (gr.start + gr.count) * a.itemSize), a.itemSize, a.normalized)); maillages.push({ g: p, m0: o.material[gr.materialIndex], nom: o.name }); }
+      });
+      if (!maillages.length) throw Error('Aucun maillage dans ce fichier.');
+      // taille reelle conservee (metres, ou centimetres reconnus) : l'epaisseur et la diffusion sont des longueurs reelles
+      const centre = boite.getCenter(new THREE.Vector3()), haut = boite.max.y - boite.min.y || 1, k = haut >= 0.1 && haut <= 3 ? 1 : haut >= 10 && haut <= 300 ? 0.01 : 0.25 / haut;
+      let peaux = 0;
+      for (const { g, m0, nom } of maillages) {
+        g.translate(-centre.x, -centre.y, -centre.z); g.scale(k, k, k);
+        const m = new THREE.Mesh(g, m0); m.name = nom; g.clearGroups();
+        if (PAS_PEAU.test(nom + ' ' + (m0?.name || '')) || m0?.transparent) m.material = m0;
+        else {
+          const base = new THREE.MeshStandardMaterial({ map: lues.map || m0?.map || null, normalMap: lues.normalMap || m0?.normalMap || null, roughnessMap: lues.roughnessMap || m0?.roughnessMap || null, side: m0?.side ?? THREE.FrontSide });
+          if (!base.map) base.color.set(0xd9b8a4); if (!lues.normalMap && m0?.normalScale) base.normalScale.copy(m0.normalScale);
+          m.material = base; habille(m, { ...lues, masque: !!lues.sss, parCouleur: !lues.sss && !!base.map }, $('dx').checked); if (!base.map) m.material.color.set(0xd9b8a4); peaux++;
+        }
+        tete.add(m);
+      }
+      tete.scale.set(1, 1, 1); tete.rotation.set(0, 0, 0); tete.position.set(0, 0, 0); cadrer(haut * k);
+      const sans = Object.entries({ map: 'couleur', normalMap: 'normal', roughnessMap: 'rugosité' }).filter(([c]) => !tete.children.some(m => m.material[c])).map(x => x[1]);
+      etat(`Prêt. ${modele.name} : ${maillages.length} maillage(s), ${peaux} en peau, ${(haut * k).toFixed(2)} m de haut${k === 1 ? '' : k === 0.01 ? ' (fichier en centimètres)' : ' (taille inconnue, ramené à 25 cm)'}.` + (sans.length ? ' Textures absentes : ' + sans.join(', ') + '.' : ''));
+    } finally { setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 30000); }
+  }
+  // cadrage : le modele entier, ou le visage (haut du modele) quand c'est un personnage en pied
+  let hauteur = 0.25;
+  function cadrer(h, visage = false) {
+    hauteur = h; const d = (visage ? 0.30 : h) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.2, y = visage ? h / 2 - 0.13 : 0;
+    orbit.target.set(0, y, 0); camera.position.set(0, y, d); camera.far = 20 + d; camera.updateProjectionMatrix(); loin.value = camera.far; orbit.update();
+    const e = Math.max(0.4, h * 0.65); Object.assign(soleil.shadow.camera, { left: -e, right: e, top: e, bottom: -e, far: 4 + h * 2 }); soleil.shadow.camera.updateProjectionMatrix();
+    portee = Math.max(1, h); eclairage(false); $('cadrage').hidden = h < 0.6; salir();
+  }
+  $('entier').onclick = () => cadrer(hauteur); $('visage').onclick = () => cadrer(hauteur, true);
+  $('fichiers').onchange = e => e.target.files.length && importer(e.target.files).catch(x => etat('Erreur : ' + x.message, true));
+
+  async function charger(nom) {
+    etat('préparation de ' + nom + '…'); tete.clear();
+    const r = await fetch('/api/tete/' + encodeURIComponent(nom)), D = await r.json(); if (!r.ok) throw Error(D.erreur || 'tête illisible (' + r.status + ')');
+    const [sss, specular] = await Promise.all([image(D.maps?.sss), image(D.maps?.specular)]);
+    let manque = []; if (!sss) manque.push('SSS'); if (!specular) manque.push('spéculaire');
+    for (const c of D.couches) {
+      if (c.type === 'splat' || c.meches || (c.type === 'glb_brut' && !c.coche)) continue;
+      const g = await new GLTFLoader().loadAsync(c.url);
+      g.scene.traverse(o => {
+        if (!o.isMesh) return;
+        if (c.type === 'glb') {
+          if (!o.material.normalMap) manque.push('normal');
+          habille(o, { sss, specular }, false);
+        } else if (c.reflet) { const m = o.material; m.color.set(0); m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; o.renderOrder = 2; }
+        else { o.material.depthWrite = !c.coche || !!c.bouche; o.renderOrder = c.bouche ? 0 : 1; }
+      });
+      tete.add(g.scene);
+    }
+    cadrer(0.25); orbit.target.set(0, 0, 0); camera.position.set(0, 0.02, 0.7); orbit.update();
+    const t = D.transformation; tete.scale.fromArray(t.echelle); tete.rotation.set(...t.rotation_deg.map(THREE.MathUtils.degToRad), 'ZYX'); tete.position.fromArray(t.translation_m);
+    salir(); etat(manque.length ? 'Prêt. Maps absentes pour cette tête : ' + manque.join(', ') + '.' : 'Prêt.');
+  }
+  const liste = await (await fetch('/api/tetes')).json();
+  $('tete').innerHTML = '<option value="">- choisir une tête -</option>' + liste.map(n => `<option>${n}</option>`).join('');
+  $('tete').onchange = e => e.target.value && charger(e.target.value).catch(x => etat('Erreur : ' + x.message, true));
+  renderer.setAnimationLoop(() => { orbit.update(); if (aDessiner > 0) { aDessiner--; dessine(); } });
+  window.pbr = { renderer, scene, camera, tete, U, dessine, salir, images: () => images };
+  const q = new URLSearchParams(location.search).get('tete');
+  if (q && liste.includes(q)) { $('tete').value = q; await charger(q); } else etat('Choisir une tête.');
+}
+demarrer().catch(e => etat(e.message, true));
+</script>
