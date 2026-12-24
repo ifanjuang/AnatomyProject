@@ -1,11 +1,27 @@
 // Atelier 3D : la page qui entoure le studio. Le studio (studio.html?ecran=nu, dans un cadre) dessine la 3D ; cette page le pilote.
 const q = i => document.getElementById(i), E = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), NEUF = '__neuf', url = encodeURIComponent;
 const attends = ms => new Promise(r => setTimeout(r, ms));
-async function api(u, o) { const r = await fetch(u, o), j = await r.json().catch(() => ({ erreur: 'réponse illisible' })); if (!r.ok || j.erreur) throw Error(j.erreur || r.status); return j; }
+async function api(u, o) {
+  let r; try { r = await fetch(u, o); } catch { throw Error('Le serveur de l’atelier ne répond pas : vérifier qu’il est toujours lancé, puis recharger la page.'); }
+  const j = await r.json().catch(() => ({ erreur: `réponse illisible (${r.status})` }));
+  if (!r.ok || j.erreur) throw Object.assign(Error(j.erreur || r.status), { conseil: j.conseil, serveur: true }); return j;
+}
 const poste = (u, j) => api(u, { method: 'POST', body: JSON.stringify(j || {}) });
 let minuterie;
 function avis(t, b, f) { const a = q('avis'); a.textContent = t; if (b) { const x = document.createElement('button'); x.textContent = b; x.onclick = () => { a.hidden = true; f(); }; a.append(x); } a.hidden = !t; clearTimeout(minuterie); minuterie = setTimeout(() => q('avis').hidden = true, 9000); }
-const essaie = f => async (...a) => { try { return await f(...a); } catch (e) { avis(e.message); } };
+// une erreur reste affichee jusqu'a fermeture, avec le detail et le conseil ; elle est aussi dans le journal du poste
+function alerte(titre, lignes, conseil) {
+  const d = q('de'); d.querySelector('h1').textContent = titre; d.querySelector('pre').textContent = lignes.join('\n\n') + (conseil ? '\n\nQue faire : ' + conseil : ''); if (!d.open) d.showModal();
+}
+const signale = (m, detail) => fetch('/api/log', { method: 'POST', body: JSON.stringify({ message: m, detail }) }).catch(() => {});
+function erreur(e) {
+  if (!e?.serveur) signale(e?.message || String(e), e?.stack);                  // celles du serveur y sont deja
+  const m = e?.message || String(e); alerte('Erreur', m.startsWith('Lancement refusé : ') ? ['Lancement refusé :', ...m.slice(19).split(' ; ').map(x => '• ' + x)] : [m], e?.conseil);
+}
+const essaie = f => async (...a) => { try { return await f(...a); } catch (e) { erreur(e); } };
+const previent = (L, titre = 'Avertissement') => { if (L?.length) alerte(titre, L.map(x => '• ' + x)); };
+addEventListener('error', e => signale(e.message, `${e.filename}:${e.lineno}\n${e.error?.stack || ''}`));
+addEventListener('unhandledrejection', e => erreur(e.reason));
 
 const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export'], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
@@ -144,17 +160,21 @@ function installation(m) {
 let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
 function boutonExterne(m) {
   if (externe && !externe.fini) return `<p class="s">${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}</p>` + bouton('Arrêter le moteur', essaie(async () => { if (await demande('Arrêter le moteur externe ? Le travail en cours est perdu.', 'Arrêter', 'Continuer')) await poste('/api/moteur_arreter'); }));
-  return (m.echec ? `<p class="s"><b>Dernier lancement en échec</b> : ${E(m.echec)}${m.fait ? '. Le résultat affiché est le précédent.' : ''}</p>` : '') + (m.manque.length ? `<p class="s">Non installé :<br>${m.manque.map(E).join('<br>')}</p>` : '') + bouton(`Lancer ${E(m.nom)}<small>sortie à part, non calée sur la tête</small>`, () => faitExterne(m), 'w', m.manque.length || !tache.fini) + (m.dossier ? `<p class="s" style="overflow-wrap:anywhere">Sorties : ${E(m.dossier)}</p>` : '') + '<p class="s">Les autres calculs sont refusés tant qu’il tourne.</p>';
+  return (m.echec ? `<p class="s"><b>Dernier lancement en échec</b> : ${E(m.echec)}${m.fait ? '. Le résultat affiché est le précédent.' : ''}</p>` : '') + (m.manque.length ? `<p class="s">Non installé :<br>${m.manque.map(E).join('<br>')}</p>` : '') + bouton(`Lancer ${E(m.nom)}<small>sortie à part, non calée sur la tête</small>`, () => faitExterne(m), 'w', m.manque.length || !tache.fini) + bouton('Vérifier avant de lancer', essaie(async () => {
+    const c = await poste('/api/verifie/' + url(qui), { methode: m.cle, valeurs: m.valeurs });
+    alerte(c.erreurs.length ? 'Ne peut pas être lancé' : 'Peut être lancé', [...c.erreurs.map(x => 'Erreur : ' + x), ...c.avertissements.map(x => 'Avertissement : ' + x), ...(c.erreurs.length || c.avertissements.length ? [] : ['Rien à signaler. La vérification ne garantit pas le résultat.'])]);
+  })) + (m.dossier ? `<p class="s" style="overflow-wrap:anywhere">Sorties : ${E(m.dossier)}</p>` : '') + '<p class="s">Les autres calculs sont refusés tant qu’il tourne.</p>';
 }
 const faitExterne = m => essaie(async () => {
   const n = qui;
-  await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
+  const lance_ = await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); previent(lance_.avertissements, 'Lancé avec des avertissements'); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
 })();
 async function suisExterne() {            // aussi au premier affichage : un moteur lance avant de recharger la page est retrouve
   const tournait = externe && !externe.fini; externe = await api('/api/moteur'); if (aff.aspect === 'avatar' || CATEGORIE[etape]) panneau();
   if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
   if (!tournait) return;
-  avis(externe.code ? `${externe.moteur} : ${externe.arret ? 'arrêté.' : 'échec. ' + externe.lignes.slice(-2).join(' ')}` : `${externe.moteur} terminé.`);
+  if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
+  else avis(`${externe.moteur} ${externe.code ? 'arrêté' : 'terminé'}.`);
   if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); }
 }
 let nCtl = 0; const aBrancher = [];
@@ -198,7 +218,7 @@ function avatar(v) {                      // les splats remplacent la tete : les
 let enAvatar = false, methode = 'avatar';
 const faitAvatar = essaie(async () => {
   if (enAvatar) return; enAvatar = true; const n = qui; const M = per.methodes_splats.find(m => m.cle === methode); panneau(); avis(`Splats ${M.nom} en cours…`);
-  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, valeurs: M.valeurs }); if (!r.ok) throw Error(r.texte); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
+  try { const r = await poste('/api/splats/' + url(n), { methode: M.cle, valeurs: M.valeurs }); if (!r.ok) throw Object.assign(Error(r.texte || 'Le calcul a échoué.'), { conseil: r.conseil, serveur: true }); if (qui !== n) return; const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.methodes_splats = p.methodes_splats; per.avatar = p.avatar; splat = M.cle; if (await ouvre(n)) { vuePosee = ''; aff.aspect = 'avatar'; } avis(`Splats ${M.nom} prêts.`); }
   finally { enAvatar = false; panneau(); scene(); }
 });
 // --- comparer deux formes : chacune a sa couleur, visible la ou elle depasse
@@ -304,7 +324,7 @@ const demande = (t, oui = 'Recalculer', non = 'Garder l’actuel') => new Promis
 const lance = essaie(async () => {
   const n = nom.trim(); if (!n) throw Error('Donne un nom à la personne.'); const j = { nom: n, photos: ph, options: opt }; let r = await poste('/api/generer', j);
   if (r.existe) { if (!await demande(`Recalculer « ${n} » ? Une version de l’état actuel est gardée. Tes choix de forme et ta peinture sont repris.`)) return; if (libre && calqSale && St().calques.ouvert()) await ecritCalques(); r = await poste('/api/generer', { ...j, remplacer: true, ...(libre && qui === n ? { etat: ecran(), image: await mini() } : {}) }); }
-  nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape); suivre();
+  previent(r.avertissements, 'Lancé avec des avertissements'); nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape); suivre();
 });
 const JALONS = [['Photos et focales', /FLAME|MediaPipe|focale|masques/], ['Forme du visage', /^GNM|forme|photo principale|contour|^nez|dos du nez|levres calees|Face Anything/], ['Couleur et peau', /projection|Intrinsic|assemblage|FreeUV|peau|texture|brillance/i], ['Yeux et cils', /cils|yeux|iris|visionneuse|corps/i], ['Cheveux en mèches', /cheveux en meches/], ['Contrôle', /controle des yeux|^fini/]];
 function rang() { let r = 0; for (const l of log) { const m = /^\[\s*\d+ s\] (\S.*)/.exec(l); if (m) for (let i = JALONS.length - 1; i >= 0; i--) if (JALONS[i][1].test(m[1])) { if (i <= r + 2) r = Math.max(r, i); break; } } return r; }
@@ -317,10 +337,25 @@ async function suivre() {
     if (!j.fini) { if (j.nom === nom) panneau(); else pied(); await attends(1200); continue; }
     suit = false; await personnes();
     if (j.code === 0) { avis('Terminé : ' + j.nom); if (nom === j.nom) { etape = Math.max(1, etape); await choisir(j.nom); } else pied(); }
-    else { avis(j.arret ? 'Calcul arrêté.' : 'Le calcul a échoué. Ouvre le Journal pour voir où.'); if (per && qui === j.nom) await choisir(qui); else { panneau(); scene(); } }
+    else { if (j.arret) avis('Calcul arrêté.'); else alerte(`Le calcul de ${j.nom} a échoué`, [log.slice(-10).join('\n') || 'Aucun message.', 'Le détail est dans le Journal et dans « Erreurs ».']); if (per && qui === j.nom) await choisir(qui); else { panneau(); scene(); } }
     return;
   }
 }
+// memoire : etat, puis liberation (les calculs en cours ne sont arretes qu'apres confirmation)
+const go = mo => mo == null ? '?' : (mo / 1024).toFixed(1) + ' Go';
+const texteMemoire = m => [m.gpu.length ? m.gpu.map(g => `GPU ${g.nom} : ${go(g.libre_mo)} libres sur ${go(g.total_mo)}`).join('\n') : 'Aucune carte NVIDIA vue.', `RAM : ${go(m.ram.libre_mo)} libres sur ${go(m.ram.total_mo)}`,
+  ...(m.processus.length ? ['Programmes sur la carte :\n' + m.processus.map(p => `${p.atelier ? '• atelier ' : '• autre '}${p.pid} ${p.nom} ${go(p.mo)}`).join('\n')] : [])];
+const liberer = essaie(async () => {
+  const m = await api('/api/memoire'), nous = m.processus.filter(p => p.atelier);
+  if (!await demande(`Libérer la mémoire ?${m.calcul ? ` Le calcul en cours (${m.calcul}) sera arrêté et perdu.` : ''} ComfyUI décharge ses modèles${nous.length ? `, ${nous.length} programme(s) Python de l’atelier resté(s) sur la carte seront arrêtés` : ''}. Les autres logiciels ne sont pas touchés.`, 'Libérer', 'Annuler')) return;
+  const r = await poste('/api/memoire', { arreter: true, pids: nous.map(p => p.pid) });
+  alerte('Mémoire', [...r.faits, 'Après :', ...texteMemoire(r.apres)]);
+});
+const erreursRecentes = essaie(async () => {
+  const r = await api('/api/erreurs'); q('de').close();
+  alerte('Erreurs et avertissements', r.evenements.length ? [...r.evenements.slice(0, 40).map(e => `${e.date} · ${e.niveau} · ${e.source}\n${e.message}${e.conseil ? '\nQue faire : ' + e.conseil : ''}${e.detail ? '\n' + e.detail.slice(-800) : ''}`), 'Journal complet : ' + r.fichier] : ['Rien d’enregistré.']);
+});
+q('mem').onclick = liberer; q('err').onclick = erreursRecentes; q('def').onclick = () => q('de').close();
 function journal() { const p = q('dj').querySelector('pre'); p.textContent = log.join('\n'); p.scrollTop = p.scrollHeight; }
 const ouvreJournal = essaie(async () => { q('dj').showModal(); if (log.length && tache.nom === nom) return journal(); const p = q('dj').querySelector('pre'); p.textContent = per ? await (await fetch('/api/journal/' + url(qui))).text() : 'Aucun calcul lancé.'; p.scrollTop = p.scrollHeight; });
 q('djf').onclick = () => q('dj').close();

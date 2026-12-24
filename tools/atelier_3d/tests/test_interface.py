@@ -1,4 +1,4 @@
-"""Test navigateur : les commandes essentielles de l'etape Visage restent accessibles. La vue 3D (bibliotheques locales, absentes
+"""Test navigateur : commandes de l'etape Visage, memoire et journal des erreurs. La vue 3D (bibliotheques locales, absentes
 ici) est remplacee par un bouchon : on verifie les panneaux, pas le rendu. Ignore si Playwright n'est pas installe."""
 import io, json, os, pickle, socket, subprocess, sys, time, urllib.request, zipfile
 from pathlib import Path
@@ -51,7 +51,16 @@ def test_commandes_de_l_etape_visage(atelier):
         courant = page.evaluate('__panneau("zone")'); expert = page.evaluate('__panneau("expert")')
         # seuls les modes que l'interface propose comptent : le mode Simple n'est lu que si son bouton existe
         hors_expert = courant + (page.evaluate('__panneau("simple")') if 'SimplePar zone' in courant else '')
+        # memoire et erreurs : la confirmation precede tout arret, le refus d'un lancement est detaille et garde au journal
+        page.click('#mem'); page.wait_for_selector('#dq[open]'); confirmation = page.inner_text('#dq p'); page.click('#dqo')
+        page.wait_for_selector('#de[open]'); memoire = page.inner_text('#de pre'); page.click('#def')
+        refus = page.evaluate("fetch('/api/moteur/essai', {method: 'POST', body: JSON.stringify({methode: 'uika', valeurs: {render_size: -5}})}).then(r => r.json())")
+        page.click('#err'); page.wait_for_selector('#de[open]'); journal = page.inner_text('#de pre'); page.click('#def')
+        page.screenshot(path=os.environ['TETE_CAPTURE']) if os.environ.get('TETE_CAPTURE') else None
         b.close()
+    assert 'Les autres logiciels ne sont pas touchés' in confirmation and 'RAM' in memoire and 'ComfyUI' in memoire
+    assert refus['erreur'].startswith('Lancement refusé') and 'Dépendance absente' in refus['erreur'] and 'hors de' in refus['erreur']
+    assert 'Lancement refusé' in journal
     assert 'Choisis la forme' in courant
     assert 'Améliorer automatiquement' in hors_expert, 'le réglage automatique doit rester accessible hors mode Expert'
     assert 'Améliorer automatiquement' in expert and 'Juge, photo par photo' in expert

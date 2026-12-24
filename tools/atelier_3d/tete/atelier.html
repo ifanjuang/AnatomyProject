@@ -7,7 +7,7 @@
 </head>
 <body>
 <div id="app">
-  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button class="ic" id="an" aria-label="Annuler" title="Annuler (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.500 8 14M4 9.500h10a5.200 5.200 0 0 1 0 10.400h-3"/></svg></button><button class="ic" id="re" aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500H10a5.200 5.200 0 0 0 0 10.400h3"/></svg></button><button id="ver">Versions</button></header>
+  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button class="ic" id="an" aria-label="Annuler" title="Annuler (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.500 8 14M4 9.500h10a5.200 5.200 0 0 1 0 10.400h-3"/></svg></button><button class="ic" id="re" aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500H10a5.200 5.200 0 0 0 0 10.400h3"/></svg></button><button id="mem" title="Arrêter les calculs de l’atelier et vider la mémoire GPU et RAM">Libérer la mémoire</button><button id="err" title="Erreurs et avertissements enregistrés">Erreurs</button><button id="ver">Versions</button></header>
   <aside><button id="poi" aria-label="Replier ou ouvrir le panneau"></button><div id="g"></div><div id="a"></div></aside>
   <main>
     <div id="z">
@@ -28,6 +28,7 @@
 </div>
 <div id="avis" role="status" hidden></div>
 <dialog id="dj"><div class="dt"><h1>Journal</h1><button id="djf">Fermer</button></div><pre></pre></dialog>
+<dialog id="de"><div class="dt"><h1></h1><button id="def">Fermer</button></div><pre></pre></dialog>
 <dialog id="dq"><p></p><div class="dt"><button id="dqn">Garder l’actuel</button><button id="dqo" class="p">Recalculer</button></div></dialog>
 <input type="file" id="fic" accept="image/*" multiple hidden>
 <script type="module" src="/atelier.js"></script>
