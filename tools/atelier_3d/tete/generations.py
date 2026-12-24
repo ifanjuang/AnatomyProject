@@ -39,7 +39,34 @@ def decrire_sortie(p):
             'import_v3': 'non_evalue', 'octets': p.stat().st_size}
 
 
-def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, unite=None, parents=(), recursif=False):
+def ressources_de(artefacts, declarations=()):
+    """Groupements explicites par adaptateur; aucun regroupement temporel deviné."""
+    index = {a['nom']: a for a in artefacts}
+    ids, utilises, resultat = set(), set(), []
+    for d in declarations:
+        identifiant, type_ = d['id'], d['type']
+        fichiers = list(d['artefacts'])
+        if not identifiant or identifiant in ids or not type_ or not fichiers:
+            raise ValueError('ressource invalide ou dupliquee')
+        if len(set(fichiers)) != len(fichiers) or any(n not in index for n in fichiers):
+            raise ValueError('artefact absent ou duplique')
+        ids.add(identifiant)
+        utilises.update(fichiers)
+        resultat.append({'id': identifiant, 'type': type_, 'artefacts': fichiers,
+                         'repere': d.get('repere'), 'unite': d.get('unite'),
+                         'temporalite': d.get('temporalite'),
+                         'import_v3': 'non_evalue'})
+    for n, a in index.items():
+        if n in utilises: continue
+        identifiant = 'fichier:' + n
+        if identifiant in ids: raise ValueError('identifiant reserve')
+        resultat.append({'id': identifiant, 'type': a['type_detecte'] or 'inconnu',
+                         'artefacts': [n], 'repere': None, 'unite': None,
+                         'temporalite': None, 'import_v3': 'non_evalue'})
+    return resultat
+
+
+def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, unite=None, parents=(), recursif=False, ressources=()):
     """Manifeste v1 : sorties dérivées, jamais présentées comme natives."""
     D = Path(D)
     candidats = D.rglob('*') if recursif else D.iterdir()
@@ -53,6 +80,7 @@ def manifeste(D, m, o, sources, dependances, *, niveau='derive', repere=None, un
          'sources': sources, 'sorties': [nom(p) for p in fichiers],
          'integrite': {nom(p): empreinte(p) for p in fichiers},
          'artefacts': [decrire_sortie(p) | {'nom': nom(p)} for p in fichiers]}
+    j['ressources'] = ressources_de(j['artefacts'], ressources)
     tmp = D / 'generation.json.tmp'
     tmp.write_text(json.dumps(j, indent=1, ensure_ascii=False), encoding='utf-8')
     os.replace(tmp, D / 'generation.json')
