@@ -20,11 +20,17 @@ def test_command_lines(tmp_path):
     args = orbit_menu.arguments("orbit360", dict(base, mesh="corps.npz", faces="f.npz", prompt="long red hair"))
     assert args[args.index("--angle") + 1] == "360" and "--maillage" in args and "--ply" not in args
     assert args[args.index("--prompt") + 1] == "long red hair"
-    assert orbit_menu.ANGLES == ("15", "30", "45", "60", "75", "90")
+    assert orbit_menu.ANGLES == ("15", "30", "45", "60", "75", "90", "360")
     wide = orbit_menu.arguments("orbit", dict(base, mesh="corps.npz", faces="f.npz", angle="75"))
     assert wide[wide.index("--angle") + 1] == "75"
     with pytest.raises(ValueError, match="45"):
         orbit_menu.arguments("orbit", dict(base, ply="s.ply", focal="3200", angle="60"))
+    turn = orbit_menu.arguments("orbit", dict(base, ply="s.ply", mesh="corps.npz", faces="f.npz", angle="360",
+                                              end_photo="dos.png", end_angle="180"))
+    assert "--maillage" in turn and "--ply" not in turn  # un tour complet passe par le maillage
+    assert turn[turn.index("--angle-finale") + 1] == "180"
+    assert "--angle-finale" not in orbit_menu.arguments("orbit360", dict(base, mesh="c.npz", end_photo="f.png",
+                                                                          end_angle="end"))
     with pytest.raises(ValueError, match="Mesh"):
         orbit_menu.arguments("orbit360", base)
     with pytest.raises(ValueError, match="COLMAP scene"):

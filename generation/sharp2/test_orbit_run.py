@@ -196,6 +196,18 @@ def test_mesh_arc_reaches_90_degrees_but_no_more():
         om.angles(105, 0, 73)
 
 
+def test_final_photo_is_a_second_guide_at_its_azimuth():
+    cams = dict(size=[576, 768], K=[[800, 0, 288], [0, 800, 384], [0, 0, 1]],
+                views=[dict(yaw=i * 360 / 73, pitch=0.0) for i in range(73)])
+    for angle, frame in ((None, 72), (180.0, 36), (360.0, 72)):
+        graph = orbit_run.build_graph(cams, "g", "photo.png", options=dict(latent=True), end_photo="fin.png",
+                                      end_angle=angle)
+        guides = [n["inputs"] for n in graph.values() if n["_meta"]["title"] == "Photo finale en guide"]
+        assert len(guides) == 2 and all(x["frame_idx"] == frame for x in guides)
+    with pytest.raises(ValueError, match="hors de l'orbite"):
+        orbit_run.end_frame([dict(yaw=0.0), dict(yaw=30.0)], 180)
+
+
 def test_turbo_switches_lora_and_steps_together():
     cams = dict(size=[576, 768], K=[[800, 0, 288], [0, 800, 384], [0, 0, 1]],
                 views=[dict(yaw=0.0, pitch=0.0)] * 22)

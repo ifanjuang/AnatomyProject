@@ -47,8 +47,35 @@ def prune(graph):
     return {k: v for k, v in g.items() if k in keep}
 
 
+def end_frame(views, angle=None):
+    """image où poser la seconde photo : la dernière, ou la première dont l'azimut est le plus proche de `angle`."""
+    if angle is None or (angle >= 360 and max(v["yaw"] for v in views) > 180):
+        return len(views) - 1  # fin du tour
+    gap = [abs((v["yaw"] - angle + 180) % 360 - 180) for v in views]
+    best = min(gap)
+    if best > 7.5:
+        raise ValueError(f"--angle-finale {angle:g}° : hors de l'orbite demandée")
+    return max(1, gap.index(best))  # l'image 0 est celle de la première photo
+
+
+def add_end_photo(g, name, frame):
+    """seconde photo en guide à l'image `frame`, dans la voie ControlNet (et sa passe d'agrandissement)."""
+    for load, scale, guide, previous, switch, width, height in (
+            ("110", "111", "112", "24", "41", ["4", 0], ["5", 0]),
+            ("110", "113", "114", "74", "77", ["70", 1], ["71", 1])):
+        latent = g[previous]["inputs"]["latent"]
+        g[load] = dict(class_type="LoadImage", inputs=dict(image=name), _meta=dict(title="PHOTO finale"))
+        g[scale] = dict(class_type="ImageScale", inputs=dict(image=[load, 0], upscale_method="lanczos", width=width,
+                                                            height=height, crop="center"),
+                        _meta=dict(title="Photo finale au format"))
+        g[guide] = dict(class_type="MiniMaxH3AddGuide",
+                        inputs=dict(positive=[previous, 0], vae=["12", 0], latent=latent, image=[scale, 0],
+                                    frame_idx=frame), _meta=dict(title="Photo finale en guide"))
+        g[switch]["inputs"]["on_false"] = [guide, 0]
+
+
 def build_graph(cams, guide, photo_name, *, options, refmod=None, prompt=None, seed=1, strength=1.0, end=1.0,
-                prefix="orbite_reparee"):
+                prefix="orbite_reparee", end_photo=None, end_angle=None):
     g = json.loads(WORKFLOW.read_text(encoding="utf-8"))
     frames = len(cams["views"])
     if (frames - 5) % 17:
@@ -75,6 +102,10 @@ def build_graph(cams, guide, photo_name, *, options, refmod=None, prompt=None, s
         if not refmod:
             raise ValueError("RefMod : donner le nom du fichier (--refmod)")
         g["50"]["inputs"]["mod_1"] = refmod
+    if end_photo:
+        if options.get("crossview"):
+            raise ValueError("photo finale : non gérée avec CrossView")
+        add_end_photo(g, end_photo, end_frame(cams["views"], end_angle))
     g[FRAMES_NODE]["inputs"]["filename_prefix"] = f"{prefix}/frame"
     g[VIDEO_NODE]["inputs"]["filename_prefix"] = f"{prefix}/apercu"
     return prune(g)
@@ -131,9 +162,12 @@ def run(a, provider=None, log=print):
     target = Path(a.comfy_dir) / "input" / stamp if a.comfy_dir else out / "comfy_input"
     shutil.copytree(orbit / "gris", target / "gris")
     Image.open(a.photo).convert("RGB").save(target / "photo.png")
+    if a.photo_finale:
+        Image.open(a.photo_finale).convert("RGB").save(target / "photo_finale.png")
     options = dict(crossview=a.crossview, refmod=bool(a.refmod), latent=a.latent, kandinsky=a.kandinsky, turbo=a.turbo)
     graph = build_graph(cams, (target / "gris").resolve().as_posix(), f"{stamp}/photo.png", options=options,
-                        refmod=a.refmod, prompt=a.prompt, seed=a.graine, strength=a.force, end=a.fin, prefix=stamp)
+                        refmod=a.refmod, prompt=a.prompt, seed=a.graine, strength=a.force, end=a.fin, prefix=stamp,
+                        end_photo=f"{stamp}/photo_finale.png" if a.photo_finale else None, end_angle=a.angle_finale)
     if a.simuler:
         (out / "workflow.json").write_text(json.dumps(graph, indent=1), encoding="utf-8")
         log(f"Simulation : guide et workflow écrits dans {out}")
@@ -178,6 +212,8 @@ def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("sortie")
     ap.add_argument("--photo", required=True)
+    ap.add_argument("--photo-finale", help="seconde photo, au même cadrage que le guide à son angle")
+    ap.add_argument("--angle-finale", type=float, help="azimut de la seconde photo (180 = dos ; défaut : fin)")
     ap.add_argument("--comfy", default="http://127.0.0.1:8188")
     ap.add_argument("--comfy-dir", help="dossier de ComfyUI (le guide est copié dans input/)")
     ap.add_argument("--ply")

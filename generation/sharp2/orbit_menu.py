@@ -13,18 +13,21 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 ROOT = Path(__file__).resolve().parent
-ANGLES = tuple(str(a) for a in range(15, 91, 15))  # pas de 15°
-TITLES = dict(orbit="Orbit ±15–90°", orbit360="Generative orbit 360°", artifixer="ArtiFixer")
+ANGLES = tuple(str(a) for a in range(15, 91, 15)) + ("360",)  # pas de 15°, puis le tour complet
+END_ANGLES = ("end",) + tuple(str(a) for a in range(15, 361, 15))
+TITLES = dict(orbit="Orbit ±15–90° / 360°", orbit360="Generative orbit 360°", artifixer="ArtiFixer")
 # clé, libellé, genre : fichier, dossier, texte, liste ou case
 FIELDS = dict(
-    orbit=[("angle", "Angle ± (degrees; splat: 45 max)", "angle"), ("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
+    orbit=[("angle", "Angle (± degrees, or 360; splat: 45 max)", "angle"), ("photo", "Source photo", "file"),
+           ("end_photo", "Final photo (optional)", "file"), ("end_angle", "Final photo azimuth", "end"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
              ("ply", "Splat PLY (or mesh below)", "file"), ("focal", "Photo focal (px)", "text"),
              ("mask", "Subject mask (optional)", "file"), ("mesh", "Mesh .npz / .glb", "file"),
              ("camera", "Camera .json (.glb)", "file"), ("faces", "Faces .npz (.npz mesh)", "file"),
              ("refmod", "RefMod name (optional)", "text"), ("crossview", "CrossView Warp", "check"),
              ("turbo", "Turbo (4 steps)", "check"), ("latent", "H3 latent upscale", "check"), ("kandinsky", "Kandinsky 2x", "check"),
              ("refine", "Refine the splat afterwards", "check")],
-    orbit360=[("photo", "Source photo", "file"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
+    orbit360=[("photo", "Source photo", "file"), ("end_photo", "Final photo (optional)", "file"),
+              ("end_angle", "Final photo azimuth (180 = back)", "end"), ("comfy_dir", "ComfyUI folder", "dir"), ("out", "Output root", "dir"),
               ("mesh", "Mesh .npz / .glb", "file"), ("camera", "Camera .json (.glb)", "file"),
               ("faces", "Faces .npz (.npz mesh)", "file"), ("prompt", "Prompt (hair, clothes…)", "text"),
               ("refmod", "RefMod name (optional)", "text"), ("turbo", "Turbo (4 steps)", "check"), ("latent", "H3 latent upscale", "check"),
@@ -48,7 +51,7 @@ def arguments(kind, v):
     out = Path(v["out"]) / f"{Path(v['photo']).stem}-{kind}-{time.strftime('%Y%m%d-%H%M%S')}"
     args = [str(ROOT / "orbit_run.py"), str(out), "--photo", v["photo"], "--comfy-dir", v["comfy_dir"],
             "--angle", "360" if kind == "orbit360" else v.get("angle") or "30"]
-    if kind == "orbit360" or not v.get("ply"):
+    if args[-1] == "360" or not v.get("ply"):
         need("mesh")
         args += ["--maillage", v["mesh"]]
         for key in ("camera", "faces"):
@@ -63,6 +66,10 @@ def arguments(kind, v):
             args += ["--masque", v["mask"]]
         if v.get("refine"):
             args.append("--optimiser")
+    if v.get("end_photo"):
+        args += ["--photo-finale", v["end_photo"]]
+        if v.get("end_angle") and v["end_angle"] != "end":
+            args += ["--angle-finale", v["end_angle"]]
     for key in ("refmod", "prompt"):
         if v.get(key):
             args += [f"--{key}", v[key]]
@@ -86,9 +93,10 @@ def open_dialog(menu, kind, settings_path):
             continue
         values[key] = tk.StringVar(value=saved.get(key, ""))
         ttk.Label(window, text=label).grid(row=row, column=0, sticky="w", padx=8, pady=2)
-        if what == "angle":
-            values[key].set(values[key].get() or "30")
-            ttk.Combobox(window, textvariable=values[key], values=ANGLES, state="readonly", width=6).grid(
+        if what in ("angle", "end"):
+            values[key].set(values[key].get() or ("30" if what == "angle" else "end"))
+            ttk.Combobox(window, textvariable=values[key], values=ANGLES if what == "angle" else END_ANGLES,
+                         state="readonly", width=6).grid(
                 row=row, column=1, sticky="w", pady=2)
             continue
         ttk.Entry(window, textvariable=values[key], width=58).grid(row=row, column=1, sticky="ew", pady=2)
