@@ -30,4 +30,6 @@ Dans « Installation de <moteur> » :
 
 Seuls le dépôt et l’environnement créés par l’atelier sont modifiés. Une installation faite à la main est lue, jamais touchée. Le dépôt est pris au commit relevé le 24 décembre 2026 (`tete/installe.py`). `TETE_PYTHON_BASE` choisit le Python qui crée les environnements.
 
-Limites : les poids ne sont pas téléchargés ; les lignes `git+`, URL ou `-e` d’un requirements restent à installer à la main ; torch avec CUDA, les extensions à compiler et les scripts `setup` de chaque dépôt ne sont pas pris en charge. Aucune installation n’a été essayée avec un vrai moteur.
+Recettes reprises des dépôts : FaceLift (torch CUDA 12.4 et paquets de `setup_env.sh`), LAM (torch CUDA 11.8, Python 3.10) ; poids téléchargés pour LAM (3,6 Go) et GAGAvatar (0,8 Go), avec contrôle de la taille. GAGAvatar s’installe par conda : ses paquets restent à installer à la main. Le poids FLAME de GAGAvatar suppose d’accepter la licence FLAME.
+
+Limites : les autres poids ne sont pas téléchargés ; les lignes `git+`, URL ou `-e` d’un requirements restent à installer à la main ; les extensions à compiler restent à la main, ainsi que torch et les scripts `setup` des moteurs sans recette. Aucune installation n’a été essayée avec un vrai moteur.

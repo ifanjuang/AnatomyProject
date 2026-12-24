@@ -2,9 +2,10 @@
 usage : installe.py <moteur> <tout|depot|env|paquets|paquet:NOM> [--simuler]
 Chaque élément s'installe, se met à jour ou se réinstalle séparément ; « tout » installe ce qui manque, et
 réinstalle les paquets s'il ne manque rien. Seuls le dépôt et l'environnement créés ici sont modifiés : une
-installation faite à la main (ex. FaceAnything, RealDenseFace) est lue, jamais touchée. Les poids ne sont pas téléchargés.
-Aucune recette n'a été essayée sur GPU : certains dépôts demandent des étapes que leur requirements.txt ne dit pas."""
-import json, os, re, subprocess, sys
+installation faite à la main (ex. FaceAnything, RealDenseFace) est lue, jamais touchée. Les poids ne sont téléchargés que pour LAM et GAGAvatar.
+Pour FaceLift, LAM et GAGAvatar, RECETTES reprend les étapes écrites par leurs dépôts aux commits fixés. Aucune n'a été
+essayée sur GPU ; les autres moteurs n'ont que leurs requirements*.txt."""
+import json, os, re, shutil, subprocess, sys, tarfile, urllib.request
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent)); import chemins, moteurs
 
@@ -32,6 +33,32 @@ DEPOTS = {
     'sipp': ('biomac-group/sipp2', 'c337cd8506b62c47afc304be1510f332f111e169', False),
     'artifixer': ('nv-tlabs/ArtiFixer', '753543c2b39090c54517b8ed59f7f7c72fffbd6d', True),
 }
+TORCH = 'https://download.pytorch.org/whl/'
+# FaceLift : setup_env.sh ; LAM : install_cu118.sh et WINDOWS_INSTALL.md (CUDA 11.8, Python 3.10). GAGAvatar installe par
+# conda (environment.yml) : pas de recette pip, seuls ses poids sont pris en charge.
+RECETTES = {
+    'facelift': {'torch': (['torch==2.4.0', 'torchvision==0.19.0'], 'cu124'), 'sans_deps': ['facenet-pytorch'],
+                 'paquets': ['packaging==24.2', 'typing-extensions==4.14.0', 'transformers==4.44.2', 'diffusers[torch]==0.30.3', 'huggingface-hub==0.35.3', 'xformers==0.0.27.post2',
+                             'accelerate==0.33.0', 'Pillow==10.4.0', 'opencv-python==4.10.0.84', 'scikit-image==0.21.0', 'lpips==0.1.4', 'facenet-pytorch', 'rembg', 'numpy==1.26.4', 'matplotlib==3.7.5',
+                             'scikit-learn==1.3.2', 'einops==0.8.0', 'jaxtyping==0.2.19', 'pytorch-msssim==1.0.0', 'easydict==1.13', 'pyyaml==6.0.2', 'wandb==0.19.1', 'termcolor==2.4.0', 'plyfile==1.0.3',
+                             'tqdm', 'gradio==5.49.1', 'videoio==0.3.0', 'ffmpeg-python==0.2.0'],
+                 'notes': ['pip install git+https://github.com/graphdeco-inria/diff-gaussian-rasterization (compilation CUDA)', 'ffmpeg installé sur le poste', 'poids : téléchargés par FaceLift au premier lancement']},
+    'lam': {'python': '3.10', 'torch': (['torch==2.3.0', 'torchvision==0.18.0', 'torchaudio==2.3.0', 'xformers==0.0.26.post1'], 'cu118'),
+            'notes': ['Windows : leur guide part de la branche feat/windows et de Visual Studio 2019 (scripts/install/WINDOWS_INSTALL.md)',
+                      'compiler FaceBoxesV2 : python build.py build_ext --inplace dans external/landmark_detection/FaceBoxesV2/utils/']},
+}
+HF = 'https://huggingface.co/'
+# poids : (adresse, chemin dans le dépôt, taille en octets relevée le 24 décembre 2026, archive à extraire, mention)
+TELECHARGE = {
+    'lam': [(HF + '3DAIGC/LAM-20K/resolve/main/model.safetensors', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500/model.safetensors', 2356556212, False, ''),
+            (HF + '3DAIGC/LAM-20K/resolve/main/config.json', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500/config.json', 1109, False, ''),
+            (HF + '3DAIGC/LAM-assets/resolve/main/LAM_assets.tar', 'tmp/LAM_assets.tar', 297328640, True, ''),
+            (HF + '3DAIGC/LAM-assets/resolve/main/thirdparty_models.tar', 'tmp/thirdparty_models.tar', 969072640, True, '')],
+    'gagavatar': [(HF + 'xg-chu/GAGAvatar/resolve/main/assets/FLAME_with_eye.pt', 'assets/FLAME_with_eye.pt', 26819643, False, 'licence FLAME à accepter sur https://flame.is.tue.mpg.de'),
+                  (HF + 'xg-chu/GAGAvatar/resolve/main/assets/canonical.obj', 'assets/canonical.obj', 297742, False, ''),
+                  (HF + 'xg-chu/GAGAvatar/resolve/main/assets/GAGAvatar.pt', 'assets/GAGAvatar.pt', 747434426, False, ''),
+                  (HF + 'xg-chu/GAGAvatar/resolve/main/demos.tar', 'demos/demos.tar', 42147840, True, '')],
+}
 SANS_ENV = {'sipp', 'artifixer'}          # SIPP tourne sous Docker ; ArtiFixer est lancé par le python du worker
 
 
@@ -53,7 +80,9 @@ def dossiers(m):
 
 def requis(m):
     """(paquets simples des requirements*.txt [(nom, ligne, fichier)], lignes à installer à la main)"""
-    d, _ = dossiers(m)[3:]; L, main, vus = [], [], set()
+    d, _ = dossiers(m)[3:]; R = RECETTES.get(m, {}) if d.is_dir() and any(d.iterdir()) else {}; main, vus = list(R.get('notes', [])), set()
+    L = [(PAQUET.fullmatch(l)[1], l, 'recette') for l in [*R.get('torch', ([],))[0], *R.get('paquets', [])]]
+    vus.update(n.lower() for n, _, _ in L)
     for dossier in dict.fromkeys([moteurs.installation(m)[0], d]):
         for f in sorted(dossier.glob('requirements*.txt')) if dossier.is_dir() else []:
             for l in f.read_text(encoding='utf-8', errors='replace').splitlines():
@@ -99,14 +128,29 @@ def dependances(m):
         else: etat, action = f'installé ({v})', 'Réinstaller'
         if action != 'Réinstaller' and not epingle: etat += ', version non fixée par le dépôt'
         ajoute(f'paquet:{n}', ligne, etat, action if geree else None)
-    for x in main: ajoute('main', x, 'à installer à la main')
+    for x in main: ajoute('main', x, 'à faire à la main')
     if py.is_file() and P:
         try:
             r = subprocess.run([str(py), '-I', '-m', 'pip', 'check'], capture_output=True, text=True, timeout=180)
             vu = (r.stdout or r.stderr).strip()[-600:] if r.returncode else 'aucun'
         except (OSError, subprocess.TimeoutExpired) as e: vu = f'non vérifiés ({type(e).__name__})'
         ajoute('conflits', 'Conflits entre paquets (pip check)', vu)
-    return L + poids_de(m)
+    return L + telechargements(m, d) + poids_de(m)
+
+
+def telechargements(m, d):
+    """les poids connus : absents, incomplets (taille) ou présents. Rien avant que le dépôt soit là."""
+    if not d.is_dir() or not any(d.iterdir()): return []
+    geree = (d / '.git' / MARQUE).is_file(); L = []
+    for url, rel, taille, archive, note in TELECHARGE.get(m, []):
+        p = d / rel; nom = f'{p.name} ({taille / 1e6:.0f} Mo)' + (f', {note}' if note else '')
+        if archive and (d / '.git' / f'{MARQUE}-{p.name}').is_file(): etat, action = 'extrait', 'Réinstaller'
+        elif archive: etat, action = 'non extrait par l’atelier', 'Installer' if geree else None      # extraire écraserait une installation à la main
+        elif not p.is_file(): etat, action = 'absent', 'Installer'
+        elif p.stat().st_size != taille: etat, action = f'taille inattendue ({p.stat().st_size} octets)', 'Mettre à jour' if geree else None
+        else: etat, action = 'présent', 'Réinstaller' if geree else None
+        L.append({'cle': f'web:{p.name}', 'nom': nom, 'etat': etat, 'action': action})
+    return L
 
 
 def poids_de(m):
@@ -132,24 +176,60 @@ def etapes(m, cle):
         C.append(['git', '-C', str(d), 'checkout', *(['--force'] if refaire else []), '--detach', commit])      # --force : fichiers suivis remis à neuf
         if sous: C.append(['git', '-C', str(d), 'submodule', 'update', '--init', '--recursive'])
         return C
+    if cle.startswith('web:'):
+        return [('web', url, d / rel, taille, archive, note) for url, rel, taille, archive, note in TELECHARGE[m] if f'web:{Path(rel).name}' in cles]
     if cle == 'env':
         v = py.parent.parent
         if v.exists() and not refaire: raise ValueError(f'{v.as_posix()} existe mais ne contient pas {py.name} : à vérifier à la main')
-        return [[os.environ.get('TETE_PYTHON_BASE', sys.executable), '-m', 'venv', *(['--clear'] if refaire else []), str(v)]]
-    lignes = {f'paquet:{n}': l for n, l, _ in requis(m)[0]}
-    return [[str(py), '-m', 'pip', 'install', *(['--force-reinstall', '--no-deps'] if refaire else []), *(lignes[c] for c in cles)]]
+        veut = RECETTES.get(m, {}).get('python'); choisi = os.environ.get('TETE_PYTHON_BASE')
+        base = [choisi] if choisi else ['py', f'-{veut}'] if veut and shutil.which('py') else [sys.executable]
+        return [[*base, '-m', 'venv', *(['--clear'] if refaire else []), str(v)]]
+    R = RECETTES.get(m, {}); torch, cuda = R.get('torch', ([], '')); index = {PAQUET.fullmatch(l)[1] for l in torch}; G = {}
+    for n, ligne, _ in requis(m)[0]:                     # un appel pip par jeu d'options, torch d'abord
+        if f'paquet:{n}' not in cles: continue
+        o = ['--index-url', TORCH + cuda] if n in index else ['--no-deps'] if n in R.get('sans_deps', []) else []
+        G.setdefault(tuple(o), []).append(ligne)
+    force = ['--force-reinstall', '--no-deps'] if refaire else []
+    return [[str(py), '-m', 'pip', 'install', *dict.fromkeys([*force, *o]), *lignes] for o, lignes in G.items()]
 
 
 def commandes_prevues(m, cle):
     """ce que la page montre avant de confirmer"""
-    if cle != 'tout': return [subprocess.list2cmdline(c) for c in etapes(m, cle)]
+    if cle != 'tout': return [ecrit(c) for c in etapes(m, cle)]
     D = dependances(m); R = [x['cle'] for x in manquants(D) if x['cle'] in ('depot', 'env')]
-    L = [subprocess.list2cmdline(c) for k in R for c in etapes(m, k)]
+    L = [ecrit(c) for k in R for c in etapes(m, k)]
+    L += [ecrit(c) for x in manquants(D) if x['cle'].startswith('web:') for c in etapes(m, x['cle'])]
     if m not in SANS_ENV:
         if any(x['cle'].startswith('paquet:') and x['action'] for x in D) and not R: L += commandes_prevues(m, 'paquets')
-        elif R: L.append('puis les paquets des requirements*.txt du dépôt')
+        elif R: L.append('puis les paquets du dépôt, s’il en liste')
+    if 'depot' in R and m in TELECHARGE: L.append(f'puis {sum(t for _, _, t, _, _ in TELECHARGE[m]) / 1e9:.1f} Go de poids depuis huggingface.co' + ''.join(f' ; {n}' for *_, n in TELECHARGE[m] if n))
     if not L: raise ValueError('rien à installer ni à réinstaller : installation faite à la main, ou dépôt sans requirements*.txt')
     return L
+
+
+def ecrit(c):
+    if c[0] != 'web': return subprocess.list2cmdline(c)
+    _, url, p, taille, archive, note = c
+    return f'télécharger {url} ({taille / 1e6:.0f} Mo) vers {p.as_posix()}' + (' puis extraire' if archive else '') + (f' ; {note}' if note else '')
+
+
+def telecharge(c, d, ouvre=urllib.request.urlopen):
+    """écrit à côté puis renomme ; la taille doit être celle relevée"""
+    _, url, p, taille, archive, _note = c; p.parent.mkdir(parents=True, exist_ok=True); part = p.with_name(p.name + '.part')
+    with ouvre(url) as r, part.open('wb') as f:
+        fait = 0
+        while bloc := r.read(1 << 22):
+            f.write(bloc); fait += len(bloc)
+            if fait % (1 << 27) < (1 << 22): print(f'  {p.name} : {fait / 1e6:.0f} / {taille / 1e6:.0f} Mo', flush=True)
+    if part.stat().st_size != taille: sys.exit(f'{p.name} : {part.stat().st_size} octets reçus, {taille} attendus (fichier changé ou coupure)')
+    os.replace(part, p)
+    if archive:
+        dest = p.parent if p.parent.name == 'demos' else d
+        with tarfile.open(p) as t:
+            try: t.extractall(dest, filter='data')            # refuse les chemins hors du dossier
+            except TypeError: sys.exit('Python trop ancien pour extraire sans risque (3.10.12 au moins)')
+        p.unlink()
+        if (d / '.git').is_dir(): (d / '.git' / f'{MARQUE}-{p.name}').write_text('', encoding='utf-8')
 
 
 def tout(m, simuler=False, lance=subprocess.run):
@@ -158,14 +238,17 @@ def tout(m, simuler=False, lance=subprocess.run):
     for k in ('depot', 'env'):
         if any(x['cle'] == k for x in manquants(dependances(m))): installe(m, k, lance=lance)
     if any(x['cle'].startswith('paquet:') and x['action'] for x in dependances(m)): installe(m, 'paquets', lance=lance)
+    for x in manquants(dependances(m)):
+        if x['cle'].startswith('web:'): installe(m, x['cle'], lance=lance)
 
 
 def installe(m, cle, simuler=False, lance=subprocess.run):
     if cle == 'tout': return tout(m, simuler, lance)
     C = etapes(m, cle); _, _, _, d, py = dossiers(m); neuf = cle == 'depot' and C[0][1] == 'clone'
     for argv in C:
-        print('> ' + subprocess.list2cmdline(argv), flush=True)
+        print('> ' + ecrit(argv), flush=True)
         if simuler: continue
+        if argv[0] == 'web': telecharge(argv, d); continue
         r = lance(argv, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
         if r.returncode: sys.exit(f'échec (code {r.returncode})')
         if neuf and argv[1] == 'clone': (d / '.git' / MARQUE).write_text('', encoding='utf-8')

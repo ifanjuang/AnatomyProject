@@ -359,23 +359,23 @@ def test_dependances(tmp_path, monkeypatch):
     d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
     assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'multivues'}
     assert len({c for _, c, _ in installe.DEPOTS.values()}) == len(installe.DEPOTS) and all(len(c) == 40 for _, c, _ in installe.DEPOTS.values())
-    D = installe.dependances('facelift'); assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
-    assert installe.etapes('facelift', 'depot')[0][1] == 'clone'
+    D = installe.dependances('uika'); assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
+    assert installe.etapes('uika', 'depot')[0][1] == 'clone'
     d.mkdir(); (d / 'requirements.txt').write_text('numpy==0.0.1\n# c\n-e .\ngit+https://exemple/x\nabsent-paquet>=1  # c\n', encoding='utf-8')
     # installation faite a la main : rien n'est propose
     py.parent.mkdir(parents=True); py.write_text('', encoding='utf-8'); monkeypatch.setattr(installe, 'installees', lambda p, n: {'numpy': '2.0'})
-    D = installe.dependances('facelift'); assert not any(x['action'] for x in D) and sum(x['cle'] == 'main' for x in D) == 2
-    with pytest.raises(ValueError): installe.etapes('facelift', 'paquets')
+    D = installe.dependances('uika'); assert not any(x['action'] for x in D) and sum(x['cle'] == 'main' for x in D) == 2
+    with pytest.raises(ValueError): installe.etapes('uika', 'paquets')
     (d / 'venv' / installe.MARQUE).write_text('', encoding='utf-8')
-    A = {x['cle']: x['action'] for x in installe.dependances('facelift')}
+    A = {x['cle']: x['action'] for x in installe.dependances('uika')}
     assert A['paquet:numpy'] == 'Mettre à jour' and A['paquet:absent-paquet'] == 'Installer' and A['depot'] is None
-    assert installe.etapes('facelift', 'paquets')[0][-2:] == ['numpy==0.0.1', 'absent-paquet>=1']
-    with pytest.raises(ValueError): installe.etapes('facelift', 'paquet:requests')
+    assert installe.etapes('uika', 'paquets')[0][-2:] == ['numpy==0.0.1', 'absent-paquet>=1']
+    with pytest.raises(ValueError): installe.etapes('uika', 'paquet:requests')
     # plus rien ne manque : on propose de reinstaller
     monkeypatch.setattr(installe, 'installees', lambda p, n: {'numpy': '0.0.1', 'absent-paquet': '2'})
-    assert {x['cle']: x['action'] for x in installe.dependances('facelift')}['paquet:numpy'] == 'Réinstaller'
-    assert '--force-reinstall' in installe.etapes('facelift', 'paquets')[0] and '--clear' not in installe.commandes_prevues('facelift', 'paquets')[0]
-    assert '--clear' in installe.etapes('facelift', 'env')[0]
+    assert {x['cle']: x['action'] for x in installe.dependances('uika')}['paquet:numpy'] == 'Réinstaller'
+    assert '--force-reinstall' in installe.etapes('uika', 'paquets')[0] and '--clear' not in installe.commandes_prevues('uika', 'paquets')[0]
+    assert '--clear' in installe.etapes('uika', 'env')[0]
 
 
 def test_installation_depot(tmp_path, monkeypatch):
@@ -386,3 +386,28 @@ def test_installation_depot(tmp_path, monkeypatch):
         return types.SimpleNamespace(returncode=0)
     installe.installe('facelift', 'depot', lance=faux)
     assert (d / '.git' / installe.MARQUE).is_file()
+
+
+def test_recettes(tmp_path, monkeypatch):
+    import installe
+    d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
+    assert all(installe.PAQUET.fullmatch(l) for R in installe.RECETTES.values() for l in [*R.get('torch', ([],))[0], *R.get('paquets', [])])
+    (d / '.git').mkdir(parents=True); (d / '.git' / installe.MARQUE).write_text(''); (d / 'venv').mkdir(); (d / 'venv' / installe.MARQUE).write_text('')
+    C = installe.etapes('facelift', 'paquets')
+    assert C[0][4:] == ['--index-url', installe.TORCH + 'cu124', 'torch==2.4.0', 'torchvision==0.19.0']
+    assert [c[4:] for c in C if '--no-deps' in c] == [['--no-deps', 'facenet-pytorch']]
+    D = {x['cle']: x['action'] for x in installe.dependances('gagavatar')}
+    assert D['web:GAGAvatar.pt'] == 'Installer' and D['web:demos.tar'] == 'Installer'
+    assert 'flame' in installe.commandes_prevues('gagavatar', 'web:FLAME_with_eye.pt')[0]
+
+
+def test_telechargement(tmp_path):
+    import installe, io, tarfile as T
+    brut = io.BytesIO()
+    with T.open(fileobj=brut, mode='w') as t:
+        i = T.TarInfo('a.txt'); i.size = 2; t.addfile(i, io.BytesIO(b'ok'))
+    b = brut.getvalue(); (tmp_path / '.git').mkdir()
+    with pytest.raises(SystemExit): installe.telecharge(('web', 'u', tmp_path / 'x.pt', 9, False, ''), tmp_path, ouvre=lambda u: io.BytesIO(b'court'))
+    assert not (tmp_path / 'x.pt').exists()
+    installe.telecharge(('web', 'u', tmp_path / 'tmp/x.tar', len(b), True, ''), tmp_path, ouvre=lambda u: io.BytesIO(b))
+    assert (tmp_path / 'a.txt').read_text() == 'ok' and (tmp_path / '.git' / f'{installe.MARQUE}-x.tar').is_file()
