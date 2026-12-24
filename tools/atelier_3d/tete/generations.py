@@ -45,6 +45,42 @@ def purge(D, *, proteger=()):
     return [d.name for d in effaces]
 
 
+def graphe(D):
+    """Graphe du sujet : références (moteur, génération), parents avant enfants."""
+    D = Path(D)
+    noeuds = {}
+    for p in sorted(D.glob('*/*/generation.json')):
+        if p.is_symlink() or p.parent.is_symlink() or p.parent.parent.is_symlink():
+            raise ValueError('lien symbolique dans le graphe')
+        j = json.loads(p.read_text(encoding='utf-8'))
+        cle = (p.parent.parent.name, p.parent.name)
+        if j.get('moteur') != cle[0] or j.get('id') != cle[1] or not re.fullmatch('[0-9a-f]{32}', cle[1]):
+            raise ValueError('identite de generation incoherente')
+        parents = []
+        for ref in j.get('parents', []):
+            if not isinstance(ref, dict):
+                raise ValueError('reference parente invalide')
+            m, i = ref.get('moteur'), ref.get('generation')
+            if not isinstance(m, str) or not isinstance(i, str) or not re.fullmatch('[0-9a-f]{32}', i):
+                raise ValueError('reference parente invalide')
+            parents.append((m, i))
+        if len(set(parents)) != len(parents):
+            raise ValueError('reference parente dupliquee')
+        noeuds[cle] = parents
+    ordre, visites, actifs = [], set(), set()
+    def visite(cle):
+        if cle in actifs: raise ValueError('cycle de generations')
+        if cle in visites: return
+        if cle not in noeuds: raise ValueError('generation parente absente')
+        actifs.add(cle)
+        for parent in noeuds[cle]: visite(parent)
+        actifs.remove(cle)
+        visites.add(cle)
+        ordre.append(cle)
+    for cle in noeuds: visite(cle)
+    return {'parents': noeuds, 'ordre': ordre}
+
+
 def empreinte(p):
     p = Path(p)
     h = hashlib.sha256()
