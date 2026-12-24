@@ -18,7 +18,7 @@ def options(m, o, preset=None):
 
 
 def etat(R):
-    j = R / 'splats/choix.json'; g = json.loads(j.read_text(encoding='utf-8')) if j.exists() else {}
+    j = R / 'splats/choix.json'; g = {**(json.loads(j.read_text(encoding='utf-8')) if j.exists() else {}), **moteurs.gardes(R)}
     return [moteurs.fiche(m, moteurs.relu(m, g.get(m))) | {'couche': c, 'fait': (R / 'splats' / f'{f[0]}.ply').exists()} for m, (n, f, c, t) in METHODES.items()]
 
 

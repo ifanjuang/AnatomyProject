@@ -103,6 +103,7 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 | CAP4D | [felixtaubner/cap4d](https://github.com/felixtaubner/cap4d) | CC BY-NC 4.0 | `TETE_CAP4D`, `TETE_CAP4D_PYTHON`, `TETE_PIXEL3DMM`, `TETE_BASH` |
 | Face Anything | [kocasariumut/FaceAnything](https://github.com/kocasariumut/FaceAnything) | CC BY-NC 4.0 | `TETE_FACEANYTHING`, `TETE_FACEANYTHING_PYTHON` |
 | UVFaceFusion | [grignarder/UVFaceFusion](https://github.com/grignarder/UVFaceFusion) | GPL v3 ; VGGT et Pixel3DMM sous leurs propres licences | `TETE_UVFACEFUSION`, `TETE_UVFACEFUSION_PYTHON` |
+| RealDenseFace | [LinzhouLi/RealDenseFace](https://github.com/LinzhouLi/RealDenseFace) | MIT ; FLAME à part | installation actuelle `Face3D/RealDenseFace` et `venv-rdf` ; `TETE_REALDENSE`, `_PYTHON` |
 | VGGTFace | [grignarder/vggtface](https://github.com/grignarder/vggtface) | MIT ; VGGT et Pixel3DMM à part | `TETE_VGGTFACE`, `_PYTHON` |
 | LAM | [aigc3d/LAM](https://github.com/aigc3d/LAM) | Apache 2.0 | `TETE_LAM`, `_PYTHON` |
 | InstantGaussianAvatar | [RaymondJiangkw/InstantGaussianAvatar](https://github.com/RaymondJiangkw/InstantGaussianAvatar) | non trouvée | `TETE_IGA`, `_PYTHON` |
@@ -321,7 +322,92 @@ Presets : **Défaut**, **Sans SMPL-X** (`modele`=LHMPP-700M-SMPLX-FREE).
 
 Presets : **Défaut**, **Aperçu** (`etapes`=20, `iters`=300), **Poussé** (`iters`=1200, `clr_iters`=400).
 
-## 4. Autres moteurs du dépôt
+### RealDenseFace
+
+- **Entrées** : Une photo
+- **Sorties** : paramètres FLAME (.npz) et planche de contrôle (.jpg)
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Modèle (`modele`) | vitb | vitb / vits ; ViT-B : une image ; ViT-S : plus rapide |
+| Champ vertical (degrés, 0 : cherché) (`fov`) | 0.0 | 0.0 à 120.0 |
+| Coefficients d’expression (`expressions`) | 100 | 100 / 50 |
+| Opacité du maillage sur la planche (`alpha`) | 0.5 | 0.0 à 1.0 |
+| Compiler le modèle (plus rapide après le premier passage) (`compile`) | non | oui / non ; peut demander les outils Visual C++ |
+
+Presets : **Défaut**, **Rapide** (`modele`=vits).
+
+### Orbite H3 ControlNet
+
+- **Entrées** : Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré
+- **Sorties** : images, vidéo, scène COLMAP avec provenance
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Angle (± degrés, ou 360) (`angle`) | 30 | 15 / 30 / 45 / 60 / 75 / 90 / 360 |
+| Dossier de ComfyUI (`comfy_dir`) | vide | chemin ; obligatoire |
+| Adresse de ComfyUI (`comfy`) | http://127.0.0.1:8188 | texte |
+| Maillage (.glb ou .npz) (`maillage`) | vide | chemin ; vide : export GLB de la tête |
+| Caméra du maillage (.json) (`camera`) | vide | chemin ; vide : celle de l’export |
+| Largeur (`largeur`) | 576 | 64 à 2048 |
+| Images 17n+5 (0 : auto) (`images`) | 0 | 0 à 600 |
+| Graine (`graine`) | 1 | 0 à 2147483647 |
+| Force du ControlNet (`force`) | 1.0 | 0.0 à 2.0 |
+| Part des étapes guidées (`fin`) | 1.0 | 0.0 à 1.0 |
+| Description (cheveux, vêtements) (`prompt`) | vide | texte |
+| RefMod (`refmod`) | vide | texte |
+| Turbo (4 étapes) (`turbo`) | non | oui / non |
+| Agrandissement latent H3 (`latent`) | non | oui / non |
+| Kandinsky 2x (`kandinsky`) | non | oui / non |
+| CrossView (`crossview`) | non | oui / non |
+| Seconde photo (`photo_finale`) | vide | chemin ; facultative |
+| Azimut de la seconde photo (0 : fin) (`angle_finale`) | 0 | 0 à 360 |
+
+Presets : **Défaut**, **Aperçu turbo** (`turbo`=oui), **Haute définition** (`latent`=oui, `kandinsky`=oui), **Tour complet** (`angle`=360).
+
+### ArtiFixer
+
+- **Entrées** : Scène COLMAP
+- **Sorties** : vues corrigées
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Scène COLMAP (`scene`) | vide | chemin ; vide : dernière orbite de cette personne |
+| Dossier des modèles et résultats (`donnees`) | vide | chemin ; vide : <racine>/ArtiFixer-data |
+| Modèle (`modele`) | 1.3b | 1.3b / 14b |
+| Une ancre toutes les n vues (0 : toutes) (`ancres`) | 6 | 0 à 100 |
+
+Presets : **Défaut**, **14B** (`modele`=14b), **Toutes les vues en ancres** (`ancres`=0).
+
+### Multi-vues Nerfstudio
+
+- **Entrées** : Vidéo, dossier de photos ou panoramas 360
+- **Sorties** : scène COLMAP, PLY
+- **Durée** : non mesurée
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Vidéo ou dossier (`source`) | vide | chemin ; obligatoire |
+| Entrée équirectangulaire (360) (`equirect`) | non | oui / non |
+| Images tirées d’une vidéo (`images`) | 300 | 20 à 2000 |
+| Itérations (`iterations`) | 30000 | 1000 à 100000 |
+
+Presets : **Défaut**, **Aperçu** (`images`=120, `iterations`=7000).
+
+## 4. Réglages dans l’atelier
+
+Chaque moteur est rangé à son étape : *Visage* (RealDenseFace, Face Anything, UVFaceFusion, VGGTFace), *Cheveux* (SAFE-Hair), *Corps* (LHM++, PSHuman), *Splats* (les autres, plus l’orbite, ArtiFixer et le multi-vues). Sous chaque moteur :
+
+- **Installation** : dossier et python, enregistrés dans `<ATELIER_RACINE>/moteurs_local.json` (hors du dépôt) ; vide revient à `chemins.py` ;
+- les réglages sont **gardés par personne** dès qu’on les change (`<tête>/splats/moteurs.json`) ;
+- **Mon preset** enregistre le réglage courant sous un nom, pour toutes les personnes.
+
+## 5. Autres moteurs du dépôt
 
 | Moteur | Entrées | Sorties | Variantes | Réglages (défaut) |
 |---|---|---|---|---|

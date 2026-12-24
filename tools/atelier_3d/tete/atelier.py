@@ -184,6 +184,14 @@ class A(S.H):
             if s == ['api', 'generer']: return self.envoie(200, generer(lit()))
             if s == ['api', 'arreter']: return self.envoie(200, arreter())
             if s == ['api', 'moteur_arreter']: return self.envoie(200, moteur_arreter())
+            if s == ['api', 'moteur_install']:
+                j = lit(); moteurs.regle_installation(j.get('methode'), j.get('dossier'), j.get('python')); return self.envoie(200, {'ok': True})
+            if s == ['api', 'moteur_preset']:
+                j = lit(); moteurs.garde_preset(j.get('methode'), j.get('nom'), j.get('valeurs')); return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'moteur_config'] and len(s) == 3:
+                R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
+                if not (R / 'reglages.json').exists() or m not in moteurs.MOTEURS: raise ValueError('inconnu')
+                moteurs.garde(R, m, j.get('valeurs')); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'moteur'] and len(s) == 3: return self.envoie(200, moteur_externe(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'coiffure'] and len(s) == 3:      # reglages : gardes, et cheveux.abc refait
                 R = S.SORTIE / nom_ok(s[2]); r = coiffure.valide(lit())

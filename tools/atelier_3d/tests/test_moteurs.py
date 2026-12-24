@@ -65,6 +65,7 @@ def test_commandes_des_nouveaux_moteurs():
     assert C('lhmpp')[0][1][-2:] == ['--work_dir', 's/travail']
     p = C('pshuman', preset='Aperçu'); assert [n for n, *_ in p] == ['detourage', 'tri', 'maillage'] and 'recon_opt.iters=300' in p[2][1]
     assert C('vggtface')[1][1][1] == 'vggtface_infer.py'
+    r = C('realdense', preset='Rapide')[0][1]; assert 'configs/model/vits.yaml' in r and '--no_compile' in r and '--fov_y_deg' not in r
     assert set(moteurs.RECOLTE) <= set(moteurs.MOTEURS)
 
 
@@ -88,6 +89,37 @@ def test_photos_du_corps(tmp_path, monkeypatch):
         moteurs.photos_de(R, 'corps')
 
 
+def test_vues_integrees(tmp_path):
+    R = tmp_path / 'nom'; (R / 'export').mkdir(parents=True)
+    C = lambda m, o: moteurs.commandes(m, moteurs.valeurs(m, o), 'e', 's', R)[0][1]
+    with pytest.raises(ValueError, match='GLB'):
+        C('orbite', {'comfy_dir': 'c'})
+    (R / 'export/nom.glb').write_bytes(b'x')
+    o = C('orbite', {'comfy_dir': 'c', 'angle': '360', 'turbo': True})
+    assert o[o.index('--camera') + 1].endswith('export/nom_camera.json') and '--turbo' in o and '--images' not in o
+    with pytest.raises(ValueError, match='orbite'):
+        C('artifixer', {})
+    assert C('multivues', {'source': 'v.mp4', 'equirect': True})[-1] == '--360'
+
+
+def test_installation_presets_et_reglages_gardes(tmp_path, monkeypatch):
+    monkeypatch.setattr(moteurs, 'CONFIG', tmp_path / 'moteurs_local.json')
+    moteurs.regle_installation('lam', str(tmp_path), 'C:\\venv\\Scripts\\python.exe')
+    assert moteurs.installation('lam')[0] == tmp_path
+    with pytest.raises(ValueError, match='python'):
+        moteurs.regle_installation('lam', '', 'C:/Windows/System32/cmd.exe')
+    moteurs.regle_installation('lam', '', '')
+    assert moteurs.config()['installations'] == {}
+    moteurs.garde_preset('sharp', 'Le mien', {'marge': .4})
+    assert moteurs.valeurs('sharp', preset='Le mien')['marge'] == .4 and any(p['perso'] for p in moteurs.fiche('sharp', {})['presets'])
+    with pytest.raises(ValueError, match='fourni'):
+        moteurs.garde_preset('sharp', 'Brut', {})
+    moteurs.garde_preset('sharp', 'Le mien', None)
+    assert 'Le mien' not in moteurs.presets('sharp')
+    moteurs.garde(tmp_path, 'sharp', {'marge': .3})
+    assert moteurs.gardes(tmp_path)['sharp']['marge'] == .3 and splats_choix.etat(tmp_path)[2]['valeurs']['marge'] == .3
+
+
 def test_lancement_simule(tmp_path, monkeypatch, capsys):
     Image = pytest.importorskip('PIL.Image')
     R = tmp_path / 'essai'; (R / 'travail' / '9F-bake-uv-essai-multi-20261216').mkdir(parents=True)
@@ -104,7 +136,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 

@@ -30,7 +30,11 @@ _D = {
     'UVFACEFUSION': (RAC + '/UVFaceFusion'), 'UVFACEFUSION_PYTHON': (RAC + '/UVFaceFusion/venv/Scripts/python.exe'),
     **{k + s: RAC + '/' + d + fin for k, d in (('VGGTFACE', 'vggtface'), ('LAM', 'LAM'), ('IGA', 'InstantGaussianAvatar'), ('GAGAVATAR', 'GAGAvatar'), ('SAFEHAIR', 'SAFE-Hair/SAFE-Hair'),
                                                 ('LHMPP', 'LHM-plusplus'), ('PSHUMAN', 'PSHuman')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
+    # generation et multi-vues : les scripts sont dans ce depot et tournent avec le python du worker
+    'REALDENSE': (RAC + '/Face3D/RealDenseFace'), 'REALDENSE_PYTHON': (RAC + '/Face3D/venv-rdf/Scripts/python.exe'),
+    'ORBITE': SHARP2, 'MULTIVUES': (Path(CODE).parent / 'splats_multivues').as_posix(), 'ARTIFIXER': (RAC + '/ArtiFixer'),
 }
+_D.update({k + '_PYTHON': os.environ.get('TETE_WORKER_PYTHON', _D['WORKER_PYTHON']) for k in ('ORBITE', 'MULTIVUES', 'ARTIFIXER')})
 CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
 WORKER = CH['WORKER_PYTHON']
 SORTIE = os.environ.get('TETE_SORTIE', RAC + '/TESTS/Outputs/tetes')
