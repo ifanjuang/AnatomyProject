@@ -43,11 +43,11 @@ Le premier repère de référence est l'origine ; l'axe vertical va de lui au mi
 ## 3. Tournage
 
 - Téléphone ou caméra **sur pied**, fixe, à hauteur de la zone, à 2 ou 3 m, zoom léger.
-- 1080p, **60 images/s minimum**, 120 si possible. **Pas de mode ralenti** : la cadence du fichier doit être la cadence réelle. Noter la cadence réglée.
+- 1080p, **60 images/s minimum** pour la poitrine (recherche jusqu'à 15 Hz), **120 minimum et de préférence 240** pour ventre et membres (jusqu'à 30 Hz). Le mode ralenti est utilisable si l'on saisit ensuite la cadence de prise de vue dans « Images/s réelles ». Noter la cadence réglée.
 - Lumière forte et diffuse, fond texturé et immobile.
 - Une règle ou un mètre visible, **dans le plan du corps**.
 - Le sujet reste de face (ou de dos), **sans tourner**.
-- Clips de **15 s maximum** (au-delà, mémoire insuffisante).
+- Clips de **2 000 images maximum** (environ 4 Go de mémoire) : 30 s à 60 images/s, 16 s à 120, 8 s à 240.
 
 | Prise | Mouvement | Répétitions |
 |---|---|---|
@@ -55,6 +55,20 @@ Le premier repère de référence est l'origine ; l'axe vertical va de lui au mi
 | B | Sauts à 100 puis 120 puis 140/min (métronome), 10 s chacun | 2 prises |
 
 Faire A et B de face, puis de dos. Nommer `face_A1`, `face_A2`, `dos_B1`, etc.
+
+### Prise C : ventre, fesses et membres, muscle relâché puis contracté
+
+Cadrer **serré sur la zone** (1 m environ, 120 à 240 images/s) : les déplacements attendus sont de quelques millimètres. Mouvement : les chutes sur les talons de la prise A, 6 par clip à 120 images/s, 3 à 240. Deux prises **relâché**, deux prises **contracté** (effort tenu, constant).
+
+| Zone | Vue | Références (os, sous la peau) | Points étudiés |
+|---|---|---|---|
+| Ventre | face | `sternum`, `cote_d`, `cote_g` | `ventre`, `nombril` |
+| Fesses, hanches | dos | `sacrum`, `fossette_d`, `fossette_g` | `fesse_d`, `hanche_d` |
+| Cuisse | face | `rotule`, `crete_iliaque` | `cuisse` (milieu) |
+| Mollet | profil | `malleole`, `genou_externe` | `mollet` |
+| Bras pendant | profil | `acromion`, `coude` | `triceps` |
+
+Pour la cuisse, le mollet et le bras, laisser « Repère sur les 3 références » décoché. La pose n'est pas nécessaire sur un cadrage serré. Nommer `cuisse_relache1`, `cuisse_contracte1`, etc.
 
 ## 4. Dans le générateur
 
@@ -66,7 +80,7 @@ Faire A et B de face, puis de dos. Nommer `face_A1`, `face_A2`, `dos_B1`, etc.
 6. « Définir l'échelle » sur la règle, origine `mesuree`.
 7. « Segments stables », ou début et fin de segment à la main.
 8. « Suivre ». **Contrôler à la lecture** que chaque croix reste sur sa marque ; recliquer là où elle glisse ; relancer.
-9. Cocher `ballottement`, `rebond`, `cycle`, `amplitudes`, `geometrie`, puis « Analyser ».
+9. Vérifier dans le résultat `frequence_max_recherchee_Hz` (15 à 60 images/s, 30 à partir de 120). Cocher `ballottement`, `rebond`, `cycle`, `amplitudes`, `geometrie`, puis « Analyser ».
 10. « Enregistrer le projet » et « Exporter JSON + CSV ».
 
 Option : « Lancer Sports2D » demande `pip install sports2d` dans un environnement à part ; TAPIR est décrit dans le [README](README.md). Ni l'un ni l'autre n'est nécessaire à ce test.
@@ -81,14 +95,14 @@ Entre deux prises identiques, pour un même point :
 | Amortissement | 0,1 |
 | Creux à crête vertical | 15 % |
 
-Et `exploitable: true`, `part_expliquee` supérieure à 0,5. Un échec est un résultat utile : noter quelle prise, quel point, et ce qu'on voyait à l'écran.
+Et `exploitable: true`, `part_expliquee` supérieure à 0,5. Comparer aussi la valeur principale à `avec_lissage_0_1s` : un écart de plus de 0,25 Hz signale une fréquence incertaine. Un échec est un résultat utile : noter quelle prise, quel point, et ce qu'on voyait à l'écran.
 
 Pour comparaison seulement : Chen et al. 2025 (6 femmes, 80C, sans soutien, 140 sauts/min) donnent environ 64 mm en vertical et 14 mm en latéral pour le mamelon.
 
 ## 6. Ce qu'il faut renvoyer
 
 - `selftest_report.json`.
-- Le tableau des écarts entre prises, avec les valeurs `ballottement` et `amplitudes`.
+- Le tableau des écarts entre prises, avec les valeurs `ballottement` (dont `avec_lissage_0_1s`) et `amplitudes`.
 - Les messages d'erreur et les étapes de l'interface qui ont gêné.
 
 **Pas de vidéo, d'image du corps ni d'export complet** dans GitHub.

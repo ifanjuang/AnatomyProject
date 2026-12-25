@@ -40,13 +40,15 @@ Chaque repère est suivi dans le repère du segment le plus proche (tronc, cuiss
 
 | Moteur | Effet mesuré | Condition |
 |---|---|---|
-| `ballottement` | Fréquence propre et amortissement | Référence, échelle, mouvement assez vif |
+| `ballottement` | Fréquence propre (1 Hz à images/s ÷ 4, entre 10 et 30 Hz) et amortissement | Référence, échelle, mouvement assez vif |
 | `rebond` | Amplitude et fréquence dominante, sans modèle | Référence, échelle |
 | `cycle` | Mouvement moyen d'un saut ou d'un pas | Au moins quatre cycles |
 | `amplitudes` | Creux à crête par cycle (vertical et latéral), accélération maximale, avec et sans filtre 6 Hz | Référence, échelle, cycles |
 | `geometrie` | Distances aux articulations et entre repères, allongement | Échelle ; pose pour les articulations |
 | `surface` | Surface apparente d'une zone | Zones ; ce n'est **pas un volume** |
 | `pose` | Inclinaison, orientation, segments stables | Pose |
+
+L'accélération imposée est lissée sur 33 ms. La version précédente lissait sur 0,1 s : sur signal synthétique à réceptions brèves, elle trouvait 4,75 Hz au lieu de 5,25. Le résultat de l'ancien lissage reste affiché sous `avec_lissage_0_1s` ; un écart entre les deux mesure l'incertitude. Au-dessus de 10 Hz, les essais synthétiques sous-estiment la fréquence d'environ 1 Hz et deviennent peu fiables avec un bruit de suivi d'1 mm.
 
 ## TAPIR (suivi alternatif)
 

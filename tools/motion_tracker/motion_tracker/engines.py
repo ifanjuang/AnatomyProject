@@ -23,7 +23,8 @@ def _parts(values, ranges, fps, minimum=1.0):
     return out
 
 
-def _dominant(values, parts, fps, low=.5, high=10.0):
+def _dominant(values, parts, fps, low=.5):
+    high = analysis.max_frequency(fps)
     spectrum = 0
     for a, b in parts:
         x = values[a:b] - values[a:b].mean()

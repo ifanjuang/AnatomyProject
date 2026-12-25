@@ -49,6 +49,26 @@ class MotionTrackerTests(unittest.TestCase):
         self.assertLessEqual(abs(report["frequence_Hz"] - 4.5), .25)
         self.assertLessEqual(abs(report["amortissement"] - .2), .1)
 
+    def test_short_impacts_and_high_frequencies_are_recovered(self):
+        rng = np.random.default_rng(0)
+        fine = np.arange(6 * 2400) / 2400
+        push = np.where(fine % (1 / 2.2) < .08, 3 * 9.81 * np.sin(np.pi * (fine % (1 / 2.2)) / .08), 0.0)
+        speed = np.cumsum(push - push.mean()) / 2400
+        height = np.cumsum(speed - speed.mean()) / 2400
+        acceleration = np.gradient(np.gradient(height)) * 2400 ** 2
+        for fps, frequency, damping, tolerance in ((60, 5.25, .25, .25), (120, 15.0, .3, 1.5)):
+            response = analysis.oscillator(acceleration, 2400, frequency, damping, substeps=2)
+            index = (np.arange(6 * fps) * 2400 / fps).astype(int)
+            noisy = lambda signal: signal[index] * 1000 + rng.normal(0, .2, len(index))
+            report = analysis.fit(noisy(height - height.mean()), noisy(response), fps, [(0, len(index))])
+            self.assertLessEqual(abs(report["frequence_Hz"] - frequency), tolerance, report)
+            self.assertTrue(report["exploitable"], report)
+
+    def test_search_range_follows_frame_rate(self):
+        self.assertEqual(analysis.frequencies(30)[-1], 10.0)
+        self.assertEqual(analysis.frequencies(60)[-1], 15.0)
+        self.assertEqual(analysis.frequencies(240)[-1], 30.0)
+
     def test_lost_point_is_not_guessed(self):
         frames, _ = synthetic(60)
         frames[30:] = [np.full_like(frames[0], 128)] * 30
