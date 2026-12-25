@@ -115,3 +115,14 @@ def test_reperes_des_levres_sur_une_bouche_synthetique():
     assert len(L) == 11 and np.allclose(L[:5, 1], -.035, atol=.001)                 # ligne de contact
     assert np.allclose(L[5:8, 1], -.027, atol=.001) and np.allclose(L[8:, 1], -.043, atol=.001)
     assert .018 < L[4, 0] <= .026 and np.isclose(L[0, 0], -L[4, 0], atol=.003)      # commissures
+
+
+def test_reperes_des_paupieres_sur_une_ouverture_synthetique():
+    x = np.linspace(-.04, .04, 161); y = np.linspace(-.025, .025, 101); X, Y = np.meshgrid(x, y)
+    ouverture = (X / .015) ** 2 + (Y / .006) ** 2 < 1                                # la peau recule derriere le globe
+    Z = np.where(ouverture, -.02, .025)
+    V = np.c_[X.ravel(), Y.ravel(), Z.ravel()]; i = np.arange(len(V)).reshape(X.shape)
+    a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    L = m.paupieres(V, np.r_[np.c_[a, b, c], np.c_[a, c, d]], np.array([0, 0, 0]), .02)
+    assert len(L) == 8 and np.allclose(L[:2, 0], [-.015, .015], atol=.0012) and np.allclose(L[:2, 1], 0, atol=.001)
+    assert np.allclose(L[[3, 6], 1], [.006, -.006], atol=.001) and (np.diff(L[2:5, 0]) > 0).all()
