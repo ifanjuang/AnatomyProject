@@ -260,7 +260,8 @@ def lire_tete(R, poids=None):
     from flame_outils import idx
     from studio_serveur import repere
     raw = next(R.glob('travail/9F-bake-uv-*')); pr = json.loads((raw / 'forme.json').read_text(encoding='utf-8'))['principale']
-    X = np.load(raw / pr / 'cam_tete.npz')['Xc'].astype(np.float64); o0, R0 = repere(X); D = np.load(chemins.CH['FLAME_ASSETS'])
+    c = raw / pr / 'cam_tete_repos.npz'; c = c if c.exists() else raw / pr / 'cam_tete.npz'      # au repos, comme le studio : cils, paupieres et larmes sont poses sur cette forme
+    X = np.load(c)['Xc'].astype(np.float64); o0, R0 = repere(X); D = np.load(chemins.CH['FLAME_ASSETS'])
     DZ = zones.decalage(R, poids); V = (X - o0) @ R0 + (0 if DZ is None else DZ)
     albedo = next((p for p in (R / 'corps' / 'tete_albedo.png', R / 'textures' / 'albedo.png') if p.exists()), None)
     if albedo is None: raise ValueError('pas de texture pour cette tête : la générer d’abord')

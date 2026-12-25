@@ -20,6 +20,7 @@ W = _ch.WORKER
 SORTIE = Path(json.load(open(T / 'config.json', encoding='utf-8'))['sortie'] or _ch.SORTIE)
 ENV = {**os.environ, 'TEMP': (RAC + r'\tmp'), 'TMP': (RAC + r'\tmp')}
 VERROU = threading.Lock(); VERSION_S = int(Path(__file__).stat().st_mtime)      # l'interface verifie qu'elle parle au serveur a jour
+EAU = threading.Lock()
 nettoie = lambda n: ''.join(c for c in n if c.isalnum() or c in '-_')
 TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm',
          '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.splat': 'application/octet-stream', '.ply': 'application/octet-stream',
@@ -141,7 +142,7 @@ def tete(nom):
             mv_ = pr                                                     # la photo principale de forme : celle que le controle et la camera par defaut comparent
             subprocess.run([W, '-I', str(T / 'texture_photo.py'), str(raw), str(al_), str(ph_), mv_], capture_output=True, env=ENV)
         if ph_.exists(): maps['photo'] = f'/tetes/{nom}/studio/{ph_.name}'
-        import textures_choix; maps['choix'] = textures_choix.possibles(R); maps['calques'] = textures_choix.lire_calques(R); maps['minis'] = {'albedo': (st / f'{nom}_albedo.png').as_posix(), 'photo': (st / f'{nom}_photo.png').as_posix(), **{c['cle']: (R / 'textures/choix' / f"{c['cle']}.png").as_posix() for c in maps['choix'] if c['url']}}      # autres textures de peau, au choix
+        import textures_choix; maps['choix'] = textures_choix.possibles(R); maps['calques'] = textures_choix.lire_calques(R); import matieres; maps['perso'] = {k: f'/tetes/{nom}/textures/perso/{p.name}?{p.stat().st_mtime_ns}' for k, p in matieres.presentes(R).items()}; maps['minis'] = {'albedo': (st / f'{nom}_albedo.png').as_posix(), 'photo': (st / f'{nom}_photo.png').as_posix(), **{c['cle']: (R / 'textures/choix' / f"{c['cle']}.png").as_posix() for c in maps['choix'] if c['url']}}      # autres textures de peau, au choix
         for k in ('specular', 'sss'):
             if (tx / f'{k}.png').exists():
                 d_ = st / f'{nom}_{k}.png'
@@ -184,6 +185,7 @@ def exporter(nom, j):
     import textures_choix, splats_choix; rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie', 'calques', *textures_choix.METHODES) else 'albedo'
     tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
     cp = j.get('corps_peau') or {}; rg['corps_peau'] = {'peau': 'unie' if cp.get('peau') == 'unie' else 'detail', **{k: [float(x) for x in cp[k]][:3] for k in ('pres', 'loin') if isinstance(cp.get(k), list)}}
+    import matieres; rg['matieres'] = matieres.valide(j.get('matieres'))
     pq = j.get('poils') or {}; rg['poils'] = {k: min(1., max(0., float(pq.get(k) or 0))) for k in ('visage', 'bras', 'jambes') if math.isfinite(float(pq.get(k) or 0))}
     if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
     f_ = splats_choix.METHODES[j['splats']][1] if j.get('splats') in splats_choix.METHODES else [splats_choix.moteurs.POSES[j['splats']][0]] if j.get('splats') in splats_choix.moteurs.POSES else None
@@ -231,8 +233,12 @@ class H(BaseHTTPRequestHandler):
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
             if u in ('/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png') and not (T / u[1:]).is_file(): return self.envoie(404, b'', 'image/png')      # cartes facultatives, hors depot
             if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
+            if u == '/eau.png':
+                with EAU:
+                    if not (T / 'eau.png').is_file(): import eau; eau.fabrique()
+                return self.envoie(200, (T / 'eau.png').read_bytes(), 'image/png')
             if u == '/pbr_webgpu.html': return self.envoie(200, (T / u[1:]).read_bytes(), TYPES['.html'])
-            if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/poils.js', '/eclairages.js', '/peau_geo.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
+            if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/matieres.js', '/poils.js', '/eclairages.js', '/peau_geo.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])

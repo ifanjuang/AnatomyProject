@@ -64,6 +64,7 @@ if RG.get('peau') == 'photo' and (R / 'studio' / f'{who}_photo.png').exists(): t
 if (TX / 'choix' / f"{RG.get('peau')}.png").exists(): tex['albedo'] = TX / 'choix' / f"{RG['peau']}.png"      # autre texture choisie dans l'atelier
 if 'maps' in RG:                                                        # maps decochees : ni dans les fichiers ni dans le materiau
     for k in [k for k in tex if k != 'albedo' and k not in RG['maps']]: del tex[k]; (O / f'{who}_{k}.png').unlink(missing_ok=True)
+import matieres; MAT = RG.get('matieres') or {}; matieres.cartes_peau(tex, MAT, R, R / 'travail')      # cartes de la peau : generee, par defaut ou fournie, melangees comme a l'ecran
 fmt = set(RG['formats']); ecrit = []
 (O / f'{who}_camera.json').write_text(json.dumps(dict(K=np.load(cam)['K'].tolist(), R0=R0.tolist(), o0=o0.tolist(), M=M.tolist(), Tt=Tt.tolist())))      # camera de la photo dans le repere de l'export : guide d'orbite (generation/sharp2/orbit_mesh.py)
 
@@ -75,6 +76,7 @@ if 'albedo' in tex:                                                    # zones n
         fl_ = ndi.gaussian_filter(al[iy, ix], (h_ / 128, w_ / 128, 0)); al = np.where(cv_[..., None], al, fl_)
     if RG.get('peau') == 'unie': al[:] = np.median(al[cv_], 0) if cv_.any() else (217, 184, 164)      # teint moyen, sans texture
     al = np.clip(al + .5, 0, 255).astype(np.uint8); TN = RG.get('teint') or {}      # rougeur et bronzage choisis dans l'atelier
+    al = matieres.dose_couleur(al, MAT.get('peau.couleur'))
     if any(TN.values()): import teint; al = teint.applique(al, **TN, tete=True)
     Image.fromarray(al).save(O / f'{who}_albedo.png'); tex['albedo'] = O / f'{who}_albedo.png'
 if fmt & {'obj', 'ply', 'usda'}:
@@ -102,7 +104,7 @@ def peau_corps(im, lis):
     """couleur du corps comme a l'ecran : peau unie ou detaillee, teint, puis raccord au cou"""
     import teint; Image.MAX_IMAGE_PIXELS = None
     if UNIE: im = np.array(Image.open(BASE).convert('RGB').resize(im.shape[1::-1], Image.LANCZOS))
-    im = teint.applique(im, **(RG.get('teint') or {}))
+    im = matieres.dose_couleur(im, MAT.get('peau.couleur'), True); im = teint.applique(im, **(RG.get('teint') or {}))
     return im if GC is None else corps_accord.applique(im, lis(0).astype(float), lis(3).reshape(-1, 3).astype(int), lis(2), np.load(COL)['V'].astype(float), GC)
 if 'glb' in fmt:
     bufs, views, acc = [], [], []
@@ -142,8 +144,9 @@ if 'glb' in fmt:
             c8 = R / 'corps' / 'corps_couleur_8k.png'
             if c8.exists(): Image.fromarray(peau_corps(np.array(Image.open(c8).convert('RGB')), lis)).save(O / f'{who}_corps_couleur.png')
             bo = io.BytesIO(); Image.open(dc).resize((4096, 4096), Image.BOX).save(bo, 'PNG'); vw[sv(m0['normalTexture'])] = bo.getvalue(); r8 = np.asarray(Image.open(R / 'corps' / 'corps_roughness.png').convert('L').resize((4096, 4096), Image.BOX)); mr8 = np.zeros((4096, 4096, 3), np.uint8); mr8[..., 1] = r8; bo = io.BytesIO(); Image.fromarray(mr8).save(bo, 'PNG'); vw[sv(m0['pbrMetallicRoughness']['metallicRoughnessTexture'])] = bo.getvalue()
-        if src.stem == 'corps' and (any(TN.values()) or GC is not None or UNIE):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
+        if src.stem == 'corps' and (any(TN.values()) or GC is not None or UNIE or 'peau.couleur' in MAT):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
             import teint; ic = g2['images'][g2['textures'][g2['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']; bo = io.BytesIO(); Image.fromarray(peau_corps(np.array(Image.open(io.BytesIO(vw[ic])).convert('RGB')), lis)).save(bo, 'PNG'); vw[ic] = bo.getvalue()
+        matieres.images_glb(src.stem, g2, vw, MAT, R)
         for im_ in g2['images']: images.append({'bufferView': add(np.frombuffer(vw[im_['bufferView']], np.uint8)), 'mimeType': 'image/png'}); textures.append({'source': len(images) - 1})
         m2 = g2['materials'][0]; p2 = m2['pbrMetallicRoughness']; p2['baseColorTexture']['index'] += t0; p2['metallicRoughnessTexture']['index'] += t0; m2['normalTexture']['index'] += t0
         if src.stem == 'corps' and dc.exists():                        # reflets : extension standard, intensite dans l'alpha

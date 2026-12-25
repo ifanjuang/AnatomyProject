@@ -71,3 +71,15 @@ def test_tete_incomplete_message_clair_sans_plantage(serveur, tmp_path):
     c = http.client.HTTPConnection('127.0.0.1', port, timeout=10); c.request('GET', '/api/tete/vieille'); r = c.getresponse()
     assert r.status == 400 and 'Photos' in json.loads(r.read())['erreur']
     if not (TETE / 'grain_peau.png').exists(): assert requete(port, '/grain_peau.png') == 404
+
+
+def test_eau_et_image_fournie(serveur, tmp_path):
+    """la carte d'eau est servie (fabriquee si besoin) ; une image de matiere est rangee avec la tete, une tete inconnue est refusee"""
+    import base64, io; from PIL import Image
+    nom, port = serveur
+    if nom != 'serveur_local.py': assert requete(port, '/eau.png') == 200
+    if nom != 'atelier.py': return
+    (tmp_path / 'essai' / 'textures').mkdir(parents=True); b = io.BytesIO(); Image.new('L', (8, 8), 90).save(b, 'PNG'); im = 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
+    def envoie(t): c = http.client.HTTPConnection('127.0.0.1', port, timeout=10); c.request('POST', f'/api/matiere/{t}', body=json.dumps({'carte': 'peau.roughness', 'image': im}), headers={'Content-Type': 'application/json'}); r = c.getresponse(); return r.status, json.loads(r.read())
+    st, r = envoie('essai'); assert st == 200 and (tmp_path / 'essai/textures/perso/peau_roughness.png').exists() and requete(port, r['url']) == 200
+    assert envoie('inconnue')[0] == 400

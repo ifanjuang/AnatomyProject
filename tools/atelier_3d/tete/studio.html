@@ -112,7 +112,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import * as teint from '/teint.js'; import * as poils from '/poils.js';
+import * as teint from '/teint.js'; import * as matieres from '/matieres.js'; import * as poils from '/poils.js';
 import { PRESETS, direction } from '/eclairages.js';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 
@@ -152,7 +152,8 @@ async function peauCorps(o) {
   if (u) { corpsTex.detail ||= c.userData.modes.pbr.map; if (corpsP.peau === 'unie') corpsTex.unie ||= await chargeTex(u.unie, true); const t = corpsTex[corpsP.peau] || corpsTex.detail; for (const k of ['pbr', 'simple', 'unlit', 'unlit_albedo']) if (c.userData.modes[k].map !== t) { c.userData.modes[k].map = t; c.userData.modes[k].needsUpdate = true; } }
   calculeRaccord(); return { ...corpsP, corps: true, unie: !!u, gains: corpsG };
 }
-function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau: peauVoulue ?? peau, teint: teint.regle(), poils: poils.regle(), corps: corpsP, t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
+let matVoulue = null;                        // matieres enregistrees, pas encore posees : une ecriture entre-temps ne doit pas les effacer
+function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau: peauVoulue ?? peau, teint: teint.regle(), poils: poils.regle(), corps: corpsP, matieres: matVoulue ?? matieres.lire(), t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
 function reprendre() { try { return JSON.parse(localStorage.getItem(cle())) || {}; } catch { return {}; } }
 const FORMATS = ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'];
 const canvas = $('c'), cadre = $('cadre'), zone = $('zone'), img = $('photo');
@@ -337,7 +338,7 @@ async function charger(nom) {
   pret = false; yeuxU = null; vider(); choisirVue(''); etat('preparation de ' + nom + ' (la premiere fois : export sans transformation, quelques secondes)...');
   const r = await fetch('/api/tete/' + encodeURIComponent(nom)); const recu = await r.json(); donnees = r.ok ? recu : null; echec = r.ok ? '' : recu.erreur || 'erreur ' + r.status;
   if (echec) { etat('erreur : ' + echec); return; }
-  poils.regle({ visage: .5, bras: .5, jambes: .15, ...reprendre().poils }); corpsP = { peau: 'detail', accord: 0, reference: 'cou', ...reprendre().corps }; corpsG = null; corpsTex = {}; teint.raccordCorps([1, 1, 1], [1, 1, 1]); teint.oublie(); teint.regle({ rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, grain: .5, ...reprendre().teint });
+  poils.regle({ visage: .5, bras: .5, jambes: .15, ...reprendre().poils }); corpsP = { peau: 'detail', accord: 0, reference: 'cou', ...reprendre().corps }; corpsG = null; corpsTex = {}; teint.raccordCorps([1, 1, 1], [1, 1, 1]); matieres.vider(); matVoulue = reprendre().matieres || null; teint.matiere([.5, 1, 1, 1], [.5, 1, 1, 1], [1, 1, 1]); teint.oublie(); teint.regle({ rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, coulures: 0, suivi: .4, grain: .5, ...reprendre().teint });
   peauVoulue = reprendre().peau ?? null;       // lue avant tout : les expressions, posees plus tot que le maillage, reecrivent ces reglages
   $('corpsEntier').style.display = $('teteSeule').style.display = donnees.corps ? '' : 'none';
   for (const c of donnees.couches) {
@@ -358,7 +359,7 @@ async function charger(nom) {
         else if (c.coche) { g.scene.traverse(o => { if (o.isMesh) { o.renderOrder = c.nom.startsWith('coin') ? 0.4 : c.nom.startsWith('bord') ? 1 : 3; const m0 = o.material; m0.depthWrite = false; const base = { map: m0.map, side: m0.side, transparent: true, depthWrite: false };
             if (!c.nom.startsWith('cils') && !c.nom.startsWith('sourcils')) m0.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };      // normales deja lisses : une facette vue de dos ne doit pas s'eclairer a l'envers (dentelures sombres)
             if (c.nom.startsWith('coin')) { m0.emissiveMap = m0.map; m0.emissive = new THREE.Color(1, 1, 1); m0.emissiveIntensity = 0.32; }      /* lumiere diffusee dans le blanc de l'oeil : sans elle il parait gris */
-            o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: m0 }; if (c.iris) irisProfond(o, c.iris); else eclairePhoto(m0, c.nom.startsWith('coin')); } }); rendu(); }
+            o.userData.modes = { pbr: m0, simple: new THREE.MeshLambertMaterial(base), unlit: new THREE.MeshBasicMaterial(base), unlit_albedo: new THREE.MeshBasicMaterial(base), argile: m0 }; if (c.iris) irisProfond(o, c.iris).then(() => matieres.brancher(o, c.nom)); else { eclairePhoto(m0, c.nom.startsWith('coin')); matieres.brancher(o, c.nom); } } }); rendu(); }
       });
     } else {
       const m = new SplatMesh({ url: c.url }); m.visible = false; couches[c.nom] = m; tete.add(m);
@@ -413,13 +414,13 @@ async function preparer(sc, maps) {
   for (const o of maillages) {
     const m0 = o.material, map = m0.map || null;
     const pbr = new THREE.MeshPhysicalMaterial({ map, normalMap: m0.normalMap, roughnessMap: m0.roughnessMap, roughness: 1, metalness: 0, side: m0.side,
-      specularIntensityMap: spec, specularIntensity: spec ? 1 : 0.5, specularColor: new THREE.Color(1, 1, 1), ior: 1.4 });
-    pbr.userData.orig = { map, photo, choix, teint: teintDe(map), normalMap: m0.normalMap, normalScale: m0.normalScale.clone(), roughnessMap: m0.roughnessMap, specularIntensityMap: spec };
-    const u = { peauPhoto: { value: 0 }, sssMap: { value: sss }, sssForce: { value: sss ? 0.45 : 0 } }; pbr.userData.sss = u; pbr.defines = { USE_UV: '' };
+      specularIntensityMap: spec, specularIntensity: spec ? 1 : 0.5, specularColor: new THREE.Color(1, 1, 1), ior: 1.5 });
+    pbr.userData.orig = { map, photo, choix, teint: teintDe(map), normalMap: m0.normalMap, normalScale: m0.normalScale.clone(), roughnessMap: m0.roughnessMap, specularIntensityMap: spec, sss };
+    const u = { sssMat: { value: new THREE.Vector4(.5, 1, 1, 1) }, peauPhoto: { value: 0 }, sssMap: { value: sss }, sssForce: { value: sss ? 0.45 : 0 } }; pbr.userData.sss = u; pbr.defines = { STANDARD: '', PHYSICAL: '', USE_UV: '' };      /* PHYSICAL : sans lui la carte de reflets est ignoree */
     pbr.onBeforeCompile = sh => {                // SSS approche : lumiere rouge diffuse qui adoucit les ombres, ponderee par la map SSS (canal rouge)
       Object.assign(sh.uniforms, u);
-      sh.uniforms.sssSuit = sssSuit; sh.fragmentShader = 'uniform sampler2D sssMap; uniform float sssForce, peauPhoto, sssSuit;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', 'if (peauPhoto > 0.5) gl_FragColor.rgb = diffuseColor.rgb;\n#include <tonemapping_fragment>').replace('#include <lights_fragment_end>',
-        SSS_GLSL('sssForce > 0.0 ? texture2D(sssMap, vUv).r * sssForce : 0.0'));
+      sh.uniforms.sssSuit = sssSuit; sh.fragmentShader = 'uniform vec4 sssMat; uniform sampler2D sssMap; uniform float sssForce, peauPhoto, sssSuit;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', 'if (peauPhoto > 0.5) gl_FragColor.rgb = diffuseColor.rgb;\n#include <tonemapping_fragment>').replace('#include <lights_fragment_end>',
+        SSS_GLSL('sssForce > 0.0 ? mix(sssMat.x, clamp(pow(texture2D(sssMap, vUv).r, sssMat.w) * sssMat.z, 0.0, 1.5), sssMat.y) * sssForce : 0.0'));
     };
     eclairePhoto(pbr);
     o.userData.modes = {
@@ -433,8 +434,9 @@ async function preparer(sc, maps) {
     const ar = new THREE.LineSegments(new THREE.WireframeGeometry(o.geometry), new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.35 }));
     ar.visible = $('aretes').checked; o.userData.aretes = ar; o.add(ar);
   }
-  appliqueMaps();
+  appliqueMaps(); poseMatieres(matVoulue, false).catch(e => console.warn('matieres :', e.message));
 }
+async function poseMatieres(o, note = true) { await matieres.regler(o, donnees?.maps.perso || {}, chargeTex, texAlpha); matVoulue = null; if (gTete()) appliqueMaps(); if (note) garder(); return matieres.lire(); }
 const sssCorps = { value: 0 };
 // Diffusion sous la peau, en approche. Avec un prereglage de lumiere, le rouge suit chaque lumiere et deborde un peu du cote a l'ombre ;
 // en « Actuel » (et contre-jour, texture, splats), l'ancien ajout constant est garde.
@@ -497,9 +499,9 @@ function appliqueMaps() {
   document.querySelectorAll('.mp').forEach(x => { if (x.checked && !x.disabled) avec.add(x.value); else avec.delete(x.value); });
   couches['maillage']?.traverse(o => { const m = o.userData.modes?.pbr; if (!m) return; const g = m.userData.orig;
     const tx = avec.has('diffuse') && peau !== 'unie', autre = g.choix?.[peau]; let ph = tx && peau === 'photo' && g.photo; if (tx && autre?.tex) ph = autre.lumiere && autre.tex; m.map = tx ? (ph || autre?.tex || g.map) : null; const un = o.userData.modes.unlit; if (un) { un.map = autre?.tex || g.photo || g.map; un.needsUpdate = true; } m.userData.sss.peauPhoto.value = ph ? 1 : 0; if (tx) m.color.set(0xffffff); else if (peau === 'unie') m.color.copy(g.teint); else m.color.set(0xd9b8a4);
-    m.normalMap = avec.has('normal') ? g.normalMap : null; m.roughnessMap = avec.has('roughness') ? g.roughnessMap : null; m.roughness = avec.has('roughness') ? 1 : 0.55;
-    m.specularIntensityMap = avec.has('specular') ? g.specularIntensityMap : null; m.specularIntensity = avec.has('specular') && g.specularIntensityMap ? 1 : 0.5;
-    m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.copy(g.normalScale).multiplyScalar(matiere.relief); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss * (contre.actif ? .10 : 1) : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
+    m.normalMap = avec.has('normal') ? matieres.image('peau.normal') || g.normalMap : null; m.roughnessMap = avec.has('roughness') ? matieres.image('peau.roughness') || g.roughnessMap : null; m.userData.sss.sssMap.value = matieres.image('peau.sss') || g.sss; m.userData.sss.sssMat.value.set(.5, matieres.part('peau.sss'), ...matieres.dose('peau.sss').slice(0, 2)); teint.matiere([.5, m.roughnessMap ? matieres.part('peau.roughness') : 1, ...matieres.dose('peau.roughness').slice(0, 2)], [.5, matieres.part('peau.specular'), ...matieres.dose('peau.specular').slice(0, 2)], matieres.dose('peau.couleur')); m.roughness = avec.has('roughness') ? 1 : 0.55;
+    m.specularIntensityMap = avec.has('specular') ? matieres.image('peau.specular') || g.specularIntensityMap : null; m.specularIntensity = avec.has('specular') && g.specularIntensityMap ? 1 : 0.5;
+    m.roughness = Math.min(1, m.roughness * matiere.brut); m.specularIntensity *= matiere.spec; m.normalScale.copy(g.normalScale).multiplyScalar(matiere.relief * matieres.part('peau.normal') * matieres.dose('peau.normal')[0]); m.userData.sss.sssForce.value = avec.has('sss') && m.userData.sss.sssMap.value ? 0.45 * matiere.sss * (contre.actif ? .10 : 1) : 0; sssCorps.value = m.userData.sss.sssForce.value; m.needsUpdate = true; });
   if (corpsP.accord || corpsP.peau !== 'detail') peauCorps();      // la peau de la tete a pu changer
 }
 document.querySelectorAll('.mp').forEach(x => x.onchange = appliqueMaps);
@@ -624,7 +626,7 @@ async function ouvreCalques1() { if (!calq.ouvert()) { const e = donnees.maps.ca
 window.studio = { eclairage: regleEclairage, zones: zon, vignettePeau, comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids, posePoids: p => { for (const k in poids) poids[k] = 0; Object.assign(poids, p); if (expr) montrerPoids(); },
   accord: v => { accord.actif = v; accord.t = 0; accorder(); }, lumiere: () => LUM.lumOn.value, gainAccord: () => accord.gain && accord.gain.map(Math.exp),
   cheveux: { regle: regleCheveux, reglages: () => cheveux.u && cheveux.r },
-  peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; peauVoulue = null; appliqueMaps(); garder(); }, echec: () => echec, maillagePret: () => !!gTete(), quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, ambiance, poils: o => { const r = poils.regle(o); if (o) garder(); return r; }, aPoils: () => poils.present(), peauCorps, corps: () => ({ ...corpsP, present: !!mailleCorps(), unie: !!donnees?.couches.some(c => c.textures), gains: corpsG }), teint: o => { const r = teint.regle(o); if (o) garder(); return r; }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques
+  peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; peauVoulue = null; appliqueMaps(); garder(); }, echec: () => echec, maillagePret: () => !!gTete(), quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, ambiance, poils: o => { const r = poils.regle(o); if (o) garder(); return r; }, aPoils: () => poils.present(), matieres: o => o ? poseMatieres(o) : matieres.lire(), matieresDefaut: matieres.DEFAUT, peauCorps, corps: () => ({ ...corpsP, present: !!mailleCorps(), unie: !!donnees?.couches.some(c => c.textures), gains: corpsG }), teint: o => { const r = teint.regle(o); if (o) garder(); return r; }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques
 redimensionner(); versChamps();
 // Accord a la photo : meme exposition et meme balance des blancs que la peau de la photo montree (joues, front). Affichage seulement : ni textures ni fichiers.
 document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="accordF" color-interpolation-filters="linearRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg>');

@@ -341,6 +341,10 @@ class A(S.H):
                     elif a == 'supprimer': versions.supprimer(R, str(j.get('id'))); r = {}
                     else: raise ValueError('action inconnue')
                 return self.envoie(200, {**r, 'versions': versions.liste(R)})
+            if s[:2] == ['api', 'matiere'] and len(s) == 3:       # image fournie pour une carte de peau, d'yeux, de cils
+                import matieres; R = S.SORTIE / nom_ok(s[2]); j = lit()
+                if not (R / 'textures').is_dir(): raise ValueError('personne inconnue')
+                f = matieres.garder_image(R, str(j.get('carte')), j.get('image')); return self.envoie(200, {'url': f'/tetes/{R.name}/textures/perso/{f.name}?{f.stat().st_mtime_ns}'})
             if s[:2] == ['api', 'calques'] and len(s) == 3:       # melange de textures peint dans la page
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'textures/albedo.png').exists(): raise ValueError('personne inconnue')

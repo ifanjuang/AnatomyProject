@@ -182,3 +182,14 @@ La tête issue des photos est posée sur un corps Anny avec un squelette au choi
 Essayé sur un gabarit corps complet (corps 30 455 sommets, tête 11 977) avec une tête de substitution : écart médian 0,12 mm sur le corps et 0,37 mm sur la tête. La bouche est calée sur des repères de lèvres (ligne de contact, commissures, sommets) et les paupières sur le bord de l’ouverture de l’œil : la personne doit avoir la bouche fermée et les yeux ouverts. L’import dans Unreal n’est pas vérifié, et la tête attendue par « From Template » est à confirmer (le gabarit de tête complet compte 24 049 sommets).
 
 Limites : essayé avec une tête GNM de substitution pour les mesures ci-dessus ; corps en gris uni (mannequin), raccord visible au cou ; quatre influences d'os par sommet ; pas d'IK dans le fichier (à régler dans Unreal ou Blender) ; cheveux, cils et cartes PBR non convertis.
+
+## Peau, matières, splats seuls
+
+- **Maillage ou Splats** : le choix est en haut de la colonne. Les réglages d'un moteur s'ouvrent juste sous lui, améliorations comprises ; une génération précédente peut être réaffichée ou servir de base de réglages. Les couches du maillage et celles des splats sont séparées, par moteur.
+- **Splats seuls** : une tête peut être créée sans forme GNM ni Sapiens2 (moteur FaceLift).
+- **Focale** : lue dans l'EXIF ou saisie en mm, toujours ramenée au plein format quel que soit le capteur.
+- **Préréglages et cartes affichées** (étape Peau) : les vignettes du haut choisissent la base ; en bas, chaque carte de la peau, des yeux, des cils, des sourcils et du bord des paupières se remplace (générée, matière par défaut, image fournie), se mélange et se dose (intensité, gamma, saturation). Une image fournie doit suivre le dépliage du modèle. `matieres.js` à l'écran, `matieres.py` à l'export.
+- **Peau du corps** : raccord automatique des couleurs sur le cou ou le visage, `corps_accord.py`.
+- **Eau** : film, gouttes et coulures, à l'écran seulement. `eau.png` est dessinée au premier affichage par `eau.py` ; `eau.py gouttes.png coulures.png` la refait d'après deux images répétables.
+- **Corps GNM ou Anny** : la tête est posée au repos, comme dans le studio. Un corps raccordé avant cette correction décale les cils et les larmes d'environ 2 mm : refaire le corps.
+- Une installation copiée hors du dépôt a besoin de `tools/head_body` à côté du dossier qui contient `tete`.

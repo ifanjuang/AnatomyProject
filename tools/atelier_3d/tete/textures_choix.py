@@ -7,13 +7,13 @@ usage : textures_choix.py <dossier tete> <methode>   ecrit textures/choix/<metho
 import sys, json, subprocess
 from pathlib import Path
 T = Path(__file__).parent
-METHODES = {'brute': 'Sans retouches', 'photos': 'Toutes les photos', 'freeuv': 'Redessinée (FreeUV)', 'avatar': 'Depuis l’avatar'}
+METHODES = {'brute': 'Sans retouches', 'photos': 'Toutes les photos', 'freeuv': 'Redessinée (FreeUV)', 'avatar': 'Depuis l’avatar', 'perso': 'Mon image'}
 LUMIERE = {'photos'}                                                     # la lumiere des photos y est encore
 
 
 def sources(R, m):
     M = next(R.glob('travail/9F-maps-*')) / R.name; a = R / 'textures/albedo.png'
-    return {'brute': [M / 'albedo_freeuv_apres.png' if (M / 'albedo_freeuv_apres.png').exists() else M / 'albedo_details.png', a], 'photos': [R / 'studio' / f'{R.name}_albedo.png'], 'freeuv': [M / 'freeuv_apres_brut.png', a], 'avatar': [R / 'splats/avatar_photo.ply', a]}[m]
+    return {'brute': [M / 'albedo_freeuv_apres.png' if (M / 'albedo_freeuv_apres.png').exists() else M / 'albedo_details.png', a], 'photos': [R / 'studio' / f'{R.name}_albedo.png'], 'freeuv': [M / 'freeuv_apres_brut.png', a], 'avatar': [R / 'splats/avatar_photo.ply', a], 'perso': [R / 'textures/perso/peau_couleur.png']}[m]
 
 
 def a_jour(R, m):
@@ -77,7 +77,8 @@ if __name__ == '__main__':
         r = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(T / 'texture_photo.py'), str(raw), str(S[0]), str(f), fo['principale'], *[v for v in fo['vues'] if v != fo['principale']], '--toutes'], capture_output=True, text=True, encoding='utf-8', errors='replace')
         if r.returncode: sys.exit(r.stderr[-300:])
         print('OK', r.stdout.strip()); sys.exit()
-    if m == 'avatar':
+    if m == 'perso': im = lit(S[0])
+    elif m == 'avatar':
         from avatar_texture import cuire, REG
         im, part = cuire(R, lit(a), dict(REG))
     else:
