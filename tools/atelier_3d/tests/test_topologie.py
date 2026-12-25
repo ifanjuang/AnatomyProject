@@ -14,7 +14,7 @@ def petit(monkeypatch):
 
 
 def test_options_dans_leurs_limites():
-    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'grain': 1., 'relief': 0.}
+    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'grain': 1., 'relief': 0.}
     with pytest.raises(ValueError, match='inconnue'): M.regle('autre')
 
 
@@ -56,6 +56,21 @@ def test_crane_sans_bord_net_et_cadre_du_visage():
     import peau_calques as Q
     C = 400; y, x = np.mgrid[:C, :C]; cuir = (y < 200).astype(np.float32); I = np.full((C, C, 3), (205., 165, 145), np.float32); s = np.zeros((C, C, 3), np.float32); s[..., 1] = -1; J = Q.crane(I, cuir, [40, 30, 25], s, .4, np.random.RandomState(0)); l = J.mean((1, 2)); assert l[:80].mean() < l[395] - 15 and np.abs(np.diff(cv2.GaussianBlur(l[:, None], (0, 0), 4)[:, 0])).max() < 3 and np.allclose(J[395], I[395], atol=1); assert np.allclose(Q.crane(I, cuir * 0, None, s, .4, np.random.RandomState(0)), I)
     z = np.zeros((C, C), np.float32); at = {k: z.copy() for k in ('yeux', 'sourcils', 'nez', 'levres')}; at['nez'][190:210, 190:210] = 1; at['yeux'][150:170, 140:260] = 1; at['yeux'][:20, :20] = 1; a, b, n = Q.cadre(at); assert a > 100 and b > 100 and 120 <= n < 200; assert Q.cadre({k: z for k in at}) is None      # le globe range dans le coin ne compte pas
+
+
+def test_tuile_de_pores_sans_couture_et_cavites():
+    import export_peau as E
+    h = E.tuile(256, 5.); d = np.abs(np.diff(h, axis=1)).mean(); assert np.abs(h[:, 0] - h[:, -1]).mean() < 1.6 * d and np.abs(h[0] - h[-1]).mean() < 1.6 * d and .01 < h.std() < .05
+    r = np.zeros((400, 400), np.float32); r[200, 100:300] = -.05; c = E.cavite(r, np.ones_like(r), .1, M.flou); assert c[200, 200] < .7 < c[50, 50]
+    z = np.zeros((2, 2), np.float32); at = {k: z for k in ('levres', 'cuir', 'oreilles')}; assert E.diffusion(z + 3, at).min() > E.diffusion(z + 30, at).max() + .3
+
+
+def test_textures_metahuman(tmp_path):
+    import export_peau as E
+    from concurrent.futures import ThreadPoolExecutor
+    e = ThreadPoolExecutor(2); u = np.zeros((64, 64), np.float32); n = np.dstack([u + .6, u + .3, u + .74]); E.ecrit_metahuman(tmp_path, n, u, u + 1, np.full((64, 64), 110, np.uint8), np.full((64, 64), 90, np.uint8), u + .2, u + .5, e); e.shutdown(); L = lambda k: cv2.imread(str(tmp_path / f'mh_{k}.png'), -1)
+    b, g, r = L('normal')[0, 0]; assert r > 200 and b > 210 and g < 100      # vert inverse pour Unreal
+    assert L('srmf')[0, 0].tolist() == [0, 110, 90, 51] and L('scatter').shape == (512, 512) and L('pores_normal').shape == (1024, 1024, 3)
 
 
 def test_reperes_mhr_livres():

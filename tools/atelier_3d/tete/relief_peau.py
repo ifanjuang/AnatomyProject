@@ -5,8 +5,8 @@ import numpy as np
 AMPLITUDE = .5                                                             # deplacement : gris moyen = 0, noir et blanc = -/+ 0,5 mm
 
 
-def reseau(C, maille, angle, etire, graine):
-    """cellules de la peau : distances (en mailles) aux trois germes les plus proches. maille : pixels ; angle, etire : sens et force de la tension, par pixel. GPU si possible"""
+def reseau(C, maille, angle, etire, graine, tour=0):
+    """cellules de la peau : distances (en mailles) aux trois germes les plus proches. maille : pixels ; angle, etire : sens et force de la tension, par pixel ; tour : nombre de mailles au bout duquel le motif se repete. GPU si possible"""
     try: import gsplat_env, torch
     except ImportError: import torch
     d = 'cuda' if torch.cuda.is_available() else 'cpu'; g = torch.Generator(device='cpu').manual_seed(graine); n = int(C / maille) + 8; G = (torch.rand(n, n, 2, generator=g) * .9 + .05).to(d); R = np.empty((3, C, C), np.float32); t = lambda x: torch.from_numpy(np.ascontiguousarray(x, np.float32)).to(d)
@@ -15,7 +15,7 @@ def reseau(C, maille, angle, etire, graine):
             b = min(C, a + 256); y, x = torch.meshgrid(torch.arange(a, b, device=d) / maille + 3, torch.arange(C, device=d) / maille + 3, indexing='ij'); iy, ix = y.long(), x.long(); c, s, e = torch.cos(t(angle[a:b])), torch.sin(t(angle[a:b])), t(etire[a:b]); F = torch.full((3, *x.shape), 9., device=d)
             for v in range(-2, 3):
                 for u in range(-2, 3):
-                    q = G[iy + v, ix + u]; X, Y = ix + u + q[..., 0] - x, iy + v + q[..., 1] - y; r = torch.sqrt(((X * c + Y * s) / e) ** 2 + (Y * c - X * s) ** 2 * e); F = torch.cat([F, r[None]]).topk(3, 0, largest=False, sorted=True)[0]
+                    q = G[(iy + v) % tour, (ix + u) % tour] if tour else G[iy + v, ix + u]; X, Y = ix + u + q[..., 0] - x, iy + v + q[..., 1] - y; r = torch.sqrt(((X * c + Y * s) / e) ** 2 + (Y * c - X * s) ** 2 * e); F = torch.cat([F, r[None]]).topk(3, 0, largest=False, sorted=True)[0]
             R[:, a:b] = F.cpu().numpy()
     return R
 
@@ -53,17 +53,17 @@ def levres(P, bords, rnd):
 
 def relief(at, pas, det, o, bords, rebord, rnd, flou, creux=0.):
     """hauteur en mm et vernis (0 a 1). at : zones 0 a 1 et positions px, py, pz en mm ; det : grain des photos (log) ou None ; rebord : points du bord des paupieres"""
-    import cv2; from scipy.spatial import cKDTree
+    import cv2; from scipy.spatial import cKDTree; r_grain, r_levres = (np.random.RandomState(rnd.randint(1 << 30)) for _ in range(2))      # tirages a part : sans les pores, les plis des levres restent les memes
     C = len(pas); e = float(np.median(pas[at['visage'] > .5])) if (at['visage'] > .5).any() else .1; lev = np.clip(at['levres'], 0, 1); lisse = np.clip(1 - 2 * lev - 1.5 * at['yeux'], 0, 1); h = np.zeros((C, C), np.float32); vernis = np.full((C, C), .03, np.float32) + .07 * flou(np.clip(at['nez'], 0, 1), 5 / e)
     h += flou(rnd.standard_normal((C, C)).astype(np.float32), .12 / e) * (.12 / e) * .012 * (lisse * .8 + .2)
     pres = np.nonzero(at['yeux'] > .2); bord = np.full((C, C), 9., np.float32)
     if len(pres[0]): bord[pres] = np.minimum(cKDTree(rebord).query(np.stack([at[k][pres] for k in ('px', 'py', 'pz')], 1), distance_upper_bound=9)[0], 9)
     if o['pores']:
-        yeux = np.array([rebord[rebord[:, 0] < 0].mean(0), rebord[rebord[:, 0] >= 0].mean(0)])[:, :2]; g, p = grain(C, e, at, yeux, bords['dedans_haut'].mean(0), rnd, flou); d = np.clip(.45 + .45 * at['visage'] + .2 * at['nez'], 0, 1); h += g * np.maximum.reduce([lisse * d, .7 * lev, .6 * np.clip(1.5 * at['yeux'], 0, 1) * np.clip((bord - 1.2) / 2.5, 0, 1)]) - .075 * p * lisse * np.clip(.25 + .4 * at['visage'] + .6 * at['nez'], 0, 1)
+        yeux = np.array([rebord[rebord[:, 0] < 0].mean(0), rebord[rebord[:, 0] >= 0].mean(0)])[:, :2]; g, p = grain(C, e, at, yeux, bords['dedans_haut'].mean(0), r_grain, flou); d = np.clip(.45 + .45 * at['visage'] + .2 * at['nez'], 0, 1); h += g * np.maximum.reduce([lisse * d, .7 * lev, .6 * np.clip(1.5 * at['yeux'], 0, 1) * np.clip((bord - 1.2) / 2.5, 0, 1)]) - .075 * p * lisse * np.clip(.25 + .4 * at['visage'] + .6 * at['nez'], 0, 1)
     if det is not None: f = det - flou(det, .6 / e); h += np.clip(f * .3, -.08, .04) * (1 - np.clip(at['sourcils'], 0, 1))      # le fin seulement : une tache de rousseur n'est pas un trou
     i = np.nonzero(lev > .02)
     if o['levres'] and len(i[0]):
-        c, t = levres(np.stack([at['px'][i], at['py'][i]], 1), bords, rnd); m = np.clip(lev[i] * 1.6, 0, 1); H = np.zeros_like(h); H[i] = -.24 * c * m + .05 * m * np.exp(-((t - 1) / .12) ** 2); h += flou(H, .8); V = np.zeros_like(h); V[i] = m * (.75 - .35 * c); vernis = np.maximum(vernis, flou(V, 2))
+        c, t = levres(np.stack([at['px'][i], at['py'][i]], 1), bords, r_levres); m = np.clip(lev[i] * 1.6, 0, 1); H = np.zeros_like(h); H[i] = -.24 * c * m + .05 * m * np.exp(-((t - 1) / .12) ** 2); h += flou(H, .8); V = np.zeros_like(h); V[i] = m * (.75 - .35 * c); vernis = np.maximum(vernis, flou(V, 2))
     elif len(i[0]): V = np.zeros_like(h); V[i] = .75 * lev[i]; vernis = np.maximum(vernis, V)
     if len(pres[0]): V = np.zeros_like(h); V[pres] = .9 * np.exp(-(bord[pres] / 1.1) ** 2); vernis = np.maximum(vernis, flou(V, 2))
     v = np.clip(1 - creux, 0, 1); return np.clip(h * o['relief'] * 2, -AMPLITUDE, AMPLITUDE) * v, vernis * v + .9 * (1 - v)

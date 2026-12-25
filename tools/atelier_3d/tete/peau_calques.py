@@ -6,7 +6,7 @@ def trouve_taches(I, zone, pas):
     """taches rondes plus sombres que la peau autour (rousseur, grains de beaute) : masque doux 0 a 1. pas : mm par texel"""
     import cv2; from topologie import flou
     px = lambda mm: max(1, int(round(mm / pas))); g = np.log(np.clip(flou(I.mean(-1).astype(np.float32), max(.8, .08 / pas)), 4, 255)); d = cv2.morphologyEx(g, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * px(1.6) + 1,) * 2)) - g
-    k, l, s, _ = cv2.connectedComponentsWithStats(((d > .055) & zone).astype(np.uint8), connectivity=4); a, b = np.maximum(s[:, 2], s[:, 3]), np.minimum(s[:, 2], s[:, 3]); A = s[:, 4] * pas * pas; bon = (A > .1) & (A < 9) & (a < 2 * b) & (s[:, 4] > .42 * a * b); bon[0] = False; m = bon[l]
+    k, l, s, _ = cv2.connectedComponentsWithStats(((d > .055) & zone).astype(np.uint8), connectivity=4); a, b = np.maximum(s[:, 2], s[:, 3]), np.minimum(s[:, 2], s[:, 3]); A = s[:, 4] * pas * pas; bon = (A > .1) & (A < 9) & (a < 1.8 * b) & (s[:, 4] > .42 * a * b); bon[0] = False; m = bon[l]
     r = px(.18); return np.clip(flou(cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1,) * 2)).astype(np.float32), max(.8, .1 / pas)), 0, 1), int(bon.sum())
 
 
@@ -14,6 +14,19 @@ def sans_taches(I, m):
     """la peau d'a cote remplace les taches, avec un peu de son grain"""
     from topologie import etend, flou
     f = etend(I, (m < .02).astype(np.float32), 8, 2); gr = np.clip(I - flou(I, 4), -8, 8) * (m < .02)[..., None]; return I * (1 - m[..., None]) + (f + np.roll(gr, (0, 70), (0, 1))) * m[..., None]
+
+
+def lisiere(I, w, pas):
+    """w : 0 a 1, bord des photos et lisiere des cheveux. Les meches et les traces sombres s'y fondent dans la peau ; le grain leger reste"""
+    from topologie import flou
+    L = np.log(np.clip(I, 4, 255)); a, b = flou(L, 1.6 / pas), flou(L, 7 / pas); return I * (1 - w[..., None]) + np.exp(np.maximum(a, b - .03) + np.clip(L - a, -.025, .03)) * w[..., None]
+
+
+def reflets(I, k, at, pas, mince):
+    """roughness et specular dans des valeurs de peau (roughness vers .45, specular .35), sans zones decoupees ; I en 0 a 255"""
+    from topologie import flou
+    v = at['visage'] > .5; m = float(np.median(I[v])) if v.any() else float(np.median(I)); g = flou(I, 4 / pas); f = np.clip(I - g, -10, 10); lv = flou(np.clip(at['levres'], 0, 1), 1.8 / pas); lv = np.clip(lv * 2 - .9, 0, 1); front = flou(np.clip(at['nez'], 0, 1), 4 / pas)
+    return (.5 * m + 58 if k == 'roughness' else 89.) + 14 * np.tanh((g - m) / 35) * (1 - lv) + f * (1 - lv) + (lv * -14 - front * 6 if k == 'roughness' else lv * 9 + front * 4)
 
 
 def oreilles(I, o, pas, rnd):

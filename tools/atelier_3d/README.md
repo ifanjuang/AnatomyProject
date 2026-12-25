@@ -115,6 +115,21 @@ Pores, petites cellules de la peau étirées selon les lignes de tension, plis d
 
 Calques de peau (`peau_calques.py`) : `taches.png` porte seulement les taches de rousseur et grains de beauté (transparent ailleurs) ; l’option les retire aussi de la couleur. `visage_*.png` : gros plan du visage dans un UV plus serré, `uv_visage = (uv − [x, y]) / cote` avec les valeurs de `infos.json` (`visage`), v compté depuis le haut ; `visage_albedo` est sans taches, poser `visage_taches` par-dessus. Le détail de plus que la carte entière est généré. `sss_shallow`, `sss_mid`, `sss_deep` et `specular_2` sont déduits de l’albedo et de l’anatomie, pas mesurés. Le crâne, les oreilles et le cou que les photos ne montrent pas reprennent le teint du visage ; les poils ras suivent la carte de direction.
 
+Carte d’épaisseur (`export_peau.py`) : `epaisseur.png`, 16 bits, noir = 0 mm, blanc = 30 mm ou plus. Par sommet, 96 rayons partent vers l’intérieur du maillage dans un cône ; on garde la moyenne des distances, sans les extrêmes. C’est l’épaisseur du maillage (oreilles, ailes du nez, lèvres, paupières), pas celle de la peau au-dessus de l’os. Elle règle `mh_scatter` et `sss_deep`.
+
+Textures pour MetaHuman (topologie MetaHuman seulement), à importer avec `unreal_textures.py`, à lancer dans Unreal :
+
+| Fichier | Rôle | Réglage Unreal |
+|---|---|---|
+| `albedo.png` | Basecolor | sRGB |
+| `mh_normal.png` | Normal sans pores, vert inversé (DirectX) | Normalmap |
+| `mh_cavity.png` | Cavity, blanc = peau à découvert | Masks, sans sRGB |
+| `mh_srmf.png` | rouge specular, vert roughness, bleu metallic, alpha fuzz | Masks, sans sRGB |
+| `mh_scatter.png` | 512 px, blanc = diffusion forte ; aussi pour l’entrée Opacity d’un Subsurface Profile | Masks, sans sRGB |
+| `mh_pores_normal.png`, `mh_pores_masque.png` | carré de 20 mm qui se répète | Normalmap / Masks |
+
+MetaHuman Creator accepte les trois premières (Texture & Material Overrides) ; les autres servent à un matériau à soi. L’option « raccord naturel » fond le bord des photos et la lisière des cheveux, et ramène roughness et specular dans des valeurs de peau.
+
 **Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête, sauf FaceLift (tête complète depuis une seule photo). Sapiens2 réunit par défaut toutes les photos, chacune calée en bloc ; ses corrections se décochent une à une, même hors mode Expert. « Mesurer la ressemblance » note chaque méthode contre les photos : une photo utilisée par la méthode l'avantage.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.
