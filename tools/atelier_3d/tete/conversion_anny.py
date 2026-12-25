@@ -170,9 +170,16 @@ def archive(dossier, os_):
         z.writestr('LISEZMOI.txt', NOTE.format(os=os_))
 
 
-def convertir(tete, npz, sortie, taille=2048):
-    """tete : V, F, UV (coins des triangles), yeux, albedo (chemin)"""
-    z = dict(np.load(npz)); res, os_d, mesures, _ = recale(tete, z)
+def convertir(tete, npz, sortie, taille=2048, personne=None):
+    """tete : V, F, UV (coins des triangles), yeux, albedo (chemin). personne : son dossier, pour la proportion tete-corps"""
+    z = dict(np.load(npz)); k = 1.
+    if personne is not None:                                     # corps mis a la taille de la tete, puis l'ensemble ramene a la taille demandee
+        import anny_corps, raccord_cou
+        F, m = anny_corps.tete_du_corps(z); z['V'] = raccord_cou.buste_uni(z['V'], F); k, _ = raccord_cou.facteur(personne, tete, z['V'], m, list(z['yeux']))
+        for n in ('V', 'Vref', 'origine', 'yeux', 'cou'): z[n] = z[n] * k
+        for n in ('M', 'exp_M'):
+            if n in z: z[n] = z[n].copy(); z[n][:, :3, 3] *= k
+    res, os_d, mesures, _ = recale(tete, z)
     S = Path(sortie); S.mkdir(parents=True, exist_ok=True)
     for f in ('albedo.png', 'albedo.masque.png', 'source.obj', 'fond.png'): (S / f).unlink(missing_ok=True)
     obj(S / 'source.obj', tete['V'] + z['origine'], tete['F'], tete['UV']); obj(S / 'personne_anny.obj', res, z['T'], z['UVt'])
@@ -183,7 +190,7 @@ def convertir(tete, npz, sortie, taille=2048):
     sq = {k: z[k] for k in ('M', 'parents', 'os', 'poids', 'indices')}
     if 'exp_M' in z:                                             # autre squelette choisi : ses os suivent la meme forme
         sq = {k: z['exp_' + k] for k in sq}; os_d = suivre_os(sq['parents'], sq['poids'], sq['indices'], res - z['V']); mesures['os'] = len(sq['os'])
-    M = sq['M'].copy(); M[:, :3, 3] += os_d - sol
+    M = sq['M'].copy(); M[:, :3, 3] = (M[:, :3, 3] + os_d - sol) / k; res, sol = res / k, sol / k; mesures['echelle_tete'] = round(1 / k, 3)
     obj(S / 'personne_anny.obj', res - sol, z['T'], z['UVt'])
     mesures['poids_perdu_max'] = round(glb_rig(S / 'personne_anny.glb', res - sol, z['T'], z['UVt'], M, sq['parents'], [str(x) for x in sq['os']], sq['poids'], sq['indices'], S / 'albedo.png'), 3)
     mesures['hauteur_cm'] = round(float((res - sol)[:, 1].max()) * 100, 1)
@@ -217,7 +224,7 @@ def principal(argv=None):
     st = mesures.lire(R).get('stature_cm')
     r = subprocess.run([str(anny_corps.python()), '-I', '-X', 'utf8', str(T / 'anny_corps.py'), str(cfg), str(W), '--rig', *(['--stature-cm', str(st)] if st else [])], capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode: sys.exit('Anny : ' + ((r.stdout + r.stderr).strip().splitlines() or ['?'])[-1])
-    m = convertir(tete, W / 'corps_anny.npz', S)
+    m = convertir(tete, W / 'corps_anny.npz', S, personne=R)
     print(f"écart à la tête : {m['ecart_median_mm']} mm (95 % sous {m['ecart_95_mm']} mm), {m['os']} os, {m['hauteur_cm']} cm")
     print('OK conversion :', S)
 

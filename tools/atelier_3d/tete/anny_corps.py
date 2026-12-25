@@ -2,7 +2,7 @@
 
 usage : anny_corps.py --installer                                    worker : cree <ATELIER_RACINE>/anny/venv
         anny_corps.py <config.json> <sortie> [--stature-cm 175]       venv Anny : corps_anny.obj, .npz et .json
-        anny_corps.py --raccord <sortie> <dossier corps de la tete>   worker : corps.glb dans le repere de la tete
+        anny_corps.py --raccord <sortie> <dossier corps> <dossier tete>   worker : corps.glb dans le repere de la tete
 
 Adultes seulement : l'age d'Anny descend jusqu'au nourrisson, le curseur est donc donne en annees, a partir de
 18, parce que l'atelier pose sous la tete d'une personne un corps nu. Avec --stature-cm, le curseur « taille » est calcule
@@ -104,7 +104,7 @@ def genere(config, sortie, stature_cm=None, rig=False):
             o2 = m2(phenotype_kwargs=t(p), local_changes_kwargs=t(visage))
             if not np.allclose(haut(o2['rest_vertices'][0].numpy()), V, atol=1e-6): raise ValueError(f'le rig {choix} ne suit pas les memes sommets')
             plus |= {'exp_' + k: v for k, v in squelette(m2, o2).items()}
-    np.savez(S / 'corps_anny.npz', V=V, T=T_, UVt=UVt, cou=os_['neck01'][1], origine=(yeux + bouche) / 2, **plus)
+    np.savez(S / 'corps_anny.npz', V=V, T=T_, UVt=UVt, cou=os_['neck01'][1], origine=(yeux + bouche) / 2, yeux=np.stack([os_['eye.L'], os_['eye.R']]), **plus)
     lignes = [f'v {x:.6f} {y:.6f} {z:.6f}' for x, y, z in V - [0, V[:, 1].min(), 0]] + [f'vt {u:.6f} {v:.6f}' for u, v in UVt.reshape(-1, 2)]
     lignes += [f'f {a + 1}/{3 * i + 1} {b + 1}/{3 * i + 2} {c + 1}/{3 * i + 3}' for i, (a, b, c) in enumerate(T_)]
     (S / 'corps_anny.obj').write_text('\n'.join(lignes) + '\n', encoding='utf-8')
@@ -113,12 +113,18 @@ def genere(config, sortie, stature_cm=None, rig=False):
     return bilan
 
 
-def raccord(sortie, dossier):
+def tete_du_corps(z):
+    """triangles de la peau (sans yeux, dents ni langue : la tete de la personne a les siens) et masque de la tete d'Anny"""
     import numpy as np
-    from gnm_corps import ecrit_raccord
-    z = np.load(Path(sortie) / 'corps_anny.npz'); V, T_, cou = z['V'], z['T'], float(z['cou'])
-    tete = (V[:, 1] > cou + .02) & (np.abs(V[:, 0]) < .2)                        # au-dessus du cou, pres de l'axe (pas les bras)
-    ecrit_raccord(dossier, V, T_, z['UVt'], ~tete[T_].all(1), z['origine'], 'anny')
+    from conversion_anny import composantes
+    V, F = z['V'], z['T']; c = composantes(F, len(V)); peau = c == np.bincount(c).argmax()
+    return F[peau[F].all(1)], peau & (V[:, 1] > float(z['cou']) + .02) & (np.abs(V[:, 0]) < .2)      # au-dessus du cou, pres de l'axe (pas les bras)
+
+
+def raccord(sortie, dossier, tete):
+    import numpy as np, raccord_cou
+    z = np.load(Path(sortie) / 'corps_anny.npz'); F, t = tete_du_corps(z)
+    raccord_cou.ecrit(dossier, tete, z['V'], F, t, list(z['yeux']), 'anny')
 
 
 def principal(argv=None):
@@ -126,7 +132,7 @@ def principal(argv=None):
     ap.add_argument('entrees', nargs='*'); ap.add_argument('--installer', action='store_true'); ap.add_argument('--raccord', action='store_true'); ap.add_argument('--stature-cm', type=float); ap.add_argument('--rig', action='store_true')
     a = ap.parse_args(argv)
     if a.installer: return installer()
-    if len(a.entrees) != 2: ap.error('deux chemins attendus')
+    if len(a.entrees) != (3 if a.raccord else 2): ap.error('--raccord : corps, dossier de sortie, tete ; sinon deux chemins')
     if a.raccord: raccord(*a.entrees); return print('OK raccord Anny')
     b = genere(json.loads(Path(a.entrees[0]).read_text(encoding='utf-8')), a.entrees[1], a.stature_cm, a.rig)
     print(f"stature {b['stature_cm']} cm, masse estimee {b['masse_kg']} kg, tour de taille {b['tour_taille_cm']} cm\nOK corps Anny")
