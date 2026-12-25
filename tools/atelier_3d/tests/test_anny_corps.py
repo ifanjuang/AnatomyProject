@@ -19,7 +19,7 @@ def test_curseurs_bornes_et_adultes_seulement():
     config = json.loads((T / 'config.json').read_text(encoding='utf-8'))
     assert all(config[k] == d for k, (_, _, _, d) in a.CURSEURS.items())
     js = (T / 'atelier.js').read_text(encoding='utf-8')
-    assert all(f"'{k}'" in js for k in a.CURSEURS) and "['anny_age', 'Âge', 25, 18, 90, 1, ' ans']" in js
+    assert all(f"'{k}'" in js for k in a.CURSEURS) and "['anny_age', 'Âge', 25, 18, 110, 1, ' ans']" in js
 
 
 def test_installation_marquee_seulement_si_tout_passe(tmp_path, monkeypatch):

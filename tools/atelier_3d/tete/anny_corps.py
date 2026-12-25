@@ -20,7 +20,7 @@ PAQUETS = ['anny==0.6.2', 'numpy==2.2.6', 'roma==1.8.1', 'warp-lang==1.9.1', 'pi
 # age en annees -> curseur d'Anny (reperes du modele : anny.shape_distribution, 0.67 y vaut 16 ans, 0.77 vaut 18)
 ANS, AGE = (18, 64, 110), (.77, .83, 1.)
 # curseur -> (nom Anny, minimum, maximum, depart)
-CURSEURS = {'anny_genre': ('gender', 0, 1, .5), 'anny_age': ('age', 18, 90, 25), 'anny_muscle': ('muscle', 0, 1, .5), 'anny_poids': ('weight', 0, 1, .5),
+CURSEURS = {'anny_genre': ('gender', 0, 1, .5), 'anny_age': ('age', 18, 110, 25), 'anny_muscle': ('muscle', 0, 1, .5), 'anny_poids': ('weight', 0, 1, .5),
             'anny_taille': ('height', 0, 1, .5), 'anny_proportions': ('proportions', 0, 1, .5), 'anny_poitrine': ('cupsize', 0, 1, .5), 'anny_fermete': ('firmness', 0, 1, .5),
             'anny_afrique': ('african', 0, 1, .5), 'anny_asie': ('asian', 0, 1, .5), 'anny_europe': ('caucasian', 0, 1, .5)}
 
