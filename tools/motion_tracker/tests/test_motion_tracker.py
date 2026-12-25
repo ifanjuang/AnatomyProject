@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from motion_tracker import analysis, body, engine, engines, export  # noqa: E402
+from motion_tracker import analysis, body, engine, engines, export, external  # noqa: E402
 
 FPS = 60.0
 
@@ -93,6 +93,37 @@ class MotionTrackerTests(unittest.TestCase):
         self.assertGreaterEqual(report["cycle"]["cycles"], 4)
         self.assertGreater(report["cycle"]["points"]["mou"]["repetabilite_pairs_impairs"], .95)
         self.assertIn("erreur", report["surface"])
+
+
+class NewOutputTests(unittest.TestCase):
+    def test_amplitudes_and_geometry_on_known_motion(self):
+        frames, soft = synthetic(240)
+        project = MotionTrackerTests.project(None)
+        result = engine.run(project, frames, FPS)
+        report = engines.analyse(project, result, ["amplitudes", "geometrie"])["moteurs"]
+        item = report["amplitudes"]["points"]["mou"]
+        self.assertAlmostEqual(report["amplitudes"]["cadence_par_min"], 120, delta=4)
+        self.assertAlmostEqual(item["SI"]["creux_a_crete_mm"], np.ptp(soft[60:180]), delta=1.5)
+        self.assertLess(item["ML"]["creux_a_crete_mm"], 1.0)
+        pair = report["geometrie"]["entre_reperes"]["thorax–mou"]
+        self.assertAlmostEqual(pair["mediane_mm"], np.hypot(100, 150), delta=8)
+
+    def test_lowpass_keeps_slow_and_removes_fast(self):
+        t = np.arange(600) / 120
+        slow, fast = np.sin(2 * np.pi * 1.5 * t), np.sin(2 * np.pi * 20 * t)
+        np.testing.assert_allclose(engines.lowpass(slow + fast, 120)[60:-60], slow[60:-60], atol=.02)
+
+    def test_reads_opensim_mot_and_trc(self):
+        with tempfile.TemporaryDirectory() as folder:
+            mot, trc = Path(folder) / "a.mot", Path(folder) / "a.trc"
+            mot.write_text("Coordinates\ninDegrees=yes\nendheader\ntime\tright knee\n0\t10\n0.1\t\n")
+            trc.write_text("PathFileType\t4\t(X/Y/Z)\ta.trc\nDataRate\tUnits\n60\tpx\n"
+                           "Frame#\tTime\tHip\t\t\n\t\tX1\tY1\tZ1\n1\t0.0\t5\t6\t0\n")
+            angles, markers = external.load([mot, trc])
+            self.assertEqual(angles["columns"]["right knee"], [10.0, None])
+            self.assertTrue(angles["degrees"])
+            self.assertEqual(markers["markers"]["Hip"], [[5.0, 6.0, 0.0]])
+            self.assertEqual(markers["units"], "px")
 
 
 def synthetic_pose(offsets, facing=1.0):

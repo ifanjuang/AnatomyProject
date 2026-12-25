@@ -7,11 +7,11 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QScrollArea,
                                QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
-from . import analysis, body, engine, engines, export
+from . import analysis, body, engine, engines, export, external
 
 COLORS = ("#ff4040", "#40ff40", "#40a0ff", "#ffe040", "#ff40ff", "#40ffff", "#ffa040", "#ffffff")
 
@@ -105,6 +105,7 @@ class Window(QMainWindow):
         self.project, self.frames, self.fps, self.result = None, [], 0.0, None
         self.capture, self.pending, self.scale_clicks, self.segment_start = None, [], None, None
         self.pose = None
+        self.external, self.tapir = [], None
         self.view, self.plot = VideoView(), Plot()
         self.view.clicked.connect(self.on_click)
         self.slider = QSlider(Qt.Horizontal)
@@ -138,6 +139,11 @@ class Window(QMainWindow):
         for label, slot in (("Détecter la pose (modèle .task)", self.detect_pose),
                             ("Proposer les repères ici", self.suggest), ("Segments stables (pose)", self.auto_segments)):
             side.addWidget(self.button(label, slot))
+        self.use_tapir = QCheckBox("Suivre avec TAPIR (modèle .pt)")
+        self.use_tapir.clicked.connect(self.choose_tapir)
+        side.addWidget(self.use_tapir)
+        for label, slot in (("Lancer Sports2D (angles)", self.sports2d), ("Importer .mot / .trc", self.import_motion)):
+            side.addWidget(self.button(label, slot))
         self.track_button = self.button("Suivre", self.track)
         side.addWidget(self.track_button)
         side.addWidget(QLabel("Moteurs d'analyse"))
@@ -159,7 +165,14 @@ class Window(QMainWindow):
         main.addWidget(self.report, 1)
         layout = QHBoxLayout()
         layout.addLayout(main, 4)
-        layout.addLayout(side, 1)
+        panel = QWidget()
+        panel.setLayout(side)
+        scroll = QScrollArea()
+        scroll.setWidget(panel)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(panel.sizeHint().width() + scroll.verticalScrollBar().sizeHint().width() + 4)
+        layout.addWidget(scroll, 1)
         central = QWidget()
         central.setLayout(layout)
         self.setCentralWidget(central)
@@ -179,7 +192,7 @@ class Window(QMainWindow):
     def load(self, project):
         frames, fps = engine.load_video(project.video)
         self.project, self.frames, self.fps, self.result = project, frames, fps, None
-        self.pose = None
+        self.pose, self.external = None, []
         self.capture = cv2.VideoCapture(project.video)
         self.slider.setMaximum(len(frames) - 1)
         self.slider.setValue(0)
@@ -334,7 +347,8 @@ class Window(QMainWindow):
             return
         self.track_button.setEnabled(False)
         self.info.setText("Suivi en cours…")
-        self.worker = Worker(engine.run, self.project, self.frames, self.fps, self.camera.isChecked(), self.pose)
+        self.worker = Worker(engine.run, self.project, self.frames, self.fps, self.camera.isChecked(), self.pose,
+                             self.tapir if self.use_tapir.isChecked() else None)
         self.worker.done.connect(self.tracked)
         self.worker.start()
 
@@ -347,6 +361,42 @@ class Window(QMainWindow):
         lost = {n: int(np.isnan(t["position"][:, 0]).sum()) for n, t in result["tracks"].items()}
         self.info.setText(f"Images sans position : {lost}. Vérifiez à l'image, puis corrigez en recliquant.")
         self.refresh()
+
+    def choose_tapir(self, checked):
+        if not checked:
+            return
+        self.tapir, _ = QFileDialog.getOpenFileName(self, "Modèle BootsTAPIR (PyTorch)", "", "Modèle (*.pt)")
+        if not self.tapir:
+            self.use_tapir.setChecked(False)
+
+    def sports2d(self):
+        if not self.project:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Dossier des résultats Sports2D (hors du dépôt)")
+        if not folder:
+            return
+        self.info.setText("Sports2D en cours…")
+        self.sports_worker = Worker(external.run_sports2d, self.project.video, folder)
+        self.sports_worker.done.connect(self.sports_done)
+        self.sports_worker.start()
+
+    def sports_done(self, files, error):
+        if error:
+            self.info.setText("")
+            return self.fail(error)
+        self.add_motion(files)
+
+    def import_motion(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "Sports2D ou OpenCap", "", "Mouvement (*.mot *.trc *.sto)")
+        if files:
+            self.add_motion(files)
+
+    def add_motion(self, files):
+        try:
+            self.external += external.load(files)
+        except (ValueError, OSError, IndexError) as problem:
+            return self.fail(str(problem))
+        self.info.setText("Ajouté à l'export : " + ", ".join(block["file"] for block in self.external))
 
     def detect_pose(self):
         if not self.project:
@@ -412,7 +462,7 @@ class Window(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export", "tracks.json", "JSON (*.json)")
         if not path:
             return
-        data = export.payload(self.project, self.result, self.report_data(), self.pose)
+        data = export.payload(self.project, self.result, self.report_data(), self.pose, self.external)
         export.write_json(path, data)
         export.write_csv(Path(path).with_suffix(".csv"), data)
         self.info.setText(f"Exporté : {Path(path).name} et {Path(path).with_suffix('.csv').name}")

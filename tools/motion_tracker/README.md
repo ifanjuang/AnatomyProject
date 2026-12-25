@@ -37,12 +37,34 @@ Chaque repère est suivi dans le repère du segment le plus proche (tronc, cuiss
 | `ballottement` | Fréquence propre et amortissement | Référence, échelle, mouvement assez vif |
 | `rebond` | Amplitude et fréquence dominante, sans modèle | Référence, échelle |
 | `cycle` | Mouvement moyen d'un saut ou d'un pas | Au moins quatre cycles |
+| `amplitudes` | Creux à crête par cycle (vertical et latéral), accélération maximale, avec et sans filtre 6 Hz | Référence, échelle, cycles |
+| `geometrie` | Distances aux articulations et entre repères, allongement | Échelle ; pose pour les articulations |
 | `surface` | Surface apparente d'une zone | Zones ; ce n'est **pas un volume** |
 | `pose` | Inclinaison, orientation, segments stables | Pose |
 
+## TAPIR (suivi alternatif)
+
+BootsTAPIR ([google-deepmind/tapnet](https://github.com/google-deepmind/tapnet), Apache-2.0, poids compris). Non inclus :
+
+```
+pip install torch einshape dm-tree
+pip install git+https://github.com/google-deepmind/tapnet
+```
+
+Télécharger [bootstapir_checkpoint_v2.pt](https://storage.googleapis.com/dm-tapnet/bootstap/bootstapir_checkpoint_v2.pt) (environ 220 Mo), cocher « Suivre avec TAPIR » ou passer `--tapir`. Utilise CUDA si présent. Sur processeur (4 cœurs, Linux), compter environ 80 s par point pour 96 images ; sur un segment essayé, l'écart avec le suivi par défaut était de 1,3 px en médiane.
+
+## Sports2D et OpenCap
+
+- [Sports2D](https://github.com/davidpagnon/Sports2D) (BSD-3) : `pip install sports2d`, de préférence dans un environnement séparé, puis « Lancer Sports2D » ou `--sports2d`. Ses angles (`.mot`) et points (`.trc`) sont joints à l'export sous `external`, avec leurs propres instants et unités. La convention de signe des angles change avec le côté présenté à la caméra.
+- [OpenCap](https://github.com/opencap-org/opencap-core) et [OpenCap Monocular](https://github.com/utahmobl/opencap-monocular) : lancés à part (Monocular : carte NVIDIA, Ubuntu documenté, usage **non commercial**), puis « Importer .mot / .trc » ou `--import-motion`. Lecture seule : ils ne sont ni installés ni lancés d'ici.
+
+## Dans Human Asset Baker
+
+L'interface du Baker a un onglet « Mouvement » : `pip install -e ".[ui,motion]"` dans `tools/sapiens_physics_baker`. L'exécutable PyInstaller ne l'inclut pas encore.
+
 ## Format JSON (`gs.motion_tracks.v1`)
 
-`fps`, `frames`, `scale` (valeur et origine), `segments`, `tracks.<nom>` (`role`, `position_px`, `relative_mm`, `error_px` ou `area_ratio`, `body_segment`), `camera_cumulative`, `reference_height_mm`, `analysis`, `pose` (33 points en pixels et en mètres estimés). `null` = non mesuré. Seul le nom du fichier vidéo est écrit, pas son chemin.
+`fps`, `frames`, `scale` (valeur et origine), `segments`, `tracks.<nom>` (`role`, `position_px`, `relative_mm`, `relative_lateral_mm`, `error_px` ou `area_ratio`, `body_segment`), `camera_cumulative`, `reference_height_mm`, `analysis`, `pose` (33 points en pixels et en mètres estimés). `null` = non mesuré. Seul le nom du fichier vidéo est écrit, pas son chemin.
 
 ## Limites
 

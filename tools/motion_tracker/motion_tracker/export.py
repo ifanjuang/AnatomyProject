@@ -17,7 +17,7 @@ def _clean(values, digits=3):
     return [_clean(row, digits) if np.isfinite(row).all() else None for row in values]
 
 
-def payload(project, result, analysis=None, pose=None):
+def payload(project, result, analysis=None, pose=None, external=None):
     tracks = {}
     for name, track in result["tracks"].items():
         item = dict(role=track["role"], position_px=_clean(track["position"]))
@@ -31,6 +31,8 @@ def payload(project, result, analysis=None, pose=None):
         height, relative = relative_motion(result, project.mm_per_px)
         for name, values in relative.items():
             tracks[name]["relative_mm"] = _clean(values)
+        for name, values in relative_motion(result, project.mm_per_px, "lateral")[1].items():
+            tracks[name]["relative_lateral_mm"] = _clean(values)
     else:
         height = None
     data = dict(schema=SCHEMA, status="diagnostic_only", metric_validated=False,
@@ -46,6 +48,8 @@ def payload(project, result, analysis=None, pose=None):
         data["analysis"] = analysis
     if pose is not None:
         data["pose"] = pose
+    if external:
+        data["external"] = external
     return data
 
 
@@ -57,10 +61,10 @@ def write_csv(path, data):
     """One row per frame and track."""
     with open(path, "w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("frame", "time_s", "track", "role", "x_px", "y_px", "relative_mm", "area_ratio"))
+        writer.writerow(("frame", "time_s", "track", "role", "x_px", "y_px", "relative_mm", "relative_lateral_mm", "area_ratio"))
         for name, track in data["tracks"].items():
             for k in range(data["frames"]):
                 xy = track["position_px"][k] or ("", "")
-                extra = [track[key][k] if key in track else None for key in ("relative_mm", "area_ratio")]
+                extra = [track[key][k] if key in track else None for key in ("relative_mm", "relative_lateral_mm", "area_ratio")]
                 writer.writerow((k, round(k / data["fps"], 4), name, track["role"], *xy,
                                  *("" if v is None else v for v in extra)))

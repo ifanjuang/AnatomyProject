@@ -226,11 +226,12 @@ def subject_boxes(positions, shape, margin=.2):
     return boxes
 
 
-def run(project, frames=None, fps=None, compensate_camera=True, pose=None):
+def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir_checkpoint=None):
     """Track everything in a project. Returns plain arrays in image pixels.
 
     With a pose, each marker is tracked in the frame of the closest body segment,
     so that translation, lean and distance to the camera are removed beforehand.
+    With a TAPIR checkpoint, points are tracked by BootsTAPIR instead of Lucas-Kanade.
     """
     if frames is None:
         frames, fps = load_video(project.video)
@@ -243,6 +244,10 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None):
     if pose is not None:
         result["trunk_down"], result["perspective"] = body.trunk_axis(pose)
     cache = {}
+    model = None
+    if tapir_checkpoint:
+        from . import tapir
+        model = tapir.load(tapir_checkpoint)
     for track in project.tracks:
         if not track.seeds:
             raise ValueError(f"{track.name}: no point placed")
@@ -260,7 +265,11 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None):
             position, area = track_region(images, seeds)
             entry = dict(role=track.role, area_ratio=area)
         else:
-            position, error = track_point(images, seeds, track.snap_dark)
+            if model is None:
+                position, error = track_point(images, seeds, track.snap_dark)
+            else:
+                position, error = tapir.track(model, images, {int(k): v for k, v in seeds.items()},
+                                              crop=matrices is not None)
             entry = dict(role=track.role, error_px=error)
         entry["position"] = position if matrices is None else _back(matrices, position)
         if segment:

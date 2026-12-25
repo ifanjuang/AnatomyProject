@@ -60,28 +60,33 @@ def oscillator(acceleration, fps, frequency, damping, substeps=8):
     return out
 
 
-def relative_motion(result, mm_per_px):
-    """Position of each track relative to the reference, and reference height (mm).
+def relative_motion(result, mm_per_px, axis="vertical"):
+    """Position of each track relative to the reference, and reference position (mm).
 
-    "Relative" is image-vertical, or along the trunk when the run used a pose.
+    "vertical" is image-down, "lateral" image-right. When the run used a pose, the
+    relative part is taken along and across the trunk instead.
     """
     references = [t for t in result["tracks"].values() if t["role"] == "reference"]
     if not references:
         raise ValueError("Place at least one reference point")
+    if axis not in ("vertical", "lateral"):
+        raise ValueError("Unknown axis")
     stack = np.stack([t["position"] for t in references])
     centre = stack.mean(axis=0)  # NaN as soon as one reference is lost
     camera = result["camera"]
-    height = np.full(len(centre), np.nan)
+    column = 1 if axis == "vertical" else 0
+    moved = np.full(len(centre), np.nan)
     for k in np.flatnonzero(np.isfinite(centre[:, 0])):
-        height[k] = np.linalg.solve(camera[k], np.r_[centre[k], 1])[1] * mm_per_px
+        moved[k] = np.linalg.solve(camera[k], np.r_[centre[k], 1])[column] * mm_per_px
     down = result.get("trunk_down")
     if down is None:
-        down, perspective = np.array((0.0, 1.0)), 1.0
+        down, perspective = np.tile((0.0, 1.0), (len(centre), 1)), 1.0
     else:
         perspective = result["perspective"]
-    relative = {name: np.sum((t["position"] - centre) * down, axis=1) * perspective * mm_per_px
+    unit = down if axis == "vertical" else np.stack((down[:, 1], -down[:, 0]), axis=1)
+    relative = {name: np.sum((t["position"] - centre) * unit, axis=1) * perspective * mm_per_px
                 for name, t in result["tracks"].items() if t["role"] != "reference"}
-    return height, relative
+    return moved, relative
 
 
 def _segments(height, values, fps, ranges, warm):
