@@ -93,6 +93,24 @@ Améliorer, combiner et convertir ne sont pas dans Add layer, qui ne contient qu
 - Un point marque le résultat dont les calques se servent. Le changer rend Outdated les calques concernés.
 - Vidéo : début, durée, images par seconde, prendre une image comme photo, chercher les meilleures images.
 
+### Les mesures ajoutées
+
+| Groupe | Mesure | Moteur proposé | Sert à | État |
+|---|---|---|---|---|
+| Image | Photo quality | UniFace | choisir la photo principale | à installer |
+| Face | Head angle | UniFace | ranger face, trois quarts, profil | à installer |
+| Face | Gaze and eyes | UniFace | écarter les yeux fermés, orienter le regard | à installer |
+| Body | Body points | Sapiens2 Pose, 308 points | corps, mains, pieds | modèle à télécharger |
+| Body | Body measurements | calcul sur le corps 3D de SAM 3D Body | tours et longueurs, par-dessus les habits | calcul à écrire |
+| Movement | Point tracking | BootsTAPIR, comme dans la PR 51 | trajets, distances, vitesses sur une vidéo | à installer |
+
+- L'onglet Analysis est rangé en quatre groupes : Image, Face, Body, Movement.
+- « Suggest the main photo » s'active quand Photo quality et Head angle sont faits. Il propose, il ne change rien seul.
+- Body measurements demande d'abord Body in 3D. Sans taille connue, les centimètres sont marqués comme estimés.
+- Point tracking ne s'applique qu'aux vidéos. Les mesures de rebond du corps de la PR 51 ne sont pas reprises.
+- L'âge, le sexe, l'origine et la reconnaissance de personnes d'UniFace ne sont pas proposés.
+- Ces moteurs passent par la page Engines, comme les autres. Aucun n'a encore été essayé ici.
+
 ## 6. Les allers-retours, vérifiés un par un
 
 | Situation | Ce qui se passe |
