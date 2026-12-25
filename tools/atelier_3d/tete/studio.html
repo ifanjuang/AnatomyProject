@@ -288,6 +288,7 @@ void main() { vec3 t = normalize(vT), v = normalize(-vP), l = normalize(vec3(0.3
 }` });
   const o = new THREE.Mesh(g, mat); o.frustumCulled = false; const t = new THREE.Vector2(); o.onBeforeRender = r => { u.hauteur.value = r.getDrawingBufferSize(t).y; }; regleCheveux(c.reglages); return o;
 }
+const montrePoils = () => poils.montre(!!$('cc_maillage')?.checked, [...document.querySelectorAll('#couches input')].some(e => e.id.startsWith('cc_corps') && e.checked));
 const montreBouche = () => { const b = couches['interieur de la bouche']; if (b) b.visible = !!$('cc_interieur_de_la_bouche')?.checked && !!expr?.morphs.some(m => poids[m.nom] && expr.couches.bouche?.debut[m.nom] !== undefined); };   // cachee au repos : les levres sont fermees
 async function chargerExpressions(e) {
   expr = null; poids = {}; $('expr').style.display = 'none'; if (!e) return;
@@ -345,7 +346,7 @@ async function charger(nom) {
     const id = 'cc_' + c.nom.replace(/\W/g, '_');
     $('couches').insertAdjacentHTML('beforeend', `<label><input type="checkbox" id="${id}" ${c.type === 'glb' || c.coche ? 'checked' : ''}> ${c.nom}</label>`);
     if (c.type === 'glb') {
-      new GLTFLoader().load(c.url, async g => { couches[c.nom] = g.scene; tete.add(g.scene); await preparer(g.scene, donnees.maps || {}); rendu(); const nomP = donnees.nom; if (donnees.poils) poils.charge(donnees.poils, contre).then(m => { if (donnees?.nom !== nomP || !couches['maillage']) return; couches['poils'] = m; tete.add(m); poils.suivre(gTete()); }).catch(e => console.warn('poils :', e.message)); opacite(); g.scene.visible = $(id).checked; rejoue(); });
+      new GLTFLoader().load(c.url, async g => { couches[c.nom] = g.scene; tete.add(g.scene); await preparer(g.scene, donnees.maps || {}); rendu(); const nomP = donnees.nom; if (donnees.poils) poils.charge(donnees.poils, contre).then(m => { if (donnees?.nom !== nomP || !couches['maillage']) return; couches['poils'] = m; tete.add(m); montrePoils(); poils.suivre(gTete()); }).catch(e => console.warn('poils :', e.message)); opacite(); g.scene.visible = $(id).checked; rejoue(); });
     } else if (c.type === 'glb_brut') {             // maillage avec sa propre texture (GNM) : pas les maps de la tete FLAME
       new GLTFLoader().load(c.url, g => { couches[c.nom] = g.scene; tete.add(g.scene); g.scene.visible = $(id).checked; setTimeout(rejoue);
         if (c.reflet) { g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material; m.color.set(0); m.envMap = piece; m.envMapIntensity = c.nom.startsWith('cornee') ? 0.22 : 0.5; m.blending = THREE.AdditiveBlending; m.depthWrite = false; m.opacity = 1; if (c.nom.startsWith('cornee')) { m.map = null; eclairePhoto(m, true); const av = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { av?.(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'float vl = dot(outgoingLight, vec3(0.3333)); outgoingLight *= mix(0.3, 1.0, smoothstep(0.03, 0.12, vl));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'cornee2'; }      // les murs du decor feraient un voile gris sur l'iris : seules les lumieres se refletent vraiment
@@ -364,7 +365,7 @@ async function charger(nom) {
     } else {
       const m = new SplatMesh({ url: c.url }); m.visible = false; couches[c.nom] = m; tete.add(m);
     }
-    $(id).onchange = e => { if (couches[c.nom]) couches[c.nom].visible = e.target.checked; voirReflets(); montreBouche(); };
+    $(id).onchange = e => { if (couches[c.nom]) couches[c.nom].visible = e.target.checked; voirReflets(); montreBouche(); montrePoils(); };
   }
   await chargerExpressions(donnees.expressions);
   const t = donnees.transformation;

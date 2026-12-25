@@ -61,3 +61,9 @@ def test_la_caroncule_suit_le_coin_et_l_iris_reste():
     src = (Path(__file__).resolve().parents[1] / 'tete' / 'expressions.py').read_text(encoding='utf-8'); f = next(n for n in ast.parse(src).body if getattr(n, 'name', '') == 'suit_coins'); g = {'np': np}; exec(ast.unparse(f), g)
     c = np.array([.03, 0, 0]); C = np.array([[.045, 0, 0], [.013, 0, 0]]); d = np.array([[0, .001, 0], [.002, 0, .001]]); P = np.array([[.045, 0, 0], [.013, 0, 0], [.030, 0, 0], [.036, .003, 0]])
     a = g['suit_coins'](P, C, d, c); assert np.allclose(a[:2], d) and np.allclose(a[2:], 0)
+
+
+def test_relancer_facelift_sans_maillage(tmp_path):
+    import verif; R = personne(tmp_path)
+    assert verif.entrees(R, 'facelift', {}) == ([], [])
+    assert 'maillage' in verif.entrees(R, 'sapiens', {})[0][0] and 'pas encore calculée' in verif.entrees(personne(tmp_path / 'b', 'gnm'), 'facelift', {})[0][0]

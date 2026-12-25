@@ -47,8 +47,8 @@ async function applique(m) {
     if (m.cal && St().calques.ouvert()) { St().calques.rappeler(m.cal); gardeCalques(); } if (m.peau !== St().quellePeau()) await posePeau(m.peau);
   } finally { muet = false; }
 }
-const annuler = essaie(async () => { if (!H.length || !libre) return; dernierGeste = ''; R_.push(memo()); await applique(H.pop()); panneau(); scene(); }), retablir = essaie(async () => { if (!R_.length || !libre) return; dernierGeste = ''; H.push(memo()); await applique(R_.pop()); panneau(); scene(); });
-function entete() { q('an').disabled = !H.length || !libre || etape === 0; q('re').disabled = !R_.length || !libre || etape === 0; q('ver').disabled = !per || occupe(); q('avant').hidden = !H.length || !libre || q('td').hidden || !!peinture || ['avatar', 'plat', 'cmp'].includes(aff.aspect); }
+const annuler = essaie(async () => { if (q('an').disabled) return; dernierGeste = ''; R_.push(memo()); await applique(H.pop()); panneau(); scene(); }), retablir = essaie(async () => { if (q('re').disabled) return; dernierGeste = ''; H.push(memo()); await applique(R_.pop()); panneau(); scene(); });
+function entete() { const fige = !libre || etape === 0 || aff.aspect === 'avatar'; q('an').disabled = !H.length || fige; q('re').disabled = !R_.length || fige; q('ver').disabled = !per || occupe(); q('avant').hidden = !H.length || !libre || q('td').hidden || !!peinture || ['avatar', 'plat', 'cmp'].includes(aff.aspect); }
 let etatAvant = null;
 for (const [t, v] of [['pointerdown', 1], ['pointerup', 0], ['pointerleave', 0], ['pointercancel', 0]]) q('avant').addEventListener(t, essaie(async () => { if (v && !etatAvant && H.length) { etatAvant = memo(); await applique(H.at(-1)); } else if (!v && etatAvant) { const m = etatAvant; etatAvant = null; await applique(m); } }));
 q('avant').onkeydown = e => { if (e.key === ' ' && !e.repeat) q('avant').dispatchEvent(new Event('pointerdown')); }; q('avant').onkeyup = e => { if (e.key === ' ') q('avant').dispatchEvent(new Event('pointerup')); }; q('avant').oncontextmenu = e => e.preventDefault();
@@ -328,13 +328,14 @@ function cadrePhoto() {
 }
 new ResizeObserver(() => { if (libre && !q('td').hidden) requestAnimationFrame(vue3d); }).observe(q('td'));
 const occupe = () => !tache.fini && tache.nom === nom;
-const VUES = () => { const cmp_ = etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')); return [['a:pbr', 'Rendu'], ['a:argile', 'Forme seule'], ['a:unlit', 'Texture seule'], ...(cmp_ ? [['a:cmp', 'Comparer deux formes']] : []), ...(etape === 2 ? [['a:plat', 'Texture dépliée']] : []), ...(niv === 'expert' ? [['a:aretes', 'Arêtes']] : []), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; };
-function objet(v) { q('avis').hidden = true; if (peinture) finPeinture(); if (v === 'splats') { aff.aspect = 'avatar'; } else if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }
+const VUES = () => { if (aff.aspect === 'avatar') return [['a:avatar', 'Splats'], ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; const cmp_ = etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')); return [['a:pbr', 'Rendu'], ['a:argile', 'Forme seule'], ['a:unlit', 'Texture seule'], ...(cmp_ ? [['a:cmp', 'Comparer deux formes']] : []), ...(etape === 2 ? [['a:plat', 'Texture dépliée']] : []), ...(niv === 'expert' ? [['a:aretes', 'Arêtes']] : []), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; };
+const fermeAff = () => { q('pop').style.display = 'none'; };      // ses couches dependent du mode et de l'etape
+function objet(v) { fermeAff(); q('avis').hidden = true; if (peinture) finPeinture(); if (v === 'splats') { aff.aspect = 'avatar'; } else if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }
 function scene() {
   const photos = etape === 0 || !per || occupe(), sp = aff.aspect === 'avatar', d = St()?.donnees?.();
   q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode); q('z').classList.toggle('peint', !!peinture); entete();
   if (photos) { q('pop').style.display = 'none'; q('pip').hidden = q('ou').hidden = true; q('f').hidden = false; grille(); film(); return; }
-  const V = VUES(), v = ['sur', 'rideau'].includes(aff.mode) ? 'm:' + aff.mode : 'a:' + aff.aspect, e = q('vues'); e.hidden = sp || !!peinture && false; e.innerHTML = V.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
+  const V = VUES(), v = ['sur', 'rideau'].includes(aff.mode) ? 'm:' + aff.mode : 'a:' + aff.aspect, e = q('vues'); e.hidden = !!per.seul; e.innerHTML = V.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
   const p = d?.vues.find(x => x.principale) || d?.vues[0], pp = per.photos.find(x => x.vue === p?.vue); q('pip').hidden = aff.mode !== 'seul' || !pp || !libre; if (pp) { const u = vignette(pp.chemin), i = q('pip').firstElementChild; if (i.getAttribute('src') !== u) i.src = u; }
   q('f').hidden = aff.mode === 'seul'; q('ou').hidden = !peinture; if (peinture) outils();
   q('leg').textContent = !libre ? 'Chargement de la 3D…' : sp ? (faits().length ? 'Splats ' + (faits().find(m => m.cle === splat)?.nom || '') : 'Pas encore de splats : crée-les dans le panneau') : aff.aspect === 'plat' ? 'Texture dépliée : molette pour zoomer' : aff.aspect === 'cmp' ? 'Comparaison de deux formes' : aff.mode === 'seul' ? (peinture ? 'Peins sur la tête, glisse à côté pour tourner' : etape === 1 ? 'Touche une zone, glisse pour tourner' : 'Glisse pour tourner, molette pour zoomer') : '3D, même angle'; film(); vue3d();
@@ -775,7 +776,7 @@ function panneau() {
   legende(); pied(); g.scrollTop = y; if (!ici && libre) vignettes();
 }
 function va(j) {
-  if (peinture) finPeinture(); if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('app').classList.remove('replie'); q('avis').hidden = true; if (j === 5) aff.mode = 'seul'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
+  fermeAff(); if (peinture) finPeinture(); if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('app').classList.remove('replie'); q('avis').hidden = true; if (j === 5) aff.mode = 'seul'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
   if (j !== 1 && aff.aspect === 'cmp') aff.aspect = 'pbr';
   if (j !== 2) { if (aff.aspect === 'plat') aff.aspect = 'pbr'; if (libre && St().calques.pinceau.outil) St().calques.outil(''); }
   if (per?.seul && j) { j = 1; aff.aspect = 'avatar'; aff.mode = 'seul'; }
@@ -794,7 +795,7 @@ async function choisir(n) {
 }
 q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF) etape = 1; return choisir(e.target.value); });
 const moteursSplats = await api('/api/moteurs_splats'), defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
-tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(5, Math.max(0, (+h[1] || 2) - 1));
+tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(ETAPES.length - 1, Math.max(0, (+h[1] || 2) - 1));
 if (!tache.fini) suivre();
 q('poi').onclick = () => q('app').classList.toggle('replie');
 window.atelier = { etat: () => ({ niv, zone, peinture, hist: [H.length, R_.length], qui, nom, etape, aff, libre, opt, modifs: modifs(), tache }) };

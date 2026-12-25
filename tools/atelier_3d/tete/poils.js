@@ -21,7 +21,10 @@ void main() { vec3 t = normalize(vT), v = normalize(-vP), l = normalize(vec3(0.3
 }` });
   obj = new THREE.Mesh(g, m); obj.frustumCulled = false; obj.renderOrder = 2.5; const w = new THREE.Vector2(); obj.onBeforeRender = q => { U.haut.value = q.getDrawingBufferSize(w).y; }; regle(); return obj;
 }
-export function regle(o) { for (const k of groupes) if (o?.[k] !== undefined) r[k] = Math.min(1, Math.max(0, +o[k] || 0)); U?.part.value.set(r.visage, r.bras, r.jambes, 0); if (obj) obj.visible = r.visage + r.bras + r.jambes > 0; return { ...r }; }
+let vuT = true, vuC = true;
+// le duvet suit la couche qui le porte : tete ou corps caches (splats affiches, par exemple), leurs poils aussi
+export function montre(tete, corps) { vuT = tete; vuC = corps; regle(); }
+export function regle(o) { for (const k of groupes) if (o?.[k] !== undefined) r[k] = Math.min(1, Math.max(0, +o[k] || 0)); const p = [vuT ? r.visage : 0, vuC ? r.bras : 0, vuC ? r.jambes : 0]; U?.part.value.set(...p, 0); if (obj) obj.visible = p[0] + p[1] + p[2] > 0; return { ...r }; }
 export const present = () => !!obj;
 // le duvet du visage suit l'expression : chaque racine garde son triangle ; l'ordre des sommets du fichier peut etre retourne, on prend celui qui tombe juste
 export function suivre(mesh) {

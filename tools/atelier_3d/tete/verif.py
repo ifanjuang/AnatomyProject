@@ -60,6 +60,9 @@ def entrees(R, m, v):
     R = Path(R); E, A = [], []
     try: rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8'))
     except (OSError, ValueError): return [f'Personne inconnue ou réglages illisibles : {R.name}'], []
+    if moteurs.sans_maillage(R):                                         # splats seuls : la photo suffit a FaceLift, les autres partent des cameras de la tete
+        from splats_seuls import SEULS
+        return ([] if m in SEULS else ['Tête en splats seuls : ce moteur a besoin du maillage (« Ajouter le maillage »).']), []
     bake = next(R.glob('travail/9F-bake-uv-*'), None)
     if bake is None or not (bake / 'forme.json').is_file(): return ['La tête n’est pas encore calculée : lancer d’abord la création (étape Photos).'], []
     if moteurs.MOTEURS[m]['externe']:
