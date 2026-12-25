@@ -23,7 +23,7 @@ const previent = (L, titre = 'Avertissement') => { if (L?.length) alerte(titre, 
 addEventListener('error', e => signale(e.message, `${e.filename}:${e.lineno}\n${e.error?.stack || ''}`));
 addEventListener('unhandledrejection', e => erreur(e.reason));
 
-const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export'], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
+const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export', 'Conversion'], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
 let aff = { mode: 'seul', aspect: 'pbr', vue: 0 }, tache = { fini: true }, log = [], mat = { ...MAT0 }, choixExp = 'Blender', chemins = '';
 let coif = null, courbe = 'epaisseur', filtre = 'tous', expAuto = true, accordAuto = true;
@@ -219,9 +219,25 @@ const plus = (h, t = 'Plus de réglages') => `<details><summary>${t}</summary>${
 const O = (k, l) => caseA(l, opt[k], v => { opt[k] = v; pied(); });
 const OL = (k, l, o) => liste(l, o, String(opt[k]), v => { opt[k] = v; pied(); });
 // Anny : adultes seulement (l'age d'Anny descend jusqu'au nourrisson) ; memes bornes que anny_corps.CURSEURS
-const ANNY = [['anny_genre', 'Genre (masculin → féminin)', .5], ['anny_age', 'Âge', 25, 18, 110, 1, ' ans'], ['anny_muscle', 'Musculature', .5], ['anny_poids', 'Poids', .5], ['anny_taille', 'Taille', .5], ['anny_proportions', 'Proportions', .5], ['anny_poitrine', 'Poitrine', .5], ['anny_fermete', 'Fermeté', .5], ['anny_afrique', 'Origine africaine', .5], ['anny_asie', 'Origine asiatique', .5], ['anny_europe', 'Origine européenne', .5]];
+const ANNY = [['anny_genre', 'Genre (masculin → féminin)', .5, -.5, 1.5], ['anny_age', 'Âge', 25, 18, 110, 1, ' ans'], ['anny_muscle', 'Musculature', .5, -.5, 1.5], ['anny_poids', 'Poids', .5, -.5, 1.5], ['anny_taille', 'Taille', .5, -.5, 1.5], ['anny_proportions', 'Proportions', .5, -.5, 1.5], ['anny_poitrine', 'Poitrine', .5, -.5, 1.5], ['anny_fermete', 'Fermeté', .5, -.5, 1.5], ['anny_afrique', 'Origine africaine', .5], ['anny_asie', 'Origine asiatique', .5], ['anny_europe', 'Origine européenne', .5]];
+const VISAGE = [['anny_nez_largeur', 'Nez : largeur'], ['anny_nez_longueur', 'Nez : longueur'], ['anny_nez_saillie', 'Nez : saillie'], ['anny_nez_bosse', 'Nez : bosse'], ['anny_bouche_largeur', 'Bouche : largeur'], ['anny_levre_sup', 'Lèvre du haut'], ['anny_levre_inf', 'Lèvre du bas'], ['anny_front', 'Front : avancée'], ['anny_menton_saillie', 'Menton : saillie'], ['anny_menton_largeur', 'Menton : largeur'], ['anny_menton_hauteur', 'Menton : hauteur'], ['anny_machoire', 'Mâchoire']];
 const curseursAnny = () => (per?.anny_pret ? '' : '<p class="s">Anny n’est pas installé (environ 1,5 Go).</p>' + bouton('Installer Anny', essaie(async () => { await poste('/api/anny_installer', {}); await suisExterne(); })))
-  + '<h2>Corps Anny</h2>' + ANNY.map(([k, l, d, mi = 0, ma = 1, pas = .01, u = '']) => curs(l, opt[k] ?? d, d, v => { opt[k] = v; pied(); }, mi, ma, pas, u)).join('') + '<p class="s">Les trois origines sont mélangées en proportion. Âge à partir de 18 ans ; 0,5 = valeur moyenne pour les autres. Ces curseurs reflètent les choix des artistes de MakeHuman, pas une mesure de la personne ; la stature, la masse et le tour de taille obtenus s’affichent dans le journal.</p>';
+  + '<h2>Corps Anny</h2>' + ANNY.map(([k, l, d, mi = 0, ma = 1, pas = .01, u = '']) => curs(l, opt[k] ?? d, d, v => { opt[k] = v; pied(); }, mi, ma, pas, u)).join('') + '<p class="s">Les trois origines sont mélangées en proportion. Âge à partir de 18 ans. Pour les autres, 0,5 = moyenne, 0 à 1 = plage du modèle, au-delà il extrapole. Ces curseurs reflètent les choix des artistes de MakeHuman, pas une mesure de la personne ; la stature, la masse et le tour de taille obtenus s’affichent dans le journal.</p>';
+// --- conversion vers une autre topologie : ses reglages ne comptent pas comme des changements a recalculer
+let conv = {}, convDe = null;
+const curseurConv = (k, l, d, mi = 0, ma = 1, pas = .01, u = '') => curs(l, conv[k] ?? d, d, v => { conv[k] = v; }, mi, ma, pas, u);
+function conversion() {
+  if (!per) return '<h1>Conversion</h1><p class="s">Créer d’abord la personne.</p>';
+  if (convDe !== qui) { convDe = qui; const { expression, ...garde } = per.conversion || {}; conv = { ...Object.fromEntries(ANNY.map(([k]) => [k, opt[k]]).filter(([, v]) => v !== undefined)), ...garde }; }
+  return '<h1>Conversion</h1><p class="s">La tête issue des photos, posée sur un corps avec squelette.</p>' + liste('Vers', [['anny', 'Anny (104 os)']], 'anny', () => {})
+    + (per.anny_pret ? '' : '<p class="s">Anny n’est pas installé (environ 1,5 Go).</p>' + bouton('Installer Anny', essaie(async () => { await poste('/api/anny_installer', {}); await suisExterne(); })))
+    + '<h2>Corps</h2>' + ANNY.map(([k, ...r]) => curseurConv(k, ...r)).join('')
+    + '<h2>Retouches du visage</h2><p class="s">0 : le visage des photos, sans retouche.</p>' + VISAGE.map(([k, l]) => curseurConv(k, l, 0, -1, 1, .05)).join('') + '<div id="fi"></div>';
+}
+const convertit = essaie(async () => {
+  avis('Conversion en cours…'); const r = await poste('/api/conversion/' + url(qui), { valeurs: conv, expression: { ...St().poids() } });
+  if (!r.ok) throw Error(r.sortie); per.conversion = { ...conv }; liens(r.fichiers); avis('Conversion prête.');
+});
 const OC = (k, l, d, mi, ma, pas) => curs(l, opt.couleur?.[k] ?? d, d, v => { opt.couleur = { ...opt.couleur, [k]: v }; if (v === d) delete opt.couleur[k]; pied(); }, mi, ma, pas);
 
 // --- moteur 3D
@@ -644,13 +660,15 @@ const PANNEAUX = [
   () => niveaux() + '<h1>Corps</h1><p class="s">À partir des photos marquées « Corps ».</p>' + (per?.corps ? bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); }) : '<p>Pas encore de corps pour cette personne.</p>')
     + calcul(O('corps', 'Fabriquer le corps') + liste('Moteur', [['sam3d', 'SAM-3D-Body (photos)'], ['gnm', 'GNM Body (mesures)'], ['anny', 'Anny (curseurs)']], String(opt.corps_moteur), v => { opt.corps_moteur = v; pied(); panneau(); }) + O('corps_echelle', 'Taille du corps calée sur les photos')) + '<p class="s" style="margin-top:14px">SAM-3D-Body : proportions approximatives, sous-couche grise sous les habits. GNM Body (préversion) : corps nu gris ajusté sur les mesures ci-dessous (stature obligatoire), sans photo, habits ni raccord fondu au cou. Anny : corps nu gris réglé par les curseurs ; la stature saisie ci-dessous, si elle existe, l’emporte sur le curseur « Taille ».</p>' + (opt.corps_moteur === 'anny' ? curseursAnny() : '') + mesuresPersonne(),
   () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Splats' || faits().length).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
-    + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>'];
+    + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>',
+  () => conversion()];
 function pied() {
   const n = modifs(), ici = occupe(), occ = !tache.fini; let h; entete();
   if (per && !ici && etape && aff.aspect === 'avatar') { const m = faits().find(m => m.cle === splat); q('a').innerHTML = m ? bouton('Exporter les splats ' + m.nom, essaie(async () => { choixExp = 'Splats'; try { await exporte(); } finally { choixExp = 'Blender'; } }), 'p', !libre) : ''; branche(); return; }
   if (peinture) { q('a').innerHTML = ''; return; }
   if (ici) h = 'Tu peux regarder une autre personne pendant le calcul.' + bouton('Arrêter', essaie(() => poste('/api/arreter')));
   else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, 'p', !t || occ); }
+  else if (etape === 6) h = '<b>Contenu :</b> GLB avec squelette, OBJ et texture.' + bouton('Convertir', convertit, 'p', occ || !libre || !per.anny_pret);
   else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Splats' ? 'splats ' + (faits().find(m => m.cle === splat)?.nom || '') + ', sans maillage' : 'tête'}${choixExp === 'Splats' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Splats' ? 'Exporter les splats' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
   else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton('Recalculer', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
     : (etape === 2 ? bouton('Peindre sur la tête', debutPeinture, 'p', !libre || enTexture) : '<b>À jour.</b> Aucun calcul en attente.') + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');

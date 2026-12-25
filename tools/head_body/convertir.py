@@ -77,6 +77,13 @@ def suivre(deplacement, faces, libres):
     return np.where(libres[:, None], lisse, deplacement)
 
 
+def relief(origine, colle, faces):
+    """details fins de la topologie que le collage sur le pivot efface : partie rapide de (origine - colle)."""
+    s, R, t = similarity(origine, colle)
+    d = s * origine @ R + t - colle
+    return d - splu((sparse.identity(len(d)) + 10 * laplacian(faces, len(d))).tocsc()).solve(d)
+
+
 def seulement(faces, interne, n):
     """sommets qui n'appartiennent qu'à des faces internes."""
     libres = np.zeros(n, bool)
@@ -112,6 +119,7 @@ def enregistrer(bib, nom, topologie, pivot, paires=None, points=None, masque=Non
                    etirement_5=float(np.quantile(e, .05)), etirement_95=float(np.quantile(e, .95)))
     bib.mkdir(parents=True, exist_ok=True)
     write_obj(topologie, colle, bib / f"{nom}.obj")  # n'écrase pas une topologie déjà enregistrée
+    np.save(bib / f"{nom}.relief.npy", relief(V, colle, F))
     if interne.any():
         np.save(bib / f"{nom}.interne.npy", interne)
     else:
@@ -156,7 +164,7 @@ def internes(bib, nom, n):
     return np.load(f) if f.is_file() else np.zeros(n, bool)
 
 
-def convertir_maillage(bib, de, vers, forme, sortie, distance=0.02, divisions=0):
+def convertir_maillage(bib, de, vers, forme, sortie, distance=0.02, divisions=0, avec_relief=False):
     """reporte la forme (topologie `de`) sur la topologie `vers` ; rend la part des sommets couverts."""
     A, F = read_mesh(chemin(bib, de))
     B, G = read_mesh(chemin(bib, vers))
@@ -184,6 +192,11 @@ def convertir_maillage(bib, de, vers, forme, sortie, distance=0.02, divisions=0)
     systeme = (sparse.diags(poids + 1e-9) + .05 * laplacian(G, len(B))).tocsc()
     D = splu(systeme).solve(poids[:, None] * voulu)
     D = poids[:, None] * voulu + (1 - poids[:, None]) * D
+    if avec_relief:
+        f = bib / f"{vers}.relief.npy"
+        if divisions or not f.is_file():
+            raise SystemExit("--relief : sans --divisions, et la cible doit être réenregistrée si son relief manque")
+        D = D + np.load(f)
     resultat = (B + D - decalage) @ R.T / echelle
     if divisions:
         ecrire(sortie, resultat, G, UV, materiaux)
@@ -210,6 +223,7 @@ def main(argv=None):
         m.add_argument(n)
     m.add_argument("--distance", type=float, default=0.02)
     m.add_argument("--divisions", type=int, default=0, choices=(0, 1, 2), help="subdivise la cible : 4 fois plus de triangles par niveau")
+    m.add_argument("--relief", action="store_true", help="garde les détails fins propres à la cible")
     sous.add_parser("liste")
     g = sous.add_parser("pivot")
     g.add_argument("npz")
@@ -230,7 +244,7 @@ def main(argv=None):
             reste += ["--exclure-source", str(exclus)]
         texture_transfer.main([str(chemin(bib, a.de)), str(chemin(bib, a.vers)), *reste])
     elif a.action == "maillage":
-        couverts = convertir_maillage(bib, a.de, a.vers, a.forme, a.sortie, a.distance, a.divisions)
+        couverts = convertir_maillage(bib, a.de, a.vers, a.forme, a.sortie, a.distance, a.divisions, a.relief)
         print(json.dumps(dict(couverts=round(couverts, 3))))
     else:
         for p in sorted(bib.glob("*.json")):

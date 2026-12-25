@@ -13,6 +13,11 @@ BOUCHON = """
   const faux = { expr: () => ({ morphs: [{ nom: 'mix sapiens nez', groupe: 'forme' }] }), poids: () => ({}), donnees: () => null, pret: () => true };
   q('s3').contentWindow.studio = faux; libre = true; niv = niveau; etape = 1;
   aBrancher.length = 0; const g = document.getElementById('g'); g.innerHTML = PANNEAUX[1](); return g.textContent;
+};
+;window.__conversion = () => {
+  q('s3').contentWindow.studio = { poids: () => ({}), donnees: () => null, pret: () => true }; libre = true; etape = 6; per.anny_pret = true;
+  aBrancher.length = 0; const g = document.getElementById('g'); g.innerHTML = PANNEAUX[6](); branche(); pied();
+  return [g.textContent, q('a').textContent, document.querySelectorAll('#g input[type=range]').length, modifs()];
 };"""
 
 
@@ -49,6 +54,9 @@ def test_commandes_de_l_etape_visage(atelier):
         page.goto(atelier); page.wait_for_function('typeof window.__panneau === "function"'); page.wait_for_selector('#qui option:text-is("essai")', state='attached')
         page.select_option('#qui', 'essai'); page.wait_for_timeout(1500)
         courant = page.evaluate('__panneau("zone")'); expert = page.evaluate('__panneau("expert")')
+        avant = page.evaluate('atelier.etat().modifs'); texte, pied_, curseurs, apres = page.evaluate('__conversion()')
+        page.eval_on_selector('#g input[type=range] >> nth=0', "e => { e.value = 1.2; e.oninput(); }")
+        assert 'Retouches du visage' in texte and 'Convertir' in pied_ and curseurs == 23 and apres == avant == page.evaluate('atelier.etat().modifs')
         # seuls les modes que l'interface propose comptent : le mode Simple n'est lu que si son bouton existe
         hors_expert = courant + (page.evaluate('__panneau("simple")') if 'SimplePar zone' in courant else '')
         # memoire et erreurs : la confirmation precede tout arret, le refus d'un lancement est detaille et garde au journal

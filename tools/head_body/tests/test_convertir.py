@@ -6,7 +6,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from convertir import main  # noqa: E402
+from convertir import main, relief  # noqa: E402
 from daz_morph import read_mesh, write_obj  # noqa: E402
 from test_texture_transfer import load, ramp, sphere  # noqa: E402
 
@@ -63,3 +63,14 @@ def test_masque_squelette_et_finesse(tmp_path):
     Image.fromarray(ramp(0).astype(np.uint8)).save(tmp_path / "ca.png")
     main(bib + ["texture", "a", "b", "--carte", str(tmp_path / "ca.png"), str(tmp_path / "cb.png"), "--taille", "128", "--finesse", "2"])
     assert load(tmp_path / "cb.png").shape == (128, 128, 3)
+
+
+def test_relief_garde_les_details_de_la_cible():
+    n = 20
+    x, y = np.meshgrid(np.arange(n, dtype=float), np.arange(n, dtype=float))
+    plat = np.c_[x.ravel(), y.ravel(), np.zeros(n * n)]
+    faces = np.array([t for i in range(n - 1) for j in range(n - 1) for a in [i * n + j] for t in ([a, a + 1, a + n], [a + 1, a + n + 1, a + n])])
+    bosse = plat.copy()
+    bosse[10 * n + 10, 2] = 1.0
+    r = relief(bosse, plat, faces)
+    assert r[10 * n + 10, 2] > .9 and abs(r[0, 2]) < .02

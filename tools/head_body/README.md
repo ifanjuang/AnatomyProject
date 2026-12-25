@@ -66,3 +66,5 @@ Essai du 25 décembre 2026, peau Anny (13 380 sommets) vers GNM Body : 98,5 % de
 `daz_morph.py` et `texture_transfer.py` posent la source sur la cible avec `--paires`. Donner **au moins dix paires réparties** (yeux, nez, bouche, menton, sommet, côtés) : avec cinq, la déformation extrapole mal. Deux topologies fixes (FLAME, MetaHuman) n’ont besoin que d’un fichier, réutilisable pour toutes les personnes.
 
 `--ajuster` colle ensuite la source sur la surface de la cible par un déplacement lisse (méthode de `gnm_flame.py`). Sur les maillages d’essai aux proportions différentes, l’erreur de correspondance passe de 1,6 à 1,3 mm ; quand les formes se superposent déjà, il n’apporte rien. Désactivé par défaut.
+
+`convertir.py maillage … --relief` garde les détails fins propres à la cible (topologie enregistrée avec cette version ; sans `--divisions`).

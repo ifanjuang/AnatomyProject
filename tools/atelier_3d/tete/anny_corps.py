@@ -20,9 +20,15 @@ PAQUETS = ['anny==0.6.2', 'numpy==2.2.6', 'roma==1.8.1', 'warp-lang==1.9.1', 'pi
 # age en annees -> curseur d'Anny (reperes du modele : anny.shape_distribution, 0.67 y vaut 16 ans, 0.77 vaut 18)
 ANS, AGE = (18, 64, 110), (.77, .83, 1.)
 # curseur -> (nom Anny, minimum, maximum, depart)
-CURSEURS = {'anny_genre': ('gender', 0, 1, .5), 'anny_age': ('age', 18, 110, 25), 'anny_muscle': ('muscle', 0, 1, .5), 'anny_poids': ('weight', 0, 1, .5),
-            'anny_taille': ('height', 0, 1, .5), 'anny_proportions': ('proportions', 0, 1, .5), 'anny_poitrine': ('cupsize', 0, 1, .5), 'anny_fermete': ('firmness', 0, 1, .5),
+# 0 a 1 = plage du modele ; de -0.5 a 1.5 le modele extrapole (extrapolate_phenotypes). Age : jamais sous 18 ans.
+CURSEURS = {'anny_genre': ('gender', -.5, 1.5, .5), 'anny_age': ('age', 18, 110, 25), 'anny_muscle': ('muscle', -.5, 1.5, .5), 'anny_poids': ('weight', -.5, 1.5, .5),
+            'anny_taille': ('height', -.5, 1.5, .5), 'anny_proportions': ('proportions', -.5, 1.5, .5), 'anny_poitrine': ('cupsize', -.5, 1.5, .5), 'anny_fermete': ('firmness', -.5, 1.5, .5),
             'anny_afrique': ('african', 0, 1, .5), 'anny_asie': ('asian', 0, 1, .5), 'anny_europe': ('caucasian', 0, 1, .5)}
+
+# retouches du visage (etape Conversion) : curseur -> reglage local d'Anny, de -1 a 1, 0 = rien
+VISAGE = {'anny_nez_largeur': 'nose-scale-horiz-incr', 'anny_nez_longueur': 'nose-scale-vert-incr', 'anny_nez_saillie': 'nose-scale-depth-incr', 'anny_nez_bosse': 'nose-hump-incr',
+          'anny_bouche_largeur': 'mouth-scale-horiz-incr', 'anny_levre_sup': 'mouth-upperlip-volume-incr', 'anny_levre_inf': 'mouth-lowerlip-volume-incr', 'anny_front': 'forehead-trans-forward',
+          'anny_menton_saillie': 'chin-prominent-incr', 'anny_menton_largeur': 'chin-width-incr', 'anny_menton_hauteur': 'chin-height-incr', 'anny_machoire': 'chin-bones-incr'}
 
 
 def python():
@@ -41,6 +47,13 @@ def installer(lance=subprocess.run):
     ENV.mkdir(parents=True, exist_ok=True); MARQUE.write_text(' '.join(TORCH + PAQUETS), encoding='utf-8'); print('OK Anny installe')
 
 
+def reglages(valeurs):
+    """valeurs de l'etape Conversion (corps et visage), bornees ; une cle inconnue est refusee"""
+    bornes = {**{k: v[1:3] for k, v in CURSEURS.items()}, **{k: (-1, 1) for k in VISAGE}}
+    if inconnues := set(valeurs or {}) - set(bornes): raise ValueError(f'reglage inconnu : {sorted(inconnues)[0]}')
+    return {k: min(max(float(v), bornes[k][0]), bornes[k][1]) for k, v in (valeurs or {}).items()}
+
+
 def phenotypes(config):
     """curseurs de la page, bornes, l'age converti des annees vers l'echelle d'Anny"""
     p = {nom: min(max(float(config.get(k, d)), mi), ma) for k, (nom, mi, ma, d) in CURSEURS.items()}
@@ -49,18 +62,22 @@ def phenotypes(config):
     return p
 
 
-def genere(config, sortie, stature_cm=None):
+def genere(config, sortie, stature_cm=None, rig=False):
+    """rig=True (etape Conversion) : yeux, retouches du visage, squelette et poids en plus"""
     import numpy as np, torch, anny, anny.anthropometry
-    m = anny.Anny(phenotypes='all'); mesure = anny.anthropometry.Anthropometry(m); p = phenotypes(config)
+    m = anny.Anny(phenotypes='all', local_changes=list(VISAGE.values()) if rig else 'none', extrapolate_phenotypes=True)
+    mesure = anny.anthropometry.Anthropometry(m); p = phenotypes(config)
+    visage = {nom: min(max(float(config.get(k, 0)), -1), 1) for k, nom in VISAGE.items()} if rig else {}
+    t = lambda d: {k: torch.tensor([v], dtype=torch.float32) for k, v in d.items()}
 
-    def corps(p): return m(phenotype_kwargs={k: torch.tensor([v], dtype=torch.float32) for k, v in p.items()})
+    def corps(p, v=None): return m(phenotype_kwargs=t(p), **({'local_changes_kwargs': t(v)} if v else {}))
     if stature_cm:                                                  # la stature croit avec le curseur : dichotomie
-        a, b = 0., 1.
-        for _ in range(14):
+        a, b = CURSEURS['anny_taille'][1:3]
+        for _ in range(15):
             p['height'] = (a + b) / 2
             h = 100 * float(mesure(corps(p)['rest_vertices'])['height'])
             a, b = (p['height'], b) if h < stature_cm else (a, p['height'])
-    o = corps(p); V0 = o['rest_vertices'][0]; mes = {k: float(v) for k, v in mesure(o['rest_vertices']).items()}
+    ref = corps(p); o = corps(p, visage) if rig else ref; V0 = o['rest_vertices'][0]; mes = {k: float(v) for k, v in mesure(o['rest_vertices']).items()}
     haut = lambda v: np.asarray(v, float)[..., [0, 2, 1]] * [1, 1, -1]            # Anny : z en haut, visage vers -y
     V = haut(V0.numpy()); os_ = {n: haut(o['rest_bone_heads'][0, i].numpy()) for i, n in enumerate(m.bone_labels)}
     T_ = m.faces.numpy(); UVt = m.texture_coordinates.numpy()[m.face_texture_coordinate_indices.numpy()]
@@ -69,7 +86,13 @@ def genere(config, sortie, stature_cm=None):
     zone = (np.abs(V[:, 0]) < .012 * taille) & (np.abs(V[:, 1] - (yeux[1] - .07 * taille)) < .015 * taille)
     bouche = V[zone][V[zone, 2].argmax()] if zone.any() else yeux - [0, .07 * taille, 0]
     S = Path(sortie); S.mkdir(parents=True, exist_ok=True)
-    np.savez(S / 'corps_anny.npz', V=V, T=T_, UVt=UVt, cou=os_['neck01'][1], origine=(yeux + bouche) / 2)
+    plus = {}
+    if rig:
+        M = o['rest_bone_poses'][0].numpy().astype(float); base = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
+        M[:, :3] = base @ M[:, :3]                                  # os dans le meme repere que les sommets
+        plus = dict(Vref=haut(ref['rest_vertices'][0].numpy()), M=M, parents=np.array(m.bone_parents), os=np.array(m.bone_labels),
+                    poids=m.vertex_bone_weights.numpy(), indices=m.vertex_bone_indices.numpy())
+    np.savez(S / 'corps_anny.npz', V=V, T=T_, UVt=UVt, cou=os_['neck01'][1], origine=(yeux + bouche) / 2, **plus)
     lignes = [f'v {x:.6f} {y:.6f} {z:.6f}' for x, y, z in V - [0, V[:, 1].min(), 0]] + [f'vt {u:.6f} {v:.6f}' for u, v in UVt.reshape(-1, 2)]
     lignes += [f'f {a + 1}/{3 * i + 1} {b + 1}/{3 * i + 2} {c + 1}/{3 * i + 3}' for i, (a, b, c) in enumerate(T_)]
     (S / 'corps_anny.obj').write_text('\n'.join(lignes) + '\n', encoding='utf-8')
@@ -88,12 +111,12 @@ def raccord(sortie, dossier):
 
 def principal(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('entrees', nargs='*'); ap.add_argument('--installer', action='store_true'); ap.add_argument('--raccord', action='store_true'); ap.add_argument('--stature-cm', type=float)
+    ap.add_argument('entrees', nargs='*'); ap.add_argument('--installer', action='store_true'); ap.add_argument('--raccord', action='store_true'); ap.add_argument('--stature-cm', type=float); ap.add_argument('--rig', action='store_true')
     a = ap.parse_args(argv)
     if a.installer: return installer()
     if len(a.entrees) != 2: ap.error('deux chemins attendus')
     if a.raccord: raccord(*a.entrees); return print('OK raccord Anny')
-    b = genere(json.loads(Path(a.entrees[0]).read_text(encoding='utf-8')), a.entrees[1], a.stature_cm)
+    b = genere(json.loads(Path(a.entrees[0]).read_text(encoding='utf-8')), a.entrees[1], a.stature_cm, a.rig)
     print(f"stature {b['stature_cm']} cm, masse estimee {b['masse_kg']} kg, tour de taille {b['tour_taille_cm']} cm\nOK corps Anny")
 
 

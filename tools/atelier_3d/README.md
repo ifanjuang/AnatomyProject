@@ -168,4 +168,10 @@ Exporter la coiffure en OBJ **en quadrilatères**. `paires.txt` (au moins quatre
 
 ## Corps Anny (étape Corps)
 
-Troisième moteur de corps, à côté de SAM-3D-Body et GNM Body : onze curseurs (genre, âge en années à partir de 18, musculature, poids, taille, proportions, poitrine, fermeté, trois origines). Bouton « Installer Anny » au premier usage (environnement séparé `<ATELIER_RACINE>/anny/venv`, PyTorch CPU, environ 1,5 Go). La stature saisie dans les mesures l’emporte sur le curseur « Taille ». Corps nu gris posé sous la tête, jonction non fondue, sans habits, texture ni export MetaHuman. Code Apache 2.0, données CC0 (Naver).
+Troisième moteur de corps, à côté de SAM-3D-Body et GNM Body : onze curseurs (genre, âge en années à partir de 18, musculature, poids, taille, proportions, poitrine, fermeté, trois origines). De 0 à 1 : plage du modèle ; de -0,5 à 1,5 : extrapolation. Bouton « Installer Anny » au premier usage (environnement séparé `<ATELIER_RACINE>/anny/venv`, PyTorch CPU, environ 1,5 Go). La stature saisie dans les mesures l’emporte sur le curseur « Taille ». Corps nu gris posé sous la tête, jonction non fondue, sans habits, texture ni export MetaHuman. Code Apache 2.0, données CC0 (Naver).
+
+## Conversion (dernière étape)
+
+La tête issue des photos est posée sur un corps Anny avec son squelette (104 os) : `conversion/personne_anny.glb`, `.obj`, `albedo.png`, `conversion.json` (écart mesuré sur le visage). Onze curseurs de corps et douze retouches de visage ; la ressemblance est un déplacement ajouté après les curseurs. Réutilise le rig, les poids et les réglages locaux d'Anny, `head_body/daz_morph.py` (recalage) et `head_body/texture_transfer.py`. Demande Anny installé et une tête déjà générée.
+
+Limites : essayé avec une tête GNM de substitution, pas avec une tête issue de photos ; texture du corps unie (teinte moyenne du visage), raccord visible au cou ; quatre influences d'os par sommet ; pas d'IK dans le fichier (à régler dans Unreal ou Blender) ; cheveux, cils et cartes PBR non convertis.

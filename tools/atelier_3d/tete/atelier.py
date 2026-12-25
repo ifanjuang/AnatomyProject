@@ -50,6 +50,20 @@ def juge_auto(R):
     except (StopIteration, OSError, ValueError): return None
 
 
+def lit_conversion(R):
+    try: return json.loads((R / 'conversion' / 'reglages.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError): return {}
+
+
+def convertit(nom, j):
+    """etape Conversion : la personne vers la topologie Anny (conversion_anny.py)"""
+    R = S.SORTIE / nom_ok(nom); C = R / 'conversion'; C.mkdir(parents=True, exist_ok=True); cf = C / 'reglages.json'
+    cf.write_text(json.dumps({**anny_corps.reglages(j.get('valeurs')), 'expression': j.get('expression') or {}}), encoding='utf-8')
+    r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'conversion_anny.py'), str(R), str(cf)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+    L = [C / f for f in ('personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json')]
+    return {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{R.name}/conversion/{f.name}'} for f in L if f.exists()] if not r.returncode else []}
+
+
 def personne(nom):
     R = S.SORTIE / nom; rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8')); ph, vus = [], set(); fx = {str(k).lower(): str(v) for k, v in (rg.get('focales') or {}).items()}; pr = None
     try: pr = json.loads((R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216' / 'forme.json').read_text(encoding='utf-8'))['principale']
@@ -59,7 +73,7 @@ def personne(nom):
         c = S.chemin_photo(rg, v, nom)
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
-    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
@@ -222,7 +236,7 @@ class A(S.H):
                 f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
             if s == ['api', 'vignette']:
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except Exception as e:
             erreurs.note('erreur', f'GET {unquote(self.path)[:100]}', f'{type(e).__name__}: {e}', e); return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
@@ -347,6 +361,7 @@ class A(S.H):
                 _, raw, _, _ = S.dossiers(nom)
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'menton.py'), str(raw), str(R), json.dumps({'mm': mm})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'conversion'] and len(s) == 3: return self.envoie(200, convertit(s[2], lit()))
             if s[:2] == ['api', 'metahuman'] and len(s) == 3:
                 nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom, json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
                 return self.envoie(200, {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nom}/metahuman/{f.name}'} for f in sorted(M.glob('*.glb'))] if M.exists() and not r.returncode else []})
