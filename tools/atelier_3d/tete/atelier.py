@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, anny_corps
+import conversion_mhc
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -62,7 +63,7 @@ def convertit(nom, j):
     if rig not in anny_corps.RIGS: raise ValueError(f'squelette inconnu : {rig}')
     cf.write_text(json.dumps({**anny_corps.reglages(j.get('valeurs')), 'rig': rig, 'expression': j.get('expression') or {}}), encoding='utf-8')
     r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'conversion_anny.py'), str(R), str(cf)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
-    L = [C / f for f in ('personne_anny.zip', 'personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json')]
+    L = [C / f for f in ('personne_anny.zip', 'personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json', 'mhc_corps.glb', 'mhc_tete.glb', 'mhc_tete_albedo.png', 'mhc_corps.obj', 'mhc_tete.obj')]
     return {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{R.name}/conversion/{f.name}'} for f in L if f.exists()] if not r.returncode else []}
 
 
@@ -75,7 +76,7 @@ def personne(nom):
         c = S.chemin_photo(rg, v, nom)
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
-    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 

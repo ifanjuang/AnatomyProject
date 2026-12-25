@@ -7,6 +7,7 @@ usage : conversion_anny.py <dossier tete> <reglages.json>      (curseurs Anny et
 3. le deplacement obtenu est ajoute au corps retouche : les curseurs n'effacent pas la ressemblance ;
 4. les articulations suivent ; la texture de la tete passe sur les UV d'Anny (head_body/texture_transfer.py).
 Ecrit <tete>/conversion/ : personne_anny.glb (avec squelette), .obj, albedo.png, conversion.json.
+Avec un gabarit MetaHuman (conversion_mhc.py), ajoute mhc_corps, mhc_tete et la texture du visage sur ses UV.
 La forme du corps vient des curseurs, pas des photos ; l'IK se regle dans Unreal ou Blender.
 """
 import json, struct, subprocess, sys, zipfile
@@ -151,45 +152,99 @@ def obj(chemin, V, F, UVt):
     Path(chemin).write_text('\n'.join(lignes) + '\n', encoding='utf-8')
 
 
+def glb_statique(chemin, V, F, UVt, nom):
+    """GLB sans squelette ni texture ; les sommets ne sont doubles qu'aux coutures d'UV"""
+    paire, inv = np.unique(np.c_[F.reshape(-1), np.round(UVt.reshape(-1, 2) * 1e5)], axis=0, return_inverse=True)
+    i, uv = paire[:, 0].astype(int), paire[:, 1:] / 1e5
+    tab = [(np.ascontiguousarray(V[i], '<f4'), 'VEC3', 5126, 34962), (np.ascontiguousarray(vertex_normals(V, F)[i], '<f4'), 'VEC3', 5126, 34962),
+           (np.ascontiguousarray(np.c_[uv[:, 0], 1 - uv[:, 1]], '<f4'), 'VEC2', 5126, 34962), (np.ascontiguousarray(inv.reshape(-1), '<u4'), 'SCALAR', 5125, 34963)]
+    acc, vues, deb = [], [], 0
+    for k, (a, typ, code, cible) in enumerate(tab):
+        acc.append({'bufferView': k, 'componentType': code, 'count': len(a), 'type': typ, **({'min': a.min(0).tolist(), 'max': a.max(0).tolist()} if not k else {})})
+        vues.append({'buffer': 0, 'byteOffset': deb, 'byteLength': a.nbytes, 'target': cible}); deb += a.nbytes
+    g = {'asset': {'version': '2.0', 'generator': 'conversion_mhc.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': nom, 'mesh': 0}],
+         'meshes': [{'name': nom, 'primitives': [{'attributes': {'POSITION': 0, 'NORMAL': 1, 'TEXCOORD_0': 2}, 'indices': 3}]}], 'accessors': acc, 'bufferViews': vues, 'buffers': [{'byteLength': deb}]}
+    j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); b = b''.join(a.tobytes() for a, *_ in tab)
+    Path(chemin).write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(b)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(b), 0x004E4942) + b)
+
+
 NOTE = """Personnage converti ({os} os)
 
 personne_anny.glb   maillage, squelette, poids, texture de couleur. Metres, y en haut, pose en A.
 personne_anny.obj   meme forme sans squelette.
 albedo.png          couleur seule. La tete vient des photos ; le corps est un mannequin gris uni.
 conversion.json     ecarts mesures entre la tete des photos et la tete convertie.
-
+{mhc}
 Unreal : importer le GLB (ou passer par Blender pour un FBX). Non verifie dans Unreal.
 Ni cheveux, ni cils, ni cartes de relief ou de rugosite, ni IK.
 """
 
 
+NOTE_MHC = """
+MetaHuman (UE 5.9) : mhc_corps.glb et mhc_tete.glb ont la topologie du gabarit fourni (memes sommets, memes UV).
+Dans MetaHuman Creator : importer les GLB en maillages statiques, outil « From Template », les choisir comme Body Mesh
+et Head Mesh, cocher « Match Vertices by UVs ». mhc_tete_albedo.png : couleur du visage sur les UV de la tete.
+Le gabarit est un fichier Epic : ne pas diffuser ces fichiers hors des conditions MetaHuman.
+"""
+
+
+def sorties_mhc(tete_res, S, taille):
+    """tete_res : la peau et les reperes de la personne convertie. Rend les mesures, ou None sans gabarit."""
+    import conversion_mhc
+    if not conversion_mhc.fichiers(): return None
+    m = conversion_mhc.exporte(tete_res, S)
+    if 'tete' in m:
+        Image.new('RGB', (64, 64), (168, 160, 152)).save(S / 'fond.png')
+        texture_transfer.main([str(S / 'personne_anny.obj'), str(S / 'mhc_tete.obj'), '--carte', str(S / 'albedo.png'), str(S / 'mhc_tete_albedo.png'), str(S / 'fond.png'), '--taille', str(taille)])
+        (S / 'fond.png').unlink(); (S / 'mhc_tete_albedo.masque.png').unlink(missing_ok=True)
+    return m
+
+
 def archive(dossier, os_):
     D = Path(dossier)
     with zipfile.ZipFile(D / 'personne_anny.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-        for f in ('personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json'): z.write(D / f, f)
-        z.writestr('LISEZMOI.txt', NOTE.format(os=os_))
+        mhc = sorted(f.name for f in D.glob('mhc_*'))
+        for f in ('personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json', *mhc): z.write(D / f, f)
+        z.writestr('LISEZMOI.txt', NOTE.format(os=os_, mhc=NOTE_MHC if mhc else ''))
 
 
 def convertir(tete, npz, sortie, taille=2048):
     """tete : V, F, UV (coins des triangles), yeux, albedo (chemin)"""
     z = dict(np.load(npz)); res, os_d, mesures, _ = recale(tete, z)
     S = Path(sortie); S.mkdir(parents=True, exist_ok=True)
-    for f in ('albedo.png', 'albedo.masque.png', 'source.obj', 'fond.png'): (S / f).unlink(missing_ok=True)
+    for f in ('albedo.png', 'albedo.masque.png', 'source.obj', 'fond.png', *(x.name for x in S.glob('mhc_*'))): (S / f).unlink(missing_ok=True)
     obj(S / 'source.obj', tete['V'] + z['origine'], tete['F'], tete['UV']); obj(S / 'personne_anny.obj', res, z['T'], z['UVt'])
     Image.new('RGB', (64, 64), (168, 160, 152)).save(S / 'fond.png')          # corps : gris opaque, comme les autres corps de l'atelier
     texture_transfer.main([str(S / 'source.obj'), str(S / 'personne_anny.obj'), '--carte', str(tete['albedo']), str(S / 'albedo.png'), str(S / 'fond.png'), '--taille', str(taille)])
     for f in ('source.obj', 'fond.png'): (S / f).unlink()
     sol = np.array([0, res[np.unique(z['T']), 1].min(), 0])
     sq = {k: z[k] for k in ('M', 'parents', 'os', 'poids', 'indices')}
+    os_personne = z['M'][:, :3, 3] + os_d                        # squelette d'Anny, quel que soit celui exporte
     if 'exp_M' in z:                                             # autre squelette choisi : ses os suivent la meme forme
         sq = {k: z['exp_' + k] for k in sq}; os_d = suivre_os(sq['parents'], sq['poids'], sq['indices'], res - z['V']); mesures['os'] = len(sq['os'])
     M = sq['M'].copy(); M[:, :3, 3] += os_d - sol
     obj(S / 'personne_anny.obj', res - sol, z['T'], z['UVt'])
     mesures['poids_perdu_max'] = round(glb_rig(S / 'personne_anny.glb', res - sol, z['T'], z['UVt'], M, sq['parents'], [str(x) for x in sq['os']], sq['poids'], sq['indices'], S / 'albedo.png'), 3)
     mesures['hauteur_cm'] = round(float((res - sol)[:, 1].max()) * 100, 1)
+    try:
+        mhc = sorties_mhc(cible_mhc(z, res - sol, os_personne - sol), S, taille)
+        if mhc: mesures['metahuman'] = mhc
+    except Exception as e:                                       # gabarit illisible ou refuse : le personnage Anny reste livre
+        for f in S.glob('mhc_*'): f.unlink()
+        mesures['metahuman_erreur'] = str(e) if isinstance(e, ValueError) else f'{type(e).__name__}: {e}'
     (S / 'conversion.json').write_text(json.dumps(mesures, indent=1), encoding='utf-8')
     archive(S, len(sq['os']))
     return mesures
+
+
+def cible_mhc(z, V, os_):
+    """la personne convertie comme cible du gabarit MetaHuman : peau, yeux (centre, rayon), articulations"""
+    noms = [str(x) for x in z['os']]; comp = composantes(z['T'], len(V)); peau = comp == np.bincount(comp).argmax(); yeux = []
+    for n in ('eye.L', 'eye.R'):
+        g = ~peau & (np.where(z['indices'] == noms.index(n), z['poids'], 0).sum(1) / np.maximum(z['poids'].sum(1), 1e-9) > .5)
+        o = V[g].mean(0); yeux.append((o, float(np.median(np.linalg.norm(V[g] - o, axis=1)))))
+    num = np.cumsum(peau) - 1
+    return {'V': V[peau], 'F': num[z['T'][peau[z['T']].all(1)]], 'yeux': yeux, 'articulations': {n: os_[i] for i, n in enumerate(noms)}}
 
 
 def lire_tete(R, poids=None):
@@ -219,6 +274,8 @@ def principal(argv=None):
     if r.returncode: sys.exit('Anny : ' + ((r.stdout + r.stderr).strip().splitlines() or ['?'])[-1])
     m = convertir(tete, W / 'corps_anny.npz', S)
     print(f"écart à la tête : {m['ecart_median_mm']} mm (95 % sous {m['ecart_95_mm']} mm), {m['os']} os, {m['hauteur_cm']} cm")
+    for nom, x in m.get('metahuman', {}).items(): print(f"MetaHuman {nom} : {x['sommets']} sommets, écart médian {x['ecart_median_mm']} mm")
+    if 'metahuman_erreur' in m: print('MetaHuman non produit :', m['metahuman_erreur'])
     print('OK conversion :', S)
 
 
