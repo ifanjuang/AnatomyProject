@@ -14,12 +14,19 @@ T = Path(__file__).parent
 def reperes(f): return np.array(next(iter(json.loads(Path(f).read_text(encoding='utf-8')).values()))['L'], float)[:, :2]
 
 
+def sur_blanc(im, m): return (im * m[..., None] + 255 * (1 - m[..., None])).round().clip(0, 255).astype(np.uint8)
+
+
 def fond_blanc(im, masque, nez):
     """im (h, l, 3) sur fond blanc ; masque 0 a 1 ; nez (x, y) : seul le morceau du masque qui porte le visage reste"""
+    return sur_blanc(im, morceau(masque, nez))
+
+
+def morceau(masque, nez):
     import cv2
     m = np.asarray(masque, np.float32); n, l, s, _ = cv2.connectedComponentsWithStats((m > .5).astype(np.uint8)); y, x = (int(np.clip(round(float(c)), 0, d - 1)) for c, d in zip(nez[::-1], m.shape)); k = l[y, x]
     if not k: raise ValueError('le visage est hors du masque')
-    m = m * cv2.dilate((l == k).astype(np.uint8), np.ones((9, 9), np.uint8)); return (im * m[..., None] + 255 * (1 - m[..., None])).round().clip(0, 255).astype(np.uint8)
+    return m * cv2.dilate((l == k).astype(np.uint8), np.ones((9, 9), np.uint8))
 
 
 def semblable(a, b):
@@ -70,13 +77,13 @@ def visage(S, depot):
     return P, v, C, M, np.c_[(a2 - ct) / f * z[:, None], z]
 
 
-def ecrit(P, v, C, M, s, Q, t, S):
+def ecrit(P, v, C, M, s, Q, t, S, nom='tete_facelift.ply'):
     from scipy.spatial.transform import Rotation
     N = s * C @ Q.T + t; r_ = [f'rot_{i}' for i in (1, 2, 3, 0)]
     o = (Rotation.from_matrix(Q @ M[:3, :3]) * Rotation.from_quat(np.stack([v[n] for n in r_], 1))).as_quat()
     for n, x in zip(('x', 'y', 'z', *r_), (*N.T, *o.T)): v[n] = x
     for i in range(3): v[f'scale_{i}'] += np.log(s)
-    P['vertex'].data = v; P.write(str(S / 'tete_facelift.ply'))
+    P['vertex'].data = v; P.write(str(S / nom))
 
 
 YEUX, BOUCHE, ECART = ([33, 133, 159, 145], [263, 362, 386, 374]), [61, 291, 0, 17], .063      # reperes MediaPipe ; ecart moyen entre les yeux d'un adulte, m
@@ -107,13 +114,13 @@ def redresse(S, depot):
     ecrit(P, v, C, M, s, Q, t, S); ecrit_splat(v, S / 'tete_facelift.splat'); print(f'OK FaceLift seul : {len(v)} points')
 
 
-def pose(R, S, depot):
+def pose(R, S, depot, nom='tete_facelift.ply'):
     from calage_rayons import TeteFlame
     raw, fo = travail(R); vue = raw / fo['principale']; P, v, C, M, A = visage(S, depot); b2 = reperes(vue / 'mp.json'); c = np.load(vue / 'cam_tete_repos.npz'); tete = TeteFlame(c['Xc'], c['uv'])
     z2 = tete.zF(b2); g = np.isfinite(A[:, 2]) & np.isfinite(z2)
     a = A[g]; b = (np.c_[b2, np.ones(len(b2))] @ np.linalg.inv(c['K']).T * z2[:, None])[g]
     if len(a) < 40: raise ValueError(f'trop peu de reperes ({len(a)})')
-    s, Q, t, e, k = semblable_robuste(a, b); ecrit(P, v, C, M, s, Q, t, S); print(f'OK FaceLift pose : {len(v)} points, {int(k.sum())}/{len(a)} reperes, ecart median {np.median(e[k]) * 1000:.1f} mm')
+    s, Q, t, e, k = semblable_robuste(a, b); ecrit(P, v, C, M, s, Q, t, S, nom); print(f'OK FaceLift pose : {len(v)} points, {int(k.sum())}/{len(a)} reperes, ecart median {np.median(e[k]) * 1000:.1f} mm')
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@
 </head>
 <body>
 <div id="app">
-  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button class="ic" id="an" aria-label="Annuler" title="Annuler (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.500 8 14M4 9.500h10a5.200 5.200 0 0 1 0 10.400h-3"/></svg></button><button class="ic" id="re" aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500H10a5.200 5.200 0 0 0 0 10.400h3"/></svg></button><button class="it" id="mem" aria-label="Libérer la mémoire" title="Arrêter les calculs de l’atelier et vider la mémoire GPU et RAM"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></svg><span>Libérer la mémoire</span></button><button class="it" id="err" aria-label="Erreurs et avertissements" title="Erreurs et avertissements enregistrés"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v4.5M12 17.5v.1"/></svg><span>Erreurs</span></button><button id="ver">Versions</button></header>
+  <header><select id="qui" aria-label="Personne"></select><nav id="nav"></nav><button class="ic" id="an" aria-label="Annuler" title="Annuler (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.500 8 14M4 9.500h10a5.200 5.200 0 0 1 0 10.400h-3"/></svg></button><button class="ic" id="re" aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500H10a5.200 5.200 0 0 0 0 10.400h3"/></svg></button><button class="it" id="mot" aria-label="Moteurs" title="Tous les moteurs : état, installation, mise à jour, désinstallation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5"/></svg><span>Moteurs</span></button><button class="it" id="mem" aria-label="Libérer la mémoire" title="Arrêter les calculs de l’atelier et vider la mémoire GPU et RAM"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></svg><span>Libérer la mémoire</span></button><button class="it" id="err" aria-label="Erreurs et avertissements" title="Erreurs et avertissements enregistrés"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v4.5M12 17.5v.1"/></svg><span>Erreurs</span></button><button id="ver">Versions</button></header>
   <aside><button id="poi" aria-label="Replier ou ouvrir le panneau"></button><div id="g"></div><div id="a"></div></aside>
   <main>
     <div id="z">
@@ -30,6 +30,7 @@
 </div>
 <div id="avis" role="status" hidden></div>
 <dialog id="dj"><div class="dt"><h1>Journal</h1><button id="djf">Fermer</button></div><pre></pre></dialog>
+<dialog id="dmo"><div class="dt"><h1>Moteurs</h1><button id="dmof">Fermer</button></div><div class="corps"></div></dialog>
 <dialog id="de"><div class="dt"><h1></h1><button id="def">Fermer</button></div><pre></pre></dialog>
 <dialog id="dq"><p></p><div class="dt"><button id="dqn">Garder l’actuel</button><button id="dqo" class="p">Recalculer</button></div></dialog>
 <input type="file" id="fic" accept="image/*" multiple hidden>

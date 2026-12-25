@@ -9,9 +9,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import conversion_mhc, analyse, deja, nuage_libre
 from focale_exif import focale as f_exif, optique, en_pixels, en_mm
+import comfy_local, photos_outils
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
@@ -40,7 +41,7 @@ def decrit(p, role='Tête', focale='auto'):
     with Image.open(p) as im: l, h = ImageOps.exif_transpose(im).size
     try: o = optique(p)
     except Exception: o = None
-    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, 'role': role, 'focale': en_mm(focale, (l, h))}
+    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, **photos_outils.version(p), 'role': role, 'focale': en_mm(focale, (l, h))}
 
 
 def options(rg):
@@ -197,7 +198,56 @@ def analyses_de(nom):
     for f in sorted((ANALYSES / nom).glob('*/resume.json'), reverse=True)[:30]:
         try: L.append({'id': f.parent.name, 'dossier': f.parent.as_posix(), **json.loads(f.read_text(encoding='utf-8'))})
         except (OSError, ValueError): continue
-    return {'faites': L, 'videos': [{'nom': p.name, 'chemin': p.as_posix(), 'mo': round(p.stat().st_size / 1e6, 1)} for p in sorted((PHOTOS / nom / 'videos').glob('*')) if p.suffix.lower() in analyse.VIDEOS]}
+    return {'faites': L, 'focales': essais_focale(nom), 'videos': [{'nom': p.name, 'chemin': p.as_posix(), 'mo': round(p.stat().st_size / 1e6, 1)} for p in sorted((PHOTOS / nom / 'videos').glob('*')) if p.suffix.lower() in analyse.VIDEOS]}
+
+
+def video_ok(nom, fichier):
+    p = S.dans(PHOTOS / nom_ok(nom) / 'videos', fichier)
+    if not p or p.suffix.lower() not in analyse.VIDEOS: raise ValueError('vidéo introuvable')
+    return p
+
+
+def image_video(nom, j):
+    """l'image de la video a cet instant devient une photo"""
+    p = video_ok(nom, j.get('fichier')); [(t, im)] = photos_outils.decode(p, [max(0., float(j.get('t') or 0))]); f = photos_outils.nom_image(PHOTOS / nom, p, t); f.parent.mkdir(parents=True, exist_ok=True); im.save(f, quality=97, subsampling=0); return decrit(f)
+
+
+def essais_focale(nom):
+    L = []
+    for f in sorted((PHOTOS / nom / 'focales').glob('*/essai.json'), reverse=True)[:12]:
+        try: L.append({'id': f.parent.name, **json.loads(f.read_text(encoding='utf-8'))})
+        except (OSError, ValueError): continue
+    return L
+
+
+def outil_photos(nom, j):
+    """fond cache ou photo agrandie, images choisies dans une video, essai de focale : un calcul en fond, resultat relu par la page"""
+    q = j.get('quoi'); d = PHOTOS / nom; i = time.strftime('%Y%m%d-%H%M%S') + f'-{time.time_ns() // 1000000 % 1000:03d}'; J = {'quoi': q}
+    if q == 'variantes':
+        V = [{'origine': photos_outils.version(une_photo(p['chemin']))['origine'], 'sans_fond': bool(p.get('sans_fond')), 'agrandie': str(p.get('agrandie') or '')} for p in j.get('photos') or []]; E = {x['cle']: x for x in comfy_local.etat()}
+        for x in V:
+            if x['agrandie'] and x['agrandie'] not in E: raise ValueError('agrandissement inconnu')
+            if x['agrandie'] and E[x['agrandie']]['manque']: raise ValueError('Agrandissement pas disponible : il manque ' + ', '.join(E[x['agrandie']]['manque']))
+            x['fichier'] = photos_outils.nom_version(d, **x).as_posix() if x['sans_fond'] or x['agrandie'] else x['origine']
+        J['photos'] = [x for x in V if x['fichier'] != x['origine'] and not (Path(x['fichier']).is_file() and Path(x['fichier']).name in photos_outils.index(d))]
+        if not J['photos']: return {'ok': True, 'fait': [decrit(Path(x['fichier'])) for x in V]}
+        J['tous'] = [x['fichier'] for x in V]
+    elif q == 'video': J |= {'video': video_ok(nom, j.get('fichier')).as_posix(), 'nombre': min(max(int(j.get('nombre') or 5), 1), 12), 'sortie': d.as_posix()}
+    elif q == 'focale':
+        F = [float(x) for x in j.get('focales') or []]
+        if any(not 8 <= x <= 2000 for x in F): raise ValueError('focale hors limites (8 à 2000 mm)')
+        J |= {'photo': une_photo(j.get('photo')).as_posix(), 'focales': F, 'sortie': (d / 'focales' / i).as_posix()}
+    else: raise ValueError('outil inconnu')
+    t = d / 'travail'; t.mkdir(parents=True, exist_ok=True); J['resultat'] = ((Path(J['sortie']) / 'essai.json') if q == 'focale' else t / f'{i}.fait.json').as_posix(); f = t / f'{i}.json'; f.write_text(json.dumps(J, ensure_ascii=False), encoding='utf-8')
+    try: return en_fond('_photos', 'photos', [str(T / 'photos_outils.py'), str(f)]) | {'id': i}
+    except ValueError: f.unlink(); raise
+
+
+def outil_resultat(nom, i):
+    if not re.fullmatch(r'[\d-]{10,30}', i): raise ValueError('travail inconnu')
+    J = json.loads((PHOTOS / nom / 'travail' / f'{i}.json').read_text(encoding='utf-8')); f = Path(J['resultat'])
+    if not f.is_file(): return {'ok': False, 'texte': 'arrêté' if EXTERNE['arret'] else next((l for l in reversed(EXTERNE['lignes']) if l.strip()), 'calcul en échec')}
+    r = json.loads(f.read_text(encoding='utf-8')); return {'ok': True, 'fait': [] if J['quoi'] == 'focale' else [decrit(Path(p)) for p in J.get('tous') or r]}
 
 
 def analyser(nom, j):
@@ -274,6 +324,7 @@ class A(S.H):
             if s[:2] == ['api', 'yeux'] and len(s) == 3: return self.envoie(200, yeux_choix.lire(S.SORTIE / nom_ok(s[2])))
             if s == ['api', 'defaut']: return self.envoie(200, {**options(CFG), 'peau': True, 'texture': '2048'})
             if s == ['api', 'moteurs_mesh']: return self.envoie(200, splats_choix.mesh_plus())
+            if s == ['api', 'moteurs']: return self.envoie(200, gestion.tous())
             if s == ['api', 'moteurs_splats']: return self.envoie(200, splats_choix.a_la_creation())
             if s == ['api', 'personnes']:
                 if q.get('inachevees'): return self.envoie(200, deja.inachevees(S.SORTIE, set(faites_())))
@@ -293,6 +344,14 @@ class A(S.H):
             if s[:2] == ['api', 'analyses'] and len(s) == 3: return self.envoie(200, analyses_de(nom_ok(s[2])))
             if s[0] == 'analyses' and len(s) == 4:
                 p = S.dans(ANALYSES / nom_ok(s[1]), '/'.join(s[2:])); return self.fichier(p) if p else self.envoie(404, {'erreur': 'introuvable'})
+            if s == ['api', 'agrandir']: return self.envoie(200, comfy_local.etat())
+            if s[0] == 'videos' and len(s) == 3: return self.fichier(video_ok(s[1], s[2]))
+            if s[:2] == ['api', 'image_video'] and len(s) == 4:                # apercu quand le navigateur ne sait pas lire la video
+                v = video_ok(s[2], s[3]); t = max(0., float(q.get('t', ['0'])[0])); im = photos_outils.decode(v, [t], 900)[0][1]; b = io.BytesIO(); im.save(b, 'JPEG', quality=84); return self.envoie(200, b.getvalue(), 'image/jpeg')
+            if s[:2] == ['api', 'duree_video'] and len(s) == 4: return self.envoie(200, {'duree': photos_outils.duree(video_ok(s[2], s[3]))})
+            if s[0] == 'focales' and len(s) == 4 and s[3].endswith('.jpg'):
+                p = S.dans(PHOTOS / nom_ok(s[1]) / 'focales', '/'.join(s[2:])); return self.envoie(200, p.read_bytes(), 'image/jpeg') if p else self.envoie(404, {'erreur': 'introuvable'})
+            if s[:2] == ['api', 'photos_outil'] and len(s) == 4: return self.envoie(200, outil_resultat(nom_ok(s[2]), s[3]))
             if s == ['api', 'erreurs']: return self.envoie(200, {'evenements': erreurs.recents(), 'fichier': (erreurs.DOSSIER / 'atelier.log').as_posix()})
             if s == ['api', 'memoire']: return self.envoie(200, {**memoire.etat(), 'calcul': calcul_en_cours()})
             if s == ['api', 'moteur']:
@@ -312,7 +371,7 @@ class A(S.H):
 
     def fichier(self, p):
         """fichier servi par morceaux : une video se lit et s'avance sans tout charger"""
-        t = p.stat().st_size; type_ = {'.mp4': 'video/mp4', '.csv': 'text/csv; charset=utf-8', '.png': 'image/png'}.get(p.suffix.lower(), 'application/octet-stream'); g = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or ''); a, z = 0, t - 1
+        t = p.stat().st_size; type_ = {'.mp4': 'video/mp4', '.csv': 'text/csv; charset=utf-8', '.png': 'image/png', '.mov': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska'}.get(p.suffix.lower(), 'application/octet-stream'); g = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or ''); a, z = 0, t - 1
         if g and (g[1] or g[2]): a, z = (int(g[1]), min(int(g[2] or t - 1), t - 1)) if g[1] else (max(t - int(g[2]), 0), t - 1)
         if a > z: self.send_response(416); self.send_header('Content-Range', f'bytes */{t}'); self.send_header('Content-Length', '0'); self.end_headers(); return
         self.send_response(206 if g else 200); self.send_header('Content-Type', type_); self.send_header('Content-Length', str(z - a + 1)); self.send_header('Accept-Ranges', 'bytes'); self.send_header('Cache-Control', 'no-store')
@@ -348,6 +407,10 @@ class A(S.H):
                 while p.exists() and p.read_bytes() != b: p = d / f'{Path(f).stem}_{i}{Path(f).suffix}'; i += 1
                 if not p.exists(): p.write_bytes(b)
                 return self.envoie(200, decrit(p.resolve()))
+            if s[:2] == ['api', 'photos_outil'] and len(s) == 3: return self.envoie(200, outil_photos(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'image_video'] and len(s) == 3: return self.envoie(200, image_video(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'video_retirer'] and len(s) == 3:               # rangee a cote, jamais effacee
+                p = video_ok(s[2], lit().get('fichier')); d = p.parent / 'retirees'; d.mkdir(exist_ok=True); os.replace(p, d / p.name); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'nuage_tour'] and len(s) == 3:
                 j = lit(); R = S.SORTIE / nom_ok(s[2]); nuage_libre.tourne(R, j.get('methode'), j.get('axe')); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'analyse'] and len(s) == 3: return self.envoie(200, analyser(nom_ok(s[2]), lit()))
@@ -361,6 +424,16 @@ class A(S.H):
                 m = lit().get('methode')
                 if not moteurs.MOTEURS.get(m, {}).get('externe'): raise ValueError('moteur externe inconnu')
                 return self.envoie(200, diagnostic.moteur(m, moteurs))
+            if s == ['api', 'moteur_gerer']:
+                j = lit(); m, a = j.get('methode'), j.get('action')
+                if not moteurs.MOTEURS.get(m, {}).get('externe'): raise ValueError('moteur externe inconnu')
+                if a == 'taille': t, fini = gestion.taille(m); return self.envoie(200, {'octets': t, 'complet': fini})
+                if a == 'version': return self.envoie(200, gestion.en_ligne(m))
+                if a not in gestion.ACTIONS: raise ValueError('action inconnue')
+                if j.get('confirme') is not True: raise ValueError('confirmation requise')
+                if calcul_en_cours(): raise ValueError('un calcul est en cours, attends sa fin')
+                if a == 'vider': return self.envoie(200, en_fond('_installation', 'installation-' + m, [str(T / 'gestion.py'), m, a]))
+                return self.envoie(200, {'texte': gestion.ACTIONS[a](m)})
             if s == ['api', 'moteur_dependances']: return self.envoie(200, {'dependances': installe.dependances(lit().get('methode'))})
             if s == ['api', 'anny_installer']: return self.envoie(200, en_fond('_installation', 'installation-anny', [str(T / 'anny_corps.py'), '--installer']))
             if s == ['api', 'moteur_installer']:

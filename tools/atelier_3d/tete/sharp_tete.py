@@ -3,8 +3,8 @@ usage : sharp_tete.py <travail.json>
 travail.json : {"photo", "cam": cam_tete.npz (Xc, K, uv), "focale": px, "sortie": dossier, "marge": 0.25, "conformer": 0..1, "scene": false,
                 "vues": [{"nom", "photo", "cam", "focale"}, ...]  (facultatif : toutes les photos, la premiere = principale)}
 SHARP predit les splats de toute la photo (focale donnee, centre optique au milieu) ; on garde ceux de la tete (silhouette FLAME
-elargie) et on les cale le long des rayons (calage_rayons.py). Constat (sujet 2, 5 focales de x0.7 a x1.4) : la forme SHARP ne
-depend pas de la focale (seule l'echelle change), SHARP seul ne verifie donc pas la focale ; il exagere le relief d'un visage (x1.3).
+elargie) et on les cale le long des rayons (calage_rayons.py). De face, la focale ne se voit pas ;
+de cote elle change le relief (nez trop long si elle est trop longue) : photos_outils.py s'en sert pour l'essai de focale. SHARP seul ne la mesure pas ; il exagere le relief d'un visage (x1.3).
 Avec "vues" : chaque photo donne ses splats dans sa camera ; ils sont ramenes dans le repere de la tete (meme repere FLAME pour toutes
 les photos, la forme est commune), puis dans la camera de la principale. Chaque splat est garde dans la photo qui regarde le plus en face
 la direction ou il se trouve (partage par directions depuis le centre de la tete, petite marge de recouvrement aux raccords).
@@ -22,6 +22,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 sys.path.insert(0, str(Path(__file__).parent))
 from calage_rayons import TeteFlame, caler, ecrire_ply, repere
+from photos_outils import decor_flou
 from sharp.models import PredictorParams, create_predictor
 from sharp.cli.predict import predict_image
 from sharp.utils.gaussians import save_ply
@@ -36,7 +37,7 @@ conf = float(J.get('conformer', 0.0)); marge = J.get('marge', .25)
 
 
 def une_photo(photo, cam, f, scene=None):
-    img = np.asarray(ImageOps.exif_transpose(Image.open(photo)).convert('RGB')); H, W = img.shape[:2]
+    img = np.asarray(ImageOps.exif_transpose(Image.open(decor_flou(photo))).convert('RGB')); H, W = img.shape[:2]
     C = np.load(cam); tete = TeteFlame(C['Xc'], C['uv'], marge)
     with torch.inference_mode(): g = predict_image(model, img, f, dev)
     m = g.mean_vectors[0].double().cpu().numpy(); op = g.opacities[0].double().cpu().numpy().ravel()

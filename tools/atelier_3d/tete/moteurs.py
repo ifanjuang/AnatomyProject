@@ -27,6 +27,7 @@ def moteur(nom, texte, entrees, sorties, duree, parametres, presets=None, extern
 
 CALER = case('caler', 'Relief forcé sur notre forme (peut déchirer de côté)', False)      # point par point : note moins bien que le relief d'origine
 FORCE = nombre('force_calage', 'Force du calage', .7, 0., 1., 'sans effet si le calage est décoché')
+ZONES_VISAGE = (('front', 'Front'), ('yeux', 'Contour des yeux'), ('nez', 'Nez'), ('pommettes', 'Pommettes'), ('joues', 'Joues'), ('levres', 'Lèvres'), ('machoire', 'Mâchoire'), ('menton', 'Menton'))
 MOTEURS = {
     'avatar': moteur('FlexAvatar', 'La plus ressemblante, cheveux compris.', 'Photos des vues de la tête (1 suffit)', 'avatar_photo.ply (splats, lumière des photos)', '2 à 4 min', [
         case('detail', 'Détail des photos sur le visage', True), case('agrandir', 'Agrandir les petites photos (détail deviné)', True),
@@ -64,6 +65,15 @@ MOTEURS = {
         {'Léger': {'points': 400000, 'iterations_couleur': 100}, 'Cheveux SHARP': {'cheveux_sharp': True}}),
     'match': moteur('MATCH', 'Tête complète, mais plus floue et parfois tachée.', 'Toutes les photos (multi-vues)', 'tete_match.ply', '25 s', [
         case('miroir', 'Photos aussi en miroir', True)], {'Sans miroir': {'miroir': False}}),
+    # melanges : partent de splats deja faits (splats_choix.SOURCES)
+    'fusion': moteur('Fusion de deux splats', 'Une tête complète, avec le visage plus net d’un autre moteur.', 'Deux splats déjà créés', 'tete_fusion.ply', '30 s', [
+        choix('base', 'Tête complète', ('facelift', 'avatar', 'match'), 'facelift', 'cheveux, côtés, arrière'), choix('visage', 'Visage', ('sapiens', 'sharp'), 'sapiens', 'vu de face'),
+        choix('mode', 'Façon de faire', ('remplacer', 'adapter'), 'remplacer', 'adapter : les points de la tête complète restent et se déplacent'), choix('zone', 'Zone reprise', ('visage', 'visage et cheveux'), 'visage'), case('relief', 'Accorder le relief au raccord', True), case('couleur', 'Accorder les couleurs au raccord', True), entier('raccord_mm', 'Largeur du raccord (mm)', 12, 3, 40), *(entier(f'z_{z}', f'{t} (%)', 100, 0, 100, 'part prise à l’autre moteur') for z, t in ZONES_VISAGE)], categorie='mix'),
+    'net': moteur('Splats plus nets', 'Détail ajouté par agrandissement (deviné), forme inchangée.', 'Des splats déjà créés, ComfyUI local', 'tete_net.ply', '2 min', [
+        choix('source', 'Splats à rendre plus nets', ('fusion', 'facelift', 'avatar', 'match', 'sapiens', 'sharp'), 'facelift'), choix('modele', 'Agrandissement', ('seedvr2', 'kandinsky', 'dlss5', 'faceup', 'nomos', 'ultrasharp', 'seedvr2_7b'), 'kandinsky'),
+        entier('pas', 'Pas de réglage', 500, 100, 2000)], categorie='mix'),
+    'tete_corps': moteur('Tête et corps en splats', 'La tête en splats posée sur le corps, en un seul nuage.', 'Des splats de tête et le corps', 'tete_corps.ply', '30 s', [
+        choix('source', 'Tête', ('avatar', 'facelift', 'fusion', 'net', 'match'), 'avatar'), case('couleur', 'Teinte du corps prise sur le cou', True), case('lumiere', 'Lumière de la photo sur le corps', True), case('habits', 'Garder les habits de la tête', False), entier('points', 'Points du corps', 700000, 100000, 2000000)], categorie='mix'),
     'uika': moteur('UIKA', 'Avatar de tête animable en une passe.', '1 à N photos sans pose, et une séquence de mouvement suivie par VHAP', 'video.mp4, frames/ RGBA, metadata.json (pas de PLY)', 'non mesurée', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'), chemin('motion_dir', 'Dossier de mouvement (VHAP)', '', 'obligatoire'),
         choix('camera_path', 'Caméra', ('motion', 'orbit'), 'motion'), entier('render_size', 'Taille de rendu', 512, 256, 2048), entier('render_chunk_size', 'Images par passe (0 : toutes)', 0, 0, 512, 'baisser si la mémoire manque'),
@@ -515,7 +525,7 @@ def capacites(m):
         'sapiens1': ['gs_statique', 'segmentation', 'gs_complement'],
         'hybride': ['gs_statique', 'provenance_points'],
         'avatar': ['gs_statique'],
-        'match': ['gs_statique'],
+        'match': ['gs_statique'], 'fusion': ['gs_statique'], 'net': ['gs_statique'], 'tete_corps': ['gs_statique'],
         'uika': ['video', 'images_rgba', 'metadata'],
         'facelift': ['gs_statique', 'images_multivues', 'video'],
         'cap4d': ['modele_avatar', 'gs_anime', 'images_generees'],

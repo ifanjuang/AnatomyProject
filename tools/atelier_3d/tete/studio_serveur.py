@@ -84,7 +84,7 @@ def tete(nom):
                                capture_output=True, text=True, env=ENV)
             if r.returncode: raise RuntimeError((r.stdout + r.stderr)[-600:])
     couches = [{'nom': 'maillage', 'type': 'glb', 'url': f'/tetes/{nom}/studio/{nom}.glb'}]
-    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_match.splat', 'splats MATCH'), ('tete_facelift.splat', 'splats FaceLift'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
+    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_match.splat', 'splats MATCH'), ('tete_facelift.splat', 'splats FaceLift'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('tete_fusion.splat', 'splats fusion'), ('tete_net.splat', 'splats nets'), ('tete_corps.splat', 'tete et corps en splats'), ('comble_flame.splat', 'complement FLAME')):
         if (st / f).exists(): couches.append({'nom': t, 'type': 'splat', 'url': f'/tetes/{nom}/studio/{f}?{int((st / f).stat().st_mtime)}'})
     import nuage_libre; couches += nuage_libre.couches(R, nom)
     for k, t in (('cornee', 'cornee (reflet)'), ('coin', 'coins de l oeil (caroncule)'), ('paupiere', 'bord interne des paupieres'), ('larme', 'film de larme'), ('sourcils', 'sourcils'), ('cils', 'cils')):

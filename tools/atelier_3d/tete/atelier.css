@@ -109,3 +109,8 @@ button.reg{font-size:12px;padding:4px 8px;margin:0 0 6px 24px;width:auto}.regs{m
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .o input[type=number],.o input[type=text]{font:inherit;color:inherit;background:#2a2a31;border:1px solid #3d3d46;border-radius:6px;padding:4px 6px}.o input[type=number]{width:92px}.o input[type=text]{width:175px}
 .sous{border-left:2px solid #f6a04d;margin:0 0 12px 4px;padding:4px 0 10px 12px;background:#222228}.sous h2{margin-top:12px}#pop h3{font-size:12.5px;font-weight:600;color:#a9a7a2;margin:8px 0 0}#pop button.on{border-color:#f6a04d;color:#f9be7f}
+.gr .cf{display:flex;gap:6px;align-items:center;margin:4px 10px 6px;font-size:13px}.gr .cf input{margin:0}.gr .ligne select{margin:0;flex:1}
+.gr .repli{border-radius:0}.gr .repli input{width:calc(100% - 20px);margin:6px 10px}
+
+#dmo{width:min(760px,94vw);height:min(860px,88vh);overflow:hidden}#dmo .corps{overflow-y:auto;height:calc(100% - 52px);padding-right:6px}#dmo .li{border-bottom:0}#dmo .act{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px;border-bottom:1px solid #2c2c33;padding-bottom:8px}#dmo .act button{flex:0 0 auto;width:auto}#dmo .lg{display:flex;gap:10px;align-items:center;padding:8px 4px}#dmo .lg>:first-child{flex:1}#dmo small{display:block;color:#a9a7a2;font-size:12.5px}
+@media(max-width:1250px){header .it span{display:none}header .it{padding:7px 9px}nav button{padding:7px 9px}}

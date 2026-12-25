@@ -130,6 +130,68 @@ Presets : **Défaut**, **Léger** (`points`=400000, `iterations_couleur`=100), *
 
 Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 
+### Fusion de deux splats
+
+Une tête complète, avec le visage plus net d’un autre moteur. « remplacer » met le visage de l’autre nuage à la place ; « adapter » garde les points de la tête complète et les déplace vers la forme de l’autre, en profondeur et de côté. Chaque zone du visage a sa dose.
+
+- **Entrées** : Deux splats déjà créés
+- **Sorties** : tete_fusion.ply
+- **Durée** : 30 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Tête complète (`base`) | facelift | facelift / avatar / match |
+| Visage (`visage`) | sapiens | sapiens / sharp |
+| Façon de faire (`mode`) | remplacer | remplacer / adapter |
+| Zone reprise (`zone`) | visage | visage / visage et cheveux |
+| Accorder le relief au raccord (`relief`) | oui | oui / non |
+| Accorder les couleurs au raccord (`couleur`) | oui | oui / non |
+| Largeur du raccord (mm) (`raccord_mm`) | 12 | 3 à 40 |
+| Front (%) (`z_front`) | 100 | 0 à 100 |
+| Contour des yeux (%) (`z_yeux`) | 100 | 0 à 100 |
+| Nez (%) (`z_nez`) | 100 | 0 à 100 |
+| Pommettes (%) (`z_pommettes`) | 100 | 0 à 100 |
+| Joues (%) (`z_joues`) | 100 | 0 à 100 |
+| Lèvres (%) (`z_levres`) | 100 | 0 à 100 |
+| Mâchoire (%) (`z_machoire`) | 100 | 0 à 100 |
+| Menton (%) (`z_menton`) | 100 | 0 à 100 |
+
+Presets : **Défaut**.
+
+### Splats plus nets
+
+Détail ajouté par agrandissement (deviné), forme inchangée.
+
+- **Entrées** : Des splats déjà créés, ComfyUI local
+- **Sorties** : tete_net.ply
+- **Durée** : 2 min
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Splats à rendre plus nets (`source`) | facelift | fusion / facelift / avatar / match / sapiens / sharp |
+| Agrandissement (`modele`) | kandinsky | seedvr2 / kandinsky / dlss5 / faceup / nomos / ultrasharp / seedvr2_7b |
+| Pas de réglage (`pas`) | 500 | 100 à 2000 |
+
+Presets : **Défaut**.
+
+### Tête et corps en splats
+
+La tête en splats posée sur le corps, en un seul nuage.
+
+- **Entrées** : Des splats de tête et le corps
+- **Sorties** : tete_corps.ply
+- **Durée** : 30 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Tête (`source`) | avatar | avatar / facelift / fusion / net / match |
+| Teinte du corps prise sur le cou (`couleur`) | oui | oui / non |
+| Lumière de la photo sur le corps (`lumiere`) | oui | oui / non |
+| Garder les habits de la tête (`habits`) | non | oui / non |
+| Points du corps (`points`) | 700000 | 100000 à 2000000 |
+
+Presets : **Défaut**.
+
 ## 3. Moteurs externes
 
 **Jamais exécutés depuis ce dépôt.** Les lignes de commande suivent les dépôts officiels tels que lus le 24 décembre 2026 ; seules la simulation et un faux moteur ont été essayés. Il faut les installer à part, chacun avec son environnement.
@@ -587,3 +649,11 @@ Non branchés : [SOMA-X](https://github.com/NVlabs/SOMA-X) (son convertisseur li
 | VGGT-Ω + RoMa-Ω + pycolmap | plusieurs vues | PLY, export COLMAP | — | voir `multiview_pipeline.py` |
 
 Presets de la fenêtre Orbite : *Default*, *Preview (turbo)*, *High definition (latent + Kandinsky)* ; ArtiFixer : *Default (1.3B)*, *14B*, *Every view as anchor*. Le turbo avec ControlNet Union 2.0 n’a pas été essayé.
+
+## 6. Gérer les moteurs
+
+Le bouton « Moteurs » liste chaque moteur externe : état, version, dépendances, installation, mise à jour. « Désinstaller » déplace son dossier dans `_moteurs_retires` ; « Restaurer » le remet, « Effacer du disque » le supprime pour de bon. Un dossier partagé avec l’atelier ou un autre moteur n’est jamais déplacé (`gestion.py`).
+
+## 7. Agrandissement par ComfyUI
+
+`TETE_COMFY`, `TETE_COMFY_PYTHON`, `TETE_COMFY_PAQUETS` et `TETE_COMFY_MODELES` désignent une installation existante, lue sans être modifiée (`comfy_local.py`). Sur un même visage agrandi deux fois : Kandinsky garde le mieux le regard et les couleurs, SeedVR2 est le plus net mais invente des reflets dans les yeux, DLSS 5 ternit les couleurs.

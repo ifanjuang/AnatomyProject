@@ -8,7 +8,19 @@ sys.path.append(str(Path(__file__).parent)); import moteurs, nuage_libre
 T = Path(__file__).parent; W = sys.executable
 # methode : (fichiers, couche du studio) ; nom, texte et parametres sont dans moteurs.py
 _F = {'avatar': (['avatar_photo'], 'avatar photo'), 'sapiens': (['tete_sapiens', 'comble_flame'], 'splats Sapiens2'), 'sapiens1': (['tete_sapiens', 'comble_flame'], 'splats Sapiens2'), 'sharp': (['tete_sharp'], 'splats SHARP'),
-      'hybride': (['tete_hybride'], 'splats hybrides'), 'match': (['tete_match'], 'splats MATCH')}
+      'hybride': (['tete_hybride'], 'splats hybrides'), 'match': (['tete_match'], 'splats MATCH'), 'fusion': (['tete_fusion'], 'splats fusion'), 'net': (['tete_net'], 'splats nets'), 'tete_corps': (['tete_corps'], 'tete et corps en splats')}
+MIX = ('fusion', 'net', 'tete_corps')                                  # partent d'autres splats deja faits
+SOURCES = {'avatar': 'avatar_photo', 'sapiens': 'tete_sapiens', 'sharp': 'tete_sharp', 'match': 'tete_match', 'facelift': 'tete_facelift', 'fusion': 'tete_fusion', 'net': 'tete_net'}
+
+
+def source(R, m):
+    """nuage deja fait, dans la camera de la photo principale"""
+    f = Path(R) / 'splats' / f'{SOURCES[m]}.ply'
+    if not f.is_file(): raise ValueError(f'{moteurs.MOTEURS[m]["nom"]} n’est pas encore créé pour cette personne')
+    if m != 'facelift' or not moteurs.sans_maillage(R): return f
+    S = Path(R) / 'splats/externe/facelift/sortie'; g = S / 'tete_facelift_camera.ply'      # sans mesh, FaceLift est montre redresse : pose ici sur la photo
+    if not g.is_file() or g.stat().st_mtime < f.stat().st_mtime: lance(T / 'facelift_tete.py', 'pose', R, S, moteurs.installation('facelift')[0], g.name)
+    return g
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
 A_LA_CREATION = ('non', 'avatar', 'facelift', 'sapiens', 'sapiens1', 'sharp', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'lhmpp', 'disco4d', 'persona')      # moteurs de la tete en splats, choisis avant de creer la tete
@@ -221,6 +233,11 @@ if __name__ == '__main__':
         if o['definition']: lance(T / 'splats_detail.py', SP, 3, 'detail'); os.replace(SP / 'tete_sharp_detail.ply', SP / 'tete_sharp.ply')
     elif m == 'sapiens': lance(T / 'sapiens_multi.py', R, json.dumps(o), SP); faits['sapiens1'] = None
     elif m == 'sapiens1': sapiens(o['force_calage'] if o['caler'] else 0., o['combler'], o['pas'], o); faits['sapiens'] = None
+    elif m in MIX:
+        try: E = [source(R, o[k]) for k in (('base', 'visage') if m == 'fusion' else ('source',))]
+        except ValueError as e: sys.exit(str(e))
+        tmp = SP / f'tete_{m}.partiel'; c = {k: x for k, x in o.items() if k not in ('base', 'visage', 'source')}
+        lance(*([T / 'splats_fusion.py', R, *E] if m == 'fusion' else [T / 'splats_net.py', *E] if m == 'net' else [T / 'splats_corps.py', R, *E]), tmp, json.dumps(c)); os.replace(tmp, SP / f'{METHODES[m][1][0]}.ply')
     elif m == 'match': lance(T / 'splats_match.py', R, *(['miroir'] if o['miroir'] else []))
     else:
         sharp(.7); sapiens(.7, True); peau = 'maillage' if o['maillage'] else 'sapiens'

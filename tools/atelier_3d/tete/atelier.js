@@ -23,7 +23,9 @@ const previent = (L, titre = 'Avertissement') => { if (L?.length) alerte(titre, 
 addEventListener('error', e => signale(e.message, `${e.filename}:${e.lineno}\n${e.error?.stack || ''}`));
 addEventListener('unhandledrejection', e => erreur(e.reason));
 
-const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export', 'Conversion'], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
+// panneaux : numeros gardes dans les adresses ; la barre les range en sections, dans l'ordre du travail
+const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export', 'Conversion', 'Générer', 'Splats'], SECTIONS = [['Photos', [0]], ['Générer', [7]], ['Corriger', [1, 3]], ['Mélanger', [8, 4]], ['Skins', [2]], ['Convertir', [6]], ['Exporter', [5]]];
+const sections = () => per?.seul ? [['Photos', [0]], ['Générer', [7]], ['Corriger', [1]], ['Mélanger', [8]]] : SECTIONS, sectionDe = j => sections().find(x => x[1].includes(j)) || sections()[0], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
 let aff = { mode: 'seul', aspect: 'pbr', vue: 0 }, tache = { fini: true }, log = [], mat = { ...MAT0 }, choixExp = 'Blender', chemins = '';
 let coif = null, courbe = 'epaisseur', filtre = 'tous', expAuto = true, accordAuto = true;
@@ -74,17 +76,24 @@ function versions() {
 q('ver').onclick = () => q('tir').hidden ? versions() : q('tir').hidden = true;
 
 // --- petits controles : chacun porte son action, attachee apres insertion dans la page
-const choixObjet = () => !per || per.seul || !etape ? '' : '<div class="seg niv" role="group" aria-label="Type de tête">' + [['tete', 'Mesh'], ['splats', 'Splats']].map(([k, t]) => bouton(t, () => objet(k), (aff.aspect === 'avatar') === (k === 'splats') ? 'on' : '')).join('') + '</div>';
+const sousOnglets = () => { const S = per ? sectionDe(etape)[1] : []; return S.length < 2 ? '' : '<div class="seg niv" role="group" aria-label="Dans cette section">' + S.map(j => bouton(ETAPES[j], () => va(j), j === etape ? 'on' : '')).join('') + '</div>'; };
+const choixObjet = () => !per || per.seul || etape !== 1 ? '' : '<div class="seg niv" role="group" aria-label="Type de tête">' + [['tete', 'Mesh'], ['splats', 'Splats']].map(([k, t]) => bouton(t, () => objet(k), (aff.aspect === 'avatar') === (k === 'splats') ? 'on' : '')).join('') + '</div>';
 function splats() {                      // nuage de points : un moteur, ses presets et parametres ; le maillage ne change pas
   if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
-  if (per.seul && !per.methodes_splats.some(x => x.fait) && !per.moteurs_externes.some(x => x.couche)) return '<h1>Splats</h1><p class="s">Aucun nuage à montrer : choisis des moteurs à l’étape Photos.</p>';
-  const L = per.methodes_splats, X = per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Toutes les photos réunies, fidèle de face et de côté', sapiens1: 'Très fidèle de face, vide sur les côtés', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange de Sapiens2 et SHARP', match: 'Tête complète, plus floue', facelift: 'Une seule photo, tête complète ; côtés et arrière inventés' }, T_ = { avatar: '2 à 4 min', sapiens: '1 à 5 min', sapiens1: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' }, P = X.filter(x => x.posable), Y = X.filter(x => x.nuage && !x.posable && x.categorie !== 'vues'), cam = !per.seul || L.some(x => x.fait);
+  if (per.seul && !per.methodes_splats.some(x => x.fait) && !per.moteurs_externes.some(x => x.couche)) return '<h1>Splats</h1><p class="s">Aucun nuage à montrer : choisis des moteurs dans Générer.</p>';
+  const mix = etape === 8, L = per.methodes_splats.filter(x => (x.categorie === 'mix') === mix), X = mix ? [] : per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Toutes les photos réunies, fidèle de face et de côté', sapiens1: 'Très fidèle de face, vide sur les côtés', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange de Sapiens2 et SHARP', match: 'Tête complète, plus floue', facelift: 'Une seule photo, tête complète ; côtés et arrière inventés', fusion: 'Cheveux et arrière d’un moteur, visage plus net d’un autre', net: 'Chaque vue agrandie par ComfyUI, puis remise dans le nuage ; détail deviné', tete_corps: 'La tête en splats sur le corps, cou et teinte raccordés' }, T_ = { avatar: '2 à 4 min', sapiens: '1 à 5 min', sapiens1: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s', fusion: '30 s', net: '2 min', tete_corps: '30 s' }, P = X.filter(x => x.posable), Y = X.filter(x => x.nuage && !x.posable && x.categorie !== 'vues'), cam = !per.seul || L.some(x => x.fait);
   const note = c => { const r = per.ressemblance?.[c]; return r ? `<small>Visage : ${r.face.toFixed(2)} de face${r.autres === null ? '' : `, ${r.autres.toFixed(2)} aux autres angles`}</small>` : ''; };
   const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small>${note(x.cle)}</span><span class="et ${x.fait ? '' : 'n'}">${x.externe && !x.couche ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.externe || x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { plie = x === m && !plie; methode = x.cle; if (x.externe ? x.couche : x.fait) splat = x.cle; panneau(); scene(); if (!plie) q('g').querySelector('.li.on')?.scrollIntoView({ block: 'nearest' }); }, 'li' + (x === m ? ' on' : '')) + (x === m && !plie ? `<div class="sous">${reglagesMoteur(x)}${x.nuage && !x.posable && x.couche ? tourneNuage(x) : ''}${x.externe ? boutonExterne(x) : bouton(enAvatar ? 'En cours…' : `${x.fait ? 'Refaire' : 'Créer'} avec ${E(x.nom)}<small>environ ${T_[x.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)}${generationsDe(x)}</div>` : '');
-  if (!cam) return '<h1>Splats</h1><p class="s">Sans mesh. Taille estimée à partir de l’écart moyen entre les yeux.</p>' + [...P, ...Y].filter(x => x.fait || x.couche).map(une).join('') + '<h2>Autres moteurs</h2><p class="s">Sapiens2, FlexAvatar, SHARP et MATCH ont besoin de la caméra : environ 4 min la première fois.</p>' + bouton('Choisir les moteurs', () => va(0));
+  if (mix) {
+    const pret = k => per.methodes_splats.some(x => x.cle === k && x.fait) || (per.moteurs_externes || []).some(x => x.cle === k && x.couche);
+    for (const x of L) for (const p of x.parametres) if (['base', 'visage', 'source'].includes(p.cle) && !pret(x.valeurs[p.cle])) x.valeurs[p.cle] = p.choix.find(pret) || x.valeurs[p.cle];
+    const V = L.filter(x => x.cle !== 'tete_corps' || per.corps && !per.seul);
+    return '<h1>Mélanger</h1><p class="s">À partir de splats déjà créés. Les originaux sont gardés.</p>' + V.map(une).join('') + (V.length < L.length ? `<p class="s">Tête et corps en splats : ${per.seul ? 'demande un mesh et un corps.' : 'demande d’abord un corps (Générer).'}</p>` : '') + '<div id="fi"></div>';
+  }
+  if (!cam) return '<h1>Splats</h1><p class="s">Sans mesh. Taille estimée à partir de l’écart moyen entre les yeux.</p>' + [...P, ...Y].filter(x => x.fait || x.couche).map(une).join('') + '<h2>Autres moteurs</h2><p class="s">Sapiens2, FlexAvatar, SHARP et MATCH ont besoin de la caméra : environ 4 min la première fois.</p>' + bouton('Choisir les moteurs', () => va(7));
   return '<h1>Splats</h1><p class="s">Très ressemblants, à regarder. Ils gardent la lumière des photos, sans rééclairage.</p>' + une(A) + L.filter(x => x.cle === 'sapiens').map(une).join('') + P.map(une).join('') + `<details ${L.some(x => !['avatar', 'sapiens'].includes(x.cle) && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A && x.cle !== 'sapiens' && !(per.seul && x.cle === 'hybride')).map(une).join('') + '</details>'
     + (Y.length ? `<details ${Y.includes(m) || Y.some(x => x.fait) ? 'open' : ''}><summary>Autres moteurs, non calés sur la tête</summary><p class="s">Tête ou corps entier. Taille et place estimées d’après l’encombrement.</p>` + Y.map(une).join('') + '</details>' : '')
-    + (per.seul ? '<h2>Aller plus loin</h2><p class="s">Un mesh donne la peau rééclairable, les cheveux et le corps.</p>' + bouton('Ajouter le mesh', () => { opt.forme = 'gnm'; va(0); }) : f.length || P.some(x => x.couche) ? bouton(enNote ? 'Mesure en cours…' : 'Mesurer la ressemblance<small>1 à 5 min, contre tes photos (1 = identique)</small>', mesureNotes, '', enNote || !tache.fini) : '') + '<div id="fi"></div>' + (per.seul ? '' : blocMoteurs('vues', 'Splats depuis une vidéo ou des vues autour'));
+    + (per.seul ? '<h2>Aller plus loin</h2><p class="s">Un mesh donne la peau rééclairable, les cheveux et le corps.</p>' + bouton('Ajouter le mesh', () => { opt.forme = 'gnm'; va(7); }) : f.length || P.some(x => x.couche) ? bouton(enNote ? 'Mesure en cours…' : 'Mesurer la ressemblance<small>1 à 5 min, contre tes photos (1 = identique)</small>', mesureNotes, '', enNote || !tache.fini) : '') + '<div id="fi"></div>' + (per.seul ? '' : blocMoteurs('vues', 'Splats depuis une vidéo ou des vues autour'));
 }
 // moteurs rangés à l'étape qu'ils servent ; un moteur ouvert à la fois par catégorie
 const CATEGORIE = { 1: ['visage', 'Autres moteurs de visage'], 3: ['cheveux', 'Autres moteurs de cheveux'], 4: ['corps', 'Autres moteurs de corps'] }, ouvert = {};
@@ -112,6 +121,8 @@ function generationsDe(m) {              // resultats conserves : en remettre un
         const v = { ...m.valeurs }; for (const p of m.parametres) if (Object.hasOwn(g.valeurs, p.cle)) v[p.cle] = g.valeurs[p.cle];
         await poste('/api/moteur_config/' + url(n), { methode: m.cle, valeurs: v }); if (qui === n) { await relitMoteurs(); avis('Réglages repris, sans recalcul.'); } })) : '');
 }
+const nomChoix = (m, x, k) => { if (m.categorie !== 'mix') return k; if (x.cle === 'modele') { const a = agrandisseurs.find(a => a.cle === k); return a ? a.nom + (a.manque.length ? ' (non installé)' : '') : k; }
+  const s = ['base', 'visage', 'source'].includes(x.cle) && [...per.methodes_splats, ...(per.moteurs_externes || [])].find(y => y.cle === k); return s ? s.nom + (s.fait || s.couche ? '' : ' (pas créé)') : k; };
 function reglagesMoteur(m) {              // presets puis chaque parametre, avec sa valeur de depart
   const egal = p => m.parametres.every(x => x.type === 'chemin' || p.valeurs[x.cle] === m.valeurs[x.cle]), choisi = m.presets.find(egal)?.nom || '';
   const applique = n => { const p = m.presets.find(x => x.nom === n); if (!p) return; for (const x of m.parametres) if (x.type !== 'chemin' || (p.perso && p.valeurs[x.cle])) m.valeurs[x.cle] = p.valeurs[x.cle]; gardeReglages(m); panneau(); };
@@ -119,11 +130,12 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
   const saisie = (x, type, v, extra, lire) => ctl(`<div class="o"><label for="#ID" title="${E(x.aide)}">${E(x.nom)}</label><input type="${type}" id="#ID" value="${E(String(v))}" ${extra}></div>`, e => e.onchange = () => change(x.cle, lire(e.value)));
   const un = x => { const v = m.valeurs[x.cle];
     if (x.type === 'case') return caseA(E(x.nom), v, n => change(x.cle, n));
-    if (x.type === 'choix') return liste(E(x.nom), x.choix.map(k => [k, E(k)]), v, n => change(x.cle, n));
+    if (x.type === 'choix') return liste(E(x.nom), x.choix.map(k => [k, E(nomChoix(m, x, k))]), v, n => change(x.cle, n));
     if (x.type === 'chemin' || x.type === 'texte') return saisie(x, 'text', v, `placeholder="${E(x.aide)}"`, t => t);
+    if (x.cle.startsWith('z_')) return curs(E(x.nom), v, x.defaut ?? 100, n => change(x.cle, +n), x.min, x.max, 5);
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
   return `<p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
-    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (m.parametres.some(x => x.type === 'case') && (!m.externe || m.posable || niv === 'expert') ? '<h2>Améliorations</h2>' : '') + [...m.parametres].sort((a, b) => (b.type === 'case') - (a.type === 'case')).filter(x => niv === 'expert' || m.creation || ((!m.externe || m.posable) && x.type === 'case')).map(un).join('')
+    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (m.parametres.some(x => x.type === 'case') && (!m.externe || m.posable || niv === 'expert') ? '<h2>Améliorations</h2>' : '') + [...m.parametres].sort((a, b) => (b.type === 'case') - (a.type === 'case') || a.cle.startsWith('z_') - b.cle.startsWith('z_')).filter(x => niv === 'expert' || m.creation || m.categorie === 'mix' || ((!m.externe || m.posable) && x.type === 'case')).map(un).join('')
     + (m.creation ? '' : bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe ? bouton('État de l’installation', essaie(() => etatInstallation(m))) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : ''));
 }
 // mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
@@ -188,6 +200,31 @@ function installation(m) {
   return `<details ${m.manque.length ? 'open' : ''}><summary>Installation de ${E(m.nom)}</summary>` + (['orbite', 'multivues'].includes(m.cle) ? '' : listeDependances(m)) + champ('Dossier', 'dossier', I.defaut[0]) + champ('Python', 'python', I.defaut[1])
     + bouton('Enregistrer les dossiers', essaie(async () => { await poste('/api/moteur_install', { methode: m.cle, dossier: I.dossier, python: I.python }); await relitMoteurs(); })) + '</details>';
 }
+// --- tous les moteurs : etat, installation, mise a jour, retrait. Retirer deplace le dossier, rien n'est efface sans une seconde confirmation
+let lesMoteurs = null, filtreM = 'installes', ouvertM = '', enLigne = {}, tailles = {};
+const litMoteurs = async () => { lesMoteurs = await api('/api/moteurs'); dessineMoteurs(); };
+const ouvreMoteurs = essaie(async () => { if (!externe) { externe = { fini: true }; essaie(suisExterne)(); } q('dmo').showModal(); dessineMoteurs(); await litMoteurs(); });
+const CATS = { splats: 'Splats', visage: 'Visage', cheveux: 'Cheveux', corps: 'Corps', vues: 'Vues' }, GO = o => o >= 1e9 ? (o / 1e9).toFixed(1) + ' Go' : Math.round(o / 1e6) + ' Mo';
+async function gereMoteur(m, action) {
+  if (action === 'taille') { const t = await poste('/api/moteur_gerer', { methode: m.cle, action }); tailles[m.cle] = (t.complet ? '' : 'plus de ') + GO(t.octets); return dessineMoteurs(); }
+  if (action === 'version') { enLigne[m.cle] = await poste('/api/moteur_gerer', { methode: m.cle, action }).catch(e => ({ erreur: e.message })); return dessineMoteurs(); }
+  const Q = { retirer: [`Désinstaller ${m.nom} ? Son dossier est mis de côté : tu pourras le restaurer. Les têtes déjà faites ne changent pas.`, 'Désinstaller'], vider: [`Effacer définitivement ${m.nom} du disque${tailles[m.cle] ? ` (${tailles[m.cle]})` : ''} ? Impossible à annuler : il faudra tout retélécharger.`, 'Effacer'], restaurer: null }[action];
+  if (Q && !await demande(Q[0], Q[1], 'Annuler')) return;
+  const r = await poste('/api/moteur_gerer', { methode: m.cle, action, confirme: true }); delete dependances[m.cle]; delete tailles[m.cle]; if (r.texte) avis(r.texte + '.'); else await suisExterne(); await litMoteurs(); if (per) await relitMoteurs();
+}
+function dessineMoteurs() {
+  const g = q('dmo').querySelector('.corps'), y = g.scrollTop, L = lesMoteurs || [], occ = externe && !externe.fini || !tache.fini, C_ = { pret: 'Installé', incomplet: 'Incomplet', absent: 'Non installé', atelier: 'Intégré' };
+  const F = { installes: x => x.etat !== 'absent' || x.retire, maj: x => x.etat === 'incomplet' || !x.a_jour, tous: () => true }, V = L.filter(F[filtreM]);
+  const agir = (t, m, a, c = 'w', off) => bouton(t, essaie(() => gereMoteur(m, a)), c, off);
+  const detail = m => { const l = enLigne[m.cle]; return `<div class="sous"><p class="s">${E(m.texte)}</p>` + (m.version ? `<p class="s">Version ${m.version}${m.a_jour ? ', celle attendue par l’atelier' : `, l’atelier attend ${m.attendue}`}${m.main ? '. Installé à la main : l’atelier le lit sans modifier ses fichiers.' : '.'}</p>` : '') + (m.linux ? '<p class="s">Prévu pour Linux : sous Windows, échec probable.</p>' : '')
+    + (m.retirable || m.retire ? (tailles[m.cle] ? `<p class="s">Place sur le disque : ${tailles[m.cle]}</p>` : agir('Mesurer la place', m, 'taille')) : '') + (m.raison ? `<p class="s">Pas de désinstallation : ${E(m.raison)}.</p>` : '')
+    + (m.depot ? agir('Chercher une nouvelle version', m, 'version') + (l ? `<p class="s">${l.erreur ? E(l.erreur) : l.plus_recente ? `Version ${l.derniere} publiée. L’atelier reste sur ${l.attendue}, dont la commande est connue.` : 'Aucune version plus récente.'}</p>` : '') + '<h2>Dépendances</h2>' + listeDependances(m) : '') + '</div>'; };
+  const une = m => { const o = ouvertM === m.cle; return bouton(`<span><b>${E(m.nom)}</b><small>${CATS[m.categorie] || E(m.categorie)}${m.manque.length && m.etat === 'incomplet' ? ' · ' + E(m.manque[0].split(' (')[0]) : ''}${m.retire ? ' · mis de côté' : ''}</small></span><span class="et ${m.etat === 'pret' || m.etat === 'atelier' ? '' : m.etat === 'incomplet' ? 'mo' : 'n'}">${C_[m.etat]}</span>`, () => { ouvertM = o ? '' : m.cle; dessineMoteurs(); }, 'li' + (o ? ' on' : ''))
+    + (m.depot && m.etat !== 'pret' || m.retirable || m.retire || !m.a_jour ? '<div class="ligne act">' + (m.retire && m.etat === 'absent' ? agir('Restaurer', m, 'restaurer', 'w', occ) : m.depot && m.etat !== 'pret' ? bouton(m.etat === 'absent' ? 'Installer' : 'Compléter', essaie(() => installeMoteur(m, 'tout')), 'w', occ) : '') + (!m.a_jour && m.gere ? bouton('Mettre à jour', essaie(() => installeMoteur(m, 'depot')), 'w', occ) : '') + (m.retirable ? agir('Désinstaller', m, 'retirer', 'w', occ) : '') + (m.retire ? agir('Effacer du disque', m, 'vider', 'w', occ) : '') + '</div>' : '') + (o ? detail(m) : ''); };
+  g.innerHTML = '<div class="seg niv">' + [['installes', 'Installés'], ['maj', 'À compléter'], ['tous', 'Tous']].map(([k, t]) => bouton(`${t} (${L.filter(F[k]).length})`, () => { filtreM = k; dessineMoteurs(); }, filtreM === k ? 'on' : '')).join('') + '</div>' + (externe && !externe.fini ? `<p class="s etat-ext">${etatExterne()}</p>` + bouton('Arrêter', essaie(() => poste('/api/moteur_arreter'))) : '')
+    + (!lesMoteurs ? '<p class="s">Lecture des moteurs…</p>' : V.map(une).join('') || '<p class="s">Rien ici.</p>') + '<h2>Agrandissement (ComfyUI)</h2>' + agrandisseurs.map(a => `<div class="lg"><span><b>${E(a.nom)}</b><small>${E(a.manque.length ? 'Manque : ' + a.manque.join(', ') : a.texte)}</small></span><span class="et ${a.manque.length ? 'n' : ''}">${a.manque.length ? 'Non installé' : 'Installé'}</span></div>`).join('') + '<p class="s">Ces modèles viennent de ton ComfyUI : l’atelier les utilise sans les modifier ni les désinstaller.</p>';
+  g.scrollTop = y; branche();
+}
 let externe = null;                        // moteur externe en cours : etat relu toutes les 5 s
 const etatExterne = () => `${E(externe.nom)} : ${E(externe.moteur)} en cours depuis ${Math.round(externe.secondes / 60)} min.<br>${externe.lignes.slice(-3).map(E).join('<br>')}`;
 function boutonExterne(m) {
@@ -206,11 +243,13 @@ async function suisExterne() {            // aussi au premier affichage : un mot
   const etats = document.querySelectorAll('.etat-ext');
   if (tournait && !externe.fini && etats.length) etats.forEach(x => { x.innerHTML = etatExterne(); });
   else if (aff.aspect === 'avatar' || CATEGORIE[etape] || !etape && externe.moteur === 'analyse') panneau();
+  if (q('dmo').open) dessineMoteurs();
   if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
   if (!tournait) return;
   if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
   else avis(`${externe.moteur} ${externe.code ? 'arrêté' : 'terminé'}.`);
   if (externe.moteur === 'analyse') { await litAnalyses(); q('grille').querySelector('.large')?.previousElementSibling?.scrollIntoView({ block: 'start' }); return; }
+  if (externe.nom === '_installation') await litMoteurs();
   if (externe.nom === '_installation' && per) { delete dependances[externe.moteur.replace('installation-', '')]; return relitMoteurs(); }
   if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); const m = p.moteurs_externes.find(x => x.cle === externe.moteur); if (m?.couche && !externe.code && await ouvre(externe.nom)) { splat = m.cle; vuePosee = ''; aff.aspect = 'avatar'; scene(); } panneau(); }
 }
@@ -412,14 +451,66 @@ function champFocale(p, i, fige) {
 }
 function grille() {
   const g = q('grille'), fige = !tache.fini && tache.nom === nom ? 'disabled' : '';
-  if (!ph.length) { g.innerHTML = '<div class="z grand">Dépose tes photos ou ta vidéo ici<br>ou clique pour les choisir</div>' + dejaVu() + analyseResultats(); depose(g.firstElementChild); return; }
-  g.innerHTML = '<div class="gr">' + ph.map((p, i) => `<div class="${p.principale ? 'pr' : ''}"><img src="${E(vignette(p.chemin))}" alt="" loading="lazy"><p title="${E(p.nom)}">${E(p.nom)}</p><small>${p.taille.join(' × ')}${p.principale ? ', principale' : ''}</small>
+  if (!ph.length) { g.innerHTML = (videos().length ? '' : '<div class="z grand">Dépose tes photos ou ta vidéo ici<br>ou clique pour les choisir</div>') + videosVues() + dejaVu() + analyseResultats(); if (!videos().length) depose(g.firstElementChild); videosBranche(g); return; }
+  g.innerHTML = '<div class="gr">' + ph.map((p, i) => `<div class="${p.principale ? 'pr' : ''}"><img src="${E(vignette(p.chemin))}" alt="" loading="lazy"><p title="${E(p.nom)}">${E((p.origine || p.nom).split('/').pop())}</p><small>${p.taille.join(' × ')}${p.principale ? ', principale' : ''}${p.agrandie ? ', agrandie' : ''}</small>
+    <label class="cf"><input type="checkbox" data-i="${i}" data-v="fond" ${p.sans_fond ? 'checked' : ''} ${fige || outil ? 'disabled' : ''}>Cacher l’arrière-plan</label>
+    ${agrandisseurs.some(a => !a.manque.length) || p.agrandie ? `<select data-i="${i}" data-v="agrandie" aria-label="Agrandissement" ${fige || outil ? 'disabled' : ''}><option value="">Taille d’origine</option>${agrandisseurs.map(a => `<option value="${a.cle}" ${a.cle === p.agrandie ? 'selected' : ''} ${a.manque.length ? 'disabled' : ''}>Agrandie × 2, ${E(a.nom)}</option>`).join('')}</select>` : ''}
     <select data-i="${i}" data-k="role" aria-label="Rôle" ${fige}>${['Tête', 'Corps', 'Tête + corps', 'Contrôle'].map(x => `<option ${x === p.role ? 'selected' : ''}>${x}</option>`).join('')}</select>
     ${champFocale(p, i, fige)}
-    <div class="ligne"><button data-i="${i}" data-b="pr" class="${p.principale ? 'on' : ''}" ${fige}>Principale</button><button data-i="${i}" data-b="x" ${fige}>Retirer</button></div></div>`).join('') + '</div>' + dejaVu() + analyseResultats();
+    <div class="ligne"><button data-i="${i}" data-b="foc" ${fige || outil ? 'disabled' : ''}>Tester la focale</button></div>
+    <div class="ligne"><button data-i="${i}" data-b="pr" class="${p.principale ? 'on' : ''}" ${fige}>Principale</button><button data-i="${i}" data-b="x" ${fige}>Retirer</button></div></div>`).join('') + '</div>' + essaisFocale() + videosVues() + dejaVu() + analyseResultats(); videosBranche(g);
+  g.querySelectorAll('[data-v]').forEach(e => e.onchange = () => versionne([ph[e.dataset.i]], e.dataset.v === 'fond' ? { sans_fond: e.checked } : { agrandie: e.value }));
+  g.querySelectorAll('[data-mm]').forEach(e => e.onclick = () => { const p = ph.find(p => p.chemin === e.dataset.p); if (!p) return; p.focale = `${e.dataset.mm}mm*1`; avis(`Focale de ${p.nom} : ${e.dataset.mm} mm en plein format.`); panneau(); grille(); });
   g.querySelectorAll('[data-k]').forEach(e => e.onchange = () => { ph[e.dataset.i][e.dataset.k] = e.value; panneau(); });
   g.querySelectorAll('[data-f]').forEach(e => e.onchange = () => { regleFocale(ph[e.dataset.i], e.dataset.f, e.value); panneau(); grille(); });
-  g.querySelectorAll('button[data-b]').forEach(e => e.onclick = () => { const p = ph[e.dataset.i]; if (e.dataset.b === 'x') ph = ph.filter(x => x !== p); else { const v = !p.principale; ph.forEach(x => x.principale = false); p.principale = v; } panneau(); grille(); });
+  g.querySelectorAll('button[data-b]').forEach(e => e.onclick = () => { const p = ph[e.dataset.i]; if (e.dataset.b === 'foc') { testeFocale(p); return; } if (e.dataset.b === 'x') ph = ph.filter(x => x !== p); else { const v = !p.principale; ph.forEach(x => x.principale = false); p.principale = v; } panneau(); grille(); });
+}
+// --- outils des photos : video, fond, agrandissement, essai de focale. Un seul a la fois ; la photo deposee n'est jamais modifiee
+let agrandisseurs = [], outil = null, nbImages = 5;
+const videos = () => anaDe === nomAna() ? anaFaites.videos : [];
+async function faitOutil(titre, corps) {
+  if (outil) throw Error('Attends la fin de : ' + outil); if (!nom.trim()) nom = 'tete-' + new Date().toISOString().slice(0, 16).replace(/\D/g, '');
+  const n = nomAna(); outil = titre; panneau(); grille();
+  try {
+    let r = await poste('/api/photos_outil/' + url(n), corps);
+    if (r.id) { externe = { fini: false, nom: '_photos', moteur: titre, secondes: 0, lignes: [] };
+      for (;;) { await attends(700); const e = await api('/api/moteur'); if (e.nom !== '_photos' || e.fini) { externe = e; break; } avis(`${titre} : ${e.lignes.filter(Boolean).pop() || 'démarrage'} (${e.secondes} s)`); }
+      r = await api(`/api/photos_outil/${url(n)}/${r.id}`); if (!r.ok) throw Error(titre + ' : ' + r.texte); }
+    return r.fait;
+  } finally { outil = null; panneau(); if (q('grille').hidden === false) grille(); }
+}
+const versionne = essaie(async (P, v) => {          // autre version des memes photos : role, choix de principale et focale restent
+  const F = await faitOutil(v.agrandie ? 'Agrandissement' : 'sans_fond' in v ? 'Fond' : 'Photo', { quoi: 'variantes', photos: P.map(p => ({ chemin: p.chemin, sans_fond: p.sans_fond, agrandie: p.agrandie, ...v })) });
+  P.forEach((p, i) => { const f = F[i]; Object.assign(p, { chemin: f.chemin, nom: f.nom, taille: f.taille, exif: f.exif, exif_note: f.exif_note, optique: f.optique, sans_fond: f.sans_fond, agrandie: f.agrandie }); if (p.focale === 'exif' && !f.exif) p.focale = 'auto'; });
+  avis(v.sans_fond ? 'Arrière-plan caché : c’est cette version qui servira.' : v.agrandie ? 'Photo agrandie : le détail ajouté est deviné.' : 'Version d’origine remise.'); panneau(); grille();
+});
+const testeFocale = essaie(async p => { await faitOutil('Essai de focale', { quoi: 'focale', photo: p.chemin }); await litAnalyses(); avis('Essai prêt sous les photos : choisis le profil le plus naturel.'); grille(); q('grille').querySelector('.foc')?.scrollIntoView({ block: 'start' }); });
+function essaisFocale() {
+  const L = anaDe === nomAna() ? (anaFaites.focales || []).filter((x, i, A) => ph.some(p => p.chemin === x.photo) && A.findIndex(y => y.photo === x.photo) === i) : []; if (!L.length) return '';
+  return L.map(x => { const p = ph.find(p => p.chemin === x.photo); return `<h2 class="foc">Essai de focale : ${E(x.nom)}</h2><p class="s" style="margin:0 14px 8px">La même photo passée dans SHARP. De face rien ne change ; de côté, un nez trop long veut dire une focale trop longue, un visage plat une focale trop courte. Garde le profil le plus naturel.${x.estimee ? ` Depth Pro 2 estime ${x.estimee} mm.` : ''}</p><div class="gr large">`
+    + x.essais.map(e => `<div class="${p.focale === e.mm + 'mm*1' ? 'pr' : ''}"><img src="/focales/${url(nomAna())}/${x.id}/${url(e.fichier)}" alt="Face, trois quarts et profil à ${e.mm} mm" loading="lazy"><p>${e.mm} mm${e.estimee ? ', estimée' : ''}</p><div class="ligne"><button data-mm="${e.mm}" data-p="${E(p.chemin)}">Prendre ${e.mm} mm</button></div></div>`).join('') + '</div>'; }).join('');
+}
+const tVideo = {};
+function videosVues() {
+  const L = videos(); if (!L.length) return '';
+  return '<h2>Vidéo</h2><p class="s" style="margin:0 14px 8px">Avance jusqu’à une image nette et prends-la, ou laisse choisir les plus nettes sous des angles différents.</p><div class="gr large">' + L.map((v, i) => `<div><video data-j="${i}" src="/videos/${url(nomAna())}/${url(v.nom)}" controls playsinline preload="metadata"></video><p title="${E(v.nom)}">${E(v.nom)}</p><small>${nb(v.mo)} Mo</small>
+    <div class="ligne"><button data-j="${i}" data-w="une" ${outil ? 'disabled' : ''}>Prendre cette image</button></div>
+    <div class="ligne"><select data-j="${i}" data-w="n" aria-label="Nombre d’images">${[1, 3, 5, 8].map(n => `<option value="${n}" ${n === nbImages ? 'selected' : ''}>${n} image${n > 1 ? 's' : ''}</option>`).join('')}</select><button data-j="${i}" data-w="auto" ${outil ? 'disabled' : ''}>Choisir les meilleures</button></div>
+    <div class="ligne"><button data-j="${i}" data-w="x">Retirer</button></div></div>`).join('') + '</div>';
+}
+const meilleures = async v => { const F = await faitOutil('Images de la vidéo', { quoi: 'video', fichier: v.nom, nombre: nbImages }); range(F); if (!ph.some(p => p.principale)) ph.find(p => p.chemin === F[0].chemin).principale = true; panneau(); grille(); avis(`${F.length} image${F.length > 1 ? 's' : ''} ajoutée${F.length > 1 ? 's' : ''} aux photos.`); };
+function videosBranche(g) {
+  const L = videos();
+  g.querySelectorAll('video[data-j]').forEach(e => { const v = L[e.dataset.j], k = v.nom; e.onloadedmetadata = () => { if (tVideo[k]) e.currentTime = tVideo[k]; }; e.ontimeupdate = () => { tVideo[k] = e.currentTime; };
+    const repli = async () => {               // format que ce navigateur ne lit pas : une image et une ligne de temps
+      if (!e.isConnected) return; const d = await api(`/api/duree_video/${url(nomAna())}/${url(k)}`), b = document.createElement('div'); b.className = 'repli'; b.innerHTML = `<img alt="Image de la vidéo"><input type="range" min="0" max="${Math.max(0, d.duree - .05)}" step="0.04" value="${tVideo[k] || 0}" aria-label="Instant">`; e.replaceWith(b);
+      const im = b.firstElementChild, r = b.lastElementChild; (r.onchange = () => { tVideo[k] = +r.value; im.src = `/api/image_video/${url(nomAna())}/${url(k)}?t=${r.value}`; })(); };
+    e.onerror = essaie(repli); });
+  g.querySelectorAll('select[data-w]').forEach(e => e.onchange = () => { nbImages = +e.value; });
+  g.querySelectorAll('button[data-w]').forEach(e => e.onclick = essaie(async () => { const v = L[e.dataset.j];
+    if (e.dataset.w === 'auto') return meilleures(v);
+    if (e.dataset.w === 'x') { await poste('/api/video_retirer/' + url(nomAna()), { fichier: v.nom }); await litAnalyses(); grille(); return; }
+    const p = await poste('/api/image_video/' + url(nomAna()), { fichier: v.nom, t: tVideo[v.nom] || 0 }); range([p]); grille(); avis('Image ajoutée aux photos.'); }));
 }
 function depose(e) {
   e.onclick = () => q('fic').click(); e.ondragover = v => { v.preventDefault(); e.classList.add('sur'); }; e.ondragleave = () => e.classList.remove('sur');
@@ -456,7 +547,7 @@ async function suivre() {
     log.push(...j.lignes); tache = j; if (q('dj').open) journal();
     if (!j.fini) { if (j.nom === nom) panneau(); else pied(); await attends(1200); continue; }
     suit = false; await personnes();
-    if (j.code === 0) { avis('Terminé : ' + j.nom); if (nom === j.nom) { etape = Math.max(1, etape); await choisir(j.nom); } else pied(); }
+    if (j.code === 0) { avis('Terminé : ' + j.nom); if (nom === j.nom) { etape = 1; await choisir(j.nom); } else pied(); }
     else { if (j.arret) avis('Calcul arrêté.'); else alerte(`Le calcul de ${j.nom} a échoué`, [log.slice(-10).join('\n') || 'Aucun message.', 'Le détail est dans le Journal et dans « Erreurs ».']); if (per && qui === j.nom) await choisir(qui); else { if (nom === j.nom) await litDeja(j.nom); panneau(); scene(); } }
     return;
   }
@@ -475,7 +566,7 @@ const erreursRecentes = essaie(async () => {
   const r = await api('/api/erreurs'); q('de').close();
   alerte('Erreurs et avertissements', r.evenements.length ? [...r.evenements.slice(0, 40).map(e => `${e.date} · ${e.niveau} · ${e.source}\n${e.message}${e.conseil ? '\nQue faire : ' + e.conseil : ''}${e.detail ? '\n' + e.detail.slice(-800) : ''}`), 'Journal complet : ' + r.fichier] : ['Rien d’enregistré.']);
 });
-q('mem').onclick = liberer; q('err').onclick = erreursRecentes; q('def').onclick = () => q('de').close();
+q('mot').onclick = () => ouvreMoteurs(); q('dmof').onclick = () => q('dmo').close(); q('mem').onclick = liberer; q('err').onclick = erreursRecentes; q('def').onclick = () => q('de').close();
 function journal() { const p = q('dj').querySelector('pre'); p.textContent = log.join('\n'); p.scrollTop = p.scrollHeight; }
 const ouvreJournal = essaie(async () => { q('dj').showModal(); if (log.length && tache.nom === nom) return journal(); const p = q('dj').querySelector('pre'); p.textContent = per ? await (await fetch('/api/journal/' + url(qui))).text() : 'Aucun calcul lancé.'; p.scrollTop = p.scrollHeight; });
 q('djf').onclick = () => q('dj').close();
@@ -677,7 +768,7 @@ function matieres_() {                    // les cartes affichees : chacune se r
     + (elt === 'yeux' ? '<p class="s">Ici le blanc de l’œil. L’iris se choisit dans Visage, Contour des yeux.</p>' : elt === 'peau' ? '<p class="s">Intensité, gamma et saturation de la couleur s’appliquent aussi au corps.</p>' : '') + (Object.keys(E_).length ? bouton('Remettre toutes les cartes', essaie(async () => { pousse(); await St().matieres(Object.fromEntries(Object.keys(E_).map(k => [k, null]))); panneau(); pied(); })) : '') + '<p class="s">Part aussi dans l’export.</p>';
 }
 function peauDuCorps() {                  // le corps suit la tete : texture, puis raccord des couleurs sur le cou
-  const c = St()?.corps?.(); if (!per?.corps || !c?.present) return per?.corps ? '' : '<h2>Peau du corps</h2><p class="s">Pas encore de corps : étape Corps.</p>';
+  const c = St()?.corps?.(); if (!per?.corps || !c?.present) return per?.corps ? '' : '<h2>Peau du corps</h2><p class="s">Pas encore de corps : choisis-en un dans Générer.</p>';
   const change = essaie(async o => { pousse(); await St().peauCorps(o); panneau(); pied(); }), pc = c.gains ? c.gains.loin.map(g => Math.round(100 * (g - 1))) : null, sg = n => (n > 0 ? '+' : '') + n;
   return '<h2>Peau du corps</h2>' + (c.unie ? liste('Texture', [['detail', 'Détaillée (rougeurs, grain)'], ['unie', 'Unie']], c.peau, v => change({ peau: v })) : '<p class="s">Ce corps est gris, avec la peau au cou seulement. Pour des bras et des jambes texturés : moteur SAM-3D-Body, étape Corps.</p>')
     + (c.accord ? bouton('Raccordé à la tête<small>touche pour enlever</small>', () => change({ accord: 0 }), 'w on') : bouton('Raccorder la peau au cou<small>automatique, sans recalcul</small>', () => change({ accord: 1 })))
@@ -753,13 +844,17 @@ function moteursCreation() {
   const une = ph.filter(p => p.role.startsWith('Tête')).length === 1, C = choisis(), G = moteursSplats.filter(m => m.pret || C.includes(m.cle)), N = moteursSplats.filter(m => !m.pret && !C.includes(m.cle));
   const ligne = m => caseA(`<b>${E(m.nom)}</b>${m.cle === (une ? 'facelift' : 'avatar') ? ' (conseillé)' : ''}<small>${NOTE_SPLATS[m.cle] || (m.genre === 'corps' ? 'Corps entier, non calé sur la tête.' : 'Non calé sur la tête.')}${SEUL() && !m.seul ? ' Demande un mesh.' : ''}</small>`, C.includes(m.cle) && !(SEUL() && !m.seul), v => coche(m.cle, v), SEUL() && !m.seul) + (C.includes(m.cle) && !(SEUL() && !m.seul) ? reglagesCreation(m) : '');
   const forme = x => { opt.forme = x; if (x === 'aucune') { if (!choisis().length) coche(une ? 'facelift' : 'avatar', true); coche('hybride', false); } panneau(); };
-  const base = [['gnm', 'GNM (conseillé)', 'Forme de Google : la plus fidèle, avec dents et yeux.'], ['p3d', 'Pixel3DMM', 'Forme FLAME, si GNM tombe à côté.'], ...(SEUL() || !per || per.seul ? [['aucune', 'Aucun, splats seuls', 'Ni textures, ni cheveux, ni corps.']] : [])];
+  const base = [['gnm', 'GNM (conseillé)', 'Forme de Google : la plus fidèle, avec dents et yeux.'], ['p3d', 'Pixel3DMM', 'Forme FLAME, si GNM tombe à côté.']], corps = [['', 'Aucun', 'La tête seule.'], ['sam3d', 'SAM-3D-Body (conseillé)', 'Depuis les photos marquées « Corps ».'], ['gnm', 'GNM Body', 'Depuis les mesures : stature obligatoire.'], ['anny', 'Anny', 'Réglé par des curseurs, squelette complet.']];
+  const radio = (groupe, B, v, f) => '<div class="gs">' + B.map(([k, t, n]) => ctl(`<div class="o"><input type="radio" name="${groupe}" id="#ID" ${v === k ? 'checked' : ''}><label for="#ID"><b>${t}</b><small>${n}</small></label></div>`, e => e.onchange = () => f(k))).join('') + '</div>';
+  const genre = SEUL() ? 'splats' : C.length ? 'deux' : 'mesh', versGenre = k => { if (k === 'splats') return forme('aucune'); if (SEUL()) opt.forme = 'gnm'; if (k === 'mesh') { opt.splats_moteur = 'non'; opt.splats_plus = ''; } else if (!C.length) coche('avatar', true); panneau(); };
+  const mesh = genre !== 'splats', splat_ = genre !== 'mesh';
   const MP = String(opt.mesh_plus || '').split(',').filter(Boolean), plusMesh = m => caseA(`<b>${E(m.nom)}</b><small>${E(m.texte)}${m.pret ? '' : ' À installer.'}</small>`, MP.includes(m.cle), v => { opt.mesh_plus = (v ? [...MP, m.cle] : MP.filter(x => x !== m.cle)).join(','); panneau(); }, !m.pret && !MP.includes(m.cle)) + (MP.includes(m.cle) ? reglagesCreation(m) : '');
-  return '<h2>Mesh</h2><div class="gs">' + base.map(([k, t, n]) => ctl(`<div class="o"><input type="radio" name="mesh" id="#ID" ${String(opt.forme) === k ? 'checked' : ''}><label for="#ID"><b>${t}</b><small>${n}</small></label></div>`, e => e.onchange = () => forme(k))).join('') + '</div>'
-    + `<details ${MP.length || moteursMesh.some(m => m.cle === reglageOuvert) ? 'open' : ''}><summary>Autres sorties de forme</summary><p class="s">Calculées à part, à télécharger : elles ne remplacent pas le mesh de la tête.</p><div class="gs">` + moteursMesh.map(plusMesh).join('') + '</div></details>'
+  return '<h1>Générer</h1><p class="s">Que veux-tu fabriquer ?</p><div class="seg niv" role="group" aria-label="Sortie">' + [['splats', 'Splats', !!per && !per.seul], ['mesh', 'Mesh'], ['deux', 'Les deux']].map(([k, t, off]) => bouton(t, () => versGenre(k), k === genre ? 'on' : '', off)).join('') + '</div>'
+    + (mesh ? '<h2>Mesh : visage</h2>' + radio('mesh', base, String(opt.forme), forme) + '<h2>Mesh : corps</h2>' + radio('corps', corps, opt.corps ? String(opt.corps_moteur || 'sam3d') : '', k => { opt.corps = !!k; if (k) opt.corps_moteur = k; panneau(); }) + '<h2>Finition</h2>' + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); }) + O('groom', 'Cheveux en mèches')
+    + `<details ${MP.length || moteursMesh.some(m => m.cle === reglageOuvert) ? 'open' : ''}><summary>Autres sorties de forme</summary><p class="s">Calculées à part, à télécharger : elles ne remplacent pas le mesh de la tête.</p><div class="gs">` + moteursMesh.map(plusMesh).join('') + '</div></details>' : '')
     + (SEUL() ? '<p class="s">Sans mesh, ni textures, ni cheveux : 1 à 2 min avec FaceLift, environ 4 min avec les autres, puis le temps de chaque moteur en plus.</p>' : '')
-    + `<h2>Splats</h2><p class="s">${C.length > 1 ? C.length + ' moteurs, calculés l’un après l’autre.' : 'Un ou plusieurs, à comparer ensuite côte à côte.'}</p><div class="gs">` + G.map(ligne).join('') + '</div>'
-    + (N.length ? `<details><summary>À installer (${N.length})</summary><p class="s">Pas encore utilisables sur ce poste. L’installation se lance depuis Splats, « Autres moteurs », sur une personne déjà faite.</p><div class="gs">` + N.map(m => caseA(`<b>${E(m.nom)}</b><small>${m.genre === 'corps' ? 'Corps entier' : 'Tête'}</small>`, false, () => {}, true)).join('') + '</div></details>' : '')
+    + (splat_ ? `<h2>Splats</h2><p class="s">${C.length > 1 ? C.length + ' moteurs, calculés l’un après l’autre.' : 'Un ou plusieurs, à comparer ensuite côte à côte.'}</p><div class="gs">` + G.map(ligne).join('') + '</div>'
+    + (N.length ? `<details><summary>À installer (${N.length})</summary><p class="s">Pas encore utilisables sur ce poste. </p>' + bouton('Ouvrir la liste des moteurs', () => ouvreMoteurs()) + '<p class="s"><div class="gs">` + N.map(m => caseA(`<b>${E(m.nom)}</b><small>${m.genre === 'corps' ? 'Corps entier' : 'Tête'}</small>`, false, () => {}, true)).join('') + '</div></details>' : '') : '')
     + (per && !per.seul ? bouton('Changer seulement les splats<small>sans recalculer la tête</small>', () => { etape = 1; history.replaceState(null, '', `#${url(qui)}/2`); objet('splats'); }) : '');
 }
 // --- analyse : masques, profondeur, normales... de photos ou de videos, sans creer de tete
@@ -784,7 +879,7 @@ const faitAnalyse = essaie(async () => {
   const sources = ana.source === 'photos' ? ph.map(p => p.chemin) : [ana.source]; await poste('/api/analyse/' + url(nomAna()), { ...ana, sources, mots: ana.mots.split(',') });
   externe = { fini: false, nom: '_analyse', moteur: 'analyse', secondes: 0, lignes: [] }; panneau(); await suisExterne();
 });
-const deposeVideo = essaie(async f => { if (!nom.trim()) nom = 'tete-' + new Date().toISOString().slice(0, 16).replace(/\D/g, ''); avis('Je copie la vidéo…'); const v = await api(`/api/depot_video/${url(nomAna())}/${url(f.name)}`, { method: 'POST', body: f }); ana.source = v.chemin; avis('Vidéo ajoutée : règle l’analyse dans le panneau.'); await litAnalyses(); });
+const deposeVideo = essaie(async f => { if (!nom.trim()) nom = 'tete-' + new Date().toISOString().slice(0, 16).replace(/\D/g, ''); avis('Je copie la vidéo…'); const v = await api(`/api/depot_video/${url(nomAna())}/${url(f.name)}`, { method: 'POST', body: f }); ana.source = v.chemin; avis('Vidéo ajoutée : prends-y des images, elles servent de photos.'); await litAnalyses(); if (q('grille').hidden === false) grille(); });
 function analyseResultats() {
   const F = anaDe === nomAna() ? anaFaites.faites : []; if (!F.length) return '';
   const une = a => '<div class="gr large">' + a.sorties.map(s => { const u = `/analyses/${url(anaDe)}/${a.id}/`, t = E(anaListe.find(m => m.cle === s.moteur)?.nom || s.moteur); return s.erreur ? `<div><p>${t}</p><small>${E(s.source)} : impossible. ${E(s.erreur)}</small></div>` : `<div>${s.video ? `<video src="${u + url(s.fichier)}" controls loop muted playsinline preload="metadata"></video>` : `<a href="${u + url(s.fichier)}" target="_blank"><img src="${u + url(s.fichier)}" alt="${t}" loading="lazy"></a>`}<p>${t}</p><small>${E(s.source)}<br>${E(s.info)}</small>${s.donnees.map(d => `<a class="dl" href="${u + url(d)}" download>${E(d.split('.').pop() === 'csv' ? 'Tableau .csv' : d.split('.').pop() === 'npz' ? 'Données .npz' : 'Image détourée .png')}</a>`).join('')}</div>`; }).join('') + '</div>';
@@ -800,9 +895,8 @@ const PANNEAUX = [
   () => `<h1>${per ? E(qui) : 'Nouvelle personne'}</h1><p class="s">${per ? 'Ajoute ou retire des photos, puis recalcule.' : 'Dépose tes photos, le reste est automatique.'}</p>`
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
     + ctl('<div class="z" id="#ID">Déposer des photos ou une vidéo<br>ou cliquer pour choisir</div>', depose)
-    + (SEUL() ? '' : liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); }))
-    + (SEUL() ? '' : O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps'))
-    + reprendre() + moteursCreation() + analysePanneau()
+    + (ph.length > 1 ? caseA('Cacher l’arrière-plan de toutes les photos', ph.every(p => p.sans_fond), v => versionne(ph, { sans_fond: v }), !!outil) : '')
+    + reprendre() + analysePanneau()
     + (SEUL() ? '' : plus(OL('couleur_photos', 'Couleur des photos', [['non', 'Inchangée'], ['peau', 'Peau harmonisée'], ['hvd', 'Blanc auto'], ['hvd+peau', 'Blanc auto + peau']])
       + ctl(`<p class="s" style="margin:12px 0 4px">Chemins sur le disque, un par ligne</p><textarea id="#ID" rows="3" aria-label="Chemins de photos">${E(chemins)}</textarea>`, e => e.oninput = () => chemins = e.value)
       + bouton('Ajouter ces chemins', essaie(async () => { const L = await poste('/api/chemins', { texte: chemins }); chemins = ''; range(L); }))
@@ -818,39 +912,41 @@ const PANNEAUX = [
     + calcul(O('corps', 'Fabriquer le corps') + liste('Moteur', [['sam3d', 'SAM-3D-Body (photos)'], ['gnm', 'GNM Body (mesures)'], ['anny', 'Anny (curseurs)']], String(opt.corps_moteur), v => { opt.corps_moteur = v; pied(); panneau(); }) + O('corps_echelle', 'Taille du corps calée sur les photos')) + '<p class="s" style="margin-top:14px">SAM-3D-Body : proportions approximatives, sous-couche grise sous les habits. GNM Body (préversion) : corps gris uni ajusté sur les mesures ci-dessous (stature obligatoire), sans photo ni habits. Anny : corps gris uni réglé par les curseurs ; la stature saisie ci-dessous, si elle existe, l’emporte sur le curseur « Taille ». Pour ces deux corps, la proportion tête-corps vient des photos en pied si un corps SAM-3D-Body a déjà été fabriqué avec, sinon du modèle ; la hauteur affichée peut donc différer de la stature.</p>' + (opt.corps_moteur === 'anny' ? curseursAnny() : '') + mesuresPersonne(),
   () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Splats' || faits().length).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
     + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>',
-  () => conversion()];
+  () => conversion(),
+  () => moteursCreation(), () => splats()];
 function pied() {
   const n = modifs(), ici = occupe(), occ = !tache.fini; let h; entete();
-  if (per?.seul && !ici && etape) { const f = per.moteurs_externes.find(x => x.couche), u = f && St()?.donnees?.()?.couches?.[0]?.ply; q('a').innerHTML = u ? bouton('Télécharger les splats<small>fichier .ply</small>', () => { const a = document.createElement('a'); a.href = u; a.download = qui + '_splats.ply'; a.click(); }, 'p', !libre) : ''; branche(); return; }
-  if (per && !ici && etape && aff.aspect === 'avatar') { const m = faits().find(m => m.cle === splat); q('a').innerHTML = m ? bouton('Exporter les splats ' + m.nom, essaie(async () => { choixExp = 'Splats'; try { await exporte(); } finally { choixExp = 'Blender'; } }), 'p', !libre) : ''; branche(); return; }
+  if (per?.seul && !ici && etape && etape !== 7) { const f = faits().find(m => m.cle === splat), K = St()?.donnees?.()?.couches || [], u = (K.find(c => f && c.nom === f.couche && c.ply) || K[0])?.ply; q('a').innerHTML = u ? bouton('Télécharger les splats<small>fichier .ply</small>', () => { const a = document.createElement('a'); a.href = u; a.download = qui + '_splats.ply'; a.click(); }, 'p', !libre) : ''; branche(); return; }
+  if (per && !ici && etape && etape !== 7 && aff.aspect === 'avatar') { const m = faits().find(m => m.cle === splat); q('a').innerHTML = m ? bouton('Exporter les splats ' + m.nom, essaie(async () => { choixExp = 'Splats'; try { await exporte(); } finally { choixExp = 'Blender'; } }), 'p', !libre) : ''; branche(); return; }
   if (peinture) { q('a').innerHTML = ''; return; }
   if (ici) h = 'Tu peux regarder une autre personne pendant le calcul.' + bouton('Arrêter', essaie(() => poste('/api/arreter')));
-  else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, 'p', !t || occ); }
+  else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + (!t && videos().length ? bouton('Prendre les meilleures images de la vidéo', essaie(() => meilleures(videos()[0])), 'p', !!outil || occ) : (etape === 7 ? '' : bouton('Choisir quoi générer', () => va(7), 'p', !t || !!outil)) + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, etape === 7 ? 'p' : 'w', !t || occ || !!outil)); }
   else if (etape === 6) h = '<b>Contenu :</b> GLB avec squelette, OBJ et texture.' + bouton('Convertir', convertit, 'p', occ || !libre || !per.anny_pret);
-  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Splats' ? 'splats ' + (faits().find(m => m.cle === splat)?.nom || '') + ', sans maillage' : 'tête'}${choixExp === 'Splats' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord le corps (étape 5).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Splats' ? 'Exporter les splats' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
+  else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Splats' ? 'splats ' + (faits().find(m => m.cle === splat)?.nom || '') + ', sans maillage' : 'tête'}${choixExp === 'Splats' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord un corps (Générer).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Splats' ? 'Exporter les splats' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
   else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton('Recalculer', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
     : (etape === 2 ? bouton('Peindre sur la tête', debutPeinture, 'p', !libre || enTexture) : '<b>À jour.</b> Aucun calcul en attente.') + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');
   q('a').classList.toggle('calme', !!per && !ici && !n && ![2, 5].includes(etape) && !occ); q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
 }
 function panneau() {
   const g = q('g'), y = g.scrollTop, ici = occupe();
-  q('nav').innerHTML = (per?.seul ? ['Photos', 'Splats'] : ETAPES).map((x, j) => `<button data-j="${j}" ${j && (!per || ici) ? 'disabled' : ''} class="${j === etape && (aff.aspect !== 'avatar' || !etape || per?.seul) ? 'on' : ''}" ${j === etape ? 'aria-current="step"' : ''}>${x}</button>`).join(''); q('nav').onclick = e => { const j = e.target.dataset.j; if (j != null) va(+j); };
+  q('nav').innerHTML = sections().map(([x, S]) => { const on = S.includes(etape), j = on ? etape : S[0]; return `<button data-j="${j}" ${j && (!per && j !== 7 || ici) ? 'disabled' : ''} class="${on ? 'on' : ''}" ${on ? 'aria-current="step"' : ''}>${x}</button>`; }).join(''); q('nav').onclick = e => { const j = e.target.dataset.j; if (j != null) va(+j); };
   if (ici) {
     const r = rang(), s = tache.secondes || 0;
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. ${SEUL() ? (jalons().length < 3 ? 'Compte 1 à 2 minutes.' : 'Compte 3 à 6 minutes, sans mesh ni textures.') : 'Compte 10 à 20 minutes, cheveux compris.'}</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / jalons().length)}%"></div></div><ol>${jalons().map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = choixObjet() + (per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = sousOnglets() + choixObjet() + (per && ![0, 7, 8].includes(etape) && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }
-  legende(); pied(); g.scrollTop = y; if (!ici && libre) vignettes();
+  legende(); pied(); if (q('dmo').open) dessineMoteurs(); g.scrollTop = y; if (!ici && libre) vignettes();
 }
 function va(j) {
   fermeAff(); if (peinture) finPeinture(); if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('app').classList.remove('replie'); q('avis').hidden = true; if (j === 5) aff.mode = 'seul'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
   if (j !== 1 && aff.aspect === 'cmp') aff.aspect = 'pbr';
   if (j !== 2) { if (aff.aspect === 'plat') aff.aspect = 'pbr'; if (libre && St().calques.pinceau.outil) St().calques.outil(''); }
-  if (per?.seul && j) { j = 1; aff.aspect = 'avatar'; aff.mode = 'seul'; }
+  if (per?.seul && j) { if (![7, 8].includes(j)) j = 1; aff.aspect = 'avatar'; aff.mode = 'seul'; }
+  if (j === 8) { aff.aspect = 'avatar'; aff.mode = 'seul'; if (per && !faits().some(m => m.cle === splat)) splat = faits()[0]?.cle || splat; }
   etape = j; q('g').scrollTop = 0; history.replaceState(null, '', `#${url(qui)}/${j + 1}`); panneau(); scene();
 }
 async function personnes() { const [L, I] = await Promise.all([api('/api/personnes'), api('/api/personnes?inachevees=1').catch(() => [])]); q('qui').innerHTML = `<option value="${NEUF}">Nouvelle personne</option>` + L.map(n => `<option>${E(n)}</option>`).join('') + (I.length ? '<optgroup label="Inachevées">' + I.map(n => `<option value="~${E(n)}">${E(n)}</option>`).join('') + '</optgroup>' : ''); q('qui').value = L.includes(qui) ? qui : NEUF; return L; }
@@ -867,6 +963,7 @@ async function choisir(n) {
   aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); brancheTete(); panneau(); scene();
 }
 q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF && e.target.value[0] !== '~') etape = 1; return choisir(e.target.value); });
+agrandisseurs = await api('/api/agrandir');
 const moteursSplats = await api('/api/moteurs_splats'), moteursMesh = await api('/api/moteurs_mesh'), defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
 tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(ETAPES.length - 1, Math.max(0, (+h[1] || 2) - 1));
 if (!tache.fini) suivre();
