@@ -157,3 +157,11 @@ Réutiliser le registre `tete/moteurs.py`, les réglages par sujet, les presets,
 - Unreal reçoit les résultats et métadonnées validés ; pas de reconstruction dans le viewer.
 
 Ce protocole est une spécification, pas une preuve d'implémentation ou de qualification.
+
+## Coiffures Daz (ou autres cartes) dans la bibliothèque
+
+```text
+python tete/coiffure_daz.py cheveux.obj --tete figure.obj --paires paires.txt
+```
+
+Exporter la coiffure en OBJ **en quadrilatères**. `paires.txt` (au moins quatre lignes « sommet_tête sommet_head_model ») pose la figure sur le crâne de la bibliothèque. La coiffure apparaît ensuite dans la liste, teintée d’après les photos ; la couleur et la transparence des cartes ne sont pas reprises. À lancer avec le Python qui a `numpy`, `scipy` et `opencv`, `ATELIER_RACINE` renseigné. Les fichiers Daz et leur conversion restent sur le poste. Essayé sur des bandes synthétiques seulement.
