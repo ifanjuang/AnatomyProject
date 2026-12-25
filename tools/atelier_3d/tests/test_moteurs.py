@@ -52,7 +52,7 @@ def test_commandes_externes():
     assert 'configs/generation/low_quality.yaml' in c[1][1] and 'configs/avatar/low_quality.yaml' in c[2][1]
     assert c[3][1][c[3][1].index('--export_ply') + 1] == '1'
     a = moteurs.commandes('faceanything', moteurs.valeurs('faceanything', {'use_predicted_poses': True}, 'Géométrie seule'), 'e', 's')[0][1]
-    assert a[a.index('--outputs') + 1] == 'ply,raw' and '--use-predicted-poses' in a and '--checkpoint' not in a
+    assert a[a.index('--outputs') + 1] == 'ply,raw' and '--use-predicted-poses' in a and a[a.index('--checkpoint') + 1].endswith('checkpoint.pt') and a[1].endswith('faceanything_complet.py')
     u2 = moteurs.commandes('uvfacefusion', moteurs.valeurs('uvfacefusion'), 'e', 's')
     assert u2[1][1][-1] == u2[0][1][-1] == 's/pretraite'
 

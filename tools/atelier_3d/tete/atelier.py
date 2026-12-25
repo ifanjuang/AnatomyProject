@@ -10,13 +10,13 @@ from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
-import conversion_mhc
+import conversion_mhc, analyse, deja, nuage_libre
 from focale_exif import focale as f_exif, optique, en_pixels, en_mm
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
 CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
-        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d', 'aucune'), 'splats_moteur': splats_choix.A_LA_CREATION, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
+        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d', 'aucune'), 'splats_moteur': splats_choix.A_LA_CREATION, 'splats_plus': list, 'mesh_plus': list, 'splats_reglages': dict, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
 EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
 TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
@@ -44,7 +44,7 @@ def decrit(p, role='Tête', focale='auto'):
 
 
 def options(rg):
-    o = {k: rg.get(k, CFG.get(k, True if t is bool else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
+    o = {k: rg.get(k, CFG.get(k, True if t is bool else '' if t is list else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
 
 
 def juge_auto(R):
@@ -88,6 +88,9 @@ def valide(j):
     for k, v in (j or {}).items():
         if k == 'couleur': o[k] = {a: min(max(float(b), COUL[a][0]), COUL[a][1]) for a, b in v.items() if a in COUL and float(b) != {'temperature': 6500, 'saturation': 1, 'gamma': 1}.get(a, 0)}
         elif k not in CLES: raise ValueError(f'reglage inconnu : {k}')
+        elif k == 'splats_plus': o[k] = ','.join(m for m in splats_choix.A_LA_CREATION[1:] if m in str(v).split(','))
+        elif k == 'mesh_plus': o[k] = ','.join(splats_choix.mesh_demandes({k: v}))
+        elif k == 'splats_reglages': o[k] = splats_choix.reglages_creation(v or {})
         elif CLES[k] is bool: o[k] = bool(v)
         elif k in anny_corps.CURSEURS: o[k] = min(max(float(v), anny_corps.CURSEURS[k][1]), anny_corps.CURSEURS[k][2])
         elif CLES[k] is float: o[k] = min(max(float(v), 0.), 20. if k == 'coque_cheveux_mm' else 2.)
@@ -101,20 +104,25 @@ def generer(j):
     if not tete_: raise ValueError('il faut au moins une photo avec le rôle Tête')
     o = valide(j.get('options'))
     seul = o.get('forme') == 'aucune'
-    if seul and o.get('splats_moteur') not in splats_seuls.SEULS: raise ValueError('Sans maillage, choisis FaceLift comme moteur de splats.')
+    voulus = splats_choix.demandes(o)
+    if seul and not voulus: raise ValueError('Sans maillage, choisis au moins un moteur de splats.')
+    if seul and any(m in splats_choix.AVEC_MAILLAGE for m in voulus): raise ValueError('Hybride a besoin du maillage : décoche-le, ou choisis un mesh.')
+    leger = seul and not splats_choix.mesh_demandes(o) and all(m in splats_seuls.SEULS for m in voulus)          # une photo suffit : ni camera, ni Sapiens2
     if seul and (S.SORTIE / nom / 'textures' / 'albedo.png').exists(): raise ValueError(f'« {nom} » a déjà un maillage : utilise « Changer seulement les splats », ou prends un autre nom.')
     if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
-    if o.get('splats_moteur') in moteurs.POSES and moteurs.manque(o['splats_moteur']): raise ValueError(f"{moteurs.MOTEURS[o['splats_moteur']]['nom']} n’est pas installé")
+    for m in [*voulus, *splats_choix.mesh_demandes(o)]:
+        if moteurs.MOTEURS[m]['externe'] and moteurs.manque(m): raise ValueError(f"{moteurs.MOTEURS[m]['nom']} n’est pas installé")
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
     if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
     if not EXTERNE['fini']: raise ValueError(f"un moteur externe tourne ({EXTERNE['moteur']}), attends sa fin ou arrête-le")
     if (S.SORTIE / nom / 'reglages.json').exists():                       # jamais de recalcul sans pouvoir revenir en arriere
         with VC: versions.garder(S.SORTIE / nom, 'Avant le recalcul', True, j.get('etat'), j.get('image'))
     d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
+    (d / 'photos.json').write_text(json.dumps([{'chemin': p.as_posix(), **{k: x.get(k) for k in ('role', 'principale', 'focale')}} for p, x in L], ensure_ascii=False, indent=1), encoding='utf-8')      # retrouvees apres un arret
     pr = next((p for p, x in tete_ if x.get('principale')), None)
-    cmd = [S.W, '-I', '-u', str(T / ('splats_seuls.py' if seul else 'tete.py')), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
+    cmd = [S.W, '-I', '-u', str(T / ('splats_seuls.py' if leger else 'tete.py')), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
     if pr: cmd += ['--principale', pr.name]
-    for p, x in [] if seul else tete_:
+    for p, x in [] if leger else tete_:
         f = str(x.get('focale', 'auto')).strip().lower()
         if f in ('', 'auto'): continue
         if f != 'exif':
@@ -180,6 +188,34 @@ def banc_lance(nom, j):
     return en_fond(nom, 'banc', [str(T / 'banc.py'), str(R), str(p), *(['--lancer', ','.join(L)] if L else [])])
 
 
+ANALYSES = S.SORTIE.parent / 'analyses'                                  # a cote des tetes : une analyse ne demande pas de tete
+
+
+def analyses_de(nom):
+    """analyses deja faites, la plus recente d'abord, et videos deposees"""
+    L = []
+    for f in sorted((ANALYSES / nom).glob('*/resume.json'), reverse=True)[:30]:
+        try: L.append({'id': f.parent.name, 'dossier': f.parent.as_posix(), **json.loads(f.read_text(encoding='utf-8'))})
+        except (OSError, ValueError): continue
+    return {'faites': L, 'videos': [{'nom': p.name, 'chemin': p.as_posix(), 'mo': round(p.stat().st_size / 1e6, 1)} for p in sorted((PHOTOS / nom / 'videos').glob('*')) if p.suffix.lower() in analyse.VIDEOS]}
+
+
+def analyser(nom, j):
+    v = analyse.valide(j); L = [Path(str(c)).resolve() for c in j.get('sources') or []]
+    if not L: raise ValueError('choisis une photo ou une vidéo')
+    for p in L:
+        if p.suffix.lower() not in analyse.IMAGES | analyse.VIDEOS or not p.is_file(): raise ValueError(f'fichier introuvable : {p.name}')
+    absent = [x['nom'] + ' : ' + ' ; '.join(x['manque']) for x in analyse.etat() if x['cle'] in v['moteurs'] and x['manque']]
+    if absent: raise ValueError('Pas disponible sur ce poste. ' + ' ; '.join(absent))
+    O = ANALYSES / nom / time.strftime('%Y%m%d-%H%M%S'); O.mkdir(parents=True, exist_ok=True); f = O / 'travail.json'; f.write_text(json.dumps({**v, 'sources': [p.as_posix() for p in L], 'sortie': O.as_posix()}, ensure_ascii=False, indent=1), encoding='utf-8')
+    try: return en_fond('_analyse', 'analyse', [str(T / 'analyse.py'), str(f)]) | {'id': O.name}
+    except ValueError: f.unlink(); O.rmdir(); raise
+
+
+def faites_():
+    return [p.name for p in S.SORTIE.iterdir() if (p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists() and (p / 'reglages.json').exists() or splats_seuls.est_seul(p)]
+
+
 def en_fond(nom, m, argv):
     """un seul calcul long a la fois (moteur externe ou banc), journal suivi par la page"""
     with VT:
@@ -237,10 +273,26 @@ class A(S.H):
             if s[0] == 'iris' and len(s) == 2 and re.fullmatch(r'[0-7]\.jpg', s[1]): return self.envoie(200, (T / 'iris_refs' / s[1]).read_bytes(), 'image/jpeg')
             if s[:2] == ['api', 'yeux'] and len(s) == 3: return self.envoie(200, yeux_choix.lire(S.SORTIE / nom_ok(s[2])))
             if s == ['api', 'defaut']: return self.envoie(200, {**options(CFG), 'peau': True, 'texture': '2048'})
+            if s == ['api', 'moteurs_mesh']: return self.envoie(200, splats_choix.mesh_plus())
             if s == ['api', 'moteurs_splats']: return self.envoie(200, splats_choix.a_la_creation())
             if s == ['api', 'personnes']:
+                if q.get('inachevees'): return self.envoie(200, deja.inachevees(S.SORTIE, set(faites_())))
                 L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and ((p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists() or splats_seuls.est_seul(p))]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
             if s[:2] == ['api', 'personne'] and len(s) == 3: return self.envoie(200, personne(nom_ok(s[2])))
+            if s[:2] == ['api', 'inachevee'] and len(s) == 3:
+                n = nom_ok(s[2]); d = PHOTOS / n; f = d / 'config_atelier.json'; o = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
+                return self.envoie(200, {'nom': n, 'options': options({**CFG, **o}), 'photos': [decrit(Path(x['chemin']), x.get('role') or 'Tête', x.get('focale') or 'auto') | {'principale': bool(x.get('principale'))} for x in deja.photos(S.SORTIE / n, d)], **deja.liste(S.SORTIE / n)})
+            if s[:2] == ['api', 'deja'] and len(s) == 3: return self.envoie(200, deja.liste(S.SORTIE / nom_ok(s[2])))
+            if s[0] == 'deja' and len(s) > 2:
+                p = deja.permis('/'.join(s[2:])) and S.dans(S.SORTIE / nom_ok(s[1]), '/'.join(s[2:])); return self.envoie(200, p.read_bytes(), S.TYPES[p.suffix]) if p else self.envoie(404, {'erreur': 'introuvable'})
+            if s[0] == 'nuages' and len(s) == 3 and s[2].endswith('.splat'):
+                m = s[2][:-6]; p = S.SORTIE / nom_ok(s[1]) / 'splats/externe' / m / 'affichage.splat'; return self.envoie(200, p.read_bytes(), 'application/octet-stream') if m in nuage_libre.SORTIES and p.is_file() else self.envoie(404, {'erreur': 'introuvable'})
+            if s[:2] == ['api', 'nuage'] and len(s) == 4:                     # .ply du moteur, tel quel
+                p = nuage_libre.trouve(S.SORTIE / nom_ok(s[2]), s[3]); return self.envoie(200, p.read_bytes(), 'application/octet-stream') if p else self.envoie(404, {'erreur': 'introuvable'})
+            if s == ['api', 'analyses']: return self.envoie(200, analyse.etat())
+            if s[:2] == ['api', 'analyses'] and len(s) == 3: return self.envoie(200, analyses_de(nom_ok(s[2])))
+            if s[0] == 'analyses' and len(s) == 4:
+                p = S.dans(ANALYSES / nom_ok(s[1]), '/'.join(s[2:])); return self.fichier(p) if p else self.envoie(404, {'erreur': 'introuvable'})
             if s == ['api', 'erreurs']: return self.envoie(200, {'evenements': erreurs.recents(), 'fichier': (erreurs.DOSSIER / 'atelier.log').as_posix()})
             if s == ['api', 'memoire']: return self.envoie(200, {**memoire.etat(), 'calcul': calcul_en_cours()})
             if s == ['api', 'moteur']:
@@ -258,12 +310,35 @@ class A(S.H):
             erreurs.note('erreur', f'GET {unquote(self.path)[:100]}', f'{type(e).__name__}: {e}', e); return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
         super().do_GET()
 
+    def fichier(self, p):
+        """fichier servi par morceaux : une video se lit et s'avance sans tout charger"""
+        t = p.stat().st_size; type_ = {'.mp4': 'video/mp4', '.csv': 'text/csv; charset=utf-8', '.png': 'image/png'}.get(p.suffix.lower(), 'application/octet-stream'); g = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range') or ''); a, z = 0, t - 1
+        if g and (g[1] or g[2]): a, z = (int(g[1]), min(int(g[2] or t - 1), t - 1)) if g[1] else (max(t - int(g[2]), 0), t - 1)
+        if a > z: self.send_response(416); self.send_header('Content-Range', f'bytes */{t}'); self.send_header('Content-Length', '0'); self.end_headers(); return
+        self.send_response(206 if g else 200); self.send_header('Content-Type', type_); self.send_header('Content-Length', str(z - a + 1)); self.send_header('Accept-Ranges', 'bytes'); self.send_header('Cache-Control', 'no-store')
+        if g: self.send_header('Content-Range', f'bytes {a}-{z}/{t}')
+        self.end_headers(); reste = z - a + 1
+        with p.open('rb') as f:
+            f.seek(a)
+            while reste > 0 and (b := f.read(min(1 << 20, reste))): self.wfile.write(b); reste -= len(b)
+
+    def recoit_video(self, nom, fichier, n):
+        """video deposee, ecrite au fil de l'eau ; un envoi coupe ne laisse rien"""
+        f = re.sub(r'[^\w.\- ()]', '_', Path(fichier).name)
+        if Path(f).suffix.lower() not in analyse.VIDEOS: self.close_connection = True; raise ValueError('format vidéo non pris en charge : ' + f)
+        d = PHOTOS / nom / 'videos'; d.mkdir(parents=True, exist_ok=True); tmp = d / (f + '.partiel'); reste = n
+        with tmp.open('wb') as o:
+            while reste > 0 and (b := self.rfile.read(min(1 << 20, reste))): o.write(b); reste -= len(b)
+        if reste: tmp.unlink(); raise ValueError('envoi interrompu')
+        os.replace(tmp, d / f); return {'nom': f, 'chemin': (d / f).as_posix()}
+
     def do_POST(self):
         n = int(self.headers.get('Content-Length', 0) or 0)
-        if not self.local() or n > 200_000_000: self.close_connection = True; return self.envoie(403, {'erreur': 'refuse'})
+        if not self.local() or n > (4_000_000_000 if '/api/depot_video/' in self.path else 200_000_000): self.close_connection = True; return self.envoie(403, {'erreur': 'refuse'})
         s = unquote(self.path).strip('/').split('/')
         if s[:2] == ['api', 'export']: return super().do_POST()
         try:
+            if s[:2] == ['api', 'depot_video'] and len(s) == 4: return self.envoie(200, self.recoit_video(nom_ok(s[2]), s[3], n))
             b = self.rfile.read(n); lit = lambda: json.loads(b or b'{}')
             if s[:2] == ['api', 'depot'] and len(s) == 4:
                 f = Path(s[3]).name
@@ -273,6 +348,9 @@ class A(S.H):
                 while p.exists() and p.read_bytes() != b: p = d / f'{Path(f).stem}_{i}{Path(f).suffix}'; i += 1
                 if not p.exists(): p.write_bytes(b)
                 return self.envoie(200, decrit(p.resolve()))
+            if s[:2] == ['api', 'nuage_tour'] and len(s) == 3:
+                j = lit(); R = S.SORTIE / nom_ok(s[2]); nuage_libre.tourne(R, j.get('methode'), j.get('axe')); return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'analyse'] and len(s) == 3: return self.envoie(200, analyser(nom_ok(s[2]), lit()))
             if s == ['api', 'chemins']: return self.envoie(200, [decrit(une_photo(l)) for l in lit().get('texte', '').splitlines() if l.strip()])
             if s == ['api', 'generer']: return self.envoie(200, generer(lit()))
             if s == ['api', 'arreter']: return self.envoie(200, arreter())

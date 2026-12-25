@@ -62,7 +62,10 @@ def entrees(R, m, v):
     except (OSError, ValueError): return [f'Personne inconnue ou réglages illisibles : {R.name}'], []
     if moteurs.sans_maillage(R):                                         # splats seuls : la photo suffit a FaceLift, les autres partent des cameras de la tete
         from splats_seuls import SEULS
-        return ([] if m in SEULS else ['Tête en splats seuls : ce moteur a besoin du maillage (« Ajouter le maillage »).']), []
+        import splats_choix; bake = next(R.glob('travail/9F-bake-uv-*'), None)
+        if m in SEULS: return [], []
+        if m not in splats_choix.METHODES or m in splats_choix.AVEC_MAILLAGE: return ['Tête en splats seuls : ce moteur a besoin du maillage (« Ajouter le maillage »).'], []
+        return ([] if bake and (bake / 'forme.json').is_file() else ['Caméras pas encore calculées : coche ce moteur à l’étape Photos, puis « Recalculer » (environ 4 min).']), []
     bake = next(R.glob('travail/9F-bake-uv-*'), None)
     if bake is None or not (bake / 'forme.json').is_file(): return ['La tête n’est pas encore calculée : lancer d’abord la création (étape Photos).'], []
     if moteurs.MOTEURS[m]['externe']:

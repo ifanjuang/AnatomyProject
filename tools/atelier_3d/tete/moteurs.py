@@ -269,9 +269,18 @@ def garde(R, m, o):
     g = gardes(R); g[m] = valeurs(m, o); j = Path(R) / 'splats/moteurs.json'; j.parent.mkdir(parents=True, exist_ok=True); j.write_text(json.dumps(g, indent=1, ensure_ascii=False), encoding='utf-8')
 
 
+def environnement_vide(py):
+    """venv cree mais sans aucun paquet : le moteur s'arreterait au premier import"""
+    v = Path(py).parent.parent
+    if not (v / 'pyvenv.cfg').is_file(): return False
+    L = [p.name.lower() for s in (v / 'Lib/site-packages', *v.glob('lib/python*/site-packages')) if s.is_dir() for p in s.iterdir()]
+    return not any(not n.startswith(('pip', 'setuptools', 'wheel', '_distutils', 'distutils', 'pkg_resources', '_virtualenv', '__pycache__')) for n in L)
+
+
 def manque(m):
     d, py = installation(m); L = [f'TETE_{m.upper()} : dossier absent ({d.as_posix()})'] if not d.is_dir() else []
     if not py.exists(): L.append(f'TETE_{m.upper()}_PYTHON : introuvable ({py.as_posix()})')
+    elif environnement_vide(py): L.append(f'Environnement Python vide ({py.parent.parent.as_posix()}) : ses dépendances ne sont pas installées')
     if m == 'cap4d':
         if not Path(CH['PIXEL3DMM']).is_dir(): L.append(f'TETE_PIXEL3DMM : dossier absent ({CH["PIXEL3DMM"]})')
         if not shutil.which(CH['BASH']): L.append(f'TETE_BASH : {CH["BASH"]} introuvable (le suivi FLAME de CAP4D est un script bash)')
@@ -292,11 +301,17 @@ POIDS = {
 }
 
 
+def poids_faceanything(d):
+    """dans le depot, sinon a cote comme l'installe l'atelier"""
+    p = d / 'checkpoints/checkpoint.pt'; q = d.parent / 'weights/checkpoint.pt'
+    return q if q.is_file() and not p.is_file() else p
+
+
 def poids(m, v):
     """[{fichier, present}] ; un dossier vide compte comme absent"""
     d = installation(m)[0]; L = []
     for cle, defaut in POIDS.get(m, []):
-        p = d / ((cle and v.get(cle)) or defaut.format(**v))
+        p = poids_faceanything(d) if m == 'faceanything' and not v.get(cle) else d / ((cle and v.get(cle)) or defaut.format(**v))
         L.append({'fichier': p.as_posix(), 'present': p.is_file() or (p.is_dir() and any(p.iterdir()))})
     return L
 
@@ -322,8 +337,8 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'faceanything':
         o = ['--outputs', v['outputs'], '--process-mode', v['process_mode'], '--process-res', str(v['process_res']), '--render-size', str(v['render_size']), '--orbit', v['orbit'],
              '--orbit-amplitude', str(v['orbit_amplitude']), '--orbit-frames', str(v['orbit_frames']), '--conf-percentile', str(v['conf_percentile'])]
-        o += [f'--{k.replace("_", "-")}' for k in ('use_predicted_poses', 'no_background_removal') if v[k]] + (['--checkpoint', Path(v['checkpoint']).as_posix()] if v['checkpoint'] else [])
-        return [('faceanything', [P, 'run_inference.py', '--input', E, '--output', S, *o], d, {})]
+        o += [f'--{k.replace("_", "-")}' for k in ('use_predicted_poses', 'no_background_removal') if v[k]] + ['--checkpoint', (Path(v['checkpoint']) if v['checkpoint'] else poids_faceanything(d)).as_posix()]
+        return [('faceanything', [P, (Path(__file__).parent / 'faceanything_complet.py').as_posix(), d.as_posix(), '--input', E, '--output', S, *o], d, {})]
     photo = f'{E}/photo_000.png'
     R = Path(tete) if tete else Path(sortie) / '../../../..'          # <tete>/splats/externe/<moteur>/sortie
     R = Path(os.path.normpath(R))
@@ -540,7 +555,8 @@ def capacites(m):
 
 
 def fiche(m, val):
-    M = MOTEURS[m]; return {'cle': m, 'capacites': capacites(m), **{k: M[k] for k in ('nom', 'texte', 'entrees', 'sorties', 'duree', 'parametres', 'externe', 'categorie')},
+    import nuage_libre
+    M = MOTEURS[m]; g = nuage_libre.SORTIES.get(m); return {'cle': m, 'nuage': g and g[0], 'aussi_mesh': bool(g and g[1]), 'capacites': capacites(m), **{k: M[k] for k in ('nom', 'texte', 'entrees', 'sorties', 'duree', 'parametres', 'externe', 'categorie')},
                             'presets': [{'nom': n, 'valeurs': valeurs(m, preset=n), 'perso': n not in M['presets']} for n in presets(m)], 'valeurs': val}
 
 
@@ -577,12 +593,13 @@ def reprendre(R, m, identifiant):
 
 
 def externes(R):
+    import nuage_libre
     L = []
     for m, M in MOTEURS.items():
         if not M['externe']: continue
         d = dernier(R, m) or {}; S = R / 'splats/externe' / m
         r = config()['installations'].get(m, {}); depot, py = installation(m)
-        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'generations': generations(R, m) if m in POSES else [], 'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None, 'posable': m in POSES, 'couche': POSES[m][1] if m in POSES and (R / 'splats' / f'{POSES[m][0]}.ply').exists() else None,
+        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'generations': generations(R, m) if m in POSES else [], 'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None, 'posable': m in POSES, 'couche': (POSES[m][1] if (R / 'splats' / f'{POSES[m][0]}.ply').exists() else None) if m in POSES else nuage_libre.couche(m) if nuage_libre.trouve(R, m) else None,
                  'installation': {'dossier': r.get('dossier', ''), 'python': r.get('python', ''), 'defaut': [depot.as_posix(), py.as_posix()]}})
     return L
 

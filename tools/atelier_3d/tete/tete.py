@@ -107,6 +107,11 @@ for kv in a.focale:
 if a.kandinsky is not None: C['kandinsky'] = a.kandinsky
 if a.texture: C['texture'] = a.texture if a.texture == 'auto' else int(a.texture)
 if a.sans_meches: C['meches'] = 0
+SPLATS_SEULS = C['forme'] == 'aucune'                             # camera, forme rapide et Sapiens2 seulement, puis les moteurs de splats
+def autres_mesh():                                                  # sorties de forme demandees en plus, rangees dans splats/externe/<moteur>/sortie
+    import moteurs
+    for m_ in splats_choix.mesh_demandes(C): say(f'{moteurs.MOTEURS[m_]["nom"]} (sortie en plus)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', *splats_choix.commande_creation(R, m_, C)], check=False); say(('  impossible, je continue sans : ' if rc else '  ') + (o_.strip().splitlines() or ['?'])[-1][:300])
+if SPLATS_SEULS: C.update(forme='gnm', relief=0, **{k: False for k in ('peau', 'mediane', 'paupieres', 'nez', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme', 'corps', 'groom')})
 P3D = C['forme'] in ('p3d', 'gnm'); FORME_GNM = C['forme'] == 'gnm'   # meme suite pour les deux : tete au repos + expressions en FLAME
 if P3D and (a.sapiens or a.faceanything): sys.exit('avec --forme gnm ou p3d le relief Face Anything est deja applique (dosage : --set relief=0.5) ; --sapiens et --faceanything vont avec --forme flame')
 if C['nez'] and not P3D: sys.exit('--nez va avec --forme gnm ou p3d')
@@ -292,6 +297,22 @@ if P3D:
         rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'levres_forme.py', RAW], check=False); say('levres calees sur les photos : ' + (o_.strip().splitlines() or ['?'])[-1][:400] if not rc else '  levres : echec, forme gardee telle quelle')
     for n in [n for n in views if not (RAW / n / 'cam_tete.npz').exists() or n not in json.load(open(RAW / 'forme.json'))['vues']]:
         say(f'  ecartee (suivi du visage impossible) : {views[n].name}'); del views[n]
+if SPLATS_SEULS:
+    if not views: sys.exit('aucune photo exploitable')
+    sys.path.insert(0, str(T)); import splats_choix, moteurs
+    fr = R / 'reglages.json'; V_ = {n: views[n].as_posix() for n in views}; CV = json.load(open(a.config, encoding='utf-8')) if a.config else {}
+    if (R / 'textures' / 'albedo.png').exists(): sys.exit('cette personne a deja un maillage : changer seulement ses splats')
+    try: garde = json.loads(fr.read_text(encoding='utf-8'))
+    except (OSError, ValueError): garde = {}
+    if set(garde.get('vues') or {}) != set(V_): splats_choix.effacer(R); [(R / 'splats' / f'{f}.ply').unlink(missing_ok=True) for M_ in splats_choix.METHODES.values() for f in M_[1]]      # autres photos : les anciens nuages n'iraient plus
+    fr.write_text(json.dumps({**C, **CV, 'forme': 'aucune', 'photos': [views[n].name for n in views], 'vues': V_, 'principale': forme_principale, 'focales_px': {views[n].name: float(np.load(RAW / n / 'cam.npz')['K'][0, 0]) for n in views}}, indent=2, ensure_ascii=False), encoding='utf-8')
+    bons = 0
+    for m_ in splats_choix.demandes({**C, **CV}):
+        say(f'tete en splats ({m_}), sans maillage'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', *splats_choix.commande_creation(R, m_, C)], check=False); bons += not rc
+        say(('  splats impossibles : ' if rc else '  ') + (o_.strip().splitlines() or ['?'])[-1][:300])
+    if not bons:                                                      # pas de tete vide dans la liste
+        fr.write_text(json.dumps(garde, indent=2, ensure_ascii=False), encoding='utf-8') if garde else fr.unlink(missing_ok=True); sys.exit(f'aucun moteur de splats n a abouti. details : {O / "journal.txt"}')
+    autres_mesh(); say(f'fini : {R}'); sys.exit(0)
 camf = lambda n: RAW / n / ('cam_tete.npz' if P3D else 'cam.npz')
 def empreinte(n):
     import numpy as np
@@ -636,10 +657,11 @@ if C.get('export'):
 if P3D and C.get('groom', True):                                  # cheveux en meches (SAFE-Hair) : couche du studio et Groom Alembic pour Unreal
     say('cheveux en meches (SAFE-Hair)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'groom.py', R], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:300] if not rc else '  cheveux en meches impossibles, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1][:300])
 else: [(R / 'cheveux' / f_).unlink(missing_ok=True) for f_ in ('meches.glb', 'cheveux.abc', 'meches.npz', 'meches.json')]      # d'anciens cheveux n'iraient plus avec une tete refaite
-SPL = C.get('splats_moteur') or ('avatar' if C.get('avatar_photo') else 'non')      # moteur choisi a la creation ; avatar_photo : ancien reglage
-if SPL != 'avatar': (R / 'splats' / 'avatar_photo.ply').unlink(missing_ok=True); (R / 'studio' / 'avatar_photo.splat').unlink(missing_ok=True)      # il n'irait plus avec une tete refaite
-if P3D and SPL != 'non':                                          # tete complete en splats, avec la lumiere des photos : a regarder, le maillage reste la sortie a exporter
-    say(f'tete en splats ({SPL})'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', *splats_choix.commande_creation(R, SPL)], check=False); say(('  splats impossibles, je continue sans : ' if rc else '  ') + (o_.strip().splitlines() or ['?'])[-1][:300])
+SPL = splats_choix.demandes(C)                                    # moteurs choisis a la creation, un ou plusieurs
+if 'avatar' not in SPL: (R / 'splats' / 'avatar_photo.ply').unlink(missing_ok=True); (R / 'studio' / 'avatar_photo.splat').unlink(missing_ok=True)      # il n'irait plus avec une tete refaite
+for SPL in SPL if P3D else ():                                        # tete complete en splats, avec la lumiere des photos : a regarder, le maillage reste la sortie a exporter
+    say(f'tete en splats ({SPL})'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', *splats_choix.commande_creation(R, SPL, C)], check=False); say(('  splats impossibles, je continue sans : ' if rc else '  ') + (o_.strip().splitlines() or ['?'])[-1][:300])
+if P3D: autres_mesh()
 if P3D and C.get('controle_yeux', True):                          # l'oeil affiche, compare a la photo principale
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'controle_yeux.py', who], check=False); f_ = R / 'controle/controle_yeux.json'
     if rc or not f_.exists() or 'ecarts' not in o_ and '==' not in o_: say('controle des yeux impossible (details : travail/journal.txt)')

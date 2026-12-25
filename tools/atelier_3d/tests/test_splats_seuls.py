@@ -66,4 +66,4 @@ def test_la_caroncule_suit_le_coin_et_l_iris_reste():
 def test_relancer_facelift_sans_maillage(tmp_path):
     import verif; R = personne(tmp_path)
     assert verif.entrees(R, 'facelift', {}) == ([], [])
-    assert 'maillage' in verif.entrees(R, 'sapiens', {})[0][0] and 'pas encore calculée' in verif.entrees(personne(tmp_path / 'b', 'gnm'), 'facelift', {})[0][0]
+    assert 'étape Photos' in verif.entrees(R, 'sapiens', {})[0][0] and 'pas encore calculée' in verif.entrees(personne(tmp_path / 'b', 'gnm'), 'facelift', {})[0][0]

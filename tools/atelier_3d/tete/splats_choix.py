@@ -4,23 +4,57 @@ Rien d'autre n'est recalcule : la forme, les textures et les autres methodes ne 
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, subprocess, os, time, uuid, shutil
 from pathlib import Path
-sys.path.append(str(Path(__file__).parent)); import moteurs
+sys.path.append(str(Path(__file__).parent)); import moteurs, nuage_libre
 T = Path(__file__).parent; W = sys.executable
 # methode : (fichiers, couche du studio) ; nom, texte et parametres sont dans moteurs.py
 _F = {'avatar': (['avatar_photo'], 'avatar photo'), 'sapiens': (['tete_sapiens', 'comble_flame'], 'splats Sapiens2'), 'sapiens1': (['tete_sapiens', 'comble_flame'], 'splats Sapiens2'), 'sharp': (['tete_sharp'], 'splats SHARP'),
       'hybride': (['tete_hybride'], 'splats hybrides'), 'match': (['tete_match'], 'splats MATCH')}
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
-A_LA_CREATION = ('non', 'avatar', 'facelift', 'sapiens', 'sapiens1', 'sharp', 'match')      # moteur de la tete en splats, choisi avant de creer la tete
+A_LA_CREATION = ('non', 'avatar', 'facelift', 'sapiens', 'sapiens1', 'sharp', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'lhmpp', 'disco4d', 'persona')      # moteurs de la tete en splats, choisis avant de creer la tete
+AVEC_MAILLAGE = ('hybride',)                                          # sa peau vient du maillage texture
 
 
 def a_la_creation():
-    return [{'cle': m, 'nom': moteurs.MOTEURS[m]['nom'], 'pret': m not in moteurs.POSES or not moteurs.manque(m)} for m in A_LA_CREATION[1:]]
+    return [{**moteurs.fiche(m, moteurs.valeurs(m)), 'seul': m not in AVEC_MAILLAGE, 'genre': (nuage_libre.SORTIES.get(m) or ('tete',))[0], 'pret': not moteurs.MOTEURS[m]['externe'] or not moteurs.manque(m)} for m in A_LA_CREATION[1:]]
 
 
-def commande_creation(R, m):
+MESH_PLUS = ('faceanything', 'uvfacefusion', 'vggtface', 'spark', 'pshuman', 'up2you', 'etchx')      # autres sorties de forme, faites a part : la tete garde son maillage
+
+
+def mesh_plus(): return [{**moteurs.fiche(m, moteurs.valeurs(m)), 'pret': not moteurs.manque(m)} for m in MESH_PLUS]
+
+
+def mesh_demandes(C): return [m for m in MESH_PLUS if m in str(C.get('mesh_plus') or '').split(',')]
+
+
+def demandes(C):
+    """moteurs voulus a la creation, le principal d'abord ; les deux Sapiens2 ecrivent le meme fichier : le premier l'emporte"""
+    p = C.get('splats_moteur') or ('avatar' if C.get('avatar_photo') else 'non'); L = [m for m in dict.fromkeys([p, *str(C.get('splats_plus') or '').split(',')]) if m in A_LA_CREATION[1:]]
+    return [m for i, m in enumerate(L) if not (m.startswith('sapiens') and any(x.startswith('sapiens') for x in L[:i]))]
+
+
+def reglages_creation(j):
+    """reglages par moteur choisis avant la creation : verifies, et seulement ceux qui changent du depart"""
+    if not isinstance(j, dict): raise ValueError('réglages des moteurs illisibles')
+    G = {}
+    for m, o in j.items():
+        if m not in (*A_LA_CREATION[1:], *MESH_PLUS): continue
+        d, v = moteurs.valeurs(m), options(m, o)
+        if e := {k: x for k, x in v.items() if x != d[k]}: G[m] = e
+    return G
+
+
+def commande_creation(R, m, C=None):
     """arguments du worker pour faire les splats d'une tete qui vient d'etre creee, avec les reglages de depart"""
-    return [T / 'moteurs.py', R, m, '{}'] if m in moteurs.POSES else [T / 'splats_choix.py', R, m]
+    v = dict(((C or {}).get('splats_reglages') or {}).get(m) or {})
+    if not moteurs.MOTEURS[m]['externe']: return [T / 'splats_choix.py', R, m, *([json.dumps(v)] if v else [])]
+    p = next((p for p in moteurs.MOTEURS[m]['parametres'] if p['cle'] == 'photos'), None)
+    if p and 'corps' in p.get('choix', ()):                                # moteur de corps sans photo « Corps » : la photo principale
+        try: corps = json.loads((Path(R) / 'reglages.json').read_text(encoding='utf-8')).get('photos_corps')
+        except (OSError, ValueError): corps = None
+        if not corps: v['photos'] = 'principale'
+    return [T / 'moteurs.py', R, m, json.dumps(v)]
 
 
 def options(m, o, preset=None):
@@ -164,6 +198,9 @@ if __name__ == '__main__':
         if not comble: (SP / 'comble_flame.ply').unlink(missing_ok=True)
         lance(T / 'sapiens_splats.py', SP / 'travail_sapiens.json')
 
+    if not (R / 'textures/albedo.png').is_file():                        # splats seuls : pas de texture pour completer l'arriere
+        if m in AVEC_MAILLAGE: sys.exit('ce moteur a besoin du maillage')
+        if 'combler' in o: o['combler'] = False
     actif = SP
     if m in ('sharp', 'sapiens', 'sapiens1', 'hybride'):
         SP = actif / 'generations' / m / uuid.uuid4().hex
