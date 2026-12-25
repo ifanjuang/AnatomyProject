@@ -12,7 +12,7 @@
   "cheveux": true,
   "sapiens": 0,
   "faceanything": 0,
-  "corps": false, "corps_echelle": true,
+  "corps": false, "corps_moteur": "sam3d", "corps_echelle": true,
   "grain": true,
   "pores": 0.7,
   "brillance": {},

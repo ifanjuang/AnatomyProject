@@ -214,6 +214,12 @@ if fmt & {'splats_ply', 'splat'} and SP.exists():
             rec = np.empty(n, [('p', '<f4', 3), ('s', '<f4', 3), ('c', 'u1', 4), ('q', 'u1', 4)])
             rec['p'], rec['s'], rec['c'], rec['q'] = Pe[o_], ns[o_], rgba[o_], qb[o_]
             rec.tofile(O / src.with_suffix('.splat').name); ecrit.append(src.with_suffix('.splat').name)
+GNM_PY = Path(RAC + '/GNM/venv/Scripts/python.exe')                   # meme venv que l'ajustement GNM (tete.py)
+if RG.get('dossier', 'export') == 'export' and (R / 'studio/expressions_gnm.npz').is_file() and GNM_PY.is_file():      # expressions en parametres OpenXR ; jamais bloquant
+    import subprocess
+    r = subprocess.run([str(GNM_PY), '-I', '-X', 'utf8', str(Path(__file__).parent / 'openxr.py'), str(R), str(O / f'{who}_openxr.json'), json.dumps(EX)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)
+    if r.returncode: print('expressions OpenXR non exportees :', (r.stderr.strip().splitlines() or ['erreur inconnue'])[-1])
+    else: ecrit.append(f'{who}_openxr.json')
 json.dump(dict(reglages=RG, fichiers=ecrit, repere='tete : origine entre les yeux et la bouche, x droite, y haut, z avant', unite='cm' if u_ == 100 else 'm'),
           open(O / 'export.json', 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
 print('OK export :', ', '.join(ecrit))
