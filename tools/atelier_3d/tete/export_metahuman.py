@@ -9,6 +9,7 @@ T = Path(__file__).parent; sys.path.insert(0, str(T)); import chemins
 from cils import unit, glb
 R, nom = Path(sys.argv[1]), sys.argv[2]; CO, O = R / 'corps', R / 'metahuman'
 if not (CO / 'corps.json').exists(): sys.exit('pas de corps pour cette tete : relancer avec --corps')
+if not (CO / 'corps.npz').exists(): sys.exit('export MetaHuman : le corps doit venir de SAM-3D-Body (les corps GNM et Anny ne sont pas encore pris en charge)')
 O.mkdir(exist_ok=True); J = json.loads((CO / 'corps.json').read_text()); D = np.array(J['rotation']); B = np.load(CO / 'corps.npz'); FD = np.load(chemins.CH['FLAME_ASSETS']); fF, uF = FD['faces'].astype(int), FD['uv_faces'].astype(int)
 import zones; DZ = zones.decalage(R, json.loads(sys.argv[3])) if len(sys.argv) > 3 else None      # curseurs de forme de l'atelier, sans les expressions
 H = np.load(CO / 'tete_col.npz'); Vt, dep = (H['V'] + (0 if DZ is None else DZ)) @ D.T, H['deplacement']; Vc, fc = B['V'] @ D.T, B['f'].astype(int); sol = np.array([0, Vc[np.unique(fc), 1].min(), 0]); Vt, Vc = Vt - sol, Vc - sol      # pieds au sol

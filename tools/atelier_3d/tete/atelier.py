@@ -9,13 +9,14 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, anny_corps
+import conversion_mhc
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
 CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
-        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'splats_moteur': splats_choix.A_LA_CREATION, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
+        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'splats_moteur': splats_choix.A_LA_CREATION, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
 EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
 TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
@@ -50,6 +51,22 @@ def juge_auto(R):
     except (StopIteration, OSError, ValueError): return None
 
 
+def lit_conversion(R):
+    try: return json.loads((R / 'conversion' / 'reglages.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError): return {}
+
+
+def convertit(nom, j):
+    """etape Conversion : la personne vers la topologie Anny (conversion_anny.py)"""
+    R = S.SORTIE / nom_ok(nom); C = R / 'conversion'; C.mkdir(parents=True, exist_ok=True); cf = C / 'reglages.json'
+    rig = j.get('rig') or 'anny'
+    if rig not in anny_corps.RIGS: raise ValueError(f'squelette inconnu : {rig}')
+    cf.write_text(json.dumps({**anny_corps.reglages(j.get('valeurs')), 'rig': rig, 'expression': j.get('expression') or {}}), encoding='utf-8')
+    r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'conversion_anny.py'), str(R), str(cf)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+    L = [C / f for f in ('personne_anny.zip', 'personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json', 'mhc_corps.glb', 'mhc_tete.glb', 'mhc_tete_albedo.png', 'mhc_corps.obj', 'mhc_tete.obj')]
+    return {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{R.name}/conversion/{f.name}'} for f in L if f.exists()] if not r.returncode else []}
+
+
 def personne(nom):
     R = S.SORTIE / nom; rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8')); ph, vus = [], set(); fx = {str(k).lower(): str(v) for k, v in (rg.get('focales') or {}).items()}; pr = None
     try: pr = json.loads((R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216' / 'forme.json').read_text(encoding='utf-8'))['principale']
@@ -59,7 +76,7 @@ def personne(nom):
         c = S.chemin_photo(rg, v, nom)
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
-    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
@@ -70,6 +87,7 @@ def valide(j):
         if k == 'couleur': o[k] = {a: min(max(float(b), COUL[a][0]), COUL[a][1]) for a, b in v.items() if a in COUL and float(b) != {'temperature': 6500, 'saturation': 1, 'gamma': 1}.get(a, 0)}
         elif k not in CLES: raise ValueError(f'reglage inconnu : {k}')
         elif CLES[k] is bool: o[k] = bool(v)
+        elif k in anny_corps.CURSEURS: o[k] = min(max(float(v), anny_corps.CURSEURS[k][1]), anny_corps.CURSEURS[k][2])
         elif CLES[k] is float: o[k] = min(max(float(v), 0.), 20. if k == 'coque_cheveux_mm' else 2.)
         elif str(v) in CLES[k]: o[k] = int(v) if k == 'texture' and v != 'auto' else str(v)
         else: raise ValueError(f'valeur refusee pour {k}')
@@ -204,6 +222,7 @@ class A(S.H):
         try:
             if u.path == '/favicon.ico': return self.envoie(200, b'', 'image/x-icon')           # demandée par tous les navigateurs : pas une erreur
             if u.path == '/': return self.envoie(200, (T / 'atelier.html').read_bytes(), S.TYPES['.html'])
+            if u.path == '/apercu_rig.html': return self.envoie(200, (T / 'apercu_rig.html').read_bytes(), S.TYPES['.html'])
             if u.path in ('/atelier.js', '/atelier.css'): return self.envoie(200, (T / u.path[1:]).read_bytes(), S.TYPES[Path(u.path).suffix])
             if s == ['api', 'coiffures']: f = coiffure.VIG / 'index.json'; return self.envoie(200, {'liste': json.loads(f.read_text()) if f.exists() else [], 'defaut': coiffure.DEFAUT})
             if s[0] == 'coiffures' and len(s) == 2 and re.fullmatch(r'\d+\.jpg', s[1]): return self.envoie(200, (coiffure.VIG / s[1]).read_bytes(), 'image/jpeg')
@@ -224,7 +243,7 @@ class A(S.H):
                 f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
             if s == ['api', 'vignette']:
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -257,6 +276,7 @@ class A(S.H):
                 if not moteurs.MOTEURS.get(m, {}).get('externe'): raise ValueError('moteur externe inconnu')
                 return self.envoie(200, diagnostic.moteur(m, moteurs))
             if s == ['api', 'moteur_dependances']: return self.envoie(200, {'dependances': installe.dependances(lit().get('methode'))})
+            if s == ['api', 'anny_installer']: return self.envoie(200, en_fond('_installation', 'installation-anny', [str(T / 'anny_corps.py'), '--installer']))
             if s == ['api', 'moteur_installer']:
                 j = lit(); m, cle = j.get('methode'), j.get('cle'); C = installe.commandes_prevues(m, cle)
                 if not j.get('confirme'): return self.envoie(200, {'commandes': C})
@@ -355,6 +375,7 @@ class A(S.H):
                 _, raw, _, _ = S.dossiers(nom)
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'menton.py'), str(raw), str(R), json.dumps({'mm': mm})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'conversion'] and len(s) == 3: return self.envoie(200, convertit(s[2], lit()))
             if s[:2] == ['api', 'metahuman'] and len(s) == 3:
                 nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom, json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
                 return self.envoie(200, {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nom}/metahuman/{f.name}'} for f in sorted(M.glob('*.glb'))] if M.exists() and not r.returncode else []})

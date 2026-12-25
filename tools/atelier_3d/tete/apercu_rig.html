@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aperçu du personnage converti</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #16161a; color: #eee; font: 14px system-ui, sans-serif; overflow: hidden; }
+  #barre { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { background: #2b2b31; color: #eee; border: 1px solid #45454d; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button.on { background: #f0a04b; color: #111; }
+  #etat { color: #aaa; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/web3d/three/build/three.module.js", "three/addons/": "/web3d/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="barre"><span id="poses"></span><button id="os">Squelette</button><span id="etat">Chargement…</span></div>
+<script type="module" onerror="document.getElementById('etat').textContent = 'three.js introuvable dans le dossier web3d de l’atelier.'">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const etat = document.getElementById('etat'), f = new URLSearchParams(location.search).get('f') || '';
+const rendu = new THREE.WebGLRenderer({ antialias: true }); rendu.setPixelRatio(devicePixelRatio); rendu.setSize(innerWidth, innerHeight); document.body.prepend(rendu.domElement);
+const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.2));
+const soleil = new THREE.DirectionalLight(0xffffff, 1.3); soleil.position.set(1, 2, 3); scene.add(soleil);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 50); camera.position.set(0, 1, 4.2);
+const orbite = new OrbitControls(camera, rendu.domElement); orbite.target.set(0, .92, 0); orbite.update();
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); rendu.setSize(innerWidth, innerHeight); });
+
+// os a plier selon le squelette (three retire les points et les deux-points des noms)
+const NOMS = [
+  { brasG: 'upperarm01L', avantG: 'lowerarm01L', cuisseD: 'upperleg01R', jambeD: 'lowerleg01R', tete: 'head' },          // Anny
+  { brasG: 'mixamorigLeftArm', avantG: 'mixamorigLeftForeArm', cuisseD: 'mixamorigRightUpLeg', jambeD: 'mixamorigRightLeg', tete: 'mixamorigHead' },
+  { brasG: 'upperarm_l', avantG: 'lowerarm_l', cuisseD: 'thigh_r', jambeD: 'calf_r', tete: 'head' }];                 // moteur de jeu
+// pose : [os, axe dans le monde, angle]
+const POSES = {
+  'Repos': [],
+  'Bras': [['brasG', 'z', .8], ['avantG', 'x', -1.4]],
+  'Marche': [['cuisseD', 'x', -1], ['jambeD', 'x', 1.1]],
+  'Tête tournée': [['tete', 'y', .6]],
+};
+
+let os = {}, depart = new Map(), aide;
+function pose(nom) {
+  for (const [b, q] of depart) b.quaternion.copy(q);
+  scene.updateMatrixWorld(true);
+  for (const [cle, axe, angle] of POSES[nom]) {
+    const b = os[cle]; if (!b) continue;
+    const tourne = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(+(axe === 'x'), +(axe === 'y'), +(axe === 'z')), angle), parent = b.parent.getWorldQuaternion(new THREE.Quaternion());
+    b.quaternion.premultiply(parent.clone().invert().multiply(tourne).multiply(parent)); b.updateMatrixWorld(true);
+  }
+  for (const e of document.querySelectorAll('#poses button')) e.className = e.textContent === nom ? 'on' : '';
+  window.apercu = { pose: nom, os: depart.size, plies: POSES[nom].filter(([c]) => os[c]).length };
+}
+
+if (!f.startsWith('/tetes/') || f.includes('..')) etat.textContent = 'Fichier refusé.';
+else new GLTFLoader().load(f, g => {
+  scene.add(g.scene);
+  let peau; g.scene.traverse(o => { if (o.isSkinnedMesh) { peau = o; o.frustumCulled = false; } });
+  if (!peau) { etat.textContent = 'Ce fichier n’a pas de squelette.'; return; }
+  const par = Object.fromEntries(peau.skeleton.bones.map(b => [b.name, b]));
+  const noms = NOMS.find(n => par[n.brasG]) || {};
+  os = Object.fromEntries(Object.entries(noms).map(([k, v]) => [k, par[v]]));
+  depart = new Map(peau.skeleton.bones.map(b => [b, b.quaternion.clone()]));
+  aide = new THREE.SkeletonHelper(g.scene); aide.visible = false; scene.add(aide);
+  for (const nom of Object.keys(POSES)) { const e = document.createElement('button'); e.textContent = nom; e.onclick = () => pose(nom); document.getElementById('poses').append(e, ' '); }
+  etat.textContent = `${depart.size} os · poses d’essai, pas une animation`;
+  pose('Repos');
+}, undefined, () => { etat.textContent = 'Lecture impossible : convertir d’abord la personne.'; });
+
+document.getElementById('os').onclick = e => { if (!aide) return; aide.visible = !aide.visible; e.target.className = aide.visible ? 'on' : ''; };
+rendu.setAnimationLoop(() => rendu.render(scene, camera));
+</script>
+</body>
+</html>

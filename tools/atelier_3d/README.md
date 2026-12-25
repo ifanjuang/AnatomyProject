@@ -158,3 +158,27 @@ Réutiliser le registre `tete/moteurs.py`, les réglages par sujet, les presets,
 - Unreal reçoit les résultats et métadonnées validés ; pas de reconstruction dans le viewer.
 
 Ce protocole est une spécification, pas une preuve d'implémentation ou de qualification.
+
+## Coiffures Daz (ou autres cartes) dans la bibliothèque
+
+```text
+python tete/coiffure_daz.py cheveux.obj --tete figure.obj --paires paires.txt
+```
+
+Exporter la coiffure en OBJ **en quadrilatères**. `paires.txt` (au moins quatre lignes « sommet_tête sommet_head_model ») pose la figure sur le crâne de la bibliothèque. La coiffure apparaît ensuite dans la liste, teintée d’après les photos ; la couleur et la transparence des cartes ne sont pas reprises. À lancer avec le Python qui a `numpy`, `scipy` et `opencv`, `ATELIER_RACINE` renseigné. Les fichiers Daz et leur conversion restent sur le poste. Essayé sur des bandes synthétiques seulement.
+
+## Corps Anny (étape Corps)
+
+Troisième moteur de corps, à côté de SAM-3D-Body et GNM Body : onze curseurs (genre, âge en années à partir de 18, musculature, poids, taille, proportions, poitrine, fermeté, trois origines). De 0 à 1 : plage du modèle ; de -0,5 à 1,5 : extrapolation. Bouton « Installer Anny » au premier usage (environnement séparé `<ATELIER_RACINE>/anny/venv`, PyTorch CPU, environ 1,5 Go). La stature saisie dans les mesures l’emporte sur le curseur « Taille ». Corps nu gris posé sous la tête, jonction non fondue, sans habits, texture ni export MetaHuman. Code Apache 2.0, données CC0 (Naver).
+
+## Conversion (dernière étape)
+
+La tête issue des photos est posée sur un corps Anny avec un squelette au choix (Anny 104 os, Mixamo 52, moteur de jeu 53 ; mêmes sommets et mêmes noms d'os qu'Anny fournit) : `conversion/personne_anny.glb`, `.obj`, `albedo.png`, `conversion.json` (écart mesuré sur le visage). Onze curseurs de corps et douze retouches de visage ; la ressemblance est un déplacement ajouté après les curseurs. Réutilise le rig, les poids et les réglages locaux d'Anny, `head_body/daz_morph.py` (recalage) et `head_body/texture_transfer.py`. Demande Anny installé et une tête déjà générée. « Aperçu avec poses d’essai » ouvre le résultat dans un onglet (bras, jambe, tête, squelette visible) ; `personne_anny.zip` regroupe les fichiers et une note.
+
+**Cou et proportions.** À l'étape Corps, le cou de GNM Body et d'Anny est raccordé à la tête (`raccord_cou.py`). La proportion tête-corps vient des photos en pied si un corps SAM-3D-Body a déjà été fabriqué avec, sinon du modèle de corps. La conversion garde cette proportion à la stature demandée.
+
+**Sortie MetaHuman (UE 5.9).** Déposer dans `<racine de l’atelier>/metahuman/` le FBX d’un maillage MetaHuman exporté d’Unreal (corps complet, ou corps et tête séparés). La conversion pose alors ce gabarit sur la personne sans changer ses sommets ni ses UV, et écrit `mhc_corps.glb`, `mhc_tete.glb` (plus `.obj`) et `mhc_tete_albedo.png`. Dans MetaHuman Creator : importer les GLB en maillages statiques, « From Template », cocher « Match Vertices by UVs ». Les yeux, les dents et les cils restent ceux de MetaHuman. Le gabarit est un fichier Epic : il reste sur le poste, jamais dans ce dépôt. Avec plusieurs FBX, le maillage le plus détaillé de chaque partie est retenu.
+
+Essayé sur un gabarit corps complet (corps 30 455 sommets, tête 11 977) avec une tête de substitution : écart médian 0,12 mm sur le corps et 0,37 mm sur la tête. La bouche est calée sur des repères de lèvres (ligne de contact, commissures, sommets) et les paupières sur le bord de l’ouverture de l’œil : la personne doit avoir la bouche fermée et les yeux ouverts. L’import dans Unreal n’est pas vérifié, et la tête attendue par « From Template » est à confirmer (le gabarit de tête complet compte 24 049 sommets).
+
+Limites : essayé avec une tête GNM de substitution pour les mesures ci-dessus ; corps en gris uni (mannequin), raccord visible au cou ; quatre influences d'os par sommet ; pas d'IK dans le fichier (à régler dans Unreal ou Blender) ; cheveux, cils et cartes PBR non convertis.

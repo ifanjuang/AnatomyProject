@@ -142,7 +142,7 @@ def charger(p):
     z = np.load(p); return {k: z[k] for k in z.files}
 
 
-def glb(p, P, N, U, F, rgba, nrm, mr, nom='cils'):
+def glb(p, P, N, U, F, rgba, nrm, mr, nom='cils', alpha='BLEND'):
     F = np.asarray(F, int); f_ = (np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]) * N[F].mean(1)).sum(1) < 0; F = np.where(f_[:, None], F[:, ::-1], F)      # cote miroir : triangle vu de dos, le moteur retournerait sa normale (noir en eclaire)
     bl, bv, ac = [], [], []
     def aj(a, cible=None):
@@ -151,7 +151,7 @@ def glb(p, P, N, U, F, rgba, nrm, mr, nom='cils'):
         a = a.astype(np.float32); ac.append({'bufferView': aj(a, 34962), 'componentType': 5126, 'count': len(a), 'type': t, **({'min': a.min(0).tolist(), 'max': a.max(0).tolist()} if mm_ else {})})
     i = F.astype(np.uint32).ravel(); ac.append({'bufferView': aj(i, 34963), 'componentType': 5125, 'count': len(i), 'type': 'SCALAR'}); im = [{'bufferView': aj(Path(q).read_bytes()), 'mimeType': 'image/png'} for q in (rgba, nrm, mr)]
     g = {'asset': {'version': '2.0', 'generator': 'cils.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0, 'name': nom}], 'meshes': [{'name': nom, 'primitives': [{'attributes': {'POSITION': 0, 'NORMAL': 1, 'TEXCOORD_0': 2}, 'indices': 3, 'material': 0}]}],
-         'materials': [{'name': nom, 'alphaMode': 'BLEND', 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 2}, 'metallicFactor': 0, 'roughnessFactor': 1}, 'normalTexture': {'index': 1}}],
+         'materials': [{'name': nom, 'alphaMode': alpha, 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicRoughnessTexture': {'index': 2}, 'metallicFactor': 0, 'roughnessFactor': 1}, 'normalTexture': {'index': 1}}],
          'textures': [{'source': k, 'sampler': 0} for k in range(3)], 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}], 'images': im, 'accessors': ac, 'bufferViews': bv, 'buffers': [{'byteLength': sum(map(len, bl))}]}
     j = json.dumps(g).encode(); j += b' ' * (-len(j) % 4); b = b''.join(bl); Path(p).write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(b)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(b), 0x004E4942) + b)
 

@@ -34,6 +34,7 @@ Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](
 - [9G — Passage en MetaHuman UE 5.9 : essais à faire](9G_METAHUMAN_ESSAIS.md)
 - [Atelier 3D — décisions d’interface](ATELIER_3D_UI.md)
 - [Essai sur le poste — aperçu PBR](ESSAIS_APERCU_PBR.md)
+- [GNM : ce qui est intégré](GNM.md)
 
 ## Recherche et décisions
 

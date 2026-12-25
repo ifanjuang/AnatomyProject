@@ -578,9 +578,25 @@ if P3D and C.get('pli_paupiere', True):                                 # pli de
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'pli_paupiere.py', RAW, views_orig[forme_principale], tex, '{}', '--neuf'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1] if not rc else '  pli de paupiere : echec, relief garde tel quel')
 CO = R / 'corps'                                                     # corps raccorde a cette tete : un ancien corps ne va plus avec une tete refaite
 if CO.exists():
-    for x in ('corps.glb', 'corps.npz', 'corps.json', 'tete_col.npz', 'tete_albedo.png', 'corps_specular.png', 'corps_specular_2k.png', 'corps_normal_detail.png', 'corps_couleur_base.png', 'corps_couleur_8k.png', *(f'{h}.{e}' for h in ('haut', 'bas', 'chaussures') for e in ('glb', 'npz'))): (CO / x).unlink(missing_ok=True)
+    for x in ('corps.glb', 'corps.npz', 'corps.json', 'gnm_rgba.png', 'gnm_n.png', 'gnm_mr.png', 'tete_col.npz', 'tete_albedo.png', 'corps_specular.png', 'corps_specular_2k.png', 'corps_normal_detail.png', 'corps_couleur_base.png', 'corps_couleur_8k.png', *(f'{h}.{e}' for h in ('haut', 'bas', 'chaussures') for e in ('glb', 'npz'))): (CO / x).unlink(missing_ok=True)
 (R / 'corps.jpg').unlink(missing_ok=True)
-if C['corps']:
+if C['corps'] and C.get('corps_moteur') == 'gnm':                           # GNM Body : depuis les mesures, sans photo
+    say('corps : GNM Body ajuste sur les mesures'); rc, o_ = run([W, '-I', '-X', 'utf8', T / 'gnm_corps.py', R, O / 'corps_gnm', '--raccord', CO], check=False)
+    if rc: say('  corps impossible, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1]); (CO / 'corps.glb').unlink(missing_ok=True); (CO / 'corps.json').unlink(missing_ok=True)
+    else:
+        for l_ in o_.splitlines():
+            if ' : vise ' in l_: say('  ' + l_)
+elif C['corps'] and C.get('corps_moteur') == 'anny':                        # Anny : curseurs de la page, sans photo
+    import anny_corps
+    say('corps : Anny regle par les curseurs'); o_, rc = 'Anny n’est pas installe : bouton « Installer Anny » a l’etape Corps', 1
+    if anny_corps.pret():
+        cfa = O / 'corps_anny.json'; cfa.parent.mkdir(exist_ok=True); cfa.write_text(json.dumps({k: C[k] for k in anny_corps.CURSEURS}), encoding='utf-8'); st_ = mesures.lire(R).get('stature_cm')
+        rc, o_ = run([anny_corps.python(), '-I', '-X', 'utf8', T / 'anny_corps.py', cfa, O / 'corps_anny', *(['--stature-cm', str(st_)] if st_ else [])], check=False)
+        for l_ in o_.splitlines():
+            if l_.startswith('stature '): say('  ' + l_)
+        if not rc: rc, o_ = run([W, '-I', '-X', 'utf8', T / 'anny_corps.py', '--raccord', O / 'corps_anny', CO, R], check=False)
+    if rc: say('  corps impossible, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1]); (CO / 'corps.glb').unlink(missing_ok=True); (CO / 'corps.json').unlink(missing_ok=True)
+elif C['corps']:
     phc = [Path(x) for x in (C.get('photos_corps') or [])] or [views_orig[n] for n in views]; CT = O / 'corps'; CT.mkdir(exist_ok=True); cle = [[x.as_posix(), x.stat().st_size, x.stat().st_mtime_ns] for x in phc if x.is_file()]; mq = CT / 'cle.json'; rc = 0
     if not (CT / 'morpho.npz').exists() or not mq.exists() or json.loads(mq.read_text(encoding='utf-8')) != cle:
         say(f'corps : morphologie devinee sur {len(cle)} photo(s)'); mq.unlink(missing_ok=True); [x.unlink() for x in CT.glob('p*.*')]; (CT / 'morpho.npz').unlink(missing_ok=True)

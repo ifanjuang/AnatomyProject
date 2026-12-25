@@ -8,13 +8,21 @@ from pathlib import Path
 from scipy.spatial import cKDTree
 from scipy.interpolate import PchipInterpolator
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-VERSION = 12
+VERSION = 13
 SD = {'droit': [70, 63, 105, 66, 107, 55, 65, 52, 53, 46], 'gauche': [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]}
 HAUT = {'droit': [173, 157, 158, 159, 160, 161, 246], 'gauche': [398, 384, 385, 386, 387, 388, 466]}
 BAS = {'droit': [155, 154, 153, 145, 144, 163, 7], 'gauche': [382, 381, 380, 374, 373, 390, 249]}
 COIN_O = {'droit': [33, 133], 'gauche': [263, 362]}
 L_HAUT, L_BAS = [0, 37, 267, 39, 269, 40, 270, 13, 82, 312, 81, 311, 80, 310], [14, 17, 84, 314, 87, 317, 178, 402, 181, 405, 91, 321, 88, 318]
 COINS = {'droit': [61, 78, 146, 185, 95, 191], 'gauche': [291, 308, 375, 409, 324, 415]}; NEZ = [168, 6, 197, 195, 5, 4, 2, 98, 327, 129, 358]
+
+
+class Morphs(list):
+    """liste des morphs ; garde pour chacun les coefficients GNM qui l'ont produit (export OpenXR, openxr.py)"""
+    def __init__(s): super().__init__(); s.pile, s.gnm = [], {}
+    def append(s, m):
+        if s.pile: s.gnm[m[0]] = sum(s.pile); s.pile = []
+        super().append(m)
 
 
 def lire_glb(p):
@@ -30,7 +38,7 @@ def bases(V, raw_gnm):
     import chemins
     z = np.load(chemins.CH.get('GNM_POIDS', (RAC + '/models/gnm/v4_0/gnm_head.npz'))); noms = z['expression_names']; B = z['expression_basis'].astype(np.float64); C = dict(np.load(CORR)); N = np.load(raw_gnm)['neutre'].astype(np.float64); F0 = convertir(N, C); f = idx('face')
     a, b = F0[f], V[f]; ca, cb = a.mean(0), b.mean(0); U, D, Vt = np.linalg.svd((a - ca).T @ (b - cb)); E = np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]); M = (D * np.diag(E)).sum() / ((a - ca) ** 2).sum() * (U @ E @ Vt)
-    q = [i for i, n in enumerate(noms) if n.startswith(('left_eye', 'right_eye', 'lower_face'))]; J = np.stack([(convertir(N + B[i], C) - F0) @ M for i in q]); return J, np.array([str(noms[i]) for i in q]), interieur(z, N, B, q, (ca, M, cb), np.load(raw_gnm)['expression'])
+    q = [i for i, n in enumerate(noms) if n.startswith(('left_eye', 'right_eye', 'lower_face'))]; _r['noms'] = [str(x) for x in noms]; J = np.stack([(convertir(N + B[i], C) - F0) @ M for i in q]); return J, np.array([str(noms[i]) for i in q]), interieur(z, N, B, q, (ca, M, cb), np.load(raw_gnm)['expression'])
 
 
 def interieur(z, N, B, q, pose, expression):
@@ -84,7 +92,7 @@ def principal(R):
     from flame_outils import idx, reperes, F
     from studio_serveur import repere
     nom = R.name; raw = R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216'; fo = json.loads((raw / 'forme.json').read_text(encoding='utf-8')); pr = fo['principale']; X = np.load(raw / pr / 'cam_tete_repos.npz')['Xc'].astype(np.float64); o0, R0 = repere(X); V = (X - o0) @ R0
-    st = R / 'studio'; glb = R / 'cils'; bouche, Db = None, {}; yeux = np.zeros(5023, bool); yeux[np.r_[idx('left_eyeball'), idx('right_eyeball')]] = True; morphs = []; lm = lambda A, i: reperes(A, i); mm = 1e-3
+    st = R / 'studio'; glb = R / 'cils'; bouche, Db = None, {}; yeux = np.zeros(5023, bool); yeux[np.r_[idx('left_eyeball'), idx('right_eyeball')]] = True; morphs = Morphs(); lm = lambda A, i: reperes(A, i); mm = 1e-3
     ce = {'gauche': V[idx('left_eyeball')].mean(0), 'droit': V[idx('right_eyeball')].mean(0)}; surf = np.concatenate([lire_glb(glb / f'{k}.glb')[0] for k in ('coin', 'cornee') if (glb / f'{k}.glb').exists()] + [V[yeux]]); lim = {}
     for s, c in ce.items():
         d = surf - c; r = np.linalg.norm(d, axis=1); m = (r < .02) & (d[:, 2] > 0); lim[s] = (cKDTree(d[m] / r[m, None]), r[m])
@@ -105,7 +113,7 @@ def principal(R):
             """cibles : [(reperes, deplacement (n,3) ou (3,), poids)]"""
             k = np.where([n.startswith(region) for n in noms])[0]; A, b = [], []
             for i, d, w in cibles + [(fixes, np.zeros(3), .5)]: A.append(w * L(i)[k].reshape(len(k), -1).T); b.append(w * np.broadcast_to(d, (len(i), 3)).ravel())
-            A, b = np.concatenate(A), np.concatenate(b); ec = np.linalg.norm(J[k], axis=2).max(1); c = np.linalg.solve(A.T @ A + lam * np.eye(len(k)), A.T @ b); dernier['b'] = np.einsum('k,kvc->vc', c, bouche['J'][k]); return np.einsum('k,kvc->vc', c, J[k])
+            A, b = np.concatenate(A), np.concatenate(b); ec = np.linalg.norm(J[k], axis=2).max(1); c = np.linalg.solve(A.T @ A + lam * np.eye(len(k)), A.T @ b); dernier['b'] = np.einsum('k,kvc->vc', c, bouche['J'][k]); tout_c = np.zeros(len(_r['noms'])); tout_c[[_r['noms'].index(noms[i]) for i in k]] = c; morphs.pile.append(tout_c); return np.einsum('k,kvc->vc', c, J[k])
         v = lambda x, y, z=0.: np.array([x, y, z]) * mm; ex = {'gauche': 1, 'droit': -1}
         yeux_f = lambda s: HAUT[s] + BAS[s] + COIN_O[s]; oeil = {'gauche': 'left_eye', 'droit': 'right_eye'}; bouche_f = L_HAUT + L_BAS + COINS['droit'] + COINS['gauche']
         for s in ('gauche', 'droit'):
@@ -128,7 +136,7 @@ def principal(R):
         Y = np.load(q)['Xc'].astype(np.float64); i = np.where(fixe)[0]
         for _ in range(4): a, b = Y[i], V[i]; ca, cb = a.mean(0), b.mean(0); U, _s, Vt = np.linalg.svd((a - ca).T @ (b - cb)); M = U @ np.diag([1, 1, np.sign(np.linalg.det(U @ Vt))]) @ Vt; e = np.linalg.norm((Y - ca) @ M + cb - V, axis=1); i = np.where(fixe & (e < np.quantile(e[fixe], .7)))[0]
         D = (Y - ca) @ M + cb - V; D[yeux] = 0; cou = np.clip(cKDTree(V[np.r_[idx('neck'), idx('boundary')]]).query(V)[0] / .015, 0, 1) * np.clip((V[:, 1] - V[idx('face')][:, 1].min() + .03) / .02, 0, 1); D *= cou[:, None]; D = lisser_bord(V, D); n = Path(vus.get(q.parent.name, q.parent.name)).name; morphs.append((n, 'photo', dehors(V + D) - V, None)); k = next((i for i, x in enumerate(ph_g) if x == q.parent.name or Path(x).name == n or Path(x).stem == Path(n).stem), None)
-        if k is not None: Db[n] = bouche['photos'][k]
+        if k is not None: Db[n] = bouche['photos'][k]; morphs.gnm[n] = np.load(g)['expression'][k]
     try:                                                                 # pas une expression : correction de la forme, dosee par son propre curseur
         from sapiens_forme import correction
         cs = correction(R, V)
@@ -193,6 +201,8 @@ def principal(R):
         w = formes.poids_zones(V, distances=True); a = np.stack([w[z] for z in formes.ZONES])[:, attache['maillage'][0][:, 0]]; pos0 = pos; tout.append(np.clip(np.round(a * 3 + 128), 0, 255).astype(np.uint8).tobytes()); zt = {'noms': list(formes.ZONES), 'debut': pos0}
     except Exception as e_: zt = None; print('zones de texture :', e_)
     (st / 'expressions.bin').write_bytes(b''.join(tout)); (st / 'expressions.json').write_text(json.dumps({'version': VERSION, 'zones': zt, 'morphs': [{'nom': n, 'groupe': g_, 'bosse': B is not None, 'max_mm': round(float(np.linalg.norm(D, axis=1).max() * 1000), 1)} for n, g_, D, B in morphs], 'couches': plan}, ensure_ascii=False, indent=1), encoding='utf-8'); np.savez_compressed(st / 'expressions.npz', noms=np.array([m[0] for m in morphs]), D=np.stack([m[2] for m in morphs]).astype(np.float32), B=np.stack([m[3] if m[3] is not None else np.zeros_like(V) for m in morphs]).astype(np.float32))
+    if morphs.gnm: np.savez_compressed(st / 'expressions_gnm.npz', noms=np.array(list(morphs.gnm)), C=np.stack(list(morphs.gnm.values())).astype(np.float32), composantes=np.array(_r['noms']))
+    else: (st / 'expressions_gnm.npz').unlink(missing_ok=True)
     print('OK expressions :', ', '.join(f'{n} {np.linalg.norm(D, axis=1).max() * 1000:.1f} mm' for n, _, D, _ in morphs))
 
 
