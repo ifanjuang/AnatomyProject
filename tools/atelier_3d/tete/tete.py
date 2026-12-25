@@ -47,7 +47,7 @@ g8 = ap.add_mutually_exclusive_group(); g8.add_argument('--peau', dest='peau', a
 g9 = ap.add_mutually_exclusive_group(); g9.add_argument('--visionneuse', dest='visionneuse', action='store_true', default=None); g9.add_argument('--sans-visionneuse', dest='visionneuse', action='store_false')
 g7 = ap.add_mutually_exclusive_group(); g7.add_argument('--mediane', dest='mediane', action='store_true', default=None); g7.add_argument('--sans-mediane', dest='mediane', action='store_false')
 ap.add_argument('--photo-corps', action='append', default=[], type=Path, metavar='PHOTO', help='photo pour deviner le corps (a repeter) ; active --corps'); ap.add_argument('--principale'); ap.add_argument('--sans-meches', action='store_true')
-ap.add_argument('--focale', action='append', default=[], metavar='PHOTO=VALEUR', help="focale d'une photo : auto (estimee), exif, ou pixels ; PHOTO=* pour toutes. ex. --focale photo1.jpg=16200 --focale *=exif")
+ap.add_argument('--focale', action='append', default=[], metavar='PHOTO=VALEUR', help="focale d'une photo : auto (estimee), exif, ou mm plein format (90mm ; 45mm*2 pour un capteur x2) ; PHOTO=* pour toutes. ex. --focale photo1.jpg=16200 --focale *=exif")
 ap.add_argument('--splats-sapiens', action='store_true', help='splats Sapiens2 de la tete, cales sur FLAME (splats/tete_sapiens.ply)')
 ap.add_argument('--combler', action='store_true', help='points sur la tete FLAME la ou la photo ne voit rien, colores par la texture (splats/comble_flame.ply)')
 ap.add_argument('--export', metavar='FORMATS', help='formats separes par des virgules : obj,ply,glb,usda,splats_ply,splat (dossier export/)')
@@ -177,7 +177,10 @@ def focale_voulue(n):
     if v == 'exif':
         sys.path.insert(0, str(T)); from focale_exif import focale as f_exif
         q, msg = f_exif(views[n]); return (None, f'EXIF inutilisable ({msg}), estimee') if not q else (round(q['f_px'], 1), q['source'])
-    return round(float(v), 1), 'saisie'
+    sys.path.insert(0, str(T)); from focale_exif import en_pixels; from PIL import Image
+    try:
+        with Image.open(views[n]) as im: return round(en_pixels(v, im.size), 1), f'saisie {v}'
+    except ValueError as e: sys.exit(str(e))
 FOC = {}
 for n in list(views):
     f_, src = focale_voulue(n); FOC[n] = (f_, src); (RAW / n).mkdir(parents=True, exist_ok=True)

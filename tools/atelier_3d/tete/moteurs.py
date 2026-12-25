@@ -34,7 +34,7 @@ MOTEURS = {
         entier('pas', 'Pas de réglage fin', 300, 0, 1000, '0 : sortie directe du réseau')],
         {'Rapide, sans détail': {'detail': False}, 'Sans détail deviné': {'agrandir': False}}),
     'sapiens': moteur('Sapiens2 5B, toutes les photos', 'Relief et couleur des photos, calés en bloc : une rotation, une échelle, une position par photo.', 'Toutes les photos (pointmaps et normales Sapiens2)', 'tete_sapiens.ply', '1 à 5 min', [
-        case('affiner', 'Caler chaque photo sur la principale', True), case('contredit', 'Retirer ce qui contredit la photo principale', True),
+        case('affiner', 'Caler chaque photo sur la principale', True), case('image', 'Finir le calage sur les traits du visage (essai)', False, 'sourcils, yeux, nez ; accord mesuré en hausse, mais raccords parfois plus visibles'), case('contredit', 'Retirer ce qui contredit la photo principale', True),
         case('couleur', 'Accorder les couleurs entre photos', True), case('miroir', 'Côté jamais photographié : l’autre en miroir', True),
         case('normales', 'Orienter les points avec les normales 5B', True), case('fentes', 'Boucher les fentes de peau', True),
         case('definition', 'Plus de définition : 4 fois plus de points, détail deviné', False, 'environ 5 minutes ; détail inventé par l’agrandissement, jamais mesuré')],
@@ -317,7 +317,8 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'facelift':
         t = [sys.executable, '-I', '-X', 'utf8', (Path(__file__).parent / 'facelift_tete.py').as_posix()]; R = Path(tete).as_posix() if tete else None; ici = Path(__file__).parent; c = d / 'cache'      # leurs caches restent dans leur dossier
         env = {'USERPROFILE': str(c), 'HOME': str(c), 'U2NET_HOME': str(d / 'u2net'), 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch')}
-        return ([('detourage', [*t, 'detoure', R, E], ici, {})] if R and v.get('detourage') else []) + [('facelift', [P, 'inference.py', '--input_dir', E, '--output_dir', S, '--seed', str(v['seed']), '--guidance_scale_2D', str(v['guidance_scale_2D']), '--step_2D', str(v['step_2D'])], d, env)] + ([('pose sur la tete', [*t, 'pose', R, S, d.as_posix()], ici, {})] if R and v.get('poser') else [])
+        seul = bool(R) and sans_maillage(R); pose = ['redresse', S, d.as_posix()] if seul else ['pose', R, S, d.as_posix()]      # sans maillage : ni masque Sapiens2, ni tete sur laquelle poser
+        return ([('detourage', [*t, 'detoure', R, E], ici, {})] if R and not seul and v.get('detourage') else []) + [('facelift', [P, 'inference.py', '--input_dir', E, '--output_dir', S, '--seed', str(v['seed']), '--guidance_scale_2D', str(v['guidance_scale_2D']), '--step_2D', str(v['step_2D'])], d, env)] + ([('pose droite' if seul else 'pose sur la tete', [*t, *pose], ici, {})] if R and (seul or v.get('poser')) else [])
     if m == 'faceanything':
         o = ['--outputs', v['outputs'], '--process-mode', v['process_mode'], '--process-res', str(v['process_res']), '--render-size', str(v['render_size']), '--orbit', v['orbit'],
              '--orbit-amplitude', str(v['orbit_amplitude']), '--orbit-frames', str(v['orbit_frames']), '--conf-percentile', str(v['conf_percentile'])]
@@ -447,9 +448,17 @@ def commandes(m, v, entrees, sortie, tete=None):
                            '--export_ply', str(int(v['export_ply'])), '--compress_ply', str(int(v['compress_ply']))], d, env)]
 
 
+def sans_maillage(R):
+    """tete creee en splats seulement (splats_seuls.py)"""
+    try: return json.loads((Path(R) / 'reglages.json').read_text(encoding='utf-8')).get('forme') == 'aucune'
+    except (OSError, ValueError): return False
+
+
 def photos_de(R, lesquelles):
     """photos de tete d'une tete faite, la principale d'abord"""
-    fo = json.loads((next(R.glob('travail/9F-bake-uv-*')) / 'forme.json').read_text(encoding='utf-8')); rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8'))
+    rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8'))
+    if rg.get('forme') == 'aucune': fo = {'principale': rg['principale'], 'vues': list(rg['vues'])}
+    else: fo = json.loads((next(R.glob('travail/9F-bake-uv-*')) / 'forme.json').read_text(encoding='utf-8'))
     sys.path.insert(0, str(Path(__file__).parent)); from studio_serveur import chemin_photo
     vues = [fo['principale'], *(v for v in fo['vues'] if v != fo['principale'])]
     if lesquelles == 'corps':

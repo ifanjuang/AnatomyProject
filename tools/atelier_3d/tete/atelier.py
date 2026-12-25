@@ -9,14 +9,14 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, anny_corps
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import conversion_mhc
-from focale_exif import focale as f_exif
+from focale_exif import focale as f_exif, optique, en_pixels, en_mm
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
 CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
-        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'splats_moteur': splats_choix.A_LA_CREATION, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
+        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d', 'aucune'), 'splats_moteur': splats_choix.A_LA_CREATION, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
 EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
 TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
@@ -38,7 +38,9 @@ def decrit(p, role='Tête', focale='auto'):
     try: q, msg = f_exif(p)
     except Exception: q, msg = None, 'EXIF illisible'
     with Image.open(p) as im: l, h = ImageOps.exif_transpose(im).size
-    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': f"{q['f_px']:.0f} px" if q else None, 'exif_note': '' if q else msg, 'role': role, 'focale': focale}
+    try: o = optique(p)
+    except Exception: o = None
+    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, 'role': role, 'focale': en_mm(focale, (l, h))}
 
 
 def options(rg):
@@ -70,13 +72,13 @@ def convertit(nom, j):
 def personne(nom):
     R = S.SORTIE / nom; rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8')); ph, vus = [], set(); fx = {str(k).lower(): str(v) for k, v in (rg.get('focales') or {}).items()}; pr = None
     try: pr = json.loads((R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216' / 'forme.json').read_text(encoding='utf-8'))['principale']
-    except (OSError, KeyError, ValueError): pass
+    except (OSError, KeyError, ValueError): pr = rg.get('principale')
     corps = {Path(c).resolve() for c in rg.get('photos_corps') or []}
     for v in rg.get('vues') or {}:
         c = S.chemin_photo(rg, v, nom)
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
-    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+    return {'nom': nom, 'seul': rg.get('forme') == 'aucune', 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
@@ -98,6 +100,9 @@ def generer(j):
     nom = nom_ok(j.get('nom')); L = [(une_photo(p['chemin']), p) for p in j.get('photos', [])]; tete_ = [(p, d) for p, d in L if d.get('role') in ('Tête', 'Tête + corps')]; corps = [p for p, d in L if d.get('role') in ('Corps', 'Tête + corps')]
     if not tete_: raise ValueError('il faut au moins une photo avec le rôle Tête')
     o = valide(j.get('options'))
+    seul = o.get('forme') == 'aucune'
+    if seul and o.get('splats_moteur') not in splats_seuls.SEULS: raise ValueError('Sans maillage, choisis FaceLift comme moteur de splats.')
+    if seul and (S.SORTIE / nom / 'textures' / 'albedo.png').exists(): raise ValueError(f'« {nom} » a déjà un maillage : utilise « Changer seulement les splats », ou prends un autre nom.')
     if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
     if o.get('splats_moteur') in moteurs.POSES and moteurs.manque(o['splats_moteur']): raise ValueError(f"{moteurs.MOTEURS[o['splats_moteur']]['nom']} n’est pas installé")
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
@@ -107,12 +112,15 @@ def generer(j):
         with VC: versions.garder(S.SORTIE / nom, 'Avant le recalcul', True, j.get('etat'), j.get('image'))
     d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
     pr = next((p for p, x in tete_ if x.get('principale')), None)
-    cmd = [S.W, '-I', '-u', str(T / 'tete.py'), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
+    cmd = [S.W, '-I', '-u', str(T / ('splats_seuls.py' if seul else 'tete.py')), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
     if pr: cmd += ['--principale', pr.name]
-    for p, x in tete_:
+    for p, x in [] if seul else tete_:
         f = str(x.get('focale', 'auto')).strip().lower()
-        if f == 'exif' or re.fullmatch(r'\d{2,6}(\.\d+)?', f): cmd += ['--focale', f'{p.name}={f}']
-    if o.get('corps'):
+        if f in ('', 'auto'): continue
+        if f != 'exif':
+            with Image.open(p) as im: en_pixels(f, im.size)               # valeur incomprise ou absurde : refusee avant de lancer
+        cmd += ['--focale', f'{p.name}={f}']
+    if o.get('corps') and not seul:
         for p in corps: cmd += ['--photo-corps', str(p)]
     with VT:
         if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
@@ -231,7 +239,7 @@ class A(S.H):
             if s == ['api', 'defaut']: return self.envoie(200, {**options(CFG), 'peau': True, 'texture': '2048'})
             if s == ['api', 'moteurs_splats']: return self.envoie(200, splats_choix.a_la_creation())
             if s == ['api', 'personnes']:
-                L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and (p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists()]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
+                L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and ((p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists() or splats_seuls.est_seul(p))]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
             if s[:2] == ['api', 'personne'] and len(s) == 3: return self.envoie(200, personne(nom_ok(s[2])))
             if s == ['api', 'erreurs']: return self.envoie(200, {'evenements': erreurs.recents(), 'fichier': (erreurs.DOSSIER / 'atelier.log').as_posix()})
             if s == ['api', 'memoire']: return self.envoie(200, {**memoire.etat(), 'calcul': calcul_en_cours()})

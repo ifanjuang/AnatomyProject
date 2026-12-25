@@ -45,6 +45,7 @@ calculée remplace l'autre.
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
 | Caler chaque photo sur la principale (`affiner`) | oui | oui / non |
+| Finir le calage sur les traits du visage (essai) (`image`) | non | oui / non |
 | Retirer ce qui contredit la photo principale (`contredit`) | oui | oui / non |
 | Accorder les couleurs entre photos (`couleur`) | oui | oui / non |
 | Côté jamais photographié : l'autre en miroir (`miroir`) | oui | oui / non |

@@ -8,7 +8,7 @@ from pathlib import Path
 from scipy.spatial import cKDTree
 from scipy.interpolate import PchipInterpolator
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-VERSION = 13
+VERSION = 14
 SD = {'droit': [70, 63, 105, 66, 107, 55, 65, 52, 53, 46], 'gauche': [300, 293, 334, 296, 336, 285, 295, 282, 283, 276]}
 HAUT = {'droit': [173, 157, 158, 159, 160, 161, 246], 'gauche': [398, 384, 385, 386, 387, 388, 466]}
 BAS = {'droit': [155, 154, 153, 145, 144, 163, 7], 'gauche': [382, 381, 380, 374, 373, 390, 249]}
@@ -86,6 +86,15 @@ def lisser_bord(V, D):
     bas = M_BAS; dj = np.where(hj[:, None], c(LH, D, V[j, 0]), c(bas, D, V[j, 0])); f = np.abs(D[j] - dj)[:, 1] > .0012
     x = V[i, 0]; dh, dl, ph, pl = c(LH, D, x), c(bas, D, x), c(M_HAUT, V, x), c(M_BAS, V, x); D[j[f]] = dj[f]; ecart = np.clip(((dh - dl)[:, 1]) / .003, 0, 1); d = np.where(haut[:, None], dh, dl); p = np.where(haut[:, None], ph, pl); sg = np.where(haut, 1, -1); y = p[:, 1] + d[:, 1] + sg * np.maximum(sg * (V[i, 1] - p[:, 1]), .0025 * np.clip(rang / .003, 0, 1))
     D[i] = d; D[i, 1] = d[:, 1] * (1 - ecart) + (y - V[i, 1]) * ecart; return D
+
+
+def suit_coins(P, C, dC, centre, iris=.0068):
+    """deplacement de la couche des coins d'un oeil : chaque bout (caroncule, coin exterieur) suit le coin de paupiere qui le touche,
+    le milieu ne bouge pas (l'iris y est peint). C, dC : les deux coins et leur deplacement."""
+    a = np.zeros_like(P)
+    for c, d in zip(C, dC):
+        s = np.sign(c[0] - centre[0]); t = np.clip(((P[:, 0] - centre[0]) * s - iris) / max(abs(c[0] - centre[0]) - iris, 1e-3), 0, 1); a += (t * t * (3 - 2 * t))[:, None] * d
+    return a
 
 
 def principal(R):
@@ -194,6 +203,15 @@ def principal(R):
         P = lire_glb(glb / f'{k}.glb')[0]; plan[k] = {'n': len(P), 'debut': {}}
         for s, c in ce.items():
             m = np.linalg.norm(P - c, axis=1) < .025; d = np.where(m[:, None], (c - P) * .1, 0); ajoute(k, f'cligner {s}', d); ajoute(k, f'cligner {s}~', -.25 * d)
+        if k == 'coin':                                                   # expressions et corrections de forme : la caroncule reste dans le coin des paupieres
+            cote_ = {s: np.linalg.norm(P - c, axis=1) < .025 for s, c in ce.items()}; C0 = {s: lm(V, COIN_O[s]) for s in ce}
+            for n, g_, D, B in morphs:
+                if n.startswith('cligner '): continue
+                for suf, Q in (('', D), ('~', B)):
+                    if Q is None: continue
+                    a = np.zeros_like(P, dtype=np.float64)
+                    for s, c in ce.items(): a[cote_[s]] = suit_coins(P[cote_[s]].astype(np.float64), C0[s], lm(Q, COIN_O[s]), c)
+                    if np.abs(a).max() > 1e-5: ajoute(k, n + suf, a)
     if bouche is not None:
         ecrire_bouche(st, bouche, lm(V, [13, 14])[:, 2].max()); plan['bouche'] = {'n': len(bouche['P']), 'debut': {}}
         for n, a in Db.items(): ajoute('bouche', n, a)

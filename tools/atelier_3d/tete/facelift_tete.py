@@ -1,6 +1,7 @@
 """FaceLift sur une tete de l'atelier : photo detouree avant, resultat pose sur la tete apres. worker, -I.
 usage : facelift_tete.py detoure <dossier tete> <dossier entrees>
         facelift_tete.py pose <dossier tete> <dossier sortie> <dossier FaceLift>      -> <sortie>/tete_facelift.ply
+        facelift_tete.py redresse <dossier sortie> <dossier FaceLift>      meme fichier, sans tete : pose droit, yeux ecartes de 63 mm
 detoure : fond blanc par le masque Sapiens2, seule la personne au visage repere est gardee (le detourage de FaceLift garde aussi les gens derriere).
 pose : une rotation, une echelle et une position pour tout le nuage, par les reperes du visage ; aucun point n'est deplace seul."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
@@ -53,31 +54,69 @@ def detoure(R, E):
         print(f'OK {f.name} detouree' if ok else f'{f.name} : pas de masque Sapiens2, detourage de FaceLift', flush=True)
 
 
-def pose(R, S, depot):
+def visage(S, depot):
+    """nuage de FaceLift dans la camera de la photo d'entree, et profondeur du nuage sous chaque repere du visage"""
     from plyfile import PlyData
-    from scipy.spatial.transform import Rotation
-    from calage_rayons import TeteFlame
-    raw, fo = travail(R); vue = raw / fo['principale']; D = S / 'photo_000'; j = S / 'reperes.json'
+    D = S / 'photo_000'; j = S / 'reperes.json'
     j.write_text(json.dumps({'entree': {'photo': (D / 'input.png').as_posix(), 'dossier': S.as_posix()}}), encoding='utf-8'); r = subprocess.run([RAC + '/Face3D/venv-mp/Scripts/python.exe', '-I', str(T / 'mp_vue.py'), str(j)], capture_output=True, text=True, errors='replace')
     if not (S / 'mp.json').exists(): raise ValueError('visage non repere sur la photo recadree : ' + (r.stdout + r.stderr)[-200:])
-    a2, b2 = reperes(S / 'mp.json'), reperes(vue / 'mp.json'); c = np.load(vue / 'cam_tete_repos.npz'); tete = TeteFlame(c['Xc'], c['uv'])
+    a2 = reperes(S / 'mp.json')
     P = PlyData.read(str(D / 'gaussians.ply')); v = P['vertex'].data.copy(); X = np.c_[v['x'], v['y'], v['z']].astype(float); opaque = v['opacity'] > np.log(.3 / .7)
     q = json.loads((depot / 'utils_folder/opencv_cameras.json').read_text(encoding='utf-8'))['frames'][2]; M = np.array(q['w2c']); f, ct = np.array([q['fx'], q['fy']]), np.array([q['cx'], q['cy']])      # camera de la photo d'entree
     C = X @ M[:3, :3].T + M[:3, 3]; u = C[:, :2] / C[:, 2:] * f + ct; z = np.full(len(a2), np.nan)
     for i, p in enumerate(a2):
         m = opaque & (np.linalg.norm(u - p, axis=1) < 2.5)
         if m.sum() > 3: z[i] = np.quantile(C[m, 2], .15)
-    z2 = tete.zF(b2); g = np.isfinite(z) & np.isfinite(z2)
-    a = np.c_[(a2 - ct) / f * z[:, None], z][g]; b = (np.c_[b2, np.ones(len(b2))] @ np.linalg.inv(c['K']).T * z2[:, None])[g]
-    if len(a) < 40: raise ValueError(f'trop peu de reperes ({len(a)})')
-    s, Q, t, e, k = semblable_robuste(a, b); N = s * C @ Q.T + t; r_ = [f'rot_{i}' for i in (1, 2, 3, 0)]
+    return P, v, C, M, np.c_[(a2 - ct) / f * z[:, None], z]
+
+
+def ecrit(P, v, C, M, s, Q, t, S):
+    from scipy.spatial.transform import Rotation
+    N = s * C @ Q.T + t; r_ = [f'rot_{i}' for i in (1, 2, 3, 0)]
     o = (Rotation.from_matrix(Q @ M[:3, :3]) * Rotation.from_quat(np.stack([v[n] for n in r_], 1))).as_quat()
     for n, x in zip(('x', 'y', 'z', *r_), (*N.T, *o.T)): v[n] = x
     for i in range(3): v[f'scale_{i}'] += np.log(s)
-    P['vertex'].data = v; P.write(str(S / 'tete_facelift.ply')); print(f'OK FaceLift pose : {len(v)} points, {int(k.sum())}/{len(a)} reperes, ecart median {np.median(e[k]) * 1000:.1f} mm')
+    P['vertex'].data = v; P.write(str(S / 'tete_facelift.ply'))
+
+
+YEUX, BOUCHE, ECART = ([33, 133, 159, 145], [263, 362, 386, 374]), [61, 291, 0, 17], .063      # reperes MediaPipe ; ecart moyen entre les yeux d'un adulte, m
+
+
+def ecrit_splat(v, f):
+    """format .splat de l'atelier (32 octets : position, echelles, couleur et opacite, rotation), les plus gros d'abord"""
+    c = lambda *n: np.stack([v[k] for k in n], 1).astype(np.float64); s = np.exp(c('scale_0', 'scale_1', 'scale_2')); a = 1 / (1 + np.exp(-v['opacity'].astype(np.float64))); q = c('rot_0', 'rot_1', 'rot_2', 'rot_3'); q /= np.linalg.norm(q, axis=1, keepdims=True); o = np.argsort(-s.prod(1) * a)
+    r = np.empty(len(v), [('p', '<f4', 3), ('s', '<f4', 3), ('c', 'u1', 4), ('q', 'u1', 4)]); r['p'], r['s'] = c('x', 'y', 'z')[o], s[o]
+    r['c'] = np.clip(np.c_[c('f_dc_0', 'f_dc_1', 'f_dc_2') * .28209479177387814 + .5, a][o] * 255, 0, 255); r['q'] = np.clip(q[o] * 128 + 128, 0, 255); r.tofile(f)
+
+
+def droit(L):
+    """reperes 3D du visage (camera : x a droite de l'image, y bas, z avant) -> echelle, rotation, deplacement vers x = gauche de la personne, y haut, z avant.
+    Origine entre les yeux et la bouche, comme les tetes de l'atelier."""
+    d, g = (np.nanmean(L[i], 0) for i in YEUX); b = np.nanmean(L[BOUCHE], 0); m = (d + g) / 2
+    if not np.isfinite(np.r_[d, g, b]).all(): raise ValueError('visage incomplet : prendre une photo de face')
+    ex = (g - d) / np.linalg.norm(g - d); ey = m - b; ey -= ex * (ey @ ex); ey /= np.linalg.norm(ey); Q = np.stack([ex, ey, np.cross(ex, ey)]); s = ECART / np.linalg.norm(g - d)
+    return s, Q, -s * Q @ ((m + b) / 2)
+
+
+def redresse(S, depot):
+    P, v, C, M, L = visage(S, depot); s, Q, t = droit(L)
+    if any(n.startswith('f_rest_') for n in v.dtype.names):              # couleurs selon l'angle : fausses une fois le nuage tourne, et grain a l'ecran
+        from numpy.lib.recfunctions import drop_fields
+        from plyfile import PlyData, PlyElement
+        v = drop_fields(v, [n for n in v.dtype.names if n.startswith('f_rest_')], usemask=False); P = PlyData([PlyElement.describe(v, 'vertex')])
+    ecrit(P, v, C, M, s, Q, t, S); ecrit_splat(v, S / 'tete_facelift.splat'); print(f'OK FaceLift seul : {len(v)} points')
+
+
+def pose(R, S, depot):
+    from calage_rayons import TeteFlame
+    raw, fo = travail(R); vue = raw / fo['principale']; P, v, C, M, A = visage(S, depot); b2 = reperes(vue / 'mp.json'); c = np.load(vue / 'cam_tete_repos.npz'); tete = TeteFlame(c['Xc'], c['uv'])
+    z2 = tete.zF(b2); g = np.isfinite(A[:, 2]) & np.isfinite(z2)
+    a = A[g]; b = (np.c_[b2, np.ones(len(b2))] @ np.linalg.inv(c['K']).T * z2[:, None])[g]
+    if len(a) < 40: raise ValueError(f'trop peu de reperes ({len(a)})')
+    s, Q, t, e, k = semblable_robuste(a, b); ecrit(P, v, C, M, s, Q, t, S); print(f'OK FaceLift pose : {len(v)} points, {int(k.sum())}/{len(a)} reperes, ecart median {np.median(e[k]) * 1000:.1f} mm')
 
 
 if __name__ == '__main__':
     sys.path.insert(0, str(T))
-    try: {'detoure': detoure, 'pose': pose}[sys.argv[1]](*map(Path, sys.argv[2:]))
+    try: {'detoure': detoure, 'pose': pose, 'redresse': redresse}[sys.argv[1]](*map(Path, sys.argv[2:]))
     except ValueError as x: sys.exit(f'FaceLift : {x}')

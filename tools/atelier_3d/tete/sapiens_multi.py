@@ -7,7 +7,7 @@ from pathlib import Path
 from scipy.spatial import cKDTree
 T = Path(__file__).parent; sys.path.insert(0, str(T)); from flame_outils import idx, F as fo_F
 from scipy import ndimage as ndi
-R = Path(sys.argv[1]); raw = next(R.glob('travail/9F-bake-uv-*')); fo = json.loads((raw / 'forme.json').read_text(encoding='utf-8')); pr = fo['principale']; SP = Path(sys.argv[3]) if len(sys.argv) > 3 else R / 'splats'; SP.mkdir(parents=True, exist_ok=True); OPT = {**dict(affiner=True, miroir=True, contredit=True, couleur=True, normales=True, fentes=True, definition=False), **(json.loads(sys.argv[2]) if len(sys.argv) > 2 else {})}; C0 = .28209479177387814
+R = Path(sys.argv[1]); raw = next(R.glob('travail/9F-bake-uv-*')); fo = json.loads((raw / 'forme.json').read_text(encoding='utf-8')); pr = fo['principale']; SP = Path(sys.argv[3]) if len(sys.argv) > 3 else R / 'splats'; SP.mkdir(parents=True, exist_ok=True); OPT = {**dict(affiner=True, image=False, miroir=True, contredit=True, couleur=True, normales=True, fentes=True, definition=False), **(json.loads(sys.argv[2]) if len(sys.argv) > 2 else {})}; C0 = .28209479177387814
 def sim(A, B, w=None, echelle=True):                                   # B ~ s A r + t (lignes)
     w = np.ones(len(A)) if w is None else w; w = w / w.sum(); a, b = (A * w[:, None]).sum(0), (B * w[:, None]).sum(0); u, S, v = np.linalg.svd(((A - a) * w[:, None]).T @ (B - b)); D = np.diag([1, 1, np.sign(np.linalg.det(u @ v))]); r = u @ D @ v; s = (S * np.diag(D)).sum() / (w * ((A - a) ** 2).sum(1)).sum() if echelle else 1.; return s, r, b - s * a @ r
 fixe = np.unique(np.concatenate([idx('forehead'), idx('nose'), idx('eye_region')])); fixe = np.setdiff1d(fixe, np.concatenate([idx('left_eyeball'), idx('right_eyeball')])); Xp = np.load(raw / pr / 'cam_tete.npz')['Xc'].astype(float); N, bil = [], {}
@@ -34,13 +34,23 @@ for v in [pr] + [x for x in fo['vues'] if x != pr]:
     sg2 = np.sign((M[..., 1] * tv[q]).sum(1)); N.append(dict(v=v, px=np.stack([q[1], q[0]], 1), sg=sg2, raw=S['rgb'], S=s, R=r_, T=t, K=C['K'].astype(float), org=(x0, y0), mas=ok, cl=cl[q], P=oc + d_[q] * (1 - .85 * ~tr[q] * (1 - ((Gs[q] - oc) * d_[q]).sum(1) / (d_[q] ** 2).sum(1)))[:, None], M=M, n=n, oc=oc, al=np.clip(al[q], 0, .99), e=np.stack([.85 * np.minimum(su[q], 8 * esp), .85 * np.minimum(sv[q], 8 * esp), .15 * np.minimum(su[q], sv[q])], 1), rgb=S['rgb'][q] / 255.)); bil[v]['points'] = len(q[0])
 A = N[0]; pl = lambda c: c['cl'] == 3                                   # classe 3 : visage et cou
 zone = cKDTree(Xp[fixe])
+def deplace(c, r_, t): c['P'] = c['P'] @ r_ + t; c['R'] = c['R'] @ r_; c['T'] = c['T'] @ r_ + t; c['oc'] = c['oc'] @ r_ + t; c['n'] = c['n'] @ r_; c['M'] = np.einsum('ij,njk->nik', r_.T, c['M'])
+im_ = None
+if OPT['affiner'] and OPT['image'] and len(N) > 1:                     # dernier calage, sur les traits du visage
+    from calage_image import Image as Im_, cale as cale_
+    for c in N: d = c['oc'] - c['P']; c['face'] = np.abs((c['n'] * d).sum(1)) / np.linalg.norm(d, axis=1)
+    try: im_ = Im_(A, Xp[idx('nose')].mean(0))
+    except ValueError as e: print('calage sur l image :', e)
 for c in N[1:]:                                                        # affinage en bloc, sur la peau fixe commune
     a = A['P'][pl(A) & (zone.query(A['P'])[0] < .012)]; ta = cKDTree(a)
     for _ in range(25 if OPT['affiner'] else 0):
         m = np.where(pl(c) & (zone.query(c['P'])[0] < .014))[0]; m = m[::max(1, len(m) // 20000)]; e, j = ta.query(c['P'][m]); g = e < max(np.quantile(e, .5), .0015)
         if g.sum() < 300: break
         s, r_, t = sim(c['P'][m][g], a[j[g]], echelle=False); an = np.degrees(np.arccos(np.clip((np.trace(r_) - 1) / 2, -1, 1)))
-        c['P'] = c['P'] @ r_ + t; c['R'] = c['R'] @ r_; c['T'] = c['T'] @ r_ + t; c['oc'] = c['oc'] @ r_ + t; c['n'] = c['n'] @ r_; c['M'] = np.einsum('ij,njk->nik', r_.T, c['M'])
+        deplace(c, r_, t)
+    if im_:
+        r_, t, bil[c['v']]['image'] = cale_(im_, c, lambda P: zone.query(P)[0] < .013)
+        if r_ is not None: deplace(c, r_, t)
     m = np.where(pl(c) & (zone.query(c['P'])[0] < .014))[0]; m = m[::max(1, len(m) // 20000)]; e, j = ta.query(c['P'][m]); bil[c['v']]['ecart_mm'] = float(1000 * np.median(e)); g = (e < .003) & OPT['couleur']                           # meme peau, meme endroit : rapport des couleurs
     if g.sum() > 200: ia = np.where(pl(A) & (zone.query(A['P'])[0] < .012))[0]; k = np.median((A['rgb'][ia[j[g]]].clip(.02) ** 2.2) / (c['rgb'][m][g].clip(.02) ** 2.2), 0).clip(.5, 2); c['rgb'] = (c['rgb'].clip(0) ** 2.2 * k) ** (1 / 2.2); bil[c['v']]['gain'] = k.round(2).tolist()
 for c in N:

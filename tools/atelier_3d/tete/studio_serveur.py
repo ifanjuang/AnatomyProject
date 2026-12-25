@@ -45,6 +45,10 @@ def repere(Xc):
     return ((le + re_) / 2 + li) / 2, np.stack([ex, up, ez], 1)
 
 
+def est_seul(R):
+    from splats_seuls import est_seul as f; return f(R)
+
+
 class Incomplete(Exception):
     """tete sans les fichiers de la vue 3D : calcul interrompu, ou tete d'avant ces fichiers"""
 
@@ -67,6 +71,8 @@ def chemin_photo(rg, vue, nom=''):
 
 
 def tete(nom):
+    from splats_seuls import scene
+    if est_seul(SORTIE / nom): return scene(SORTIE / nom, nom)
     R, raw, fo, rg = dossiers(nom); pr = fo['principale']; st = R / 'studio'
     camr = raw / pr / 'cam_tete_repos.npz'
     with VERROU:
@@ -228,12 +234,12 @@ class H(BaseHTTPRequestHandler):
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:
                 d_ = SORTIE / nettoie(s[2]) / 'export'; ab = d_.parent / 'cheveux' / 'cheveux.abc'; l_ = [f for f in sorted(d_.iterdir()) if f.is_file() and f.name != 'transformation_studio.json'] if d_.exists() else []; return self.envoie(200, [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nettoie(s[2])}/{f.parent.name}/{f.name}'} for f in l_ + ([ab] if ab.exists() else [])])
-            if u == '/api/tetes': return self.envoie(200, sorted(p.name for p in SORTIE.iterdir() if (p / 'reglages.json').exists() and (p / 'travail').exists()))
+            if u == '/api/tetes': return self.envoie(200, sorted(p.name for p in SORTIE.iterdir() if (p / 'reglages.json').exists() and ((p / 'travail').exists() or est_seul(p))))
             if s[:2] == ['api', 'tete'] and len(s) == 3: return self.envoie(200, tete(s[2]))
             if s[:2] == ['api', 'photo'] and len(s) == 4:
                 b = photo(s[2], s[3]); return self.envoie(200, b, 'image/jpeg') if b else self.envoie(404, {'erreur': 'photo introuvable'})
             if s[0] == 'web3d': p = dans(WEB, '/'.join(s[1:]))
-            elif s[0] == 'tetes' and len(s) >= 3 and s[2] in ('studio', 'export', 'textures', 'gnm', 'cils', 'cheveux', 'corps') or s[0] == 'tetes' and len(s) == 4 and s[2] == 'versions' and s[3].endswith('.jpg'): p = dans(SORTIE, '/'.join(s[1:]))
+            elif s[0] == 'tetes' and len(s) >= 3 and s[2] in ('studio', 'export', 'textures', 'gnm', 'cils', 'cheveux', 'corps') or s[0] == 'tetes' and len(s) in (4, 7) and s[2] == 'splats' and s[-1].endswith(('.ply', '.splat')) or s[0] == 'tetes' and len(s) == 4 and s[2] == 'versions' and s[3].endswith('.jpg'): p = dans(SORTIE, '/'.join(s[1:]))
             else: p = None
             if not p: return self.envoie(404, {'erreur': 'introuvable'})
             return self.envoie(200, p.read_bytes(), TYPES.get(p.suffix.lower(), 'application/octet-stream'))
