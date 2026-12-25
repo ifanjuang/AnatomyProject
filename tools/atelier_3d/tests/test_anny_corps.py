@@ -37,13 +37,7 @@ def test_installation_marquee_seulement_si_tout_passe(tmp_path, monkeypatch):
     assert a.MARQUE.is_file() and len(vus) == 3 and all('==' in x for x in a.TORCH + a.PAQUETS)
 
 
-def test_raccord_retire_la_tete_et_centre_sur_le_visage(tmp_path):
-    pytest.importorskip('PIL')
-    pytest.importorskip('cv2')
-    V = np.array([[0, 0, 0], [.1, 0, 0], [0, .1, 0], [0, 1.6, 0], [.1, 1.6, 0], [0, 1.7, 0]], float)
-    np.savez(tmp_path / 'corps_anny.npz', V=V, T=np.array([[0, 1, 2], [3, 4, 5]]), UVt=np.zeros((2, 3, 2)), cou=1.4, origine=np.array([0, 1.62, .1]))
-    a.raccord(tmp_path, tmp_path / 'corps')
-    assert json.loads((tmp_path / 'corps' / 'corps.json').read_text())['moteur'] == 'anny'
-    import mesures
-    P = mesures.positions_glb(tmp_path / 'corps' / 'corps.glb')
-    assert len(P) == 3 and np.allclose(P[:, 2], -.1)      # seul le triangle du bas reste, deplace
+def test_tete_du_corps_sans_les_mains_ni_les_yeux():
+    V = np.array([[0, 0, 0], [.1, 0, 0], [0, 1.6, 0], [.6, 1.6, 0], [0, 1.62, .1], [.01, 1.62, .1], [0, 1.63, .1]], float)
+    F, t = a.tete_du_corps({'V': V, 'T': np.array([[0, 1, 2], [1, 2, 3], [4, 5, 6]]), 'cou': 1.4})
+    assert len(F) == 2 and t.tolist() == [False, False, True, False, False, False, False]      # globe et main levee ecartes

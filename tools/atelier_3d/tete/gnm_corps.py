@@ -87,32 +87,11 @@ def ecrit_obj(chemin, V, z):
         f.writelines('f ' + ' '.join(f'{Q[q, k] + 1}/{inv[q, k] + 1}' for k in range(4)) + '\n' for q in range(len(Q)))
 
 
-def ecrit_raccord(dossier, V, T, UVt, garde, origine, moteur):
-    """corps.glb dans le repere de la tete (origine entre les yeux et la bouche), sans les faces de la tete (garde).
-
-    Jonction non fondue, pas de texture, ni habits, ni poils du corps.
-    """
-    from PIL import Image
-    from cils import glb
-    Tg, UVg = T[garde], UVt[garde]
-    paire, inv = np.unique(np.c_[Tg.reshape(-1), np.round(UVg.reshape(-1, 2) * 1e5)], axis=0, return_inverse=True)
-    i, U, F = paire[:, 0].astype(int), paire[:, 1:] / 1e5, inv.reshape(-1, 3); P = V[i] - origine
-    N = np.zeros_like(V); fn = np.cross(V[Tg[:, 1]] - V[Tg[:, 0]], V[Tg[:, 2]] - V[Tg[:, 0]])
-    for k in range(3): np.add.at(N, Tg[:, k], fn)
-    N = N[i] / np.maximum(np.linalg.norm(N[i], axis=1, keepdims=True), 1e-12)
-    D = Path(dossier); D.mkdir(parents=True, exist_ok=True)
-    for nom, c in (('gnm_rgba.png', (168, 160, 152, 255)), ('gnm_n.png', (128, 128, 255)), ('gnm_mr.png', (255, 170, 0))): Image.new('RGBA' if len(c) == 4 else 'RGB', (8, 8), c).save(D / nom)
-    glb(D / 'corps.glb', P, N, U, F, D / 'gnm_rgba.png', D / 'gnm_n.png', D / 'gnm_mr.png', nom='corps', alpha='OPAQUE')
-    (D / 'corps.json').write_text(json.dumps({'moteur': moteur, 'rotation': np.eye(3).tolist(), 'habits': {}}), encoding='utf-8')
-    return P
-
-
-def raccord(corps, b, dossier):
-    """corps GNM : la tete GNM est retiree au-dessus du cou, la tete de la personne prend sa place"""
-    V, J = corps.forme(b); z = corps.z; G = z['vertex_groups']; g = lambda n: G[[str(x) for x in z['vertex_group_names']].index(n)]
-    yeux = (corps.j(J, 'left_eye') + corps.j(J, 'right_eye')) / 2; w = g('upper_lip') + g('lower_lip'); bouche = (w[:, None] * V).sum(0) / w.sum()
-    T = z['triangles']; garde = ~((g('head') > .5)[T].all(1) & (V[T, 1].mean(1) > corps.j(J, 'neck')[1] + .02))
-    return ecrit_raccord(dossier, V, T, z['triangle_uvs'], garde, (yeux + bouche) / 2, 'gnm')
+def raccord(corps, b, dossier, tete):
+    """corps GNM : sa tete est retiree, celle de la personne prend sa place, cou raccorde (raccord_cou.py)"""
+    import raccord_cou
+    V, J = corps.forme(b); z = corps.z; g = z['vertex_groups'][[str(x) for x in z['vertex_group_names']].index('head')] > .5
+    return raccord_cou.ecrit(dossier, tete, V, corps.T, g & corps.peau & (V[:, 1] > corps.j(J, 'neck')[1]), [corps.j(J, 'left_eye'), corps.j(J, 'right_eye')], 'gnm')
 
 
 def principal(argv=None):
@@ -123,7 +102,7 @@ def principal(argv=None):
     p = telecharge(DOSSIER, URL, EMPREINTE)[0]; corps = Corps(dict(np.load(p, allow_pickle=True)))       # empreinte verifiee avant lecture
     b = ajuste(corps, cibles, a.regularisation, a.composantes, dire=lambda x: print(x, flush=True)); obtenu = corps.mesure(b, list(cibles))
     S = Path(a.sortie); S.mkdir(parents=True, exist_ok=True); ecrit_obj(S / 'corps_gnm.obj', corps.forme(b)[0], corps.z)
-    if a.raccord: raccord(corps, b, a.raccord)
+    if a.raccord: raccord(corps, b, a.raccord, a.tete)
     tab = {k: {'vise': v, 'obtenu': round(obtenu[k], 1)} for k, v in cibles.items()}
     (S / 'corps_gnm.json').write_text(json.dumps({'modele': 'google/gnm-v4 gnm_body.npz (preview)', 'mesures': tab, 'identite': {corps.noms[i]: round(float(x), 4) for i, x in enumerate(b) if x},
                                                   'note': 'ajuste sur les seules mesures ; repere des tours choisi par l’atelier, a comparer au ruban'}, ensure_ascii=False, indent=1), encoding='utf-8')

@@ -594,7 +594,7 @@ elif C['corps'] and C.get('corps_moteur') == 'anny':                        # An
         rc, o_ = run([anny_corps.python(), '-I', '-X', 'utf8', T / 'anny_corps.py', cfa, O / 'corps_anny', *(['--stature-cm', str(st_)] if st_ else [])], check=False)
         for l_ in o_.splitlines():
             if l_.startswith('stature '): say('  ' + l_)
-        if not rc: rc, o_ = run([W, '-I', '-X', 'utf8', T / 'anny_corps.py', '--raccord', O / 'corps_anny', CO], check=False)
+        if not rc: rc, o_ = run([W, '-I', '-X', 'utf8', T / 'anny_corps.py', '--raccord', O / 'corps_anny', CO, R], check=False)
     if rc: say('  corps impossible, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1]); (CO / 'corps.glb').unlink(missing_ok=True); (CO / 'corps.json').unlink(missing_ok=True)
 elif C['corps']:
     phc = [Path(x) for x in (C.get('photos_corps') or [])] or [views_orig[n] for n in views]; CT = O / 'corps'; CT.mkdir(exist_ok=True); cle = [[x.as_posix(), x.stat().st_size, x.stat().st_mtime_ns] for x in phc if x.is_file()]; mq = CT / 'cle.json'; rc = 0
