@@ -2,7 +2,14 @@
 
 Protocole de recherche, rien n'est qualifié. Consultation des sources : 25 décembre 2026. Aucune donnée téléchargée. Archives et données personnelles hors Git.
 
-## Droits : à trancher avant tout usage
+## Droits
+
+**Cadre retenu (25 décembre 2026) : expérimentation interne, sans usage commercial.** Les ressources non commerciales sont admises à ce titre, sous conditions :
+
+- lire chaque licence avant import : « interne » dans une agence n'équivaut pas forcément à « recherche scientifique non commerciale » ; en cas de doute, demander au titulaire ;
+- inscription et acceptation faites par l'utilisateur en son nom ;
+- aucune redistribution : ni données, ni poids, ni maillages dérivés dans ce dépôt public ;
+- marquer les résultats « non commercial » dans leur provenance ; un changement d'usage impose de les écarter ou de les relicencier.
 
 | Usage | Ressources |
 |---|---|

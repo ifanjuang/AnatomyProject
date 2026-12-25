@@ -21,6 +21,8 @@ Conséquences :
 - Deux sorties distinctes : **référence hors ligne** (élément fini ou IPC, temps de calcul libre) et **temps réel** (rig, correctifs de pose, résidu appris, petite simulation locale). Le temps réel reproduit la référence, il ne la remplace pas.
 - Les meilleurs résultats publiés sur les muscles sont propres à une personne (SOMA : 5 sujets, capture à 120 caméras). Aucune source lue ne fournit un corps générique à la fois anatomique, dynamique, photoréaliste et temps réel.
 
+Cadre : expérimentation interne non commerciale ([conditions](../../tools/unreal/physics/BiomechanicsDatasets.md)). OSSO, SKEL et HIT peuvent servir de priors pour ANAT-2, notamment via SIPP 2.0 déjà appelé par l'Atelier.
+
 ## 2. Niveaux
 
 Détail anatomique, indépendant de la simulation :
@@ -95,7 +97,7 @@ Les notes de version UE 5.9 annoncent un support **expérimental** des Gaussian 
 | BIO-2 | Avant-bras puis torse en S2–S4, matériaux continus | Convergence pas et maillage, seuils déclarés avant essai |
 | BIO-3 | Calibration passive sur MULTIS (bras et jambe seulement) | Erreur force-déplacement sur sujets réservés |
 | BIO-4 | Capture d'un sujet consentant : multivue en mouvement et indentation filmée | Essai réservé non utilisé au réglage |
-| BIO-5 | Atlas multicouche ANAT-2 | Volumes, intersections, attaches |
+| BIO-5 | Atlas multicouche ANAT-2 (essai SIPP 2.0 : squelette et tissus, à comparer aux mesures) | Volumes, intersections, attaches |
 | BIO-6 | Bath : un participant, puis extension selon les foulées réellement exploitables | Résidus OpenSim, séparation par sujet |
 | BIO-7 | Muscles actifs (cuisse, mollet), référence hors ligne | Comparaison surface et moments |
 | BIO-8 | Résidu appris, UE, VR, apparence dynamique | Mesures natives du point 5.7 |
