@@ -36,7 +36,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Erreurs et mémoire | vérification avant lancement, journal, libération GPU/RAM : `docs/ERREURS_ATELIER.md` à la racine |
 | Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |
 | Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`), `sapiens_multi.py` (Sapiens2 sur toutes les photos, calées en bloc) |
-| Ressemblance | `comparer_methodes.py` (chaque méthode rendue à l'angle de chaque photo, puis notée), `identite.py` (note de visage ArcFace ; poids `glintr100.onnx` à fournir, `TETE_ARCFACE`), `ressemblance.py` (sourcils, lèvres et rougeur contre les photos), `levres_teinte.py` (teinte des lèvres lue sur les photos) |
+| Ressemblance | `comparer_methodes.py` (chaque méthode rendue à l'angle de chaque photo, puis notée), `identite.py` (note de visage ArcFace ; poids `glintr100.onnx` à fournir, `TETE_ARCFACE`), `ressemblance.py` (sourcils, lèvres et rougeur contre les photos), `levres_teinte.py` (teinte des lèvres lue sur les photos ; coupée par défaut, sans gain mesuré) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
 | Export | `export_tete.py`, `export_metahuman.py` |
