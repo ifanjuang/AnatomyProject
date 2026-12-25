@@ -187,6 +187,8 @@ Limites : essayé avec une tête GNM de substitution pour les mesures ci-dessus 
 
 - **Maillage ou Splats** : le choix est en haut de la colonne. Les réglages d'un moteur s'ouvrent juste sous lui, améliorations comprises ; une génération précédente peut être réaffichée ou servir de base de réglages. Les couches du maillage et celles des splats sont séparées, par moteur.
 - **Splats seuls** : une tête peut être créée sans forme GNM ni Sapiens2 (moteur FaceLift).
+- **Vue divisée** (`division.js`) : menu de vue, « Diviser » gauche et droite ou haut et bas ; chaque moitié montre le maillage ou un moteur de splats déjà calculé, avec la même caméra.
+- **Zoom sur la photo** : en superposition, rideau ou côte à côte, molette ou deux doigts pour zoomer, glisser pour déplacer, double clic pour revenir ; photo et 3D restent calées.
 - **Focale** : lue dans l'EXIF ou saisie en mm, toujours ramenée au plein format quel que soit le capteur.
 - **Préréglages et cartes affichées** (étape Peau) : les vignettes du haut choisissent la base ; en bas, chaque carte de la peau, des yeux, des cils, des sourcils et du bord des paupières se remplace (générée, matière par défaut, image fournie), se mélange et se dose (intensité, gamma, saturation). Une image fournie doit suivre le dépliage du modèle. `matieres.js` à l'écran, `matieres.py` à l'export.
 - **Peau du corps** : raccord automatique des couleurs sur le cou ou le visage, `corps_accord.py`.

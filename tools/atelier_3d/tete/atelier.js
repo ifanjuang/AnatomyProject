@@ -48,7 +48,7 @@ async function applique(m) {
   } finally { muet = false; }
 }
 const annuler = essaie(async () => { if (q('an').disabled) return; dernierGeste = ''; R_.push(memo()); await applique(H.pop()); panneau(); scene(); }), retablir = essaie(async () => { if (q('re').disabled) return; dernierGeste = ''; H.push(memo()); await applique(R_.pop()); panneau(); scene(); });
-function entete() { const fige = !libre || etape === 0 || aff.aspect === 'avatar'; q('an').disabled = !H.length || fige; q('re').disabled = !R_.length || fige; q('ver').disabled = !per || occupe(); q('avant').hidden = !H.length || !libre || q('td').hidden || !!peinture || ['avatar', 'plat', 'cmp'].includes(aff.aspect); }
+function entete() { const fige = !libre || etape === 0 || aff.aspect === 'avatar'; q('an').disabled = !H.length || fige; q('re').disabled = !R_.length || fige; q('ver').disabled = !per || occupe(); q('avant').hidden = !H.length || !libre || q('td').hidden || !!peinture || !!aff.div || ['avatar', 'plat', 'cmp'].includes(aff.aspect); }
 let etatAvant = null;
 for (const [t, v] of [['pointerdown', 1], ['pointerup', 0], ['pointerleave', 0], ['pointercancel', 0]]) q('avant').addEventListener(t, essaie(async () => { if (v && !etatAvant && H.length) { etatAvant = memo(); await applique(H.at(-1)); } else if (!v && etatAvant) { const m = etatAvant; etatAvant = null; await applique(m); } }));
 q('avant').onkeydown = e => { if (e.key === ' ' && !e.repeat) q('avant').dispatchEvent(new Event('pointerdown')); }; q('avant').onkeyup = e => { if (e.key === ' ') q('avant').dispatchEvent(new Event('pointerup')); }; q('avant').oncontextmenu = e => e.preventDefault();
@@ -309,7 +309,7 @@ function vue3d() {
   W().document.body.classList.toggle('sansphoto', aff.mode === 'duo'); D('zoom').value = zoomVisage(v); D('opaTete').value = aff.mode === 'sur' ? melange : 1;
   if (photo) met('vue', String(aff.vue)); else if (vuePosee !== '') met('vue', '');
   vuePosee = photo ? String(aff.vue) : ''; D('c').style.clipPath = aff.mode === 'rideau' ? `inset(0 0 0 ${melange * 100}%)` : 'none';
-  avatar(aff.aspect === 'avatar');
+  if (!aff.div) St().division(null); avatar(aff.aspect === 'avatar' && !aff.div); if (aff.div) St().division({ sens: aff.div.sens, cotes: aff.div.cotes.map(coucheDe) });
   St().calques.plat(aff.aspect === 'plat');
   const r = ['avatar', 'plat', 'cmp'].includes(aff.aspect) ? 'pbr' : aff.aspect === 'aretes' ? 'argile' : aff.aspect; if (D('rendu').value !== r) met('rendu', r); if (D('aretes').checked !== (aff.aspect === 'aretes')) met('aretes', aff.aspect === 'aretes');
   compare();
@@ -328,19 +328,27 @@ function cadrePhoto() {
 }
 new ResizeObserver(() => { if (libre && !q('td').hidden) requestAnimationFrame(vue3d); }).observe(q('td'));
 const occupe = () => !tache.fini && tache.nom === nom;
-const VUES = () => { if (aff.aspect === 'avatar') return [['a:avatar', 'Splats'], ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; const cmp_ = etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')); return [['a:pbr', 'Rendu'], ['a:argile', 'Forme seule'], ['a:unlit', 'Texture seule'], ...(cmp_ ? [['a:cmp', 'Comparer deux formes']] : []), ...(etape === 2 ? [['a:plat', 'Texture dépliée']] : []), ...(niv === 'expert' ? [['a:aretes', 'Arêtes']] : []), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; };
+const DIV = () => faits().length ? [['d:v', 'Diviser : gauche et droite'], ['d:h', 'Diviser : haut et bas']] : [];
+const VUES = () => { if (aff.aspect === 'avatar') return [['a:avatar', 'Splats'], ...DIV(), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; const cmp_ = etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')); return [['a:pbr', 'Rendu'], ['a:argile', 'Forme seule'], ['a:unlit', 'Texture seule'], ...(cmp_ ? [['a:cmp', 'Comparer deux formes']] : []), ...(etape === 2 ? [['a:plat', 'Texture dépliée']] : []), ...(niv === 'expert' ? [['a:aretes', 'Arêtes']] : []), ...DIV(), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; };
 const fermeAff = () => { q('pop').style.display = 'none'; };      // ses couches dependent du mode et de l'etape
+// vue divisee : une liste par moitie ; le panneau de gauche continue de regler le maillage ou les splats
+function barreDiv() {
+  const b = q('dv'), d = aff.div; b.hidden = !d; if (!d) return; const L = [['tete', 'Maillage'], ...faits().map(m => [m.cle, m.nom])]; b.className = d.sens;
+  b.querySelectorAll('select').forEach((s, i) => { if (!L.some(([k]) => k === d.cotes[i])) d.cotes[i] = L.at(i ? 1 : 0)[0]; s.innerHTML = L.map(([k, t]) => `<option value="${k}" ${k === d.cotes[i] ? 'selected' : ''}>${E(t)}</option>`).join(''); s.onchange = () => { d.cotes[i] = s.value; vue3d(); }; });
+}
+const coucheDe = k => { if (k === 'tete') return null; const m = faits().find(x => x.cle === k), n = m && nuages().find(x => x.startsWith(m.couche)); return [n, ...(k === 'sapiens1' ? nuages().filter(x => x.startsWith('complement FLAME')) : [])].filter(Boolean); };
 function objet(v) { fermeAff(); q('avis').hidden = true; if (peinture) finPeinture(); if (v === 'splats') { aff.aspect = 'avatar'; } else if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }
 function scene() {
   const photos = etape === 0 || !per || occupe(), sp = aff.aspect === 'avatar', d = St()?.donnees?.();
   q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode); q('z').classList.toggle('peint', !!peinture); entete();
-  if (photos) { q('pop').style.display = 'none'; q('pip').hidden = q('ou').hidden = true; q('f').hidden = false; grille(); film(); return; }
-  const V = VUES(), v = ['sur', 'rideau'].includes(aff.mode) ? 'm:' + aff.mode : 'a:' + aff.aspect, e = q('vues'); e.hidden = !!per.seul; e.innerHTML = V.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
-  const p = d?.vues.find(x => x.principale) || d?.vues[0], pp = per.photos.find(x => x.vue === p?.vue); q('pip').hidden = aff.mode !== 'seul' || !pp || !libre; if (pp) { const u = vignette(pp.chemin), i = q('pip').firstElementChild; if (i.getAttribute('src') !== u) i.src = u; }
+  if (photos) { q('dv').hidden = true; q('pop').style.display = 'none'; q('pip').hidden = q('ou').hidden = true; q('f').hidden = false; grille(); film(); return; }
+  if (aff.mode !== 'seul' || peinture || ['plat', 'cmp'].includes(aff.aspect) || !libre || !faits().length) aff.div = null;
+  const V = VUES(), v = aff.div ? 'd:' + aff.div.sens : ['sur', 'rideau'].includes(aff.mode) ? 'm:' + aff.mode : 'a:' + aff.aspect, e = q('vues'); e.hidden = !!per.seul; e.innerHTML = V.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
+  const p = d?.vues.find(x => x.principale) || d?.vues[0], pp = per.photos.find(x => x.vue === p?.vue); q('pip').hidden = aff.mode !== 'seul' || !pp || !libre || !!aff.div; barreDiv(); if (pp) { const u = vignette(pp.chemin), i = q('pip').firstElementChild; if (i.getAttribute('src') !== u) i.src = u; }
   q('f').hidden = aff.mode === 'seul'; q('ou').hidden = !peinture; if (peinture) outils();
-  q('leg').textContent = !libre ? 'Chargement de la 3D…' : sp ? (faits().length ? 'Splats ' + (faits().find(m => m.cle === splat)?.nom || '') : 'Pas encore de splats : crée-les dans le panneau') : aff.aspect === 'plat' ? 'Texture dépliée : molette pour zoomer' : aff.aspect === 'cmp' ? 'Comparaison de deux formes' : aff.mode === 'seul' ? (peinture ? 'Peins sur la tête, glisse à côté pour tourner' : etape === 1 ? 'Touche une zone, glisse pour tourner' : 'Glisse pour tourner, molette pour zoomer') : '3D, même angle'; film(); vue3d();
+  q('leg').hidden = !!aff.div || ['sur', 'rideau'].includes(aff.mode); q('leg').textContent = !libre ? 'Chargement de la 3D…' : sp ? (faits().length ? 'Splats ' + (faits().find(m => m.cle === splat)?.nom || '') : 'Pas encore de splats : crée-les dans le panneau') : aff.aspect === 'plat' ? 'Texture dépliée : molette pour zoomer' : aff.aspect === 'cmp' ? 'Comparaison de deux formes' : aff.mode === 'seul' ? (peinture ? 'Peins sur la tête, glisse à côté pour tourner' : etape === 1 ? 'Touche une zone, glisse pour tourner' : 'Glisse pour tourner, molette pour zoomer') : '3D, même angle'; film(); vue3d();
 }
-q('vues').onchange = e => { const [t, k] = e.target.value.split(':'), c = k === 'cmp' || aff.aspect === 'cmp'; if (t === 'm') { aff.mode = k; carte = null; if (aff.aspect === 'plat' || aff.aspect === 'cmp') aff.aspect = 'pbr'; } else { if (['sur', 'rideau'].includes(aff.mode)) aff.mode = 'seul'; aff.aspect = k; } if (c) { panneau(); if (k === 'cmp') q('g').scrollTop = 0; } scene(); };
+q('vues').onchange = e => { const [t, k] = e.target.value.split(':'), c = k === 'cmp' || aff.aspect === 'cmp'; if (t === 'd') { aff.div = { cotes: ['tete', splat], ...aff.div, sens: k }; aff.mode = 'seul'; carte = null; if (['plat', 'cmp'].includes(aff.aspect)) aff.aspect = 'pbr'; if (c) panneau(); return scene(); } aff.div = null; if (t === 'm') { aff.mode = k; carte = null; if (aff.aspect === 'plat' || aff.aspect === 'cmp') aff.aspect = 'pbr'; } else { if (['sur', 'rideau'].includes(aff.mode)) aff.mode = 'seul'; aff.aspect = k; } if (c) { panneau(); if (k === 'cmp') q('g').scrollTop = 0; } scene(); };
 q('pip').onclick = () => { aff.mode = 'duo'; carte = null; if (libre) aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); scene(); };
 q('ph').addEventListener('click', () => { if (carte) { carte = null; panneau(); } aff.mode = 'seul'; scene(); });
 q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete', e.target.value); else D('c').style.clipPath = `inset(0 0 0 ${e.target.value * 100}%)`; };
@@ -368,7 +376,7 @@ const vignette = c => '/api/vignette?chemin=' + url(c);
 function film() {
   const f = q('f'); if (q('td').hidden) { f.innerHTML = '<span>Conseil : une photo de face, une de trois quarts et une de profil donnent la meilleure forme.</span>'; return; }
   const vues = St()?.donnees?.()?.vues || [];
-  f.innerHTML = vues.map((v, i) => { const p = per?.photos.find(x => x.vue === v.vue); return v.url ? `<button data-i="${i}" class="${i === aff.vue && aff.mode !== 'seul' && !carte ? 'on' : ''}" aria-label="${E(v.photo)}" title="${E(v.photo)}"><img src="${E(p ? vignette(p.chemin) : v.url)}" alt=""></button>` : ''; }).join('') + '<span class="sp"></span><span>Clique une photo : la 3D prend le même angle.</span>';
+  f.innerHTML = vues.map((v, i) => { const p = per?.photos.find(x => x.vue === v.vue); return v.url ? `<button data-i="${i}" class="${i === aff.vue && aff.mode !== 'seul' && !carte ? 'on' : ''}" aria-label="${E(v.photo)}" title="${E(v.photo)}"><img src="${E(p ? vignette(p.chemin) : v.url)}" alt=""></button>` : ''; }).join('') + '<span class="sp"></span><span>' + (['sur', 'rideau'].includes(aff.mode) ? 'Molette ou deux doigts : zoomer. Glisser : déplacer. Double clic : revenir.' : 'Clique une photo : la 3D prend le même angle.') + '</span>';
   f.querySelectorAll('button').forEach(b => b.onclick = () => { aff.vue = +b.dataset.i; carte = null; if (aff.mode === 'seul') aff.mode = 'duo'; panneau(); scene(); });
 }
 
@@ -784,6 +792,7 @@ function va(j) {
 }
 async function personnes() { const L = await api('/api/personnes'); q('qui').innerHTML = `<option value="${NEUF}">Nouvelle personne</option>` + L.map(n => `<option>${E(n)}</option>`).join(''); q('qui').value = L.includes(qui) ? qui : NEUF; return L; }
 function brancheTete() {                   // a refaire a chaque ouverture de la 3D
+  St().surLoupe(cadrePhoto);
   St().zones?.regle({ choix: z => { zone = z; q('app').classList.remove('replie'); q('g').scrollTop = 0; panneau(); scene(); }, passe: (z, x, y) => { const b = q('bulle'); b.hidden = !z; if (!z) return; const f = q('s3').getBoundingClientRect(), m = q('z').getBoundingClientRect(); b.textContent = ZM.find(k => k[0] === z)[1]; b.style.left = f.left - m.left + x + 'px'; b.style.top = f.top - m.top + y + 'px'; } });
 }
 async function choisir(n) {
