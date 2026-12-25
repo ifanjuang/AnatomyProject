@@ -150,7 +150,7 @@ Améliorer, combiner et convertir ne sont pas dans Add layer, qui ne contient qu
 
 ## 8. Les données
 
-`calques.json`, un par personne :
+`pile/pile.json`, un par personne (`calques.json` est déjà le nom du mélange de textures) :
 
 ```
 { "version": 1, "repere": "<photo principale + focale>", "calques": [
@@ -162,9 +162,24 @@ Améliorer, combiner et convertir ne sont pas dans Add layer, qui ne contient qu
 
 L'état n'est pas enregistré, il se calcule : un calque est Outdated quand l'empreinte de ce qu'il utilise ne correspond plus à celle notée dans son résultat.
 
+### Ce qui est en place (étape 1)
+
+| Fichier | Rôle |
+|---|---|
+| `tete/pile.py` | calques, états déduits, reprise des personnes existantes, annuler et refaire, versions, corbeille |
+| `tete/pile_calcul.py` | calcule un calque dans un programme à part et range son résultat |
+| `tete/file_calcul.py` | file : un calcul à la fois, une source qui échoue arrête ce qui en dépend |
+
+- `GET /api/pile/<personne>` donne la pile ; `POST` y fait une action (`ajouter`, `dupliquer`, `regler`, `entree`, `choisir`, `lancer`, `supprimer`, `annuler`…). `lancer` sans `confirme` dit seulement ce qui serait calculé.
+- `GET /api/file` donne la file ; `POST` : `retirer`, `monter`, `pause`, `reprendre`. Après un redémarrage, la file attend « reprendre ».
+- Un fichier de résultat est rangé sous son empreinte dans `pile/objets/` : dupliquer un calque ne copie rien.
+- Ce que l'ancien écran a fait est repris sans copie, puis mis à l'abri avant tout calcul qui le remplacerait.
+- Calculables par calque : splats, fusion, netteté, tête et corps, splats en mesh. La tête en mesh, les cheveux et le corps sont montrés dans la pile, mais se calculent encore dans l'ancien écran.
+- Les versions complètes d'une personne ne contiennent pas la pile, qui a ses propres versions.
+
 ## 9. L'ordre de travail
 
-1. **Le socle :** `calques.json`, dossiers, empreintes, file de calcul, reprise des personnes existantes, tests. Aucun changement à l'écran.
+1. **Le socle, fait :** `pile/pile.json`, dossiers, empreintes, file de calcul, reprise des personnes existantes, tests. Aucun changement à l'écran.
 2. **L'écran en anglais pour les splats :** Splats, Merge, Sharpen, Compare, Results. L'ancien écran reste accessible.
 3. **La tête en mesh :** Head mesh, Hair, Fixes, Eyes, Skin, Shape mix.
 4. **Le reste :** Body, Join, Splats to mesh, Skeleton, Export.

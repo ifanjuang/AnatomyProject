@@ -3,7 +3,7 @@ Un fichier identique n'est garde qu'une fois (versions/objets/<empreinte>) : seu
 Refaits tout seuls, donc pas gardes : studio, export. Les photos d'origine ne sont ni copiees ni touchees."""
 import sys, json, hashlib, shutil, time, os, base64, io
 from pathlib import Path
-HORS = {'versions', 'studio', 'export', 'metahuman'}; AUTOS = 5      # versions automatiques gardees ; celles de l'utilisateur ne sont jamais retirees
+HORS = {'versions', 'pile', 'studio', 'export', 'metahuman'}; AUTOS = 5      # versions automatiques gardees ; celles de l'utilisateur ne sont jamais retirees
 
 
 def _fichiers(R):

@@ -111,8 +111,10 @@ def rendu(K, l, h, reduit=1):
     return vue
 
 
-def lit_masque(R):
-    f = Path(R) / 'studio/fusion_masque.png'
+def lit_masque(R, f=None):
+    """f : masque d'un calque ; vide = aucun ; None = celui de l'ecran de fusion"""
+    if f == '': return None
+    f = Path(f or Path(R) / 'studio/fusion_masque.png')
     if not f.is_file(): return None
     import cv2; return cv2.imdecode(np.fromfile(f, np.uint8), cv2.IMREAD_GRAYSCALE)
 
@@ -133,7 +135,7 @@ def ingredients(R, base, visage, o):
 
 def principal(R, base, visage, sortie, o):
     from calage_rayons import ecrire_ply
-    T, st, _, _ = ingredients(R, base, visage, o); N = applique(T, o, lit_masque(R)); ecrire_ply(sortie, N['P'], N['c'], N['o'], N['s'], N['q']); print('OK fusion', json.dumps({**st, 'points': len(N['P'])})); return st
+    T, st, _, _ = ingredients(R, base, visage, o); N = applique(T, o, lit_masque(R, o.get('masque'))); ecrire_ply(sortie, N['P'], N['c'], N['o'], N['s'], N['q']); print('OK fusion', json.dumps({**st, 'points': len(N['P'])})); return st
 
 
 def direct(R, base, visage, o):

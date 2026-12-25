@@ -12,7 +12,7 @@ T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import conversion_mhc, analyse, deja, nuage_libre
 from focale_exif import focale as f_exif, optique, en_pixels, en_mm
-import comfy_local, photos_outils
+import comfy_local, photos_outils, pile, file_calcul
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
@@ -116,6 +116,7 @@ def generer(j):
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
     if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
     if not EXTERNE['fini']: raise ValueError(f"un moteur externe tourne ({EXTERNE['moteur']}), attends sa fin ou arrête-le")
+    pile.abrite(S.SORTIE / nom)
     if (S.SORTIE / nom / 'reglages.json').exists():                       # jamais de recalcul sans pouvoir revenir en arriere
         with VC: versions.garder(S.SORTIE / nom, 'Avant le recalcul', True, j.get('etat'), j.get('image'))
     d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
@@ -159,7 +160,7 @@ def controle(R, m, valeurs):
     C = verif.verifie(R, m, valeurs)
     if C['erreurs']: raise ValueError('Lancement refusé : ' + ' ; '.join(C['erreurs']))
     for x in C['avertissements']: erreurs.note('avertissement', f'lancement {m}', x)
-    return C
+    pile.abrite(R); return C      # le calcul remplace les fichiers de l'ancien ecran : ceux des calques sont mis a l'abri
 
 
 def calcul_en_cours():
@@ -286,6 +287,77 @@ def en_fond(nom, m, argv):
     threading.Thread(target=lire, daemon=True).start(); return {'ok': True}
 
 
+# ---------- calques (pile.py) et leur file de calcul
+FILE, VF = {'f': None}, threading.Lock()
+
+
+def file_():
+    """la file de ce serveur ; un fichier par port, deux ateliers ouverts ne se marchent pas dessus"""
+    with VF:
+        if FILE['f'] is None:
+            def lance(t):
+                R = S.SORTIE / t['personne']; c = pile.trouve(pile.lit(R), t['calque'])
+                if c['sorte'] == 'splats': controle(R, c['moteur'], c['reglages'])
+                en_fond(t['personne'], 'calque', [str(T / 'pile_calcul.py'), str(R), t['calque']])
+
+            def suit():
+                if not EXTERNE['fini']: return None
+                return EXTERNE['code'] or 0, next((l for l in reversed(EXTERNE['lignes']) if l.strip()), 'calcul en échec')
+
+            def fini(t):
+                pile.deverrouille(S.SORTIE / t['personne'])
+                if t['etat'] in ('echec', 'arrete'): pile.note_echec(S.SORTIE / t['personne'], t['calque'], t['texte'] if t['etat'] == 'echec' else None)
+            FILE['f'] = file_calcul.File(S.SORTIE.parent / 'files' / f"{FILE.get('port', 'atelier')}.json", lambda: TACHE['fini'] and EXTERNE['fini'] and not VC.locked(), lance, suit, moteur_arreter, fini)
+            if FILE.get('port'): threading.Thread(target=FILE['f'].boucle, daemon=True).start()
+        return FILE['f']
+
+
+def travaux_de(nom): return [t for t in file_().etat()['travaux'] if t['personne'] == nom]
+
+
+def tete_a_calques(nom):
+    R = S.SORTIE / nom_ok(nom)
+    if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+    return R
+
+
+def pile_de(R):
+    if not calcul_en_cours() and not VC.locked(): pile.synchronise(R)      # pendant un calcul, les fichiers changent encore
+    F = file_().etat(); return {**pile.decrit(R, [t for t in F['travaux'] if t['personne'] == R.name]), 'pause': F['pause']}
+
+
+def pile_agir(R, j):
+    if not isinstance(j, dict): raise ValueError('demande illisible')
+    a = j.get('action'); V = [t for t in travaux_de(R.name) if t['etat'] in ('attente', 'cours')]
+    if a == 'lancer':                                                      # sans confirmation : dit seulement ce qui sera calcule
+        L = pile.plan(R, [str(i) for i in j.get('calques') or []], V)
+        if j.get('confirme') is not True: return {'prevu': L}
+        return {'travaux': file_().ajoute(R.name, L)}
+    j = {k: x for k, x in j.items() if k != 'fichier'}
+    if a == 'masque' and j.get('image'): j['fichier'] = masque_calque(R, j['image'])
+    return pile.agir(R, j, {t['calque'] for t in V})
+
+
+def masque_calque(R, d):
+    import base64
+    if not isinstance(d, str) or not d.startswith('data:image/png;base64,') or len(d) > 20_000_000: raise ValueError('image attendue')
+    t = R / 'pile' / f'masque-{time.time_ns()}.png'; t.parent.mkdir(exist_ok=True)
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(d.split(',', 1)[1], validate=True))) as i:
+            if i.width * i.height > 40_000_000: raise ValueError('image trop grande')
+            i.convert('L').save(t)
+        return pile.range_(R, t, 'masque.png')
+    finally: t.unlink(missing_ok=True)
+
+
+def file_agir(j):
+    a, F = j.get('action'), file_()
+    if a in ('retirer', 'monter'): {'retirer': F.retire, 'monter': F.monte}[a](j.get('id'))
+    elif a in ('reprendre', 'pause'): F.reprend(a == 'reprendre')
+    else: raise ValueError('action inconnue')
+    return F.etat()
+
+
 def moteur_arreter():
     p = EXTERNE['p']
     if EXTERNE['fini'] or not p: return {'ok': False}
@@ -340,6 +412,8 @@ class A(S.H):
                 m = s[2][:-6]; p = S.SORTIE / nom_ok(s[1]) / 'splats/externe' / m / 'affichage.splat'; return self.envoie(200, p.read_bytes(), 'application/octet-stream') if m in nuage_libre.SORTIES and p.is_file() else self.envoie(404, {'erreur': 'introuvable'})
             if s[:2] == ['api', 'nuage'] and len(s) == 4:                     # .ply du moteur, tel quel
                 p = nuage_libre.trouve(S.SORTIE / nom_ok(s[2]), s[3]); return self.envoie(200, p.read_bytes(), 'application/octet-stream') if p else self.envoie(404, {'erreur': 'introuvable'})
+            if s == ['api', 'file']: return self.envoie(200, file_().etat())
+            if s[:2] == ['api', 'pile'] and len(s) == 3: return self.envoie(200, pile_de(tete_a_calques(s[2])))
             if s == ['api', 'analyses']: return self.envoie(200, analyse.etat())
             if s[:2] == ['api', 'analyses'] and len(s) == 3: return self.envoie(200, analyses_de(nom_ok(s[2])))
             if s[0] == 'analyses' and len(s) == 4:
@@ -407,6 +481,8 @@ class A(S.H):
                 while p.exists() and p.read_bytes() != b: p = d / f'{Path(f).stem}_{i}{Path(f).suffix}'; i += 1
                 if not p.exists(): p.write_bytes(b)
                 return self.envoie(200, decrit(p.resolve()))
+            if s == ['api', 'file']: return self.envoie(200, file_agir(lit()))
+            if s[:2] == ['api', 'pile'] and len(s) == 3: return self.envoie(200, pile_agir(tete_a_calques(s[2]), lit()))
             if s[:2] == ['api', 'photos_outil'] and len(s) == 3: return self.envoie(200, outil_photos(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'image_video'] and len(s) == 3: return self.envoie(200, image_video(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'video_retirer'] and len(s) == 3:               # rangee a cote, jamais effacee
@@ -461,6 +537,7 @@ class A(S.H):
                 R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                pile.abrite(R)
                 with VC, S.VERROU: v = splats_choix.reprendre(R, m, j.get('id'))
                 moteurs.garde(R, m, moteurs.relu(m, v)); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'moteur'] and len(s) == 3: return self.envoie(200, moteur_externe(nom_ok(s[2]), lit()))
@@ -524,7 +601,7 @@ class A(S.H):
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
                 if k not in splats_choix.SOURCES: raise ValueError('nuage inconnu')
-                o = {'triangles': min(500000, max(2000, int(v.get('triangles', 60000)))), 'finesse_mm': min(8., max(1., float(v.get('finesse_mm', 2)))), 'texture': int(v.get('texture', 4096)) if int(v.get('texture', 4096)) in (1024, 2048, 4096, 8192) else 4096, 'morceau': bool(v.get('morceau', True)), 'uv': 'morceaux' if v.get('uv') == 'morceaux' else 'continue'}
+                o = splats_choix.options_mesh(v); pile.abrite(R)
                 D = R / 'conversion'; D.mkdir(exist_ok=True); f = D / f'splats_{k}.glb'; tmp = D / f'splats_{k}.partiel.glb'
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'splats_mesh.py'), str(R), str(splats_choix.source(R, k)), str(tmp), json.dumps(o)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode or not tmp.is_file(): erreurs.note('erreur', f'splats en mesh {k} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError(((r.stdout + r.stderr).strip().splitlines() or ['calcul en échec'])[-1][-300:])
@@ -586,4 +663,5 @@ class A(S.H):
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8780
     class Serveur(S.ThreadingHTTPServer): request_queue_size = 128; daemon_threads = True; allow_reuse_address = False
-    print(f'atelier : http://127.0.0.1:{port}/', flush=True); Serveur(('127.0.0.1', port), A).serve_forever()
+    srv = Serveur(('127.0.0.1', port), A); FILE['port'] = port; file_()      # la file ne part qu'une fois le port obtenu
+    print(f'atelier : http://127.0.0.1:{port}/', flush=True); srv.serve_forever()

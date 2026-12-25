@@ -69,6 +69,12 @@ def commande_creation(R, m, C=None):
     return [T / 'moteurs.py', R, m, json.dumps(v)]
 
 
+def options_mesh(v):
+    """reglages de « splats en mesh », ramenes dans leurs limites"""
+    v = v or {}; t = int(v.get('texture', 4096))
+    return {'triangles': min(500000, max(2000, int(v.get('triangles', 60000)))), 'finesse_mm': min(8., max(1., float(v.get('finesse_mm', 2)))), 'texture': t if t in (1024, 2048, 4096, 8192) else 4096, 'morceau': bool(v.get('morceau', True)), 'uv': 'morceaux' if v.get('uv') == 'morceaux' else 'continue'}
+
+
 def options(m, o, preset=None):
     cles = {p['cle'] for p in moteurs.MOTEURS[m]['parametres']}       # une cle d'un autre moteur ou d'une ancienne page est ignoree
     return moteurs.valeurs(m, {k: x for k, x in (o or {}).items() if k in cles}, preset)
