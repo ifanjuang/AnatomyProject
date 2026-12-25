@@ -14,7 +14,7 @@ def petit(monkeypatch):
 
 
 def test_options_dans_leurs_limites():
-    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'grain': 1., 'relief': 0.}
+    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'grain': 1., 'relief': 0.}
     with pytest.raises(ValueError, match='inconnue'): M.regle('autre')
 
 
@@ -43,6 +43,19 @@ def test_glb_lisible(tmp_path):
 
 def test_resultat_incomplet_ignore(tmp_path):
     (tmp_path / 'mhr.glb').write_bytes(b'x'); assert M.fichiers(tmp_path, 'mhr') == {}; (tmp_path / 'infos.json').write_text('{}'); assert set(M.fichiers(tmp_path, 'mhr')) == {'mesh', 'infos'}
+
+
+def test_taches_separees_puis_remises():
+    import peau_calques as Q
+    r = np.random.RandomState(0); I = np.clip(np.full((400, 400, 3), (205., 165, 145), np.float32) + r.normal(0, 1, (400, 400, 1)), 0, 255).astype(np.float32); cv2.circle(I, (120, 120), 5, (120, 80, 60), -1); cv2.circle(I, (260, 200), 3, (150, 110, 90), -1); cv2.line(I, (40, 330), (360, 340), (110, 80, 60), 2)
+    m, n = Q.trouve_taches(I, np.ones((400, 400), bool), .1); assert n == 2 and m[120, 120] > .9 and m[200, 260] > .9 and m[335, 200] < .1 and m[20, 380] == 0
+    nu = Q.sans_taches(I, m); assert np.abs(nu[120, 120] - I[20, 20]).max() < 20 and np.allclose(nu[20, 380], I[20, 380])
+
+
+def test_crane_sans_bord_net_et_cadre_du_visage():
+    import peau_calques as Q
+    C = 400; y, x = np.mgrid[:C, :C]; cuir = (y < 200).astype(np.float32); I = np.full((C, C, 3), (205., 165, 145), np.float32); s = np.zeros((C, C, 3), np.float32); s[..., 1] = -1; J = Q.crane(I, cuir, [40, 30, 25], s, .4, np.random.RandomState(0)); l = J.mean((1, 2)); assert l[:80].mean() < l[395] - 15 and np.abs(np.diff(cv2.GaussianBlur(l[:, None], (0, 0), 4)[:, 0])).max() < 3 and np.allclose(J[395], I[395], atol=1); assert np.allclose(Q.crane(I, cuir * 0, None, s, .4, np.random.RandomState(0)), I)
+    z = np.zeros((C, C), np.float32); at = {k: z.copy() for k in ('yeux', 'sourcils', 'nez', 'levres')}; at['nez'][190:210, 190:210] = 1; at['yeux'][150:170, 140:260] = 1; at['yeux'][:20, :20] = 1; a, b, n = Q.cadre(at); assert a > 100 and b > 100 and 120 <= n < 200; assert Q.cadre({k: z for k in at}) is None      # le globe range dans le coin ne compte pas
 
 
 def test_reperes_mhr_livres():

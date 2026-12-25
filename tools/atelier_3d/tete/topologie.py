@@ -1,6 +1,6 @@
 """Tete en topologie MHR (Meta, LOD0) ou MetaHuman (gabarit FBX de l'utilisateur), avec ses textures dans l'UV de cette topologie. worker (gsplat) et venv de Pixel3DMM (Open3D). -I.
 usage : topologie.py <dossier tete> <mhr|metahuman> <dossier sortie> [options json] [nuage.ply]
-options : {"photos": true, "agrandir": true, "grain": 0.6, "relief": 0.5, "miroir": true, "front": true, "racines": true, "pores": true, "levres": true}
+options : {"photos": true, "agrandir": true, "grain": 0.6, "relief": 0.5, "miroir": true, "front": true, "racines": true, "pores": true, "levres": true, "taches": true, "visage": true, "sss": true}
 Sans nuage : le crane est la tete en mesh de la personne, deja sans cheveux.
 Avec nuage : les cheveux sont reperes sur 28 vues (Sapiens2), separes, et le crane est la tete de la personne ajustee a la peau visible du nuage ; sous les cheveux il est devine.
 1. crane ; 2. le MHR est cale par les reperes du visage et ses formes, puis colle a la surface sans casser son maillage ; le MetaHuman est pose par conversion_mhc ; 3. chaque point du nouvel UV retrouve son point sur le crane :
@@ -12,13 +12,13 @@ import json, math, relief_peau, struct, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 T = Path(__file__).parent; QUART = .5625; COTE = 4608; TOPO = 'mhr'; NOMS = {'mhr': 'MHR', 'metahuman': 'MetaHuman'}; MHR = Path(RAC) / 'MHR/extract'
-OPT = {'photos': True, 'agrandir': True, 'grain': .6, 'relief': .5, 'miroir': True, 'front': True, 'racines': True, 'pores': True, 'levres': True}
+OPT = {'photos': True, 'agrandir': True, 'grain': .6, 'relief': .5, 'miroir': True, 'front': True, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True}
 PEAU = [3, 24, 25, 26, 27, 28]                                             # classes Sapiens2 : visage et cou, levres, dents, langue
 
 
 def options(o):
     o = o or {}; b = lambda k: bool(o.get(k, OPT[k])); f = lambda k, m: min(m, max(0., float(o.get(k, OPT[k]))))
-    return {**{k: b(k) for k in ('photos', 'agrandir', 'miroir', 'front', 'racines', 'pores', 'levres')}, 'grain': f('grain', 1.), 'relief': f('relief', 1.)}
+    return {**{k: b(k) for k in ('photos', 'agrandir', 'miroir', 'front', 'racines', 'pores', 'levres', 'taches', 'visage', 'sss')}, 'grain': f('grain', 1.), 'relief': f('relief', 1.)}
 
 
 def regle(t):
@@ -32,7 +32,7 @@ def manque(t='mhr'):
     import conversion_mhc; return [] if conversion_mhc.fichiers() else [f'un FBX MetaHuman exporté d’Unreal, à déposer dans {conversion_mhc.dossier()}']
 
 
-CARTES = ('albedo', 'base', 'normal', 'displacement', 'roughness', 'glossiness', 'specular', 'clearcoat', 'direction')
+CARTES = ('albedo', 'base', 'normal', 'displacement', 'roughness', 'glossiness', 'specular', 'clearcoat', 'direction', 'specular_2', 'sss_shallow', 'sss_mid', 'sss_deep', 'taches', 'visage_albedo', 'visage_taches', 'visage_normal', 'visage_displacement', 'visage_roughness')
 
 
 def fichiers(D, t):
@@ -253,7 +253,7 @@ def filaments(I, zone, large=9, seuil=9):
 
 
 def textures(tmp, D, o, noms, cam, photos):
-    import cv2; from concurrent.futures import ThreadPoolExecutor; ecrit = ThreadPoolExecutor(5)      # les PNG s'ecrivent pendant que la suite se calcule
+    import cv2, peau_calques as Q; from concurrent.futures import ThreadPoolExecutor; ecrit = ThreadPoolExecutor(5)      # les PNG s'ecrivent pendant que la suite se calcule
     from scipy.ndimage import distance_transform_edt; z = npz(tmp / 'texels.npz'); C = COTE; i, j = distance_transform_edt(z['dist'] > 8, return_distances=False, return_indices=True); z.update({k: z[k][i, j] for k in ('attr', 'cache')}); gr = lambda a, i=cv2.INTER_LINEAR: cv2.resize(a, (C, C), interpolation=i); at = {k: gr(z['attr'][..., i]) for i, k in enumerate(noms)}; dedans, pas = gr(z['cache'][..., 0]), np.maximum(gr(z['cache'][..., 1]), .02); proche = gr(z['dist']) < .005; st = {}; lit = lambda k: cv2.imread(str(tmp / f'c_{k}.png'))[..., ::-1].astype(np.float32)
     bouche = flou(cv2.morphologyEx((((dedans > .5) | (gr(z['dist']) > .0025)) & (at['bouche'] > .3)).astype(np.float32), cv2.MORPH_CLOSE, np.ones((25, 25))), 5)[..., None]
     base, S = None, None
@@ -284,22 +284,25 @@ def textures(tmp, D, o, noms, cam, photos):
     if base is not None:
         base, S = nettoie(base, S); det = np.log(np.clip(base, 4, 255)).mean(-1); det = det - flou(det * S, 18) / np.maximum(flou(S, 18), 1e-3); det = np.clip(det, -.5, .2) * np.clip(S * 2 - 1, 0, 1) * flou(cv2.erode(visage, np.ones((61, 61))), 30) * (1 - np.clip(flou(at['sourcils'] + at['yeux'], 12) * 1.5, 0, 1))
         if o['miroir']: n = miroir(S); det = det + miroir(det) * np.clip(n - S, 0, 1)
-        if alb is not None: alb = alb * np.exp(det * o['grain'])[..., None]; r = etend(np.log(np.maximum(base, 4) / np.maximum(alb, 4)), (S > .9).astype(np.float32), 90); k = S[..., None]; m_ = np.clip(flou(S, 90) * 3, 0, 1)[..., None]; moy = np.median(np.log(np.maximum(base, 4) / np.maximum(alb, 4))[S > .9], 0); r = r * m_ + moy * (1 - m_); base = base * k + alb * np.exp(r) * (1 - k)
+        if alb is not None: alb = alb * np.exp(det * o['grain'])[..., None]; r = etend(np.log(np.maximum(base, 4) / np.maximum(alb, 4)), (S > .9).astype(np.float32), 90); n = 2 * int(2.5 / .09) + 1; k = (S > .6).astype(np.uint8); k = cv2.erode(cv2.morphologyEx(k, cv2.MORPH_CLOSE, np.ones((n, n))), np.ones((n, n))).astype(np.float32); k = np.minimum(S, flou(k, n / 4))[..., None]; m_ = np.clip(flou(S, 90) * 3, 0, 1)[..., None]; moy = np.median(np.log(np.maximum(base, 4) / np.maximum(alb, 4))[S > .9], 0); r = r * m_ + moy * (1 - m_); base = base * k + alb * np.exp(r) * (1 - k)
         else: base = complete(base, S)
     # cuir chevelu : grain de peau, et l'ombre des racines
-    rnd = np.random.RandomState(0); g = sum(flou(rnd.standard_normal((C, C)).astype(np.float32), s) * s * k for s, k in ((1.2, .016), (3.5, .02), (12, .02))); cuir = np.clip(at['cuir'], 0, 1) * (1 - (S if S is not None else 0)); vide = np.clip(1 - (S if S is not None else 0) - (rentre(z['bon'], 18) if alb is not None else 0) * (1 - cuir), 0, 1); rac = None
-    if o['racines'] and cam.get('cheveux'):
-        c = flou((cuir > .5).astype(np.float32), 40); c = np.clip(c * 1.5 - .5, 0, 1); p = flou((rnd.rand(C, C) > .985).astype(np.float32), 1.3); p = np.clip(p / p.max() * 3, 0, 1); rac = (c * (.26 + .42 * p))[..., None]
+    rnd = np.random.RandomState(0); mm = float(np.median(pas[at['visage'] > .5])) if (at['visage'] > .5).any() else .1; g = sum(flou(rnd.standard_normal((C, C)).astype(np.float32), s) * s * k for s, k in ((1.2, .016), (3.5, .02), (12, .02))); cuir = np.clip(at['cuir'], 0, 1) * (1 - (S if S is not None else 0)); vide = np.clip(1 - (S if S is not None else 0) - (rentre(z['bon'], 18) if alb is not None else 0) * (1 - cuir), 0, 1)
+    photo = S if S is not None else np.zeros((C, C), np.float32); sens = gr(z['sens']); zt = peau & (at['sourcils'] < .1) & (flou(np.maximum(at['yeux'], at['levres']).astype(np.float32), 1.5 / mm) < .3) & (flou(((dedans > .3) | ~proche).astype(np.float32), 1.5 / mm) < .15) & (photo > .3); loin = flou(np.clip(1 - at['cuir'] - at['visage'] * 1.2, 0, 1) * (1 - np.clip(photo * 3, 0, 1)), 2 / mm); loin = np.clip(loin * 1.6 - .2, 0, 1) * np.clip(1 - 2 * flou(np.maximum.reduce([at['nez'], at['yeux'], at['bouche']]).astype(np.float32), 2 / mm), 0, 1); teint = photo * visage * ~poil * (at['sourcils'] < .1) * (at['bouche'] < .3); mt = None
+    if alb is not None or base is not None: mt, st['taches'] = Q.trouve_taches(alb if alb is not None else base, zt, mm)
     haut, vernis = relief_peau.relief(at, pas, det, o, cam['bords'], cam['rebord'], rnd, flou, bouche[..., 0]); fond = np.clip(haut / .1, -2.5, .5)[..., None] * np.array([.055, .085, .08], np.float32); taches = (flou(rnd.standard_normal((C, C)).astype(np.float32), 3) * 3 * .014 + flou(rnd.standard_normal((C, C)).astype(np.float32), 9) * 9 * .014)[..., None] * np.array([.6, 1, 1.1], np.float32)
+    fini = {}
     for n_, I in (('albedo', alb), ('base', base)):
         if I is None: continue
         I = I * np.exp((fond + taches) * (1 - .6 * (S[..., None] if S is not None else 0) if n_ == 'albedo' else 1 - (S[..., None] if S is not None else 0)))      # creux plus sombres ; la ou la photo le montre deja, moins
         I = I * np.exp(g * vide)[..., None]
-        if rac is not None: h = np.array(cam['cheveux'], np.float32) * (1. if n_ == 'base' else 1.25); I = I * (1 - rac) + np.clip(h, 12, 140) * rac
-        I = I * (1 - bouche) + np.array([112, 48, 48.] if n_ == 'albedo' else [92, 36, 36.], np.float32) * bouche; ecrit.submit(cv2.imwrite, str(D / f'{n_}.png'), np.clip(I, 0, 255).round().astype(np.uint8)[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 3])
+        I = Q.cou(I, loin, teint, mm, np.random.RandomState(4)); I = Q.oreilles(I, np.clip(at['oreilles'], 0, 1) * (1 - photo), mm, np.random.RandomState(1)); I = Q.crane(I, cuir, cam.get('cheveux'), sens, mm, np.random.RandomState(2), o['racines'])
+        I = I * (1 - bouche) + np.array([112, 48, 48.] if n_ == 'albedo' else [92, 36, 36.], np.float32) * bouche; nu = Q.sans_taches(I, mt)
+        if n_ == 'albedo' or alb is None: fini = {'nu': nu, 'taches': I}; ecrit.submit(cv2.imwrite, str(D / 'taches.png'), np.dstack([np.clip(I, 0, 255).round().astype(np.uint8)[..., ::-1], (mt * 255).round().astype(np.uint8)]), [cv2.IMWRITE_PNG_COMPRESSION, 3])
+        ecrit.submit(cv2.imwrite, str(D / f'{n_}.png'), np.clip(I if o['taches'] else nu, 0, 255).round().astype(np.uint8)[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 3])
     # relief : celui du moteur, plus le relief fin
     nor = lit('normal') / 127.5 - 1 if (tmp / 'c_normal.png').is_file() else np.dstack([np.zeros((C, C, 2), np.float32), np.ones((C, C), np.float32)]); k = rentre(proche & (dedans < .5), 6)[..., None]; nor = nor * k + np.array([0, 0, 1.], np.float32) * (1 - k); nor[..., 2] = np.maximum(nor[..., 2], .2)
-    gros = relief_peau.volume_normales(nor, pas, flou) * k[..., 0] * (1 - np.clip(flou(np.maximum(at['yeux'], at['bouche'] * (dedans > .2)), 25) * 3, 0, 1)); gros = .25 * np.tanh(gros / .25); st['volume_mm'] = round(float(np.percentile(np.abs(gros[at['visage'] > .5]), 99)), 3) if (at['visage'] > .5).any() else 0; gx, gy = relief_peau.pentes(haut, pas); nor[..., 0] -= gx * nor[..., 2]; nor[..., 1] += gy * nor[..., 2]; nor /= np.linalg.norm(nor, axis=-1, keepdims=True); ecrit.submit(cv2.imwrite, str(D / 'normal.png'), ((nor * .5 + .5) * 255).round().astype(np.uint8)[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 3])
+    gros = relief_peau.volume_normales(nor, pas, flou, 4.) * k[..., 0] * (1 - np.clip(flou(np.maximum(at['yeux'], at['bouche'] * (dedans > .2)).astype(np.float32), 5 / mm) * 2.2, 0, 1)); gros = .25 * np.tanh(gros / .25); st['volume_mm'] = round(float(np.percentile(np.abs(gros[at['visage'] > .5]), 99)), 3) if (at['visage'] > .5).any() else 0; gx, gy = relief_peau.pentes(haut, pas); nor[..., 0] -= gx * nor[..., 2]; nor[..., 1] += gy * nor[..., 2]; nor /= np.linalg.norm(nor, axis=-1, keepdims=True); ecrit.submit(cv2.imwrite, str(D / 'normal.png'), ((nor * .5 + .5) * 255).round().astype(np.uint8)[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 3])
     ecrit.submit(cv2.imwrite, str(D / 'displacement.png'), relief_peau.deplacement(haut + gros), [cv2.IMWRITE_PNG_COMPRESSION, 3]); ecrit.submit(cv2.imwrite, str(D / 'clearcoat.png'), (vernis * 255).round().astype(np.uint8)); st['deplacement_mm'] = relief_peau.AMPLITUDE
     marbre = flou(rnd.standard_normal((C, C)).astype(np.float32), 9) * 9 * 3.5
     for n_, d in (('roughness', 140), ('specular', 128)):
@@ -307,8 +310,14 @@ def textures(tmp, D, o, noms, cam, photos):
         else: I = np.full((C, C, 1), d, np.float32)
         lv = np.clip(at['levres'] * 1.5, 0, 1)[..., None]; I = I * lv + (flou(I, 45) + .6 * (I - flou(I, 6))) * (1 - lv)      # zones du moteur sans bord anguleux
         I = I[..., 0] + (marbre - np.clip(haut / .05, -2.5, 1.5) * 13 if n_ == 'roughness' else np.clip(haut / .05, -2.5, 0) * 16); I = np.clip(I, 25, 245).round().astype(np.uint8); ecrit.submit(cv2.imwrite, str(D / f'{n_}.png'), I)      # un creux est mat et reflete moins
-        if n_ == 'roughness': ecrit.submit(cv2.imwrite, str(D / 'glossiness.png'), 255 - I)
+        if n_ == 'roughness': rough = I.astype(np.float32); ecrit.submit(cv2.imwrite, str(D / 'glossiness.png'), 255 - I)
     q = cv2.resize(z['sens'], (C, C), interpolation=cv2.INTER_LINEAR); q[..., :2] = q[..., :2] * .5 + .5; ecrit.submit(cv2.imwrite, str(D / 'direction.png'), np.clip(q * 255, 0, 255).round().astype(np.uint8)[..., ::-1])      # rouge : vers la droite, vert : vers le haut, bleu : quantite de poils
+    if o['sss']: ecrit.submit(cv2.imwrite, str(D / 'specular_2.png'), np.clip(flou(I.astype(np.float32), .4 / mm) * .45, 0, 255).round().astype(np.uint8))      # second reflet, plus large et plus faible ; I : specular
+    if o['sss'] and fini:
+        y = at['yeux'] > .5; dy = at['py'] - np.median(at['py'][(at['yeux'] > .5) & proche]) if (y & proche).any() else np.full((C, C), 99., np.float32); minces = np.clip(flou(np.maximum.reduce([.8 * at['oreilles'], .5 * at['nez'], .4 * at['yeux'], .4 * at['levres']]).astype(np.float32), 6 / mm), 0, 1); dessous = flou((y & (dy < -4) & (at['nez'] < .3) & (np.abs(at['px'] - np.median(at['px'][at['nez'] > .5]) if (at['nez'] > .5).any() else at['px']) > 13)).astype(np.float32), 4.5 / mm)
+        for k, J in Q.sous_peau(fini['taches'] if o['taches'] else fini['nu'], at, minces, mm, dessous).items(): ecrit.submit(cv2.imwrite, str(D / f'sss_{k}.png'), np.clip(J, 0, 255).round().astype(np.uint8)[..., ::-1], [cv2.IMWRITE_PNG_COMPRESSION, 3])
+    r = Q.cadre(at) if o['visage'] and fini else None
+    if r: st['visage'] = Q.gros_plan(D, r, 4096, mm, fini['nu'], fini['taches'], mt, haut + gros, nor, rough, (1 - bouche[..., 0]) * (1 - .8 * np.clip(at['yeux'], 0, 1)) * (1 - np.clip(at['levres'], 0, 1) * .5), np.random.RandomState(3), ecrit)
     ecrit.shutdown(); return st
 
 
@@ -368,7 +377,7 @@ def principal(R, t, D, o, nuage=None):
             print('cheveux et crane', flush=True); s = surface_nuage(R, nuage, X, o0, R0, tmp); X, a = crane(X, F, idx, s); st.update(a); k = (s['L'][s['F']] == 0).sum(1) >= 2; f = s['F'][k]; u, i = np.unique(f, return_inverse=True)
             if len(u) > 500: ecrit_glb(D / 'cheveux.glb', s['V'][u], s['N'][u], i.reshape(-1, 3), couleurs=s['C'][u].astype(float), nom='cheveux')
         print(f'pose du {NOMS[t]}', flush=True); V, f, uv, ids, a = pose(X, F, idx, reperes) if t == 'mhr' else pose_metahuman(X, F, idx, reperes); st.update(a); np.savez(tmp / 'c.npz', V=V, f=f); etape('cache', tmp / 'c.npz'); print('  ' + json.dumps(a), flush=True)
-        A = np.load(CH['FLAME_ASSETS']); noms = ['cuir', 'visage', 'yeux', 'levres', 'sourcils', 'bouche', 'nez', 'px', 'py', 'pz', 'sx', 'sy', 'sz', 'poils']; at = np.zeros((len(X), 14), np.float32); at[idx('nose'), 6] = 1; at[:, 7:10] = X * 1000; Nx = normales(X, F); at[:, 10:13], at[:, 13] = relief_peau.sens_poils(X, Nx * np.sign((Nx * (X - X.mean(0))).sum(1).mean()), idx, reperes)
+        A = np.load(CH['FLAME_ASSETS']); noms = ['cuir', 'visage', 'yeux', 'levres', 'sourcils', 'bouche', 'nez', 'px', 'py', 'pz', 'sx', 'sy', 'sz', 'poils', 'oreilles']; at = np.zeros((len(X), 15), np.float32); at[np.r_[idx('left_ear'), idx('right_ear')], 14] = 1; at[idx('nose'), 6] = 1; at[:, 7:10] = X * 1000; Nx = normales(X, F); at[:, 10:13], at[:, 13] = relief_peau.sens_poils(X, Nx * np.sign((Nx * (X - X.mean(0))).sum(1).mean()), idx, reperes)
         for i, k in enumerate((('scalp',), ('face',), ('eye_region',), ('lips',))):
             for z in k: at[idx(z), i] = 1
         L = reperes(X, [70, 63, 105, 66, 107, 336, 296, 334, 293, 300]); at[:, 4] = (np.min(np.linalg.norm(X[:, None] - L[None], axis=-1), 1) < .011); at[:, 5] = np.linalg.norm(X - reperes(X, [13, 14]).mean(0), axis=1) < .045; at[idx('forehead'), 1] = 1
