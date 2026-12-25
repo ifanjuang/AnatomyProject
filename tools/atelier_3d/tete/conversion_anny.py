@@ -35,7 +35,9 @@ def reperes(V, yeux):
     milieu = np.abs(x) < .012 * k
     nez = choisit(milieu & (y > o[1] - .06 * k) & (y < o[1] - .015 * k), z)
     bouche = choisit(milieu & (np.abs(y - (o[1] - .07 * k)) < .015 * k), z)
-    menton = choisit(milieu & (y < o[1] - .085 * k) & (z > nez[2] - .035 * k), -y)
+    bas = milieu & (y < o[1] - .085 * k) & (y > o[1] - .15 * k)       # menton : bas de l'avant, mesure depuis le menton lui-meme (il peut etre loin derriere le nez)
+    if not bas.any(): raise ValueError('repère du visage introuvable : tête incomplète ?')
+    menton = choisit(bas & (z > min(nez[2] - .035 * k, z[bas].max() - .022 * k)), -y)
     oreilles = (y > o[1] - .04 * k) & (y < o[1] + .02 * k) & (z < o[2] - .05 * k)
     return np.array([og, od, nez, bouche, menton, choisit(milieu, y), choisit(milieu & (y > o[1] - .02 * k), -z), choisit(oreilles, x), choisit(oreilles, -x)])
 
@@ -153,8 +155,7 @@ NOTE = """Personnage converti ({os} os)
 
 personne_anny.glb   maillage, squelette, poids, texture de couleur. Metres, y en haut, pose en A.
 personne_anny.obj   meme forme sans squelette.
-albedo.png          couleur seule. La tete vient des photos ; le corps est une teinte unie : ne pas le prendre
-                    pour la peau de la personne.
+albedo.png          couleur seule. La tete vient des photos ; le corps est un mannequin gris uni.
 conversion.json     ecarts mesures entre la tete des photos et la tete convertie.
 
 Unreal : importer le GLB (ou passer par Blender pour un FBX). Non verifie dans Unreal.
@@ -175,8 +176,7 @@ def convertir(tete, npz, sortie, taille=2048):
     S = Path(sortie); S.mkdir(parents=True, exist_ok=True)
     for f in ('albedo.png', 'albedo.masque.png', 'source.obj', 'fond.png'): (S / f).unlink(missing_ok=True)
     obj(S / 'source.obj', tete['V'] + z['origine'], tete['F'], tete['UV']); obj(S / 'personne_anny.obj', res, z['T'], z['UVt'])
-    a = np.asarray(Image.open(tete['albedo']).convert('RGB').resize((256, 256))).reshape(-1, 3)
-    peau = a[a.sum(1) > 60]; Image.new('RGB', (64, 64), tuple(int(v) for v in np.median(peau if len(peau) else a, 0))).save(S / 'fond.png')
+    Image.new('RGB', (64, 64), (168, 160, 152)).save(S / 'fond.png')          # corps : gris opaque, comme les autres corps de l'atelier
     texture_transfer.main([str(S / 'source.obj'), str(S / 'personne_anny.obj'), '--carte', str(tete['albedo']), str(S / 'albedo.png'), str(S / 'fond.png'), '--taille', str(taille)])
     for f in ('source.obj', 'fond.png'): (S / f).unlink()
     sol = np.array([0, res[np.unique(z['T']), 1].min(), 0])

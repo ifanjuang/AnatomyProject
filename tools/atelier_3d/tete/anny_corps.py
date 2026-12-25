@@ -16,7 +16,7 @@ from chemins import RAC
 
 ENV = Path(RAC) / 'anny' / 'venv'; MARQUE = ENV / 'atelier-installe'
 TORCH = ['torch==2.7.1']; INDEX = 'https://download.pytorch.org/whl/cpu'
-PAQUETS = ['anny==0.6.2', 'numpy==2.2.6', 'roma==1.8.1', 'warp-lang==1.9.1', 'pillow==11.3.0', 'pyyaml==6.0.2', 'requests==2.32.5', 'safetensors==0.6.2', 'trimesh==4.8.3']
+PAQUETS = ['anny==0.6.2', 'numpy==2.2.6', 'packaging==25.0', 'roma==1.8.1', 'warp-lang==1.9.1', 'pillow==11.3.0', 'pyyaml==6.0.2', 'requests==2.32.5', 'safetensors==0.6.2', 'trimesh==4.8.3']
 # age en annees -> curseur d'Anny (reperes du modele : anny.shape_distribution, 0.67 y vaut 16 ans, 0.77 vaut 18)
 ANS, AGE = (18, 64, 110), (.77, .83, 1.)
 # curseur -> (nom Anny, minimum, maximum, depart)

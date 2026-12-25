@@ -14,8 +14,8 @@ from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
-CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'avatar_photo', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
-        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
+CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
+        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'splats_moteur': splats_choix.A_LA_CREATION, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
 EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
 TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
@@ -41,7 +41,7 @@ def decrit(p, role='Tête', focale='auto'):
 
 
 def options(rg):
-    o = {k: rg.get(k, CFG.get(k, True if t is bool else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
+    o = {k: rg.get(k, CFG.get(k, True if t is bool else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
 
 
 def juge_auto(R):
@@ -98,6 +98,7 @@ def generer(j):
     if not tete_: raise ValueError('il faut au moins une photo avec le rôle Tête')
     o = valide(j.get('options'))
     if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
+    if o.get('splats_moteur') in moteurs.POSES and moteurs.manque(o['splats_moteur']): raise ValueError(f"{moteurs.MOTEURS[o['splats_moteur']]['nom']} n’est pas installé")
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
     if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
     if not EXTERNE['fini']: raise ValueError(f"un moteur externe tourne ({EXTERNE['moteur']}), attends sa fin ou arrête-le")
@@ -122,7 +123,7 @@ def generer(j):
         if code and not TACHE['arret']: erreurs.note('erreur', f'création de {nom}', f'calcul en échec (code {code})', '\n'.join(TACHE['lignes'][-40:]))
         TACHE.update(code=code, fini=True)
     threading.Thread(target=lire, daemon=True).start()
-    A_ = verif.machine()
+    A_ = verif.machine() + verif.reserve()
     for x in A_: erreurs.note('avertissement', f'création de {nom}', x)
     return {'ok': True, 'nom': nom, 'avertissements': A_}
 
@@ -218,6 +219,7 @@ class A(S.H):
         if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = urlparse(self.path); s = unquote(u.path).strip('/').split('/'); q = parse_qs(u.query)
         try:
+            if u.path == '/favicon.ico': return self.envoie(200, b'', 'image/x-icon')           # demandée par tous les navigateurs : pas une erreur
             if u.path == '/': return self.envoie(200, (T / 'atelier.html').read_bytes(), S.TYPES['.html'])
             if u.path == '/apercu_rig.html': return self.envoie(200, (T / 'apercu_rig.html').read_bytes(), S.TYPES['.html'])
             if u.path in ('/atelier.js', '/atelier.css'): return self.envoie(200, (T / u.path[1:]).read_bytes(), S.TYPES[Path(u.path).suffix])
@@ -226,6 +228,7 @@ class A(S.H):
             if s[0] == 'iris' and len(s) == 2 and re.fullmatch(r'[0-7]\.jpg', s[1]): return self.envoie(200, (T / 'iris_refs' / s[1]).read_bytes(), 'image/jpeg')
             if s[:2] == ['api', 'yeux'] and len(s) == 3: return self.envoie(200, yeux_choix.lire(S.SORTIE / nom_ok(s[2])))
             if s == ['api', 'defaut']: return self.envoie(200, {**options(CFG), 'peau': True, 'texture': '2048'})
+            if s == ['api', 'moteurs_splats']: return self.envoie(200, splats_choix.a_la_creation())
             if s == ['api', 'personnes']:
                 L = [p for p in S.SORTIE.iterdir() if (p / 'reglages.json').exists() and (p / 'textures' / 'albedo.png').exists() and (p / 'travail' / f'9F-bake-uv-{p.name}-multi-20261216').exists()]; return self.envoie(200, [p.name for p in sorted(L, key=lambda p: -(p / 'reglages.json').stat().st_mtime)])
             if s[:2] == ['api', 'personne'] and len(s) == 3: return self.envoie(200, personne(nom_ok(s[2])))
@@ -241,6 +244,7 @@ class A(S.H):
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
             if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
+        except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
             erreurs.note('erreur', f'GET {unquote(self.path)[:100]}', f'{type(e).__name__}: {e}', e); return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
         super().do_GET()
@@ -375,6 +379,7 @@ class A(S.H):
                 nom = nom_ok(s[2]); r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'export_metahuman.py'), str(S.SORTIE / nom), nom, json.dumps(lit().get('expression') or {})], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV); M = S.SORTIE / nom / 'metahuman'
                 return self.envoie(200, {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{nom}/metahuman/{f.name}'} for f in sorted(M.glob('*.glb'))] if M.exists() and not r.returncode else []})
             self.envoie(404, {'erreur': 'introuvable'})
+        except ConnectionError: self.close_connection = True
         except Exception as e:
             if not isinstance(e, ValueError): erreurs.note('erreur', f'POST {unquote(self.path)[:100]}', f'{type(e).__name__}: {e}', e)     # la trace complete
             self.envoie(400 if isinstance(e, ValueError) else 500, {'erreur': str(e) or type(e).__name__})

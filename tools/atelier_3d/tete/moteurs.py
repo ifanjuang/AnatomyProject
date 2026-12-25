@@ -1,7 +1,7 @@
 """Registre des moteurs de tete : entrees, sorties, parametres (defaut, bornes) et presets ; lance aussi les moteurs externes. worker, -I.
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
-sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier."""
+sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier, sauf celles de POSES (FaceLift, facelift_tete.py)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; import generations as registre_generations; _sys.path.pop()
 import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading, uuid
 from pathlib import Path
@@ -70,9 +70,10 @@ MOTEURS = {
         nombre('radius_x', 'Orbite : rayon x', .35, 0., 2.), nombre('radius_y', 'Orbite : rayon y', .8, 0., 2.),
         case('save_video', 'Enregistrer la vidéo', True), case('save_frames', 'Enregistrer les images', True), case('ref_grid', 'Planche des références', False)],
         {'Tour en orbite': {'camera_path': 'orbit'}, 'Peu de mémoire': {'render_chunk_size': 16}}, externe=True),
-    'facelift': moteur('FaceLift', 'Tête en splats depuis une seule photo (6 vues générées).', 'Une photo (chaque photo est traitée seule)', 'gaussians.ply, multiview.png, output.png, turntable.mp4', 'non mesurée', [
+    'facelift': moteur('FaceLift', 'Tête en splats depuis une seule photo (6 vues générées).', 'Une photo (chaque photo est traitée seule)', 'gaussians.ply, multiview.png, output.png, turntable.mp4 ; tete_facelift.ply une fois posé', '1 à 2 min', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'principale'), entier('seed', 'Graine', 4, 0, 2**31 - 1), nombre('guidance_scale_2D', 'Guidage des vues générées', 3., 0., 20.),
-        entier('step_2D', 'Étapes de diffusion', 50, 1, 200)], {'Aperçu': {'step_2D': 20}, 'Poussé': {'step_2D': 75}}, externe=True),
+        entier('step_2D', 'Étapes de diffusion', 50, 1, 200),
+        case('detourage', 'Détourer avec Sapiens2', True, 'le détourage de FaceLift garde aussi les personnes derrière'), case('poser', 'Poser sur la tête', True, 'en bloc : une rotation, une échelle, une position ; décoché, pas d’affichage ni de note')], {'Aperçu': {'step_2D': 20}, 'Poussé': {'step_2D': 75}}, externe=True),
     'cap4d': moteur('CAP4D', 'Vues générées puis avatar animable. Long.', '1 à 100 photos ; suivi FLAME par Pixel3DMM', 'images générées, modèle d’avatar, animation et exported_animation.ply', 'des heures (annoncé par le dépôt)', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'),
         choix('generation', 'Vues générées', ('debug', 'low_quality', 'medium_quality', 'default'), 'default', '28, 210, 420 ou 840 images de 512 px'),
@@ -314,7 +315,9 @@ def commandes(m, v, entrees, sortie, tete=None):
              'orbit.radius_x': v['radius_x'], 'orbit.radius_y': v['radius_y'], 'save_video': b(v['save_video']), 'save_frames': b(v['save_frames']), 'debug.ref_grid': b(v['ref_grid'])}
         return [('uika', [P, '-m', 'uika.launch', 'infer.uika', '--config', 'configs/infer_uika.yaml', *(f'inference.{k}={x}' for k, x in o.items())], d, {})]
     if m == 'facelift':
-        return [('facelift', [P, 'inference.py', '--input_dir', E, '--output_dir', S, '--seed', str(v['seed']), '--guidance_scale_2D', str(v['guidance_scale_2D']), '--step_2D', str(v['step_2D'])], d, {})]
+        t = [sys.executable, '-I', '-X', 'utf8', (Path(__file__).parent / 'facelift_tete.py').as_posix()]; R = Path(tete).as_posix() if tete else None; ici = Path(__file__).parent; c = d / 'cache'      # leurs caches restent dans leur dossier
+        env = {'USERPROFILE': str(c), 'HOME': str(c), 'U2NET_HOME': str(d / 'u2net'), 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch')}
+        return ([('detourage', [*t, 'detoure', R, E], ici, {})] if R and v.get('detourage') else []) + [('facelift', [P, 'inference.py', '--input_dir', E, '--output_dir', S, '--seed', str(v['seed']), '--guidance_scale_2D', str(v['guidance_scale_2D']), '--step_2D', str(v['step_2D'])], d, env)] + ([('pose sur la tete', [*t, 'pose', R, S, d.as_posix()], ici, {})] if R and v.get('poser') else [])
     if m == 'faceanything':
         o = ['--outputs', v['outputs'], '--process-mode', v['process_mode'], '--process-res', str(v['process_res']), '--render-size', str(v['render_size']), '--orbit', v['orbit'],
              '--orbit-amplitude', str(v['orbit_amplitude']), '--orbit-frames', str(v['orbit_frames']), '--conf-percentile', str(v['conf_percentile'])]
@@ -466,6 +469,14 @@ def prepare_photos(photos, dossier):
         with Image.open(p) as im: ImageOps.exif_transpose(im).convert('RGB').save(dossier / f'photo_{i:03d}.png')
 
 
+# moteurs externes poses sur la tete : fichier de splats/ et couche du studio
+POSES = {'facelift': ('tete_facelift', 'splats FaceLift')}
+
+
+def retire_pose(R, m):
+    f = POSES[m][0]; (R / 'splats' / f'{f}.ply').unlink(missing_ok=True); (R / 'studio' / f'{f}.splat').unlink(missing_ok=True)
+
+
 def dernier(R, m):
     j = R / 'splats/externe' / m / 'run.json'
     return json.loads(j.read_text(encoding='utf-8')) if j.exists() else None
@@ -537,7 +548,7 @@ def externes(R):
         if not M['externe']: continue
         d = dernier(R, m) or {}; S = R / 'splats/externe' / m
         r = config()['installations'].get(m, {}); depot, py = installation(m)
-        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None,
+        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None, 'posable': m in POSES, 'couche': POSES[m][1] if m in POSES and (R / 'splats' / f'{POSES[m][0]}.ply').exists() else None,
                  'installation': {'dossier': r.get('dossier', ''), 'python': r.get('python', ''), 'defaut': [depot.as_posix(), py.as_posix()]}})
     return L
 
@@ -603,7 +614,10 @@ def lance(R, m, v, simuler=False):
         run.update(etat='fini', secondes=int(time.time() - t0)); ecrit()
         registre_generations.manifeste(S, m, v, {}, {'commandes': run['commandes']},
                                         niveau='sortie_moteur', recursif=True)
+        pose = m in POSES and (S / 'sortie' / f'{POSES[m][0]}.ply').is_file(); run['cale_sur_la_tete'] = pose
         publie(actif, S, run)
+        if pose: tmp = R / 'splats' / f'{POSES[m][0]}.tmp'; shutil.copy2(actif / 'sortie' / f'{POSES[m][0]}.ply', tmp); os.replace(tmp, tmp.with_suffix('.ply'))
+        elif m in POSES: retire_pose(R, m)
         registre_generations.purge(S.parent)
     print(f'MOTEUR_FINI={((S if simuler else actif) / "sortie").as_posix()}')
     return run | {'dossier_execution': S.as_posix()}

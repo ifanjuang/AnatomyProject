@@ -10,12 +10,12 @@ T = Path(__file__).parent; sys.path[:0] = [str(T)]; sys.path.append((RAC + '/Ess
 os.environ.setdefault('TORCH_HOME', (RAC + '/Metrics/torch_home'))
 DET = ['maillage', 'cornee', 'coins de l', 'bord interne', 'film de larme', 'sourcils', 'cils', 'cheveux en meches']
 # nom affiche : (couches, photos utilisees, reglage)
-M = {'Maillage GNM + details': (DET, 'toutes'), 'FlexAvatar + detail photo': (['avatar photo'], 'toutes'), 'Sapiens2 5B une photo': (['Sapiens2 brut'], 'principale'), 'Sapiens2 5B en bloc': (['splats Sapiens2'], 'toutes'), 'SHARP': (['splats SHARP'], 'principale'), 'MATCH + miroir': (['splats MATCH'], 'toutes'), 'Hybride': (['splats hybrides'], 'toutes')}
+M = {'Maillage GNM + details': (DET, 'toutes'), 'FlexAvatar + detail photo': (['avatar photo'], 'toutes'), 'Sapiens2 5B une photo': (['Sapiens2 brut'], 'principale'), 'Sapiens2 5B en bloc': (['splats Sapiens2'], 'toutes'), 'SHARP': (['splats SHARP'], 'principale'), 'MATCH + miroir': (['splats MATCH'], 'toutes'), 'Hybride': (['splats hybrides'], 'toutes'), 'FaceLift': (['splats FaceLift'], 'principale')}
 C.JS = C.JS.replace('for (const q of J.jobs) { await charger(q.tete);', 'let vu; for (const q of J.jobs) { if (vu !== q.tete) await charger(q.tete); vu = q.tete;').replace("choisirVue('' + i); renderer", """for (let k = 0; k < 400 && q.couches.some(n => !Object.keys(couches).some(c => c.startsWith(n))); k++) await new Promise(r => setTimeout(r, 100));
   for (const e of document.querySelectorAll('#couches input')) { const n = e.parentElement.textContent.trim(), on = q.couches.some(c => n === c || n.startsWith(c)); if (e.checked !== on) { e.checked = on; e.onchange({ target: e }); } }
   choisirVue('' + i); renderer""").replace("renderer.render(scene, camera);\n", "for (let k = 0; k < 14; k++) { dessine(); await new Promise(r => setTimeout(r, 120)); } dessine();\n")
 REF = np.float32([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])
-CLE = {'Maillage': 'maillage', 'FlexAvatar': 'avatar', 'Sapiens2 5B en': 'sapiens', 'Sapiens2 5B une': 'brut', 'SHARP': 'sharp', 'MATCH': 'match', 'Hybride': 'hybride'}; us_ = lambda k: next(c for c in CLE if k.startswith(c))
+CLE = {'Maillage': 'maillage', 'FlexAvatar': 'avatar', 'Sapiens2 5B en': 'sapiens', 'Sapiens2 5B une': 'brut', 'SHARP': 'sharp', 'MATCH': 'match', 'Hybride': 'hybride', 'FaceLift': 'facelift'}; us_ = lambda k: next(c for c in CLE if k.startswith(c))
 def aligne(A, B):
     """rotation, echelle et deplacement par moindres carres, sans tirage au hasard : la meme image recoit toujours la meme note"""
     a, b = A.mean(0), B.mean(0); u, s, v = np.linalg.svd((B - b).T @ (A - a)); d = np.array([1, np.sign(np.linalg.det(u @ v))]); r = u @ np.diag(d) @ v; k = (s * d).sum() / ((A - a) ** 2).sum(); return np.c_[k * r, b - k * r @ a]

@@ -12,9 +12,10 @@ u = np.load(camf)['uv']; lo, hi = u.min(0), u.max(0); c = (lo + hi) / 2; s = (hi
 x0, y0, x1, y1 = int(max(c[0] - 1.35 * s, 0)), int(max(c[1] - 1.25 * s, 0)), int(min(c[0] + 1.35 * s, W)), int(min(c[1] + 1.55 * s, H))
 crop = img.crop((x0, y0, x1, y1)); k = min(1., 1400 / max(crop.size)); crop = crop.resize((int(crop.width * k), int(crop.height * k)), Image.LANCZOS); ch, cw = crop.height, crop.width
 m = charge('pointmap'); P = points(m, crop); del m; liberer()
-mp_, mm, _ = charge('detourage'); sm = charge('seg')
+mp_, mm, _ = charge('detourage')
 with torch.inference_mode():
-    A = mp_.post_process_image_matting(mm(**mp_(crop, return_tensors="pt").to("cuda")), target_sizes=[(ch, cw)])[0]["alpha"]
+    A = mp_.post_process_image_matting(mm(**mp_(crop, return_tensors="pt").to("cuda")), target_sizes=[(ch, cw)])[0]["alpha"].cpu()
+del mp_, mm; liberer(); sm = charge('seg')              # jamais ensemble : voir sapiens.py
 S = zones(sm, crop)
 A = A.detach().float().cpu().numpy()[0] if hasattr(A, "detach") else np.asarray(A, np.float32)[0]
 rgb = np.asarray(crop)

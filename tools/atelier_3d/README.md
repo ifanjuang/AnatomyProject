@@ -35,7 +35,7 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Diagnostic du poste | `diagnostic.py` : carte, disque, pythons et chaque moteur externe, puis `--essai <tête> <moteur>` (durée, mémoire GPU, fichiers) ; rapport dans `<racine>/diagnostic/` |
 | Erreurs et mémoire | vérification avant lancement, journal, libération GPU/RAM : `docs/ERREURS_ATELIER.md` à la racine |
 | Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |
-| Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`), `sapiens_multi.py` (Sapiens2 sur toutes les photos, calées en bloc) |
+| Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`), `sapiens_multi.py` (Sapiens2 sur toutes les photos, calées en bloc), `facelift_tete.py` (FaceLift : photo détourée, résultat posé sur la tête) |
 | Ressemblance | `comparer_methodes.py` (chaque méthode rendue à l'angle de chaque photo, puis notée), `identite.py` (note de visage ArcFace ; poids `glintr100.onnx` à fournir, `TETE_ARCFACE`), `ressemblance.py` (sourcils, lèvres et rougeur contre les photos), `levres_teinte.py` (teinte des lèvres lue sur les photos ; coupée par défaut, sans gain mesuré) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
@@ -63,7 +63,7 @@ FlexAvatar travaille en 512 px. `avatar_detail.py` découpe ensuite les points d
 
 **Agrandissement externe, au choix.** Créer un dossier `agrandissement/` dans la tête, puis lancer l’avatar photo : les photos d’entrée sont déposées dans `agrandissement/entrees/`. Les agrandir hors de l’atelier, ranger chaque résultat sous le même nom dans `agrandissement/sorties/`, relancer : il remplace le modèle ×4. Une image de proportions différentes ou trop éloignée de la photo est refusée. Exemple de modèle : [ID4.6_Upscale_lora](https://huggingface.co/Mayradai/ID4.6_Upscale_lora) (ComfyUI, Ideogram 4.6 dev, licence non commerciale). Son détail est inventé : il ne sert qu’à la texture, pas à la forme ni au contrôle de ressemblance. Non essayé avec ce modèle.
 
-L'avatar se crée avec la tête (`"avatar_photo": true`) ou après coup, depuis le bouton Splats. Il ne suit ni les curseurs de forme ni l'expression. Il empile beaucoup de points très transparents : la visionneuse l'affiche en 16 bits par couleur, un lecteur en 8 bits peut teinter la peau en rose ou en vert.
+La page Photos propose le moteur de la forme et celui des splats (`splats_moteur` : `non`, `avatar`, `facelift`, `sapiens`, `sapiens1`, `sharp`, `match`) ; l'ancien `"avatar_photo": true` vaut `avatar`. Les splats se font aussi après coup, depuis le bouton Splats. L'avatar ne suit ni les curseurs de forme ni l'expression. Il empile beaucoup de points très transparents : la visionneuse l'affiche en 16 bits par couleur, un lecteur en 8 bits peut teinter la peau en rose ou en vert.
 
 Attendu dans `Essais3D/` sous la racine des outils : `flexavatar/` (dépôt et poids FLEX-1), `lflex/` (paquets Python), `sam2/`, `dino/`, `flame_np/flame2020.npz`.
 
@@ -96,7 +96,7 @@ Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul l
 
 **Texture (étape Peau).** Notre albédo, photo principale, sans retouches, toutes les photos, FreeUV, avatar, ou un mélange de calques : mode (détail, couleur, teinte…), opacité, masque par zone ou peint au pinceau, sur la tête ou sur la texture dépliée. La texture et les maps cochées partent dans l'export. La texture normale n'est jamais modifiée. Un mélange est limité à 4096 px.
 
-**Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête. Sapiens2 réunit par défaut toutes les photos, chacune calée en bloc ; ses corrections se décochent une à une, même hors mode Expert. « Mesurer la ressemblance » note chaque méthode contre les photos : une photo utilisée par la méthode l'avantage.
+**Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête, sauf FaceLift (tête complète depuis une seule photo). Sapiens2 réunit par défaut toutes les photos, chacune calée en bloc ; ses corrections se décochent une à une, même hors mode Expert. « Mesurer la ressemblance » note chaque méthode contre les photos : une photo utilisée par la méthode l'avantage.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.
 

@@ -11,6 +11,17 @@ _F = {'avatar': (['avatar_photo'], 'avatar photo'), 'sapiens': (['tete_sapiens',
       'hybride': (['tete_hybride'], 'splats hybrides'), 'match': (['tete_match'], 'splats MATCH')}
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
+A_LA_CREATION = ('non', 'avatar', 'facelift', 'sapiens', 'sapiens1', 'sharp', 'match')      # moteur de la tete en splats, choisi avant de creer la tete
+
+
+def a_la_creation():
+    return [{'cle': m, 'nom': moteurs.MOTEURS[m]['nom'], 'pret': m not in moteurs.POSES or not moteurs.manque(m)} for m in A_LA_CREATION[1:]]
+
+
+def commande_creation(R, m):
+    """arguments du worker pour faire les splats d'une tete qui vient d'etre creee, avec les reglages de depart"""
+    return [T / 'moteurs.py', R, m, '{}'] if m in moteurs.POSES else [T / 'splats_choix.py', R, m]
+
 
 def options(m, o, preset=None):
     cles = {p['cle'] for p in moteurs.MOTEURS[m]['parametres']}       # une cle d'un autre moteur ou d'une ancienne page est ignoree
@@ -83,7 +94,7 @@ def notes(R):
     for r in D.values():
         c = next(iter(r.values())).get('cle'); v = [q['identite'] for q in r.values() if q.get('identite') is not None]
         if c == 'sapiens' and not e['sapiens']['fait']: c = 'sapiens1'
-        f = R / 'splats' / f'{METHODES[c][1][0]}.ply' if c in METHODES else R / 'textures/albedo.png'
+        f = R / 'splats' / f'{METHODES[c][1][0]}.ply' if c in METHODES else R / 'splats' / f'{moteurs.POSES[c][0]}.ply' if c in moteurs.POSES else R / 'textures/albedo.png'
         if v and f.exists() and f.stat().st_mtime < t: N[c] = dict(face=max(v), autres=round((sum(v) - max(v)) / (len(v) - 1), 2) if len(v) > 1 else None)
     return N
 
@@ -91,6 +102,7 @@ def notes(R):
 def effacer(R):
     """splats faits a la demande : ils n'iraient plus avec une tete refaite"""
     SP = R / 'splats'; j = SP / 'choix.json'
+    for m in moteurs.POSES: moteurs.retire_pose(R, m)
     if not j.exists(): return
     for m in json.loads(j.read_text(encoding='utf-8')):
         for f in METHODES.get(m, (0, []))[1]:

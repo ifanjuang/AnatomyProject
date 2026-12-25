@@ -45,3 +45,11 @@ def test_archive_avec_note(tmp_path):
     c.archive(tmp_path, 52)
     with c.zipfile.ZipFile(tmp_path / 'personne_anny.zip') as z:
         assert len(z.namelist()) == 5 and '52 os' in z.read('LISEZMOI.txt').decode()
+
+
+def test_menton_loin_derriere_le_nez():
+    """menton a 40 mm derriere le bout du nez : le repere est trouve, et ce n'est pas le cou"""
+    g = lambda *p: np.array([p], float)
+    V = np.concatenate([g(0, -.043, .038), g(0, -.07, .025), g(0, -.10, 0.), g(0, -.108, -.002), g(0, -.13, -.05), g(0, .125, -.06), g(0, .02, -.14), g(.08, -.01, -.08), g(-.08, -.01, -.08)])
+    r = c.reperes(V, (np.array([.0315, 0, 0]), np.array([-.0315, 0, 0])))
+    assert np.allclose(r[4], [0, -.108, -.002])

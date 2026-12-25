@@ -10,7 +10,7 @@ def charge(quoi):
     """(processeur, reseau, type des nombres)"""
     import torch, transformers as T
     mid, rev, cls = MODELES[quoi]; dt = torch.bfloat16 if mid.endswith('-5b') else torch.float32
-    net = getattr(T, cls).from_pretrained(mid, revision=rev, dtype=dt).eval().to('cuda')
+    net = getattr(T, cls).from_pretrained(mid, revision=rev, dtype=dt, device_map={'': 'cuda'}).eval()      # droit sur la carte : une copie en RAM coutait 10 Go de plus
     if dt != torch.float32:
         f32 = lambda x: x.float() if torch.is_tensor(x) and x.is_floating_point() else type(x)(map(f32, x)) if type(x) in (list, tuple) else x
         for n, c in net.named_children():
