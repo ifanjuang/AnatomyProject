@@ -1,0 +1,140 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from motion_tracker import analysis, body, engine, engines, export  # noqa: E402
+
+FPS = 60.0
+
+
+def synthetic(count=240, frequency=4.5, damping=.2):
+    """Frames with a bouncing 'thorax' mark and a mark hanging from it like an oscillator."""
+    import cv2
+    t = np.arange(count) / FPS
+    height = 25 * np.sin(2 * np.pi * 2.0 * t)  # px, 1 mm per px
+    soft = analysis.oscillator(analysis.second_derivative(height / 1000, FPS), FPS, frequency, damping) * 1000
+    rng = np.random.default_rng(0)
+    texture = cv2.GaussianBlur(rng.integers(90, 200, (500, 320)).astype(np.float32), (0, 0), 2)
+    frames = []
+    for k in range(count):
+        image = texture.copy()  # fixed background: the camera does not move
+        for x, y in ((100, 150 + height[k]), (200, 300 + height[k] + soft[k])):
+            yy, xx = np.mgrid[0:500, 0:320]
+            image -= 90 * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * 4.0 ** 2))
+        frames.append(np.clip(image, 0, 255).astype(np.uint8))
+    return frames, soft
+
+
+class MotionTrackerTests(unittest.TestCase):
+    def project(self):
+        return engine.Project("synthetic.mp4", [
+            engine.Track("thorax", "reference", {0: [100, 150]}, True),
+            engine.Track("mou", "point", {0: [200, 300]}, True)], mm_per_px=1.0, scale_source="mesuree")
+
+    def test_tracking_and_fit_recover_a_known_oscillator(self):
+        frames, soft = synthetic()
+        project = self.project()
+        result = engine.run(project, frames, FPS)
+        _, relative = analysis.relative_motion(result, 1.0)
+        measured = relative["mou"] - np.nanmean(relative["mou"])
+        self.assertTrue(np.isfinite(measured).all())
+        self.assertLess(np.sqrt(np.mean((measured - (soft - soft.mean())) ** 2)), 1.0)
+        report = engines.analyse(project, result, ["ballottement"])["moteurs"]["ballottement"]["mou"]
+        self.assertTrue(report["exploitable"], report)
+        self.assertLessEqual(abs(report["frequence_Hz"] - 4.5), .25)
+        self.assertLessEqual(abs(report["amortissement"] - .2), .1)
+
+    def test_lost_point_is_not_guessed(self):
+        frames, _ = synthetic(60)
+        frames[30:] = [np.full_like(frames[0], 128)] * 30
+        position, _ = engine.track_point(frames, {0: [200, 300]})
+        self.assertTrue(np.isnan(position[35:]).all())
+
+    def test_camera_motion_is_removed_from_reference_height(self):
+        frames, _ = synthetic(90)
+        shifted = [np.roll(f, k // 3, axis=1) for k, f in enumerate(frames)]  # slow horizontal pan
+        result = engine.run(self.project(), shifted, FPS)
+        self.assertAlmostEqual(result["camera"][-1][0, 2], 89 // 3, delta=1.5)
+        self.assertLess(abs(result["camera"][-1][1, 2]), 1.0)
+
+    def test_region_reports_stable_apparent_area(self):
+        frames, _ = synthetic(60)
+        position, area = engine.track_region(frames, {0: [[40, 40], [120, 40], [120, 100], [40, 100]]})
+        self.assertTrue(np.isfinite(position).all())
+        np.testing.assert_allclose(area, 1, atol=.03)
+
+    def test_project_and_export_roundtrip(self):
+        frames, _ = synthetic(120)
+        project = self.project()
+        with tempfile.TemporaryDirectory() as folder:
+            project.video = str(Path(folder) / "private" / "clip.mp4")
+            project.save(Path(folder) / "p.json")
+            self.assertEqual(engine.Project.load(Path(folder) / "p.json"), project)
+            result = engine.run(project, frames, FPS)
+            data = export.payload(project, result, engines.analyse(project, result))
+            export.write_json(Path(folder) / "t.json", data)
+            export.write_csv(Path(folder) / "t.csv", data)
+            text = (Path(folder) / "t.json").read_text(encoding="utf-8")
+            self.assertEqual(json.loads(text)["video"], "clip.mp4")
+            self.assertNotIn("private", text)
+            self.assertEqual(len((Path(folder) / "t.csv").read_text().splitlines()), 1 + 2 * 120)
+
+    def test_engines_report_rebound_and_cycles(self):
+        frames, _ = synthetic(240)
+        project = self.project()
+        result = engine.run(project, frames, FPS)
+        report = engines.analyse(project, result, ["rebond", "cycle", "surface"])["moteurs"]
+        self.assertAlmostEqual(report["rebond"]["reference"]["frequence_dominante_Hz"], 2.0, delta=.15)
+        self.assertGreaterEqual(report["cycle"]["cycles"], 4)
+        self.assertGreater(report["cycle"]["points"]["mou"]["repetabilite_pairs_impairs"], .95)
+        self.assertIn("erreur", report["surface"])
+
+
+def synthetic_pose(offsets, facing=1.0):
+    """A standing body whose landmarks move by `offsets` (n, 2); facing=-1 shows the back."""
+    base = np.zeros((33, 2))
+    for joint, xy in {11: (60, 100), 12: (-60, 100), 23: (40, 300), 24: (-40, 300),
+                      25: (40, 420), 26: (-40, 420), 13: (90, 200), 14: (-90, 200)}.items():
+        base[joint] = (160 + facing * xy[0], xy[1])
+    world = np.zeros((33, 3))
+    world[23], world[24] = (.1 * facing, 0, 0), (-.1 * facing, 0, 0)
+    return dict(landmarks_px=[(base + o).tolist() for o in offsets],
+                landmarks_world_m=[world.tolist()] * len(offsets))
+
+
+class BodyFrameTests(unittest.TestCase):
+    def test_pose_stabilised_tracking_follows_a_large_move(self):
+        import cv2
+        rng = np.random.default_rng(1)
+        person = cv2.GaussianBlur(rng.integers(60, 200, (500, 320)).astype(np.float32), (0, 0), 2)
+        offsets = np.stack((np.zeros(60), 80 * np.sin(np.linspace(0, 6 * np.pi, 60))), axis=1)
+        frames = [np.clip(cv2.warpAffine(person, np.float32([[1, 0, 0], [0, 1, o[1]]]), (320, 500),
+                                         borderMode=cv2.BORDER_REFLECT), 0, 255).astype(np.uint8) for o in offsets]
+        project = engine.Project("x.mp4", [engine.Track("p", "point", {0: [170, 200]})])
+        result = engine.run(project, frames, FPS, compensate_camera=False, pose=synthetic_pose(offsets))
+        expected = np.array([170, 200]) + offsets
+        self.assertLess(np.nanmax(np.linalg.norm(result["tracks"]["p"]["position"] - expected, axis=1)), 2.0)
+        self.assertEqual(result["tracks"]["p"]["segment"], "tronc")
+
+    def test_orientation_suggestions_and_segments(self):
+        still = np.zeros((90, 2))
+        front, back = synthetic_pose(still), synthetic_pose(still, -1.0)
+        self.assertEqual(body.orientation(front)[0], "face")
+        self.assertEqual(body.orientation(back)[0], "dos")
+        self.assertEqual(body.stable_segments(front, FPS), [[0, 90]])
+        seen = body.suggest(front, 0)
+        self.assertIn("nombril", seen)
+        self.assertGreater(np.mean(seen["sein_g"][1], axis=0)[0], 160)  # subject's left is image right
+        behind = body.suggest(back, 0)
+        self.assertIn("fesse_g", behind)
+        self.assertLess(np.mean(behind["fesse_g"][1], axis=0)[0], 160)
+        self.assertEqual(body.nearest_segment(front, 0, np.array([200, 400])), "cuisse_g")
+
+
+if __name__ == "__main__":
+    unittest.main()

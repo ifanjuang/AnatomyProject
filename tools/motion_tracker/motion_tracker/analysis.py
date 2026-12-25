@@ -1,0 +1,151 @@
+"""Relative motion, reference acceleration and damped-oscillator fit (NumPy only)."""
+import numpy as np
+
+FREQUENCIES = np.arange(1.0, 10.01, .25)
+DAMPINGS = np.arange(.05, 1.001, .05)
+
+
+def fill_gaps(values, max_gap=4):
+    values = np.asarray(values, dtype=np.float64)
+    good = np.isfinite(values)
+    if good.sum() < 2:
+        return values.copy()
+    index = np.arange(len(values))
+    out = np.interp(index, index[good], values[good])
+    start = None
+    for k in range(len(values) + 1):
+        if k < len(values) and not good[k]:
+            start = k if start is None else start
+        elif start is not None:
+            if k - start > max_gap or start == 0 or k == len(values):
+                out[start:k] = np.nan
+            start = None
+    return out
+
+
+def runs(mask, minimum):
+    """[first, last) ranges where mask is true for at least `minimum` samples."""
+    edges = np.flatnonzero(np.diff(np.r_[False, mask, False].astype(int)))
+    return [(a, b) for a, b in zip(edges[::2], edges[1::2]) if b - a >= minimum]
+
+
+def detrend(values, fps, seconds=.6):
+    """Remove slow drift (posture, turning) with a moving average."""
+    k = min(int(seconds * fps) | 1, (len(values) - 1) | 1)
+    padded = np.pad(values, (k // 2, k // 2), "reflect", reflect_type="odd")
+    return values - np.convolve(padded, np.ones(k) / k, "valid")[:len(values)]
+
+
+def second_derivative(values, fps, window=.1):
+    half = max(2, int(round(window * fps)))
+    out = np.empty(len(values))
+    for i in range(len(values)):
+        a, b = max(0, i - half), min(len(values), i + half + 1)
+        t = (np.arange(a, b) - i) / fps
+        out[i] = 2 * np.polyfit(t, values[a:b], 2)[0]
+    return out
+
+
+def oscillator(acceleration, fps, frequency, damping, substeps=8):
+    """Response (m) of x'' + 2 z w x' + w^2 x = -a(t), starting at rest."""
+    w, dt = 2 * np.pi * frequency, 1 / fps / substeps
+    fine = np.interp(np.arange(len(acceleration) * substeps) / substeps, np.arange(len(acceleration)), acceleration)
+    x = v = 0.0
+    out = np.empty(len(acceleration))
+    for i, a in enumerate(fine):
+        v += dt * (-a - 2 * damping * w * v - w * w * x)
+        x += dt * v
+        if i % substeps == 0:
+            out[i // substeps] = x
+    return out
+
+
+def relative_motion(result, mm_per_px):
+    """Position of each track relative to the reference, and reference height (mm).
+
+    "Relative" is image-vertical, or along the trunk when the run used a pose.
+    """
+    references = [t for t in result["tracks"].values() if t["role"] == "reference"]
+    if not references:
+        raise ValueError("Place at least one reference point")
+    stack = np.stack([t["position"] for t in references])
+    centre = stack.mean(axis=0)  # NaN as soon as one reference is lost
+    camera = result["camera"]
+    height = np.full(len(centre), np.nan)
+    for k in np.flatnonzero(np.isfinite(centre[:, 0])):
+        height[k] = np.linalg.solve(camera[k], np.r_[centre[k], 1])[1] * mm_per_px
+    down = result.get("trunk_down")
+    if down is None:
+        down, perspective = np.array((0.0, 1.0)), 1.0
+    else:
+        perspective = result["perspective"]
+    relative = {name: np.sum((t["position"] - centre) * down, axis=1) * perspective * mm_per_px
+                for name, t in result["tracks"].items() if t["role"] != "reference"}
+    return height, relative
+
+
+def _segments(height, values, fps, ranges, warm):
+    both = np.isfinite(height) & np.isfinite(values)
+    out = []
+    for first, last in ranges:
+        for a, b in runs(both[first:last], minimum=warm + int(.4 * fps)):
+            a, b = a + first, b + first
+            acceleration = second_derivative(height[a:b] / 1000, fps)
+            out.append((acceleration, detrend(values[a:b], fps)))
+    return out
+
+
+def _error(parts, fps, frequency, damping, warm):
+    total, count = 0.0, 0
+    for acceleration, measured in parts:
+        model = detrend(oscillator(acceleration, fps, frequency, damping) * 1000, fps)[warm:]
+        residual = measured[warm:] - model
+        total += float(np.sum((residual - residual.mean()) ** 2))
+        count += len(residual)
+    return total / count
+
+
+def _best(parts, fps, warm):
+    grid = np.array([[_error(parts, fps, f, z, warm) for z in DAMPINGS] for f in FREQUENCIES])
+    i, j = np.unravel_index(grid.argmin(), grid.shape)
+    return float(FREQUENCIES[i]), float(DAMPINGS[j]), grid
+
+
+def fit(height, values, fps, ranges):
+    """Fit one track; with two or more segments, also judge on each held-out one."""
+    warm = int(.33 * fps)
+    parts = _segments(height, values, fps, ranges, warm)
+    if not parts:
+        return dict(exploitable=False, reason="aucun segment continu assez long")
+    measured = np.concatenate([m[warm:] for _, m in parts])
+    acceleration = np.concatenate([a[warm:] for a, _ in parts])
+    frequency, damping, grid = _best(parts, fps, warm)
+    variance = float(np.var(measured))
+    explained = 1 - float(grid.min()) / variance if variance > 0 else 0.0
+    near = grid <= grid.min() * 1.1
+    report = dict(segments=len(parts), images=len(measured),
+                  amplitude_p95_p5_mm=round(float(np.percentile(measured, 95) - np.percentile(measured, 5)), 1),
+                  acceleration_p95_m_s2=round(float(np.percentile(np.abs(acceleration), 95)), 1),
+                  correlation_acceleration=round(float(np.corrcoef(acceleration, measured)[0, 1]), 2),
+                  frequence_Hz=frequency, amortissement=round(damping, 2),
+                  plage_frequence_Hz=[float(FREQUENCIES[near.any(1)].min()), float(FREQUENCIES[near.any(1)].max())],
+                  plage_amortissement=[round(float(DAMPINGS[near.any(0)].min()), 2),
+                                       round(float(DAMPINGS[near.any(0)].max()), 2)],
+                  part_expliquee=round(explained, 2))
+    if len(parts) > 1:
+        held = []
+        for h, test in enumerate(parts):
+            f, z, _ = _best(parts[:h] + parts[h + 1:], fps, warm)
+            held.append(round(1 - _error([test], fps, f, z, warm) / float(np.var(test[1][warm:])), 2))
+        report["part_expliquee_segment_reserve"] = held
+    reasons = []
+    if report["acceleration_p95_m_s2"] < 3:
+        reasons.append("mouvement imposé trop faible")
+    if explained < .5:
+        reasons.append("le modèle explique moins de la moitié du mouvement")
+    if frequency in (FREQUENCIES[0], FREQUENCIES[-1]):
+        reasons.append("fréquence en butée de recherche")
+    report["exploitable"] = not reasons
+    if reasons:
+        report["reason"] = " ; ".join(reasons)
+    return report
