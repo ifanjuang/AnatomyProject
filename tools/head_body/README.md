@@ -53,10 +53,13 @@ python tools/head_body/convertir.py maillage gnm anny forme_gnm.obj forme_anny.o
 
 - Exporter **la peau seule**, sans géométrie d’aide ni parties dont les UV recouvrent celles de la peau (yeux, dents).
 - Pose proche du pivot (en A), sinon donner des paires le long des membres.
+- **Faces internes** (orbites, bouche) : `--masque interne.png`, peint sur les UV, noir = à écarter. Sans lui, la texture saute de la paupière à la cavité.
+- **Articulations** : `--squelette topo.txt pivot.txt` (lignes « nom x y z », appariées par nom). Indispensable pour que les doigts ne se mélangent pas.
+- **Finesse** : `texture … --finesse 2` calcule au double puis réduit (temps et mémoire × 4) ; `maillage … --divisions 1` subdivise la cible (4 fois plus de triangles, quadrilatères perdus). Aucun des deux ne corrige un mauvais placement : cela vient des repères.
 - `enregistrer` mesure l’écart au pivot (fraction de la diagonale) et l’étirement des arêtes (1 = aucun) : contrôler avant de s’en servir. Un recalage fait dans un autre logiciel (Wrap) peut être déposé tel quel dans la bibliothèque.
 - La bibliothèque (`--bibliotheque`, par défaut `$ATELIER_RACINE/topologies`) reste sur le poste : rien au dépôt.
 
-Essai du 25 décembre 2026, peau Anny (13 380 sommets) vers GNM Body : 98,5 % des sommets à moins de 5 mm du pivot, étirement de 0,64 à 1,30 (5e et 95e centiles, pose et proportions comprises) ; forme reportée avec 0,3 mm d’écart médian, 2 mm au 95e centile ; texture GNM couverte à 99,8 %. **Les orbites sortent abîmées** : à reprendre avant d’utiliser le visage. Genesis, FLAME, MHR, SMPL, MANO et GarmentMeasurements n’ont pas été essayés. Cartes en 8 bits seulement : pas de déplacement 16 bits.
+Essai du 25 décembre 2026, peau Anny (13 380 sommets) vers GNM Body : 98,5 % des sommets à moins de 5 mm du pivot, étirement de 0,64 à 1,30 (5e et 95e centiles, pose et proportions comprises) ; forme reportée avec 0,3 mm d’écart médian, 2 mm au 95e centile ; texture GNM couverte à 99,8 %. Sans `--masque` ni `--squelette`, yeux et doigts sortent brouillés ; avec les deux, ils sont nets sur le même essai, et il reste de petits défauts à la jonction des lèvres et au menton. Genesis, FLAME, MHR, SMPL, MANO et GarmentMeasurements n’ont pas été essayés. Cartes en 8 bits seulement : pas de déplacement 16 bits.
 
 ## Recalage : paires et `--ajuster`
 

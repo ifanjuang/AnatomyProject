@@ -41,3 +41,25 @@ def test_pivot_gnm_ne_garde_que_la_peau(tmp_path):
     main(["pivot", str(tmp_path / "m.npz"), str(tmp_path / "p.obj")])
     V, F = read_mesh(tmp_path / "p.obj")
     assert len(V) == 6 and F.tolist() == [[0, 2, 4]]
+
+
+def test_masque_squelette_et_finesse(tmp_path):
+    bib = ["--bibliotheque", str(tmp_path / "bib")]
+    pivot, a = sphere(tmp_path / "pivot.obj", 72, 54), sphere(tmp_path / "a.obj", 48, 36)
+    masque = np.full((64, 64), 255, np.uint8)
+    masque[:, :8] = 0  # une bande d'UV « interne »
+    Image.fromarray(masque).save(tmp_path / "m.png")
+    (tmp_path / "j.txt").write_text("".join(f"p{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(((5, 0, 0), (0, 5, 0), (0, 0, 5), (-5, 0, 0)))))
+    main(bib + ["enregistrer", "a", a, pivot, "--masque", str(tmp_path / "m.png"), "--squelette", str(tmp_path / "j.txt"), str(tmp_path / "j.txt")])
+    main(bib + ["enregistrer", "b", pivot, pivot])
+    interne = np.load(tmp_path / "bib" / "a.interne.npy")
+    assert .05 < interne.mean() < .25
+
+    main(bib + ["maillage", "b", "a", pivot, str(tmp_path / "fin.obj"), "--divisions", "1"])
+    V, F = read_mesh(tmp_path / "fin.obj")
+    assert len(F) == 4 * len(read_mesh(a)[1])
+    assert np.abs(np.linalg.norm(V, axis=1) - 10).max() < .15  # tous sur la sphère source
+
+    Image.fromarray(ramp(0).astype(np.uint8)).save(tmp_path / "ca.png")
+    main(bib + ["texture", "a", "b", "--carte", str(tmp_path / "ca.png"), str(tmp_path / "cb.png"), "--taille", "128", "--finesse", "2"])
+    assert load(tmp_path / "cb.png").shape == (128, 128, 3)

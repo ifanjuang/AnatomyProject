@@ -23,11 +23,12 @@ import os
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 from scipy import sparse
 from scipy.sparse.linalg import splu
 
 import texture_transfer
-from daz_morph import fade, nearest, place, read_mesh, write_obj
+from daz_morph import fade, fit, nearest, place, read_mesh, write_obj
 from neck_join import laplacian, similarity, vertex_normals
 
 
@@ -61,18 +62,60 @@ def pivot_gnm(npz, sortie):
         f.write("\n".join(lignes) + "\n")
 
 
-def enregistrer(bib, nom, topologie, pivot, paires=None):
+def faces_internes(topologie, masque):
+    """triangles dont le centre tombe sur du noir dans le masque peint sur les UV de la topologie."""
+    uv = read_mesh(topologie, uv=True)[2].mean(1) % 1
+    image = np.asarray(Image.open(masque).convert("L"))
+    h, w = image.shape
+    return image[((1 - uv[:, 1]) * (h - 1)).astype(int), (uv[:, 0] * (w - 1)).astype(int)] < 128
+
+
+def suivre(deplacement, faces, libres):
+    """les sommets `libres` prennent un déplacement lisse, tiré de celui de leurs voisins."""
+    tenus = sparse.diags((~libres) * 1e3 + 1e-9)
+    lisse = splu((tenus + laplacian(faces, len(libres))).tocsc()).solve(tenus @ deplacement)
+    return np.where(libres[:, None], lisse, deplacement)
+
+
+def seulement(faces, interne, n):
+    """sommets qui n'appartiennent qu'à des faces internes."""
+    libres = np.zeros(n, bool)
+    libres[faces[interne]] = True
+    libres[faces[~interne]] = False
+    return libres
+
+
+def squelette(topologie, pivot):
+    """articulations de même nom dans les deux fichiers « nom x y z »."""
+    a, b = ({t[0]: [float(v) for v in t[1:4]] for t in (ligne.split() for ligne in Path(f).read_text(encoding="utf-8-sig").splitlines()) if t}
+            for f in (topologie, pivot))
+    communs = sorted(a.keys() & b.keys())
+    if len(communs) < 4:
+        raise SystemExit("moins de quatre articulations de même nom dans les deux fichiers")
+    return np.array([a[n] for n in communs]), np.array([b[n] for n in communs])
+
+
+def enregistrer(bib, nom, topologie, pivot, paires=None, points=None, masque=None):
     """colle la topologie sur le pivot et l'ajoute à la bibliothèque ; rend les mesures de qualité."""
     V, F = read_mesh(topologie)
     P, G = read_mesh(pivot)
-    colle = place(V, P, paires, (F, G))[0]
+    interne = faces_internes(topologie, masque) if masque else np.zeros(len(F), bool)
+    peau = F[~interne]  # seules ces faces cherchent le pivot
+    pose = place(V, P, paires, points=points)[0]
+    colle = fit(pose, peau, P, G, paires)
+    if interne.any():
+        colle = pose + suivre(colle - pose, F, seulement(F, interne, len(V)))
     diagonale = np.linalg.norm(np.ptp(colle, axis=0))
-    d, e = ecarts(colle[np.unique(F)], P, G), etirement(V, colle, F)  # sommets sans face ignorés
+    d, e = ecarts(colle[np.unique(peau)], P, G), etirement(V, colle, peau)  # sommets sans face ignorés
     rapport = dict(nom=nom, sommets=len(V), ecart_median=float(np.median(d) / diagonale),
                    ecart_95=float(np.quantile(d, .95) / diagonale),
                    etirement_5=float(np.quantile(e, .05)), etirement_95=float(np.quantile(e, .95)))
     bib.mkdir(parents=True, exist_ok=True)
     write_obj(topologie, colle, bib / f"{nom}.obj")  # n'écrase pas une topologie déjà enregistrée
+    if interne.any():
+        np.save(bib / f"{nom}.interne.npy", interne)
+    else:
+        (bib / f"{nom}.interne.npy").unlink(missing_ok=True)
     (bib / f"{nom}.json").write_text(json.dumps(rapport, indent=1), encoding="utf-8")
     return rapport
 
@@ -85,7 +128,35 @@ def chemin(bib, nom):
     return p
 
 
-def convertir_maillage(bib, de, vers, forme, sortie, distance=0.02):
+def diviser(V, F, UV, materiaux, interne):
+    """coupe chaque triangle en quatre au milieu des arêtes ; les nouveaux sommets suivent les anciens."""
+    aretes = np.sort(F[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), 1)
+    uniques, place_ = np.unique(aretes, axis=0, return_inverse=True)
+    coins = np.c_[F, len(V) + place_.reshape(-1, 3)]
+    choix = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
+    UV = np.concatenate([UV, (UV + np.roll(UV, -1, 1)) / 2], 1)[:, choix].reshape(-1, 3, 2)
+    return (np.r_[V, V[uniques].mean(1)], coins[:, choix].reshape(-1, 3), UV,
+            np.repeat(materiaux, 4), np.repeat(interne, 4))
+
+
+def ecrire(sortie, V, F, UV, materiaux):
+    lignes = [f"v {x:.9g} {y:.9g} {z:.9g}" for x, y, z in V] + [f"vt {u:.9g} {v:.9g}" for u, v in UV.reshape(-1, 2)]
+    courant = ""
+    for i, ((a, b, c), m) in enumerate(zip(F, materiaux)):
+        if m != courant:
+            courant = m
+            lignes.append(f"usemtl {m}")
+        lignes.append(f"f {a + 1}/{3 * i + 1} {b + 1}/{3 * i + 2} {c + 1}/{3 * i + 3}")
+    with Path(sortie).open("x", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+
+
+def internes(bib, nom, n):
+    f = bib / f"{nom}.interne.npy"
+    return np.load(f) if f.is_file() else np.zeros(n, bool)
+
+
+def convertir_maillage(bib, de, vers, forme, sortie, distance=0.02, divisions=0):
     """reporte la forme (topologie `de`) sur la topologie `vers` ; rend la part des sommets couverts."""
     A, F = read_mesh(chemin(bib, de))
     B, G = read_mesh(chemin(bib, vers))
@@ -93,17 +164,31 @@ def convertir_maillage(bib, de, vers, forme, sortie, distance=0.02):
     if len(S) != len(A) or not {tuple(f) for f in F} <= {tuple(f) for f in H}:  # forme complète admise
         raise SystemExit(f"{Path(forme).name} : pas la topologie « {de} » ({len(S)} sommets, {len(A)} attendus)")
     echelle, R, decalage = similarity(S, A)
+    interne_vers, anciens = internes(bib, vers, len(G)), len(B)
+    if divisions:
+        UV, materiaux = read_mesh(chemin(bib, vers), uv=True)[2:]  # il faut des UV pour réécrire la cible
+        for _ in range(divisions):
+            B, G, UV, materiaux, interne_vers = diviser(B, G, UV, materiaux, interne_vers)
     deplacement = echelle * S @ R + decalage - A  # forme ramenée dans le repère du pivot
-    d, bary, face = nearest(A[F], B, vertex_normals(B, G))
+    peau = F[~internes(bib, de, len(F))]
+    d, bary, face = nearest(A[peau], B, vertex_normals(B, G))
     poids = np.nan_to_num(fade(d, distance * np.linalg.norm(np.ptp(B, axis=0))))
+    poids[seulement(G, interne_vers, len(B))] = 0  # cavités : elles suivent leurs voisins
     if not (poids > 0).any():
         raise SystemExit(f"« {de} » et « {vers} » ne se recouvrent pas")
-    voulu = (bary[..., None] * deplacement[F[face]]).sum(1)
+    voulu = (bary[..., None] * deplacement[peau[face]]).sum(1)
+    if divisions:  # les sommets ajoutés se posent sur la surface source, pas sur la corde des anciens
+        neufs = (np.arange(len(B)) >= anciens) & (poids > .5)
+        B = np.where(neufs[:, None], (bary[..., None] * A[peau[face]]).sum(1), B)
     # les sommets sans vis-à-vis suivent leurs voisins (déplacement harmonique)
     systeme = (sparse.diags(poids + 1e-9) + .05 * laplacian(G, len(B))).tocsc()
     D = splu(systeme).solve(poids[:, None] * voulu)
     D = poids[:, None] * voulu + (1 - poids[:, None]) * D
-    write_obj(chemin(bib, vers), (B + D - decalage) @ R.T / echelle, sortie)
+    resultat = (B + D - decalage) @ R.T / echelle
+    if divisions:
+        ecrire(sortie, resultat, G, UV, materiaux)
+    else:
+        write_obj(chemin(bib, vers), resultat, sortie)
     return float((poids > .5).mean())
 
 
@@ -115,6 +200,8 @@ def main(argv=None):
     for n in ("nom", "topologie", "pivot"):
         e.add_argument(n)
     e.add_argument("--paires")
+    e.add_argument("--squelette", nargs=2, metavar=("TOPOLOGIE", "PIVOT"), help="articulations « nom x y z », appariées par nom")
+    e.add_argument("--masque", help="image peinte sur les UV : noir = face interne (orbites, bouche) à écarter")
     t = sous.add_parser("texture")
     t.add_argument("de")
     t.add_argument("vers")
@@ -122,6 +209,7 @@ def main(argv=None):
     for n in ("de", "vers", "forme", "sortie"):
         m.add_argument(n)
     m.add_argument("--distance", type=float, default=0.02)
+    m.add_argument("--divisions", type=int, default=0, choices=(0, 1, 2), help="subdivise la cible : 4 fois plus de triangles par niveau")
     sous.add_parser("liste")
     g = sous.add_parser("pivot")
     g.add_argument("npz")
@@ -134,11 +222,15 @@ def main(argv=None):
         pivot_gnm(a.npz, a.sortie)
     elif a.action == "enregistrer":
         paires = np.loadtxt(a.paires, dtype=int, ndmin=2) if a.paires else None
-        print(json.dumps(enregistrer(bib, a.nom, a.topologie, a.pivot, paires), ensure_ascii=False))
+        points = squelette(*a.squelette) if a.squelette else None
+        print(json.dumps(enregistrer(bib, a.nom, a.topologie, a.pivot, paires, points, a.masque), ensure_ascii=False))
     elif a.action == "texture":
+        exclus = bib / f"{a.de}.interne.npy"
+        if exclus.is_file():
+            reste += ["--exclure-source", str(exclus)]
         texture_transfer.main([str(chemin(bib, a.de)), str(chemin(bib, a.vers)), *reste])
     elif a.action == "maillage":
-        couverts = convertir_maillage(bib, a.de, a.vers, a.forme, a.sortie, a.distance)
+        couverts = convertir_maillage(bib, a.de, a.vers, a.forme, a.sortie, a.distance, a.divisions)
         print(json.dumps(dict(couverts=round(couverts, 3))))
     else:
         for p in sorted(bib.glob("*.json")):
