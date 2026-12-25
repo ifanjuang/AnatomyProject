@@ -68,7 +68,7 @@ MOTEURS = {
     # melanges : partent de splats deja faits (splats_choix.SOURCES)
     'fusion': moteur('Fusion de deux splats', 'Une tête complète, avec le visage plus net d’un autre moteur.', 'Deux splats déjà créés', 'tete_fusion.ply', '30 s', [
         choix('base', 'Tête complète', ('facelift', 'avatar', 'match'), 'facelift', 'cheveux, côtés, arrière'), choix('visage', 'Visage', ('sapiens', 'sharp'), 'sapiens', 'vu de face'),
-        choix('mode', 'Façon de faire', ('remplacer', 'adapter'), 'remplacer', 'adapter : les points de la tête complète restent et se déplacent'), choix('zone', 'Zone reprise', ('visage', 'visage et cheveux'), 'visage'), case('relief', 'Accorder le relief au raccord', True), case('couleur', 'Accorder les couleurs au raccord', True), entier('raccord_mm', 'Largeur du raccord (mm)', 12, 3, 40), *(entier(f'z_{z}', f'{t} (%)', 100, 0, 100, 'part prise à l’autre moteur') for z, t in ZONES_VISAGE)], categorie='mix'),
+        choix('mode', 'Façon de faire', ('remplacer', 'adapter'), 'remplacer', 'adapter : les points de la tête complète restent et se déplacent'), choix('zone', 'Zone reprise', ('visage', 'visage et cheveux', 'peinte'), 'visage', 'peinte : seulement ce que le pinceau ajoute'), entier('raccord_mm', 'Largeur (mm)', 20, 1, 40), entier('decalage_mm', 'Bord rentré (mm)', 0, -8, 25), entier('douceur', 'Douceur (%)', 0, 0, 100), entier('relief', 'Relief (%)', 100, 0, 100), entier('couleur', 'Couleurs (%)', 100, 0, 100), *(entier(f'z_{z}', f'{t} (%)', 100, 0, 100, 'part prise à l’autre moteur') for z, t in ZONES_VISAGE)], categorie='mix'),
     'net': moteur('Splats plus nets', 'Détail ajouté par agrandissement (deviné), forme inchangée.', 'Des splats déjà créés, ComfyUI local', 'tete_net.ply', '2 min', [
         choix('source', 'Splats à rendre plus nets', ('fusion', 'facelift', 'avatar', 'match', 'sapiens', 'sharp'), 'facelift'), choix('modele', 'Agrandissement', ('seedvr2', 'kandinsky', 'dlss5', 'faceup', 'nomos', 'ultrasharp', 'seedvr2_7b'), 'kandinsky'),
         entier('pas', 'Pas de réglage', 500, 100, 2000)], categorie='mix'),
@@ -572,8 +572,8 @@ def fiche(m, val):
 
 def relu(m, o):
     """valeurs gardees d'un calcul precedent, sans ce qui n'existe plus"""
-    cles = {p['cle'] for p in MOTEURS[m]['parametres']}
-    try: return valeurs(m, {k: x for k, x in (o or {}).items() if k in cles})
+    cases = {p['cle']: p['type'] == 'case' for p in MOTEURS[m]['parametres']}
+    try: return valeurs(m, {k: x for k, x in (o or {}).items() if k in cases and (cases[k] or not isinstance(x, bool))})      # une case devenue curseur reprend sa valeur de depart
     except (ValueError, TypeError): return valeurs(m)
 
 

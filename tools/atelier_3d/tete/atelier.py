@@ -511,6 +511,34 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'{s[1]} {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'fusion_direct'] and len(s) == 3:       # ingredients de la fusion, pour les curseurs et le pinceau de la page
+                R = S.SORTIE / nom_ok(s[2])
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                o = splats_choix.options('fusion', lit().get('valeurs'))
+                with VC: E = [splats_choix.source(R, o[k]) for k in ('base', 'visage')]; r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'splats_fusion.py'), 'direct', str(R), *map(str, E), json.dumps(o)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                if r.returncode: raise ValueError((r.stdout + r.stderr).strip().splitlines()[-1][-300:])
+                f = R / 'studio/fusion_masque.png'; return self.envoie(200, {'url': f'/tetes/{R.name}/studio/', 'masque': f'/tetes/{R.name}/studio/{f.name}?{f.stat().st_mtime_ns}' if f.is_file() else ''})
+            if s[:2] == ['api', 'splats_mesh'] and len(s) == 3:         # nuage -> mesh avec UV et texture, garde dans conversion/
+                R = S.SORTIE / nom_ok(s[2]); j = lit(); k = j.get('source'); v = j.get('valeurs') or {}
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                if k not in splats_choix.SOURCES: raise ValueError('nuage inconnu')
+                o = {'triangles': min(500000, max(2000, int(v.get('triangles', 60000)))), 'finesse_mm': min(8., max(1., float(v.get('finesse_mm', 2)))), 'texture': int(v.get('texture', 4096)) if int(v.get('texture', 4096)) in (1024, 2048, 4096, 8192) else 4096, 'morceau': bool(v.get('morceau', True)), 'uv': 'morceaux' if v.get('uv') == 'morceaux' else 'continue'}
+                D = R / 'conversion'; D.mkdir(exist_ok=True); f = D / f'splats_{k}.glb'; tmp = D / f'splats_{k}.partiel.glb'
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'splats_mesh.py'), str(R), str(splats_choix.source(R, k)), str(tmp), json.dumps(o)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                if r.returncode or not tmp.is_file(): erreurs.note('erreur', f'splats en mesh {k} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError(((r.stdout + r.stderr).strip().splitlines() or ['calcul en échec'])[-1][-300:])
+                os.replace(tmp, f); i = tmp.with_suffix('.json'); st = json.loads(i.read_text(encoding='utf-8')); os.replace(i, f.with_suffix('.json')); return self.envoie(200, {'url': f'/tetes/{R.name}/conversion/{f.name}', 'nom': f.name, 'octets': f.stat().st_size, **st})
+            if s[:2] == ['api', 'fusion_masque'] and len(s) == 3:       # masque peint : une image grise, ou rien pour l'effacer
+                R = S.SORTIE / nom_ok(s[2]); f = R / 'studio/fusion_masque.png'; d = lit().get('image')
+                if not (R / 'studio').is_dir(): raise ValueError('personne inconnue')
+                if not d: f.unlink(missing_ok=True); return self.envoie(200, {'ok': True})
+                import base64, io; from PIL import Image
+                if not isinstance(d, str) or not d.startswith('data:image/png;base64,') or len(d) > 20_000_000: raise ValueError('image attendue')
+                with Image.open(io.BytesIO(base64.b64decode(d.split(',', 1)[1], validate=True))) as i:
+                    if i.width * i.height > 40_000_000: raise ValueError('image trop grande')
+                    i.convert('L').save(f)
+                return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'ressemblance'] and len(s) == 3:  # chaque methode rendue a l'angle des photos, puis notee (visage ArcFace, ecart percu, contour)
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')

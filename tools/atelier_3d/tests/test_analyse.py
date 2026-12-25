@@ -70,7 +70,7 @@ def test_demande_d_analyse_bornee():
 
 
 def test_video_ecrite_puis_relue(tmp_path):
-    A = [np.full((65, 81, 3), 20 * i, np.uint8) for i in range(10)]; analyse.ecrit_video(tmp_path / 'v.mp4', A, 5); L = analyse.lit_video(tmp_path / 'v.mp4', 0, 1, 5, 4096)
+    pytest.importorskip('av'); A = [np.full((65, 81, 3), 20 * i, np.uint8) for i in range(10)]; analyse.ecrit_video(tmp_path / 'v.mp4', A, 5); L = analyse.lit_video(tmp_path / 'v.mp4', 0, 1, 5, 4096)
     assert 5 <= len(L) <= 6 and L[0][1].size == (80, 64) and abs(L[1][0] - .2) < .02
     with pytest.raises(ValueError): analyse.lit_video(tmp_path / 'v.mp4', 50, 1, 5, 512)
 

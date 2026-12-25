@@ -96,6 +96,12 @@ Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul l
 
 **Texture (étape Peau).** Notre albédo, photo principale, sans retouches, toutes les photos, FreeUV, avatar, ou un mélange de calques : mode (détail, couleur, teinte…), opacité, masque par zone ou peint au pinceau, sur la tête ou sur la texture dépliée. La texture et les maps cochées partent dans l'export. La texture normale n'est jamais modifiée. Un mélange est limité à 4096 px.
 
+**Fusion de deux splats, en direct (Mélanger).** Chaque curseur agit tout de suite dans la vue : largeur, bord et douceur du dégradé, dose par zone du visage, relief, couleur. « Remplacer » met le second visage par-dessus, « adapter » déplace les points de la tête complète sans en ajouter. Un pinceau (ou une image en niveaux de gris) corrige le dégradé à la main. `fusion.js` et `splats_fusion.py` font le même calcul : ce qui est enregistré est ce qui est montré.
+
+**Mélanger les formes (Mélanger, Mesh).** Une source et une dose par zone : nos formes ont toutes les 5 023 points de FLAME. Les corps n'ont pas la même topologie entre eux, ils ne se mélangent pas par curseur.
+
+**Splats vers mesh (Convertir).** `splats_mesh.py`, en local, sans ComfyUI : densité, finesse et texture (2K à 8K) au choix. Dépliage continu (une grille enveloppe la tête, une seule couture, derrière) ou en îlots (plus fidèle dans les creux). Les cheveux deviennent une masse, la lumière des photos reste dans la texture. Demande l'environnement de Pixel3DMM (Open3D, scikit-image).
+
 **Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête, sauf FaceLift (tête complète depuis une seule photo). Sapiens2 réunit par défaut toutes les photos, chacune calée en bloc ; ses corrections se décochent une à une, même hors mode Expert. « Mesurer la ressemblance » note chaque méthode contre les photos : une photo utilisée par la méthode l'avantage.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.

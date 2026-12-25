@@ -132,7 +132,7 @@ Presets : **Défaut**, **Sans miroir** (`miroir`=non).
 
 ### Fusion de deux splats
 
-Une tête complète, avec le visage plus net d’un autre moteur. « remplacer » met le visage de l’autre nuage à la place ; « adapter » garde les points de la tête complète et les déplace vers la forme de l’autre, en profondeur et de côté. Chaque zone du visage a sa dose.
+Une tête complète, avec le visage plus net d’un autre moteur. « remplacer » met le visage de l’autre nuage à la place ; « adapter » garde les points de la tête complète et les déplace vers la forme de l’autre. « Régler en direct » prépare les deux nuages une fois (5 s) : largeur, bord, douceur, relief, couleurs et dose par zone agissent ensuite tout de suite dans la vue, avec un pinceau pour ajouter ou retirer une zone et le chargement d’une image alpha. La page (`fusion.js`) et le fichier (`splats_fusion.py`) font le même calcul.
 
 - **Entrées** : Deux splats déjà créés
 - **Sorties** : tete_fusion.ply
@@ -143,10 +143,12 @@ Une tête complète, avec le visage plus net d’un autre moteur. « remplacer �
 | Tête complète (`base`) | facelift | facelift / avatar / match |
 | Visage (`visage`) | sapiens | sapiens / sharp |
 | Façon de faire (`mode`) | remplacer | remplacer / adapter |
-| Zone reprise (`zone`) | visage | visage / visage et cheveux |
-| Accorder le relief au raccord (`relief`) | oui | oui / non |
-| Accorder les couleurs au raccord (`couleur`) | oui | oui / non |
-| Largeur du raccord (mm) (`raccord_mm`) | 12 | 3 à 40 |
+| Zone reprise (`zone`) | visage | visage / visage et cheveux / peinte |
+| Largeur (mm) (`raccord_mm`) | 20 | 1 à 40 |
+| Bord rentré (mm) (`decalage_mm`) | 0 | -8 à 25 |
+| Douceur (%) (`douceur`) | 0 | 0 à 100 |
+| Relief (%) (`relief`) | 100 | 0 à 100 |
+| Couleurs (%) (`couleur`) | 100 | 0 à 100 |
 | Front (%) (`z_front`) | 100 | 0 à 100 |
 | Contour des yeux (%) (`z_yeux`) | 100 | 0 à 100 |
 | Nez (%) (`z_nez`) | 100 | 0 à 100 |
