@@ -152,7 +152,8 @@ def paupieres(V, F, o, r, pas=.0003):
 
 
 def pose(g, cible):
-    """g : FBX lu. cible : V, F (peau), yeux (centre et rayon, gauche puis droit), articulations {nom Anny : position}.
+    """g : FBX lu. cible : V, F (peau), yeux (centre et rayon, gauche puis droit), articulations {nom Anny : position},
+    et au besoin levres (les onze reperes de levres()), quand la bouche n'est pas fermee.
     Rend {partie : (sommets, triangles, UV par coin, mesures)} dans le repere de l'atelier."""
     P, globes = parties(g)
     if not P: raise ValueError('ni corps ni tête reconnus dans le gabarit')
@@ -170,7 +171,7 @@ def pose(g, cible):
         haut_c = (np.abs(c[:, 0] - (ct[0][0] + ct[1][0]) / 2) < .13) & (c[:, 1] > (ct[0][1] + ct[1][1]) / 2 - .2)
         but.append(reperes(c[haut_c], ct))
         Ft = Fs[tete[Fs].all(1)]
-        bouches = levres(W, Ft, source[-1][2]), levres(c, cible['F'], but[-1][2])
+        bouches = levres(W, Ft, source[-1][2]), cible['levres'] if 'levres' in cible else levres(c, cible['F'], but[-1][2])
         for liste, b in zip((source, but), bouches):       # le repere unique « bouche » laisse la place aux levres
             liste[-1] = np.r_[np.delete(liste[-1], 3, axis=0), b]
         for o, (oc, rc), globe in zip(yt, cible['yeux'], globes):

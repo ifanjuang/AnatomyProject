@@ -4,13 +4,13 @@ GET  /api/personnes                  tetes finies, plus recente d'abord        G
 GET  /api/etat?depuis=n              calcul en cours, lignes du journal        GET /api/journal/<nom>    GET /api/vignette?chemin=
 POST /api/depot/<nom>/<fichier>      photo (octets bruts)                      POST /api/chemins {texte}
 POST /api/generer {nom, photos, options}   POST /api/arreter   POST /api/controle/<nom> {photo}   POST /api/metahuman/<nom>"""
-import sys, io, json, os, re, signal, subprocess, threading, time
+import sys, io, json, os, re, shutil, signal, subprocess, threading, time
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
-import conversion_mhc, analyse, deja, nuage_libre
+import conversion_mhc, topologie, analyse, deja, nuage_libre
 from focale_exif import focale as f_exif, optique, en_pixels, en_mm
 import comfy_local, photos_outils, pile, file_calcul
 
@@ -54,6 +54,18 @@ def juge_auto(R):
     except (StopIteration, OSError, ValueError): return None
 
 
+def decrit_topologie(R):
+    """par topologie : ce qui manque pour la faire, et le dernier resultat"""
+    S_ = {}
+    for t, n in topologie.NOMS.items():
+        D = R / 'topologie' / t; F = topologie.fichiers(D, t); d = {'nom': n, 'manque': topologie.manque(t), 'fichiers': [{'nom': p.name, 'mo': round(p.stat().st_size / 1e6, 1), 'url': f'/tetes/{R.name}/topologie/{t}/{p.name}?{int(p.stat().st_mtime)}'} for p in F.values()]}
+        if F:
+            try: d['infos'] = json.loads(F['infos'].read_text(encoding='utf-8'))
+            except (OSError, ValueError): d['infos'] = {}
+        S_[t] = d
+    return S_
+
+
 def lit_conversion(R):
     try: return json.loads((R / 'conversion' / 'reglages.json').read_text(encoding='utf-8'))
     except (OSError, ValueError): return {}
@@ -79,7 +91,7 @@ def personne(nom):
         c = S.chemin_photo(rg, v, nom)
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
-    return {'nom': nom, 'seul': rg.get('forme') == 'aucune', 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+    return {'nom': nom, 'seul': rg.get('forme') == 'aucune', 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'topologie': decrit_topologie(R), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
@@ -436,7 +448,7 @@ class A(S.H):
                 f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
             if s == ['api', 'vignette']:
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and s[2] == 'banc':
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and (s[2] == 'banc' or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -606,6 +618,22 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'splats_mesh.py'), str(R), str(splats_choix.source(R, k)), str(tmp), json.dumps(o)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode or not tmp.is_file(): erreurs.note('erreur', f'splats en mesh {k} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError(((r.stdout + r.stderr).strip().splitlines() or ['calcul en échec'])[-1][-300:])
                 os.replace(tmp, f); i = tmp.with_suffix('.json'); st = json.loads(i.read_text(encoding='utf-8')); os.replace(i, f.with_suffix('.json')); return self.envoie(200, {'url': f'/tetes/{R.name}/conversion/{f.name}', 'nom': f.name, 'octets': f.stat().st_size, **st})
+            if s[:2] == ['api', 'topologie'] and len(s) == 3:           # tete -> topologie MHR ou MetaHuman, avec ses textures, gardee dans topologie/<sorte>/
+                R = S.SORTIE / nom_ok(s[2]); j = lit(); t = j.get('vers'); k = j.get('source')
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                if t not in topologie.NOMS: raise ValueError('topologie inconnue')
+                if k != 'mesh' and k not in splats_choix.SOURCES: raise ValueError('nuage inconnu')
+                if m := topologie.manque(t): raise ValueError('il manque : ' + ', '.join(m))
+                o = topologie.options(j.get('valeurs')); pile.abrite(R); D = R / 'topologie' / t; tmp = R / 'topologie' / f'{t}.partiel'; vieux = R / 'topologie' / f'{t}.avant'
+                with VC:
+                    for x in (tmp, vieux): shutil.rmtree(x, ignore_errors=True)
+                    r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'topologie.py'), str(R), t, str(tmp), json.dumps(o), *([] if k == 'mesh' else [str(splats_choix.source(R, k))])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                    if r.returncode or not topologie.fichiers(tmp, t): shutil.rmtree(tmp, ignore_errors=True); erreurs.note('erreur', f'topologie {t} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError(((r.stdout + r.stderr).strip().splitlines() or ['calcul en échec'])[-1][-300:])
+                    i = tmp / 'infos.json'; st = {**json.loads(i.read_text(encoding='utf-8')), 'nuage': None if k == 'mesh' else k}; i.write_text(json.dumps(st, ensure_ascii=False), encoding='utf-8')
+                    if D.exists(): os.replace(D, vieux)                 # l'ancien resultat ne part que si le nouveau est entier
+                    os.replace(tmp, D); shutil.rmtree(vieux, ignore_errors=True)
+                return self.envoie(200, decrit_topologie(R)[t])
             if s[:2] == ['api', 'fusion_masque'] and len(s) == 3:       # masque peint : une image grise, ou rien pour l'effacer
                 R = S.SORTIE / nom_ok(s[2]); f = R / 'studio/fusion_masque.png'; d = lit().get('image')
                 if not (R / 'studio').is_dir(): raise ValueError('personne inconnue')

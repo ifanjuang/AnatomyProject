@@ -29,6 +29,7 @@ Les sept sections actuelles ne disparaissent pas, elles changent de forme : Gén
 | **Join** | une tête et un corps | Settings, Fixes, Make, Results | Skeleton, Export |
 | **Sharpen** | un Splats ou un Merge | Settings, Make, Results | comme Splats |
 | **Splats to mesh** | un Splats ou un Merge | Settings, Skin, Make, Results | Export |
+| **Clean topology** (MHR ou MetaHuman) | un Head mesh, un Splats ou un Merge | Settings, Fixes, Make, Results | Export |
 | **Skeleton** | une tête, avec ou sans corps | Settings, Results | Export |
 
 Une combinaison impossible reste visible, grisée, avec la raison (« Needs two head meshes »). Deux corps de moteurs différents ne se mélangent pas par curseur : leurs points ne se correspondent pas.

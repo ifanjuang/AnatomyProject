@@ -83,3 +83,9 @@ def test_eau_et_image_fournie(serveur, tmp_path):
     def envoie(t): c = http.client.HTTPConnection('127.0.0.1', port, timeout=10); c.request('POST', f'/api/matiere/{t}', body=json.dumps({'carte': 'peau.roughness', 'image': im}), headers={'Content-Type': 'application/json'}); r = c.getresponse(); return r.status, json.loads(r.read())
     st, r = envoie('essai'); assert st == 200 and (tmp_path / 'essai/textures/perso/peau_roughness.png').exists() and requete(port, r['url']) == 200
     assert envoie('inconnue')[0] == 400
+
+
+@pytest.mark.parametrize('serveur', ['atelier.py'], indirect=True)
+def test_topologie_servie(serveur, tmp_path):
+    _, port = serveur; D = tmp_path / 'sujet/topologie/mhr'; D.mkdir(parents=True); (D / 'mhr.glb').write_bytes(b'glTF')
+    assert requete(port, '/tetes/sujet/topologie/mhr/mhr.glb') == 200 and requete(port, '/tetes/sujet/topologie/autre/mhr.glb') == 404 and requete(port, '/tetes/sujet/topologie/mhr/..%2F..%2F..%2Findex.html') == 404

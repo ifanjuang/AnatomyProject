@@ -302,6 +302,20 @@ function splatsEnMesh() {
     + liste('Densité', [['20000', '20 000 triangles'], ['60000', '60 000'], ['150000', '150 000'], ['400000', '400 000']], String(sm.triangles), v => sm.triangles = +v) + curs('Finesse (mm)', sm.finesse_mm, 2, v => sm.finesse_mm = v, 1, 6, .5) + liste('Texture', [['2048', '2K'], ['4096', '4K'], ['8192', '8K']], String(sm.texture), v => sm.texture = +v) + liste('Dépliage', [['continue', 'Continu, une couture derrière'], ['morceaux', 'En îlots, plus fidèle dans les creux']], sm.uv, v => sm.uv = v) + caseA('Garder seulement la partie principale', sm.morceau, v => sm.morceau = v)
     + bouton(enMesh ? 'En cours…' : 'Créer le mesh<small>moins d’une minute</small>', versMesh, 'p', enMesh || !tache.fini) + (F ? `<p class="s">${F.triangles.toLocaleString('fr-FR')} triangles, texture ${F.texture} px, ${(F.octets / 1e6).toFixed(1).replace('.', ',')} Mo.</p><a class="dl" href="${E(F.url)}" download>${E(F.nom)}</a>` : '');
 }
+const TOPO = [['photos', 'Project the photos'], ['agrandir', 'Upscale small faces (adds invented detail)'], ['miroir', 'Mirror the side no photo shows'], ['front', 'Remove hair strands from the skin'], ['racines', 'Hair root shadow on the scalp'], ['pores', 'Skin cells and pores (generated)'], ['levres', 'Lip lines (generated)']];
+const topo = { vers: 'mhr', source: 'mesh', valeurs: { photos: true, agrandir: true, miroir: true, front: true, racines: true, pores: true, levres: true, grain: .6, relief: .5 } }; let topoEnCours = false;
+const versTopo = essaie(async () => {
+  if (topoEnCours) return; topoEnCours = true; const n = qui, t = topo.vers; panneau(); avis('Converting topology…');
+  try { const r = await poste('/api/topologie/' + url(n), topo); if (qui !== n) return; per.topologie[t] = r; await ouvre(n); voir('maillage', false); voir(r.nom + ' topology', true); avis(r.nom + ' ready.'); } finally { topoEnCours = false; panneau(); }
+});
+function versTopologie() {
+  const L = [['mesh', 'Head mesh (no hair)'], ...per.methodes_splats.filter(m => m.fait && !['hybride', 'sapiens1'].includes(m.cle)).concat((per.moteurs_externes || []).filter(m => m.cle === 'facelift' && m.couche)).map(m => [m.cle, E(m.nom) + ', hair removed'])], T = per.topologie || {}, d = T[topo.vers], v = topo.valeurs, i = d?.infos; if (!L.some(x => x[0] === topo.source)) topo.source = 'mesh';
+  return '<h2>Clean topology</h2><p class="s">Moves the head and its textures to a standard mesh, ready to animate.</p>' + liste('Topology', Object.entries(T).map(([k, x]) => [k, E(x.nom) + (x.manque.length ? ' (not installed)' : '')]), topo.vers, x => { topo.vers = x; panneau(); }) + liste('From', L, topo.source, x => { topo.source = x; panneau(); })
+    + (topo.source === 'mesh' ? '' : '<p class="s">The skull under the hair is a guess: no photo shows it.</p>')
+    + TOPO.map(([k, l]) => caseA(l, v[k], x => { v[k] = x; })).join('') + curs('Photo grain', v.grain, .6, x => v.grain = x, 0, 1, .05) + curs('Fine relief (displacement, normal, roughness)', v.relief, .5, x => v.relief = x, 0, 1, .05)
+    + (d?.manque.length ? `<p class="s">Missing: ${d.manque.map(E).join(', ')}</p>` : '') + bouton(topoEnCours ? 'Working…' : `Convert to ${E(d?.nom || '')}<small>about 1 min, longer the first time</small>`, versTopo, 'p', topoEnCours || !tache.fini || !!d?.manque.length)
+    + (i ? `<p class="s">${i.sommets.toLocaleString('en-US')} vertices, ${i.texture} px textures, ${i.photos} photo(s), median gap to the head ${i.ecart_mm} mm.</p>` : '') + (d?.fichiers || []).filter(f => !/npz|infos/.test(f.nom)).map(f => `<a class="dl" href="${E(f.url)}" download>${E(f.nom)} (${f.mo} MB)</a>`).join('<br>');
+}
 function conversion() {
   if (!per) return '<h1>Conversion</h1><p class="s">Créer d’abord la personne.</p>'; if (per.seul) return '<h1>Conversion</h1>' + splatsEnMesh();
   if (convDe !== qui) { convDe = qui; const { expression, rig, ...garde } = per.conversion || {}; convRig = rig || 'anny'; conv = { ...Object.fromEntries(ANNY.map(([k]) => [k, opt[k]]).filter(([, v]) => v !== undefined)), ...garde }; }
@@ -310,7 +324,7 @@ function conversion() {
     + (per.anny_pret ? '' : '<p class="s">Anny n’est pas installé (environ 1,5 Go).</p>' + bouton('Installer Anny', essaie(async () => { await poste('/api/anny_installer', {}); await suisExterne(); })))
     + (per.conversion_prete ? bouton('Aperçu avec poses d’essai', () => window.open(`/apercu_rig.html?f=${encodeURIComponent(`/tetes/${url(qui)}/conversion/personne_anny.glb`)}&t=${Date.now()}`, '_blank')) : '')
     + '<h2>Corps</h2>' + ANNY.map(([k, ...r]) => curseurConv(k, ...r)).join('')
-    + '<h2>Retouches du visage</h2><p class="s">0 : le visage des photos, sans retouche.</p>' + VISAGE.map(([k, l]) => curseurConv(k, l, 0, -1, 1, .05)).join('') + splatsEnMesh() + '<div id="fi"></div>';
+    + '<h2>Retouches du visage</h2><p class="s">0 : le visage des photos, sans retouche.</p>' + VISAGE.map(([k, l]) => curseurConv(k, l, 0, -1, 1, .05)).join('') + versTopologie() + splatsEnMesh() + '<div id="fi"></div>';
 }
 const convertit = essaie(async () => {
   avis('Conversion en cours…'); const r = await poste('/api/conversion/' + url(qui), { valeurs: conv, rig: convRig, expression: { ...St().poids() } });

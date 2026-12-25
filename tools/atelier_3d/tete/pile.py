@@ -5,11 +5,11 @@ Un resultat fait par l'ancien ecran est repris la ou il est, sans copie ; abrite
 L'etat d'un calque n'est jamais enregistre : il se deduit de ce qu'il demande et de ce que son resultat a utilise."""
 import contextlib, copy, hashlib, json, os, shutil, time, uuid
 from pathlib import Path
-import moteurs, nuage_libre, splats_choix
+import moteurs, nuage_libre, splats_choix, topologie
 from generations import empreinte
 
 # sorte de calque : roles des calques utilises. Les sortes sans calcul sont reprises de l'ancien ecran, leur calcul par calque viendra ensuite
-SORTES = {'splats': (), 'fusion': ('base', 'visage'), 'net': ('source',), 'tete_corps': ('source',), 'splats_mesh': ('source',), 'mesh': (), 'cheveux': (), 'corps': ()}
+SORTES = {'splats': (), 'fusion': ('base', 'visage'), 'net': ('source',), 'tete_corps': ('source',), 'splats_mesh': ('source',), 'topologie': ('source',), 'mesh': (), 'cheveux': (), 'corps': ()}
 FIXES = ('mesh', 'cheveux', 'corps')
 SOURCES = ('splats', 'fusion', 'net')                                  # un nuage pose sur la photo, utilisable par un autre calque
 EDITION = ('nom', 'moteur', 'reglages', 'masque', 'utilise', 'montre', 'visible', 'verrou', 'corbeille')      # ce que « annuler » remet
@@ -22,6 +22,7 @@ def moteurs_splats(): return [m for m in moteurs.MOTEURS if m not in splats_choi
 def options(sorte, m, o):
     if sorte in FIXES: return dict(o or {})
     if sorte == 'splats_mesh': return splats_choix.options_mesh(o)
+    if sorte == 'topologie': return topologie.options(o)
     v = splats_choix.options(m, o); return {k: x for k, x in v.items() if k not in SORTES[sorte]}
 
 
@@ -167,10 +168,15 @@ def existants(R):
             L.append(('splats_mesh', 'splats_mesh', {'mesh': p}, {x: st[x] for x in ('texture',) if x in st}, {'source': k}))
     for s, p in (('mesh', R / 'textures/albedo.png'), ('cheveux', R / 'cheveux/meches.glb'), ('corps', R / 'corps/corps.glb')):
         if p.is_file(): L.append((s, s, {'temoin': p}, {}, {}))
+    for t in topologie.NOMS:
+        if F := topologie.fichiers(R / 'topologie' / t, t):
+            try: st = json.loads(F['infos'].read_text(encoding='utf-8'))
+            except (OSError, KeyError, ValueError): st = {}
+            L.append(('topologie', t, F, st.get('options') or {}, {'source': st.get('nuage') or 'mesh'}))
     return L
 
 
-NOMS = {'mesh': 'Head', 'cheveux': 'Hair strands', 'corps': 'Body', 'splats_mesh': 'Textured mesh', 'fusion': 'Head merge', 'net': 'Sharper splats', 'tete_corps': 'Head and body'}
+NOMS = {'mesh': 'Head', 'cheveux': 'Hair strands', 'corps': 'Body', 'splats_mesh': 'Textured mesh', 'topologie': 'Clean topology', 'fusion': 'Head merge', 'net': 'Sharper splats', 'tete_corps': 'Head and body'}
 
 
 def nom_libre(P, n):
@@ -200,7 +206,7 @@ def synchronise(R):
                 c = next((c for c in P['calques'] if c['sorte'] == sorte), None)
                 if not c: c = neuf(P, sorte, m, visible=sorte == 'mesh'); P['calques'].append(c)
                 f = {'nom': p.name, 'sha': '', 'octets': s.st_size, 'date': s.st_mtime_ns, 'place': place}
-                c['resultats'] = [{'id': (resultat(c) or {}).get('id') or uuid.uuid4().hex[:12], 'date': s.st_mtime, 'moteur': m, 'reglages': {}, 'masque': None, 'repere': rep, 'entrees': {}, 'fichiers': {role: f}, 'publie': [place, *marque]}]; c['montre'] = c['resultats'][0]['id']; continue
+                c['resultats'] = [{'id': uuid.uuid4().hex[:12], 'date': s.st_mtime, 'moteur': m, 'reglages': {}, 'masque': None, 'repere': rep, 'entrees': {}, 'fichiers': {role: f}, 'publie': [place, *marque]}]; c['montre'] = c['resultats'][0]['id']; vus[m] = (c, c['resultats'][0]); continue
             f = {k: en_place(R, q) for k, q in F.items()}
             if t := connus.get((f[role]['sha'], m)):      # deja connu : seulement redate
                 t[1]['publie'] = [place, *marque]; vus[m] = t
@@ -225,7 +231,9 @@ def synchronise(R):
 # ---------- etats
 def disponible(c):
     """ce qui manque au moteur, ou une liste vide"""
-    m = c['moteur']; return moteurs.manque(m) if m in moteurs.MOTEURS and moteurs.MOTEURS[m]['externe'] else []
+    m = c['moteur']
+    if c['sorte'] == 'topologie': return topologie.manque(m)
+    return moteurs.manque(m) if m in moteurs.MOTEURS and moteurs.MOTEURS[m]['externe'] else []
 
 
 def entree(P, u):
@@ -286,7 +294,8 @@ def remet(P, S):
 def verifie_entree(P, c, k, i, r=None):
     if k not in SORTES[c['sorte']]: raise ValueError('entrée inconnue')
     a = trouve(P, i)
-    if a['sorte'] not in SOURCES or not pose(a['moteur']): raise ValueError(f'« {a["nom"]} » ne peut pas servir ici : il faut des splats posés sur la photo')
+    if c['sorte'] == 'topologie' and a['sorte'] == 'mesh': pass            # la tete en mesh : deja un crane sans cheveux
+    elif a['sorte'] not in SOURCES or not pose(a['moteur']): raise ValueError(f'« {a["nom"]} » ne peut pas servir ici : il faut des splats posés sur la photo')
     vus, L = set(), [i]
     while L:
         x = L.pop()
@@ -315,7 +324,8 @@ def agir(R, j, occupes=()):
         elif a == 'ajouter':
             s, m = j.get('sorte'), j.get('moteur')
             if s not in SORTES or s in FIXES: raise ValueError('sorte de calque inconnue')
-            m = m if s == 'splats' else s
+            m = m if s in ('splats', 'topologie') else s
+            if s == 'topologie' and m not in topologie.NOMS: raise ValueError('topologie inconnue')
             if s == 'splats' and m not in moteurs_splats(): raise ValueError('moteur inconnu')
             c = neuf(P, s, m, str(j.get('nom') or '').strip() or None); c['reglages'] = options(s, m, j.get('reglages')); E = j.get('utilise') or {}
             c['utilise'] = [verifie_entree(P, c, k, E[k]) for k in SORTES[s] if E.get(k)]; c['visible'] = True; P['calques'].insert(0, c); dit = {'id': c['id']}
@@ -410,6 +420,7 @@ def sources(R, P, c):
     for k in SORTES[c['sorte']]:
         u = next((u for u in c['utilise'] if u['role'] == k), None); a, r = entree(P, u) if u else (None, None)
         if not r: raise ValueError(f'« {a["nom"] if a else k} » n’a pas encore de résultat')
+        if a['sorte'] == 'mesh': S[k] = (r['id'], None); continue
         f = r['fichiers'].get('camera') if seul and r['moteur'] == 'facelift' else r['fichiers'].get('nuage'); p = chemin(R, f) if f else None
         if not p: raise ValueError(f'les splats de « {a["nom"]} » manquent : relance ce calque')
         S[k] = (r['id'], p)

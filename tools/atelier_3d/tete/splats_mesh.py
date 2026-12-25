@@ -101,7 +101,7 @@ def principal(R, nuage, sortie, o):
     o = {**OPT, **o}; N = lit(nuage); k = N['o'] > .3; c = np.median(N['P'][k], 0); r = float(np.percentile(np.linalg.norm(N['P'][k] - c, axis=1), 98)); cote = 1536; E, K = cameras(c, r, int(o['vues']), cote); t = lambda x: torch.from_numpy(np.asarray(x, np.float32)).cuda(); G = [t(N[x]) for x in 'Pqsoc']; I, Z = [], []
     with torch.no_grad():
         for e in E:
-            x, a, _ = rasterization(*G, t(e)[None], t(K)[None], cote, cote, near_plane=.01, packed=False, render_mode='RGB+ED'); a = a[0, ..., 0]; Z.append((x[0, ..., 3] * (a > .6)).cpu().numpy())
+            x, a, _ = rasterization(*G[:3], 1 - (1 - G[3].clamp(0, .999)) ** 8, *G[4:], t(e)[None], t(K)[None], cote, cote, near_plane=.01, packed=False, render_mode='RGB+ED'); a = a[0, ..., 0]; Z.append((x[0, ..., 3] * (a > .85)).cpu().numpy())      # splats plus opaques pour la profondeur : sinon elle traverse les cheveux et creuse la nuque
             m = min(4096, max(cote, int(o['texture']) // 2)); x, a, _ = rasterization(*G, t(e)[None], t(K * [[m / cote], [m / cote], [1]])[None], m, m, near_plane=.01, packed=False); I.append((x[0] / a[0].clamp_min(.05)).clamp(0, 1).mul(255).byte().cpu().numpy())      # couleur plus fine que la profondeur : la texture ne vaut que ce que valent ces vues
     cam = next(R.glob('travail/9F-bake-uv-*')); pr = json.loads((cam / 'forme.json').read_text(encoding='utf-8'))['principale']; o0, R0 = repere(np.load(cam / pr / 'cam_tete.npz')['Xc'].astype(np.float64))
     del G; torch.cuda.empty_cache(); Z = np.stack(Z); d = np.abs(np.diff(Z, axis=1, prepend=Z[:, :1])) + np.abs(np.diff(Z, axis=2, prepend=Z[:, :, :1])); Z[d > .02] = 0      # bords flottants entre deux plans

@@ -102,6 +102,17 @@ Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul l
 
 **Splats vers mesh (Convertir).** `splats_mesh.py`, en local, sans ComfyUI : densité, finesse et texture (2K à 8K) au choix. Dépliage continu (une grille enveloppe la tête, une seule couture, derrière) ou en îlots (plus fidèle dans les creux). Les cheveux deviennent une masse, la lumière des photos reste dans la texture. Demande l'environnement de Pixel3DMM (Open3D, scikit-image).
 
+**Topologie propre, MHR ou MetaHuman (Convertir, « Clean topology »).** `topologie.py` pose la tête sur le maillage MHR de Meta (LOD0, `MHR/extract`) ou sur le gabarit MetaHuman (FBX exporté d'Unreal, dans `metahuman/`), sans changer ses sommets ni ses UV, puis refait les textures dans cet UV. Départ : la tête en mesh, ou des splats, dont les cheveux sont alors séparés et le crâne reconstitué (deviné sous les cheveux). Chaque correction se décoche.
+
+| Fichier | Contenu |
+|---|---|
+| `albedo`, `base` | peau sans lumière ; photos projetées, avec leur lumière |
+| `normal`, `displacement` | relief ; le déplacement est en 16 bits, gris moyen = 0, noir et blanc = -/+ 0,5 mm |
+| `roughness`, `glossiness`, `specular`, `clearcoat` | glossiness = inverse de roughness ; clearcoat sur les lèvres et le bord des paupières |
+| `direction` | sens des poils : rouge vers la droite, vert vers le haut, bleu = quantité |
+
+Pores, petites cellules de la peau étirées selon les lignes de tension, plis des lèvres et sens des poils sont générés (`relief_peau.py`), pas lus sur la personne. MHR : les images sont le quart « tête » de l'atlas (`u_atlas = u_image × 0,5625`). Les flous passent sur le GPU. Le déplacement n'entre pas dans le GLB : le brancher à la main dans Unreal ou Blender.
+
 **Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête, sauf FaceLift (tête complète depuis une seule photo). Sapiens2 réunit par défaut toutes les photos, chacune calée en bloc ; ses corrections se décochent une à une, même hors mode Expert. « Mesurer la ressemblance » note chaque méthode contre les photos : une photo utilisée par la méthode l'avantage.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.

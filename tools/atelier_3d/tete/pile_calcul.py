@@ -4,7 +4,7 @@ Les reglages et les entrees sont ceux du depart : si le calque est modifie penda
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins; _sys.path.pop()
 import json, shutil, subprocess, sys, time, uuid
 from pathlib import Path
-sys.path.append(str(Path(__file__).parent)); import moteurs, pile, splats_choix
+sys.path.append(str(Path(__file__).parent)); import moteurs, pile, splats_choix, topologie
 T = Path(__file__).parent
 
 
@@ -32,7 +32,7 @@ def calcule(R, i, lance=lance):
     R = Path(R).resolve(); t0 = time.time(); pile.abrite(R); P = pile.lit(R); c = pile.trouve(P, i); s, m, o = c['sorte'], c['moteur'], c['reglages']; rep = pile.repere(R)
     if s in pile.FIXES: raise ValueError('ce calque se calcule encore dans l’ancien écran')
     if camera_manquante(R, P, c): P = pile.lit(R); c = pile.trouve(P, i)
-    S = pile.sources(R, P, c); r = {'id': uuid.uuid4().hex[:12], 'moteur': m, 'reglages': o, 'masque': c.get('masque'), 'repere': rep, 'entrees': {k: x for k, (x, _) in S.items()}, 'pose': pile.pose(m)}; F = {k: str(p) for k, (_, p) in S.items()}
+    S = pile.sources(R, P, c); r = {'id': uuid.uuid4().hex[:12], 'moteur': m, 'reglages': o, 'masque': c.get('masque'), 'repere': rep, 'entrees': {k: x for k, (x, _) in S.items()}, 'pose': pile.pose(m)}; F = {k: str(p) for k, (_, p) in S.items() if p}
     D = R / 'pile/travail'; shutil.rmtree(D, ignore_errors=True); D.mkdir(parents=True)
     try:
         if s == 'splats':
@@ -42,6 +42,9 @@ def calcule(R, i, lance=lance):
             N = pile.publies(R, m)
             if not N or N['nuage'].stat().st_mtime_ns == avant.get('nuage'): raise ValueError('le moteur n’a pas donné de splats')
             st = N['nuage'].stat(); r['publie'] = [N['nuage'].relative_to(R).as_posix(), st.st_size, st.st_mtime_ns]
+        elif s == 'topologie':
+            lance(T / 'topologie.py', R, m, D / 'sortie', json.dumps(o), *([F['source']] if 'source' in F else [])); N = topologie.fichiers(D / 'sortie', m)
+            if not N: raise ValueError('le calcul n’a rien écrit')
         else:
             f = D / ('mesh.glb' if s == 'splats_mesh' else f'{splats_choix.METHODES[m][1][0]}.ply')
             if s == 'fusion':

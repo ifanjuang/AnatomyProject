@@ -3,7 +3,7 @@ import json, os, sys, time
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / 'tete'))
-import file_calcul, moteurs, pile, pile_calcul, splats_choix
+import file_calcul, moteurs, pile, pile_calcul, splats_choix, topologie
 
 FUS = {'base': 'facelift', 'visage': 'sharp', 'raccord_mm': 12}
 
@@ -160,3 +160,21 @@ def test_file_ordre_retrait_et_arret(tmp_path):
 
 def test_file_apres_redemarrage_attend(tmp_path):
     M = Machine(tmp_path); M.F.ajoute('p', L_('a', 'b')); M.F.tour(); N = Machine(tmp_path); assert N.F.pause and N.faits == [('a', 'echec')]; N.F.tour(); assert N.cours is None; N.F.reprend(); N.F.tour(); assert N.cours == 'b'
+
+
+def test_topologie_depuis_la_tete_ou_un_nuage(R, monkeypatch):
+    monkeypatch.setattr(topologie, 'manque', lambda t='mhr': [])
+    with pytest.raises(ValueError, match='topologie inconnue'): pile.agir(R, {'action': 'ajouter', 'sorte': 'topologie', 'moteur': 'autre'})
+    recu = []
+    def lance(script, *a):
+        recu.append(a); D = Path(a[2]); D.mkdir(); (D / f'{a[1]}.glb').write_bytes(b'G'); (D / 'infos.json').write_text('{}')
+    for source, n in (('mesh', 4), ('sharp', 5)):                        # la tete en mesh se passe de nuage ; un nuage est donne en plus
+        i = pile.agir(R, {'action': 'ajouter', 'sorte': 'topologie', 'moteur': 'metahuman', 'utilise': {'source': C(R, source)['id']}})['id']; assert E(R, i) == 'draft'
+        pile_calcul.calcule(R, i, lance); assert E(R, i) == 'ready' and len(recu[-1]) == n and recu[-1][1] == 'metahuman'
+    p = R / 'textures/albedo.png'; p.write_bytes(b'refait'); os.utime(p, (9000, 9000)); pile.synchronise(R)
+    assert sorted(c['etat'] for c in pile.decrit(R)['calques'] if c['sorte'] == 'topologie') == ['outdated', 'ready']      # tete refaite : seul le calque qui en part est en retard
+
+
+def test_topologie_reprise_de_l_ecran(R, monkeypatch):
+    monkeypatch.setattr(topologie, 'manque', lambda t='mhr': []); D = R / 'topologie/mhr'; D.mkdir(parents=True); (D / 'mhr.glb').write_bytes(b'G'); pile.synchronise(R); assert not [c for c in pile.lit(R)['calques'] if c['sorte'] == 'topologie']      # incomplet
+    (D / 'infos.json').write_text(json.dumps({'nuage': None, 'options': {'grain': .2}})); pile.synchronise(R); c = C(R, 'mhr'); assert c['reglages']['grain'] == .2 and c['utilise'][0]['id'] == C(R, 'mesh')['id'] and E(R, c['id']) == 'ready'
