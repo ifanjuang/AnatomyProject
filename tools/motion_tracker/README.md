@@ -1,5 +1,7 @@
 # Suivi de mouvement
 
+**Test sur PC, pas à pas : [TEST_PROTOCOL.md](TEST_PROTOCOL.md).**
+
 Suit des points et des zones sur une vidéo, et mesure leur mouvement par rapport à un repère (thorax, lombes). Moteur sans interface, interface PySide6, export JSON et CSV.
 
 ## Installation et lancement (Windows, Python 3.11 ou plus)
@@ -25,6 +27,10 @@ En ligne de commande :
 ```
 python -m motion_tracker --project projet.json --out <nouveau_dossier> --pose-model pose_landmarker_heavy.task --auto-segments --engines ballottement rebond
 ```
+
+## Repère sur trois marques
+
+Cocher « Repère sur les 3 références » (projet : `"frame": "marques"`). La première référence est l'origine, l'axe vertical va vers le milieu des deux suivantes (orienté vers le bas de l'image). Les axes ne dépendent plus de la pose. Une rotation hors du plan de l'image n'est pas corrigée.
 
 ## Avec la pose
 

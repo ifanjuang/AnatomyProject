@@ -30,6 +30,8 @@ class Project:
     segments: list = field(default_factory=list)  # [first, last) frame ranges to analyse
     mm_per_px: float = 0.0
     scale_source: str = "absente"  # "mesuree", "estimee" or "absente"
+    frame: str = "pose"  # axes: "pose" (or image), or "marques" built from three reference marks
+    fps: float = 0.0  # real capture rate when the file says otherwise; 0 keeps the file's
 
     def save(self, path):
         data = dict(asdict(self), schema=PROJECT_SCHEMA)
@@ -46,6 +48,8 @@ class Project:
         for track in project.tracks:
             if track.role not in ROLES:
                 raise ValueError(f"Unknown role: {track.role}")
+        if project.frame not in ("pose", "marques"):
+            raise ValueError(f"Unknown frame: {project.frame}")
         return project
 
 
@@ -226,6 +230,24 @@ def subject_boxes(positions, shape, margin=.2):
     return boxes
 
 
+def marks_frame(positions):
+    """Origin and downward axis from three marks: the first, and the middle of the other two.
+
+    The same axis is used whether the first mark is above (sternum) or below (sacrum) the pair.
+    """
+    origin, base = positions[0], (positions[1] + positions[2]) / 2
+    axis = base - origin
+    length = np.linalg.norm(axis, axis=1, keepdims=True)
+    good = np.isfinite(length[:, 0]) & (length[:, 0] > 1)
+    if not good.any():
+        raise ValueError("Three distinct reference marks are needed")
+    down = np.full_like(axis, np.nan)
+    down[good] = axis[good] / length[good]
+    if np.median(down[good, 1]) < 0:
+        down = -down
+    return origin, down
+
+
 def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir_checkpoint=None):
     """Track everything in a project. Returns plain arrays in image pixels.
 
@@ -235,6 +257,10 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir
     """
     if frames is None:
         frames, fps = load_video(project.video)
+    fps = project.fps or fps
+    references = [t.name for t in project.tracks if t.role == "reference"]
+    if project.frame == "marques" and len(references) < 3:
+        raise ValueError("The three-mark frame needs three reference points")
     names = [t.name for t in project.tracks]
     if len(set(names)) != len(names):
         raise ValueError("Track names must be unique")
@@ -275,6 +301,9 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir
         if segment:
             entry["segment"] = segment
         result["tracks"][track.name] = entry
+    if project.frame == "marques":
+        result["origin"], result["marks_down"] = marks_frame(
+            [result["tracks"][n]["position"] for n in references[:3]])
     if compensate_camera and result["tracks"]:
         if pose is not None:
             found = body.landmarks(pose)

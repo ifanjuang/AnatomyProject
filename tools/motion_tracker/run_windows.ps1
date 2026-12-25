@@ -1,5 +1,5 @@
-# Installe l'environnement isolé (.venv, ignoré par git) puis ouvre l'interface.
-# -Pose ajoute MediaPipe ; le modèle .task se télécharge à part (voir README.md).
+# Isolated environment (.venv, ignored by git), then the interface alone.
+# -Pose adds MediaPipe; the .task model is downloaded separately (README.md).
 param([switch]$Pose)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $MyInvocation.MyCommand.Path)

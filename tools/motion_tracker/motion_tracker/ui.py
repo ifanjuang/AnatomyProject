@@ -1,5 +1,6 @@
 """PySide6 interface: place points, track, check, correct, analyse, export."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -84,6 +85,35 @@ class Plot(QWidget):
         painter.drawLine(QPointF(self.cursor * step, 0), QPointF(self.cursor * step, self.height()))
 
 
+class Trajectory(QWidget):
+    """Path of the selected marker: lateral (right) against vertical (down), same scale."""
+
+    def __init__(self):
+        super().__init__()
+        self.points, self.cursor = None, 0
+        self.setMinimumSize(180, 140)
+
+    def paintEvent(self, _):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#181818"))
+        if self.points is None:
+            return
+        good = np.isfinite(self.points).all(axis=1)
+        if not good.any():
+            return
+        low, high = self.points[good].min(axis=0), self.points[good].max(axis=0)
+        scale = (min(self.width(), self.height()) - 30) / max(*(high - low), 1e-6)
+        view = np.array((self.width() / 2, self.height() / 2)) + (self.points - (low + high) / 2) * scale
+        painter.setPen(QPen(QColor("#40ff40"), 1))
+        for k in range(1, len(view)):
+            if good[k] and good[k - 1]:
+                painter.drawLine(QPointF(*view[k - 1]), QPointF(*view[k]))
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(6, 14, f"latéral {high[0] - low[0]:.0f} × vertical {high[1] - low[1]:.0f} mm")
+        if good[self.cursor]:
+            painter.drawEllipse(QPointF(*view[self.cursor]), 3, 3)
+
+
 class Worker(QThread):
     done = Signal(object, str)
 
@@ -106,7 +136,7 @@ class Window(QMainWindow):
         self.capture, self.pending, self.scale_clicks, self.segment_start = None, [], None, None
         self.pose = None
         self.external, self.tapir = [], None
-        self.view, self.plot = VideoView(), Plot()
+        self.view, self.plot, self.trajectory = VideoView(), Plot(), Trajectory()
         self.view.clicked.connect(self.on_click)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.valueChanged.connect(self.show_frame)
@@ -136,6 +166,10 @@ class Window(QMainWindow):
             side.addWidget(self.button(label, slot))
         side.addWidget(self.tracks)
         side.addWidget(self.camera)
+        self.marks = QCheckBox("Repère sur les 3 références")
+        self.marks.clicked.connect(self.set_frame)
+        side.addWidget(self.marks)
+        side.addWidget(self.button("Images/s réelles", self.set_fps))
         for label, slot in (("Détecter la pose (modèle .task)", self.detect_pose),
                             ("Proposer les repères ici", self.suggest), ("Segments stables (pose)", self.auto_segments)):
             side.addWidget(self.button(label, slot))
@@ -161,7 +195,10 @@ class Window(QMainWindow):
         main = QVBoxLayout()
         main.addWidget(self.view, 5)
         main.addWidget(self.slider)
-        main.addWidget(self.plot, 1)
+        curves = QHBoxLayout()
+        curves.addWidget(self.plot, 3)
+        curves.addWidget(self.trajectory, 1)
+        main.addLayout(curves, 1)
         main.addWidget(self.report, 1)
         layout = QHBoxLayout()
         layout.addLayout(main, 4)
@@ -193,12 +230,14 @@ class Window(QMainWindow):
         frames, fps = engine.load_video(project.video)
         self.project, self.frames, self.fps, self.result = project, frames, fps, None
         self.pose, self.external = None, []
+        self.marks.setChecked(project.frame == "marques")
+        self.fps = project.fps or fps
         self.capture = cv2.VideoCapture(project.video)
         self.slider.setMaximum(len(frames) - 1)
         self.slider.setValue(0)
         self.fill_list()
         self.show_frame(0)
-        self.info.setText(f"{len(frames)} images, {fps:.2f} images/s. Ajoutez un repère de référence.")
+        self.info.setText(f"{len(frames)} images, {self.fps:.2f} images/s. Ajoutez un repère de référence.")
 
     def open_video(self):
         path, _ = QFileDialog.getOpenFileName(self, "Vidéo", "", "Vidéos (*.mp4 *.mov *.avi *.mkv)")
@@ -334,13 +373,18 @@ class Window(QMainWindow):
         self.view.overlay = overlay
         self.view.update()
         self.plot.values, self.plot.cursor = None, k
+        self.trajectory.points, self.trajectory.cursor = None, k
         track = self.current()
         if self.result and track and self.project.mm_per_px > 0:
             try:
                 self.plot.values = analysis.relative_motion(self.result, self.project.mm_per_px)[1].get(track.name)
+                if self.plot.values is not None:
+                    lateral = analysis.relative_motion(self.result, self.project.mm_per_px, "lateral")[1][track.name]
+                    self.trajectory.points = np.stack((lateral, self.plot.values), axis=1)
             except ValueError:
                 pass
         self.plot.update()
+        self.trajectory.update()
 
     def track(self):
         if not self.project or not self.project.tracks:
@@ -361,6 +405,22 @@ class Window(QMainWindow):
         lost = {n: int(np.isnan(t["position"][:, 0]).sum()) for n, t in result["tracks"].items()}
         self.info.setText(f"Images sans position : {lost}. Vérifiez à l'image, puis corrigez en recliquant.")
         self.refresh()
+
+    def set_frame(self, checked):
+        if self.project:
+            self.project.frame, self.result = "marques" if checked else "pose", None
+            self.refresh()
+
+    def set_fps(self):
+        if not self.project:
+            return
+        value, ok = QInputDialog.getDouble(self, "Cadence", "Images par seconde à la prise de vue",
+                                           self.fps, 1, 1000, 3)
+        if ok:
+            self.fps = self.project.fps = value
+            self.pose, self.result = None, None
+            self.info.setText(f"{value:.2f} images/s. Relancez la pose et le suivi.")
+            self.refresh()
 
     def choose_tapir(self, checked):
         if not checked:
@@ -401,7 +461,9 @@ class Window(QMainWindow):
     def detect_pose(self):
         if not self.project:
             return
-        model, _ = QFileDialog.getOpenFileName(self, "Modèle de pose MediaPipe", "", "Modèle (*.task)")
+        model = os.environ.get("MOTION_POSE_MODEL", "")
+        if not Path(model).is_file():
+            model, _ = QFileDialog.getOpenFileName(self, "Modèle de pose MediaPipe", "", "Modèle (*.task)")
         if not model:
             return
         from .pose import detect

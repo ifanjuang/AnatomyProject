@@ -72,17 +72,17 @@ def relative_motion(result, mm_per_px, axis="vertical"):
     if axis not in ("vertical", "lateral"):
         raise ValueError("Unknown axis")
     stack = np.stack([t["position"] for t in references])
-    centre = stack.mean(axis=0)  # NaN as soon as one reference is lost
+    # NaN as soon as one reference is lost
+    centre = result["origin"] if "marks_down" in result else stack.mean(axis=0)
     camera = result["camera"]
     column = 1 if axis == "vertical" else 0
     moved = np.full(len(centre), np.nan)
     for k in np.flatnonzero(np.isfinite(centre[:, 0])):
         moved[k] = np.linalg.solve(camera[k], np.r_[centre[k], 1])[column] * mm_per_px
-    down = result.get("trunk_down")
+    down = result.get("marks_down", result.get("trunk_down"))
     if down is None:
-        down, perspective = np.tile((0.0, 1.0), (len(centre), 1)), 1.0
-    else:
-        perspective = result["perspective"]
+        down = np.tile((0.0, 1.0), (len(centre), 1))
+    perspective = result.get("perspective", 1.0)
     unit = down if axis == "vertical" else np.stack((down[:, 1], -down[:, 0]), axis=1)
     relative = {name: np.sum((t["position"] - centre) * unit, axis=1) * perspective * mm_per_px
                 for name, t in result["tracks"].items() if t["role"] != "reference"}

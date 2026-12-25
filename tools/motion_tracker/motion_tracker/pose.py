@@ -1,4 +1,6 @@
 """Optional body pose with MediaPipe. The model file is downloaded by the user."""
+from pathlib import Path
+
 import cv2
 import numpy as np
 
@@ -9,7 +11,8 @@ def detect(video, model_path, fps):
     from mediapipe.tasks import python as tasks
     from mediapipe.tasks.python import vision
 
-    options = vision.PoseLandmarkerOptions(base_options=tasks.BaseOptions(model_asset_path=str(model_path)),
+    model = Path(model_path).read_bytes()  # a buffer also works with accented Windows paths
+    options = vision.PoseLandmarkerOptions(base_options=tasks.BaseOptions(model_asset_buffer=model),
                                            running_mode=vision.RunningMode.VIDEO)
     landmarker = vision.PoseLandmarker.create_from_options(options)
     capture = cv2.VideoCapture(str(video))

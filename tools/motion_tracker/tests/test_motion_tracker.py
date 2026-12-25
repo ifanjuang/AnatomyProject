@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from motion_tracker import analysis, body, engine, engines, export, external  # noqa: E402
+from motion_tracker import analysis, body, engine, engines, export, external, selftest  # noqa: E402
 
 FPS = 60.0
 
@@ -96,6 +96,35 @@ class MotionTrackerTests(unittest.TestCase):
 
 
 class NewOutputTests(unittest.TestCase):
+    def test_selftest_runs_end_to_end(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = selftest.run(folder)
+        self.assertTrue(report["exploitable"], report)
+        self.assertLessEqual(abs(report["frequence_Hz"] - selftest.FREQUENCY), .25)
+
+    def test_three_mark_frame_follows_a_tilted_body(self):
+        angle = np.radians(20)
+        down = np.array((np.sin(angle), np.cos(angle)))
+        across = np.array((down[1], -down[0]))
+        apex = np.tile((160.0, 100.0), (5, 1))
+        base = apex + 120 * down
+        marked = apex + 80 * down + 40 * across
+        for references in ([apex, base - 30 * across, base + 30 * across],
+                           [base, apex - 30 * across, apex + 30 * across]):  # sternum or sacrum
+            origin, axis = engine.marks_frame(references)
+            np.testing.assert_allclose(axis, np.tile(down, (5, 1)), atol=1e-9)
+        result = dict(tracks={"a": dict(role="reference", position=apex), "p": dict(role="point", position=marked)},
+                      camera=np.repeat(np.eye(3)[None], 5, axis=0))
+        result["origin"], result["marks_down"] = engine.marks_frame([apex, base - 30 * across, base + 30 * across])
+        for axis, expected in (("vertical", 80), ("lateral", 40)):
+            np.testing.assert_allclose(analysis.relative_motion(result, 1.0, axis)[1]["p"], expected)
+
+    def test_frame_rate_override(self):
+        frames, _ = synthetic(30)
+        project = MotionTrackerTests.project(None)
+        project.fps = 120.0
+        self.assertEqual(engine.run(project, frames, FPS)["fps"], 120.0)
+
     def test_amplitudes_and_geometry_on_known_motion(self):
         frames, soft = synthetic(240)
         project = MotionTrackerTests.project(None)

@@ -38,7 +38,8 @@ def payload(project, result, analysis=None, pose=None, external=None):
     data = dict(schema=SCHEMA, status="diagnostic_only", metric_validated=False,
                 video=Path(project.video).name, fps=result["fps"], size_px=result["size"], frames=result["count"],
                 image_axes="x vers la droite, y vers le bas",
-                relative_axis="tronc (pose)" if "trunk_down" in result else "vertical de l'image",
+                relative_axis=("trois marques" if "marks_down" in result else
+                               "tronc (pose)" if "trunk_down" in result else "vertical de l'image"),
                 scale=dict(mm_per_px=project.mm_per_px or None, source=project.scale_source),
                 segments=project.segments, tracks=tracks,
                 camera_cumulative=[_clean(m[:2].ravel(), 5) for m in result["camera"]])
