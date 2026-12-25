@@ -1,5 +1,5 @@
 """Les serveurs locaux refusent une page web exterieure : nom d'hote detourne (DNS rebinding) ou requete croisee."""
-import http.client, os, pickle, socket, subprocess, sys, time, zipfile
+import http.client, json, os, pickle, socket, subprocess, sys, time, zipfile
 from pathlib import Path
 import pytest
 
@@ -61,3 +61,13 @@ def test_page_exterieure_refusee(serveur, entetes):
     assert requete(port, '/', **entetes) == 403
     if nom != 'serveur_local.py':  # lecture seule : pas de POST
         assert requete(port, '/api/export/essai', 'POST', **entetes) == 403
+
+
+def test_tete_incomplete_message_clair_sans_plantage(serveur, tmp_path):
+    """tete ancienne ou calcul interrompu : refus explique (400), pas une erreur du serveur ; carte facultative absente : 404"""
+    nom, port = serveur
+    if nom == 'serveur_local.py': return
+    (tmp_path / 'vieille' / 'travail').mkdir(parents=True); (tmp_path / 'vieille' / 'reglages.json').write_text('{}', encoding='utf-8')
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=10); c.request('GET', '/api/tete/vieille'); r = c.getresponse()
+    assert r.status == 400 and 'Photos' in json.loads(r.read())['erreur']
+    if not (TETE / 'grain_peau.png').exists(): assert requete(port, '/grain_peau.png') == 404

@@ -232,7 +232,7 @@ const aMeches = () => St()?.donnees?.()?.couches?.some(c => c.meches);
 async function meches(moi) { while (moi === essaiOuvre && aMeches()) { if (St()?.cheveux?.reglages()) { if (etape === 3) panneau(); return; } await attends(200); } }      // les meches arrivent apres le visage
 async function ouvre(n) {
   const moi = ++essaiOuvre, t0 = Date.now(); libre = false; cachees = null; q('s3').src = `/studio.html?ecran=nu&tete=${url(n)}&t=${t0}`;
-  while (moi === essaiOuvre && Date.now() - t0 < 90000) { await attends(200); try { if (St()?.pret() && St().donnees()?.nom === n && St().maillagePret()) { libre = true; for (const m of [...H, ...R_]) m.cal = null; brancheTete(); meches(moi); const pv = St().peauVoulue(), mp_ = St().donnees().maps; if (pv === 'calques' ? mp_.calques : pv && pv !== St().quellePeau() && (pv === 'photo' || pv === 'unie' || (mp_.choix || []).some(c => c.cle === pv && c.url))) try { await posePeau(pv); } catch (e) { avis(e.message); } else if (pv && pv !== St().quellePeau()) await St().peau('albedo'); return moi === essaiOuvre; } } catch { /* page en cours de chargement */ } }
+  while (moi === essaiOuvre && Date.now() - t0 < 90000) { await attends(200); if (moi === essaiOuvre && St()?.echec?.()) return false; try { if (St()?.pret() && St().donnees()?.nom === n && St().maillagePret()) { libre = true; for (const m of [...H, ...R_]) m.cal = null; brancheTete(); meches(moi); const pv = St().peauVoulue(), mp_ = St().donnees().maps; if (pv === 'calques' ? mp_.calques : pv && pv !== St().quellePeau() && (pv === 'photo' || pv === 'unie' || (mp_.choix || []).some(c => c.cle === pv && c.url))) try { await posePeau(pv); } catch (e) { avis(e.message); } else if (pv && pv !== St().quellePeau()) await St().peau('albedo'); return moi === essaiOuvre; } } catch { /* page en cours de chargement */ } }
   return false;
 }
 function zoomVisage(v) {                      // environ 40 cm de haut autour du visage
@@ -696,7 +696,7 @@ async function choisir(n) {
   qui = n; q('qui').value = n; carte = null; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'seul', aspect: 'pbr', vue: 0 }; H = []; R_ = []; peinture = null; auto_ = null; q('tir').hidden = true; q('app').classList.remove('replie'); vuePosee = ''; champ = 30; q('pop').style.display = 'none';
   if (n === NEUF) { per = null; nom = !tache.fini ? tache.nom : ''; ph = []; opt = structuredClone(defaut); opt0 = structuredClone(defaut); libre = false; essaiOuvre++; q('s3').src = 'about:blank'; va(0); return; }
   const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per = p; nom = n; ph = structuredClone(p.photos); opt = structuredClone(p.options); opt0 = structuredClone(p.options); ph0 = signe(ph); va(etape);
-  if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { avis('La vue 3D ne répond pas.'); return; }
+  if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { const m = St()?.echec?.(); if (m) va(0); avis(m || 'La vue 3D ne répond pas.'); return; }
   aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); brancheTete(); panneau(); scene();
 }
 q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF) etape = 1; return choisir(e.target.value); });

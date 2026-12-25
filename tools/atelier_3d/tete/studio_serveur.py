@@ -45,8 +45,13 @@ def repere(Xc):
     return ((le + re_) / 2 + li) / 2, np.stack([ex, up, ez], 1)
 
 
+class Incomplete(Exception):
+    """tete sans les fichiers de la vue 3D : calcul interrompu, ou tete d'avant ces fichiers"""
+
+
 def dossiers(nom):
     R = SORTIE / nom; raw = R / 'travail' / f'9F-bake-uv-{nom}-multi-20261216'
+    if not (raw / 'forme.json').is_file(): raise Incomplete(f'« {nom} » n’a pas de vue 3D : tête trop ancienne ou calcul interrompu. Relance la création à l’étape Photos.')
     return R, raw, json.loads((raw / 'forme.json').read_text(encoding='utf-8')), json.loads((R / 'reglages.json').read_text(encoding='utf-8'))
 
 
@@ -216,6 +221,7 @@ class H(BaseHTTPRequestHandler):
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
             if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
+            if u in ('/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png') and not (T / u[1:]).is_file(): return self.envoie(404, b'', 'image/png')      # cartes facultatives, hors depot
             if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
             if u == '/pbr_webgpu.html': return self.envoie(200, (T / u[1:]).read_bytes(), TYPES['.html'])
             if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/poils.js', '/eclairages.js', '/peau_geo.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
@@ -231,6 +237,8 @@ class H(BaseHTTPRequestHandler):
             else: p = None
             if not p: return self.envoie(404, {'erreur': 'introuvable'})
             return self.envoie(200, p.read_bytes(), TYPES.get(p.suffix.lower(), 'application/octet-stream'))
+        except Incomplete as e:
+            return self.envoie(400, {'erreur': str(e)})
         except Exception as e:
             return self.envoie(500, {'erreur': f'{type(e).__name__}: {e}'})
 
