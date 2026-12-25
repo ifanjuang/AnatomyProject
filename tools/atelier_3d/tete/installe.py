@@ -44,7 +44,7 @@ RECETTES = {
                              'accelerate==0.33.0', 'Pillow==10.4.0', 'opencv-python==4.10.0.84', 'scikit-image==0.21.0', 'lpips==0.1.4', 'facenet-pytorch', 'rembg==2.0.69', 'onnxruntime==1.23.2', 'wheel==0.45.1', 'numpy==1.26.4', 'matplotlib==3.7.5',
                              'scikit-learn==1.3.2', 'einops==0.8.0', 'jaxtyping==0.2.19', 'pytorch-msssim==1.0.0', 'easydict==1.13', 'pyyaml==6.0.2', 'wandb==0.19.1', 'termcolor==2.4.0', 'plyfile==1.0.3',
                              'tqdm', 'gradio==5.49.1', 'videoio==0.3.0', 'ffmpeg-python==0.2.0'],
-                 'notes': ['poids : téléchargés par FaceLift au premier lancement']},
+                 'notes': ['poids (10 Go) : téléchargés par FaceLift au premier lancement, dans son dossier']},
     'webavatar': {'python': '3.10', 'torch': (['torch==2.4.1', 'torchvision==0.19.1'], 'cu121'),
                   'notes': ['le reste des paquets est décrit par leur pyproject.toml : « pip install uv » puis « uv sync » dans le dépôt', 'compiler PointInterpolant (AnimatableGaussians) et le placer dans script/']},
     'lam': {'python': '3.10', 'torch': (['torch==2.3.0', 'torchvision==0.18.0', 'torchaudio==2.3.0', 'xformers==0.0.26.post1'], 'cu118'),

@@ -166,7 +166,7 @@ Non intégré comme générateur : [HRM2Avatar](https://github.com/alibaba/Taoba
 
 Par défaut : `<ATELIER_RACINE>/UIKA`, `/FaceLift`, `/cap4d`, `/UVFaceFusion`, etc. (voir `chemins.py`), avec `venv/Scripts/python.exe` ; Face Anything réutilise `<ATELIER_RACINE>/FaceAnything/src` et son `venv`, comme le reste de l’atelier. Le code de UVFaceFusion annonce un nettoyage à venir et attend `pretrained_weights/vggt_weights.pt` et `fusion_net.pth`. Si vos installations sont ailleurs, renseigner les variables.
 
-Les sorties vont dans `<tête>/splats/externe/<moteur>/` avec `run.json` (paramètres et commandes). Elles sont **dans le repère du moteur, pas calées sur la tête de l’atelier**, donc absentes du studio. CAP4D demande un shell bash pour le suivi FLAME (WSL ou Git Bash, non essayé) et annonce plus de 64 Go de RAM.
+Les sorties vont dans `<tête>/splats/externe/<moteur>/` avec `run.json` (paramètres et commandes). Elles sont **dans le repère du moteur, pas calées sur la tête de l’atelier**, donc absentes du studio. FaceLift fait exception (voir sa section). CAP4D demande un shell bash pour le suivi FLAME (WSL ou Git Bash, non essayé) et annonce plus de 64 Go de RAM.
 
 ### UIKA
 
@@ -192,8 +192,8 @@ Presets : **Défaut**, **Tour en orbite** (`camera_path`=orbit), **Peu de mémoi
 ### FaceLift
 
 - **Entrées** : Une photo (chaque photo est traitée seule)
-- **Sorties** : gaussians.ply, multiview.png, output.png, turntable.mp4
-- **Durée** : non mesurée
+- **Sorties** : gaussians.ply, multiview.png, output.png, turntable.mp4 ; tete_facelift.ply une fois posé
+- **Durée** : 1 à 2 min
 
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
@@ -201,8 +201,12 @@ Presets : **Défaut**, **Tour en orbite** (`camera_path`=orbit), **Peu de mémoi
 | Graine (`seed`) | 4 | 0 à 2147483647 |
 | Guidage des vues générées (`guidance_scale_2D`) | 3.0 | 0.0 à 20.0 |
 | Étapes de diffusion (`step_2D`) | 50 | 1 à 200 |
+| Détourer avec Sapiens2 (`detourage`) | oui | oui / non |
+| Poser sur la tête (`poser`) | oui | oui / non |
 
 Presets : **Défaut**, **Aperçu** (`step_2D`=20), **Poussé** (`step_2D`=75).
+
+`facelift_tete.py` détoure la photo avec le masque Sapiens2 (le détourage de FaceLift garde aussi les personnes derrière), puis pose tout le nuage sur la tête : une rotation, une échelle, une position, par les repères du visage. Le résultat devient une couche du studio, exportable et notée comme les autres splats. Les côtés et l’arrière sont inventés par le modèle. Essayé sous Windows avec une RTX 4090 : environ 1 minute et 16 Go de mémoire vidéo. Au premier lancement, FaceLift télécharge ses poids (9,3 Go) et un fichier VGG19 (0,5 Go), rangés dans son dossier.
 
 ### CAP4D
 

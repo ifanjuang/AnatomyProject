@@ -72,7 +72,7 @@ def tete(nom):
                                capture_output=True, text=True, env=ENV)
             if r.returncode: raise RuntimeError((r.stdout + r.stderr)[-600:])
     couches = [{'nom': 'maillage', 'type': 'glb', 'url': f'/tetes/{nom}/studio/{nom}.glb'}]
-    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_match.splat', 'splats MATCH'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
+    for f, t in (('avatar_photo.splat', 'avatar photo'), ('tete_match.splat', 'splats MATCH'), ('tete_facelift.splat', 'splats FaceLift'), ('tete_hybride.splat', 'splats hybrides (peau, cheveux, non vu)'), ('tete_maillage.splat', 'peau sur maillage seule'), ('tete_sharp.splat', 'splats SHARP'), ('tete_sharp_multi.splat', 'splats SHARP toutes photos'), ('tete_sapiens.splat', 'splats Sapiens2'), ('comble_flame.splat', 'complement FLAME')):
         if (st / f).exists(): couches.append({'nom': t, 'type': 'splat', 'url': f'/tetes/{nom}/studio/{f}?{int((st / f).stat().st_mtime)}'})
     for k, t in (('cornee', 'cornee (reflet)'), ('coin', 'coins de l oeil (caroncule)'), ('paupiere', 'bord interne des paupieres'), ('larme', 'film de larme'), ('sourcils', 'sourcils'), ('cils', 'cils')):
         g_ = R / 'cils' / f'{k}.glb'
@@ -173,7 +173,8 @@ def exporter(nom, j):
     tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
     pq = j.get('poils') or {}; rg['poils'] = {k: min(1., max(0., float(pq.get(k) or 0))) for k in ('visage', 'bras', 'jambes') if math.isfinite(float(pq.get(k) or 0))}
     if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
-    if j.get('splats') in splats_choix.METHODES: rg['splats'] = splats_choix.METHODES[j['splats']][1]
+    f_ = splats_choix.METHODES[j['splats']][1] if j.get('splats') in splats_choix.METHODES else [splats_choix.moteurs.POSES[j['splats']][0]] if j.get('splats') in splats_choix.moteurs.POSES else None
+    if f_: rg['splats'] = f_
     ej = R / 'studio' / 'expressions.json'; noms = {m['nom'] for m in json.loads(ej.read_text(encoding='utf-8'))['morphs']} if ej.exists() else set(); from zones import borne; rg['expression'] = {k: borne(k, float(v)) for k, v in (j.get('expression') or {}).items() if k in noms and math.isfinite(float(v)) and float(v)}
     if not all(map(math.isfinite, rg['echelle'] + rg['rotation_deg'] + rg['translation_m'])): raise ValueError('valeurs non finies')
     with VERROU:

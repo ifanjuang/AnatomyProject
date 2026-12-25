@@ -83,7 +83,7 @@ def notes(R):
     for r in D.values():
         c = next(iter(r.values())).get('cle'); v = [q['identite'] for q in r.values() if q.get('identite') is not None]
         if c == 'sapiens' and not e['sapiens']['fait']: c = 'sapiens1'
-        f = R / 'splats' / f'{METHODES[c][1][0]}.ply' if c in METHODES else R / 'textures/albedo.png'
+        f = R / 'splats' / f'{METHODES[c][1][0]}.ply' if c in METHODES else R / 'splats' / f'{moteurs.POSES[c][0]}.ply' if c in moteurs.POSES else R / 'textures/albedo.png'
         if v and f.exists() and f.stat().st_mtime < t: N[c] = dict(face=max(v), autres=round((sum(v) - max(v)) / (len(v) - 1), 2) if len(v) > 1 else None)
     return N
 
@@ -91,6 +91,7 @@ def notes(R):
 def effacer(R):
     """splats faits a la demande : ils n'iraient plus avec une tete refaite"""
     SP = R / 'splats'; j = SP / 'choix.json'
+    for m in moteurs.POSES: moteurs.retire_pose(R, m)
     if not j.exists(): return
     for m in json.loads(j.read_text(encoding='utf-8')):
         for f in METHODES.get(m, (0, []))[1]:
