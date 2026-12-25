@@ -161,9 +161,12 @@ def main(argv=None):
     ap.add_argument("--ajuster", action="store_true", help="ajuste la source sur la surface de la cible (formes différentes)")
     ap.add_argument("--uv-de")
     ap.add_argument("--materiaux-source", help="noms usemtl gardés, séparés par des virgules")
+    ap.add_argument("--exclure-source", help=".npy : triangles de la source à ignorer (faces internes)")
     ap.add_argument("--tuile-cible", type=int, default=1001)
     ap.add_argument("--taille", type=int, default=2048)
     ap.add_argument("--distance", type=float, default=0.02)
+    ap.add_argument("--finesse", type=int, default=1, choices=(1, 2, 3, 4),
+                    help="calcule à N fois la taille puis réduit : bords plus propres, temps et mémoire × N²")
     ap.add_argument("--marge", type=int, default=8, help="débord en pixels autour des îlots")
     ap.add_argument("--source-directx", action="store_true", help="normales source en convention DirectX")
     ap.add_argument("--sortie-directx", action="store_true", help="normales écrites pour Unreal (DirectX)")
@@ -176,6 +179,9 @@ def main(argv=None):
         raise SystemExit("une sortie existe déjà ou est donnée deux fois : rien n'est écrit")
 
     V, F, UV, material = read_mesh(a.source, uv=True)
+    if a.exclure_source:
+        garde = ~np.load(a.exclure_source)
+        F, UV, material = F[garde], UV[garde], material[garde]
     if a.materiaux_source:
         keep = np.isin(material, a.materiaux_source.split(","))
         if not keep.any():
@@ -194,7 +200,8 @@ def main(argv=None):
         raise SystemExit(f"aucune face de la cible dans la tuile {a.tuile_cible}")
     local_uv = np.where(in_tile[:, None, None], target_uv - wanted, -10.0)  # hors tuile : hors image
     pairs = np.loadtxt(a.paires, dtype=int, ndmin=2) if a.paires else None
-    size = a.taille
+    size = a.taille * a.finesse
+    marge = a.marge * a.finesse
     c = correspondence(V, F, W, G, local_uv, size, pairs, a.distance, a.ajuster)
     if not (c["weight"] > 0).any():
         raise SystemExit("les maillages ne se recouvrent pas : vérifier les unités ou fournir --paires")
@@ -242,16 +249,21 @@ def main(argv=None):
         mask = np.zeros(size * size)
         mask[c["pixel"]] = weight
         mask = mask.reshape(size, size)
-        if a.marge > 0:
+        if marge > 0:
             covered = np.zeros(size * size, bool)
             covered[c["pixel"]] = True if len(job) == 3 else weight > 0
             covered = covered.reshape(size, size)
             away, (y, x) = ndimage.distance_transform_edt(~covered, return_indices=True)
-            pad = ~covered & (away <= a.marge)
+            pad = ~covered & (away <= marge)
             out[pad] = out[y[pad], x[pad]]
         for path, data in ((Path(job[1]), out), (Path(job[1]).with_suffix(".masque.png"), mask * 255)):
+            picture = Image.fromarray(np.clip(data + .5, 0, 255).astype(np.uint8))
+            if a.finesse > 1:
+                picture = picture.resize((a.taille, a.taille), Image.BOX)
+                if is_normal and data.ndim == 3:  # la moyenne raccourcit les normales
+                    picture = Image.fromarray(np.clip((unit(np.asarray(picture) / 127.5 - 1) + 1) * 127.5 + .5, 0, 255).astype(np.uint8))
             with path.open("xb") as f:  # jamais d'écrasement
-                Image.fromarray(np.clip(data + .5, 0, 255).astype(np.uint8)).save(f, "PNG")
+                picture.save(f, "PNG")
         report[Path(job[1]).name] = round(float((weight > 0).mean()), 3)
     print(json.dumps(dict(pixels=int(len(c["pixel"])), couverts=report)))
 

@@ -186,20 +186,24 @@ def fit(source, source_faces, target, target_faces, pairs=None, passes=24):
     return moved[weld]
 
 
-def place(source, target, pairs=None, faces=None):
+def place(source, target, pairs=None, faces=None, points=None):
     """pose `source` sur `target` : positions, échelle et rotation de la similitude.
 
     Les paires donnent la similitude puis une déformation douce. Avec faces=(source, cible), la surface est
-    ensuite ajustée progressivement (voir fit).
+    ensuite ajustée progressivement (voir fit). points : (sur la source, sur la cible), deux tableaux (n, 3) de
+    repères hors surface (articulations), ajoutés aux paires pour la similitude et la déformation douce.
     """
     scale, R, placed = 1.0, np.eye(3), source
-    if pairs is not None:
-        i, j = np.asarray(pairs, int).reshape(-1, 2).T
-        if len(i) < 4:
+    if pairs is not None or points is not None:
+        i, j = np.asarray([] if pairs is None else pairs, int).reshape(-1, 2).T
+        de, vers = source[i], target[j]
+        if points is not None:
+            de, vers = np.r_[de, points[0]], np.r_[vers, points[1]]
+        if len(de) < 4:
             raise ValueError("au moins quatre paires")
-        scale, R, shift = similarity(source[i], target[j])
+        scale, R, shift = similarity(de, vers)
         placed = scale * source @ R + shift
-        placed = warp(placed, placed[i], target[j])
+        placed = warp(placed, scale * de @ R + shift, vers)
     if faces is not None:
         placed = fit(placed, faces[0], target, faces[1], pairs)
     return placed, scale, R

@@ -12,7 +12,7 @@
   "cheveux": true,
   "sapiens": 0,
   "faceanything": 0,
-  "corps": false, "corps_echelle": true,
+  "corps": false, "corps_moteur": "sam3d", "anny_genre": 0.5, "anny_age": 25, "anny_muscle": 0.5, "anny_poids": 0.5, "anny_taille": 0.5, "anny_proportions": 0.5, "anny_poitrine": 0.5, "anny_fermete": 0.5, "anny_afrique": 0.5, "anny_asie": 0.5, "anny_europe": 0.5, "corps_echelle": true,
   "grain": true,
   "pores": 0.7,
   "brillance": {},
