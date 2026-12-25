@@ -6,7 +6,9 @@
 python blind_recovery.py --out <nouveau_dossier> --seed 7 --noise-mm 1.0
 ```
 
-## Résultats, graine 7 (25 décembre 2026)
+## Résultats, graine 7 (25 décembre 2026) — NON VALIDES
+
+**Ces chiffres sont retirés.** Ils ont été obtenus avec 8 itérations (ajustement) et 16 pas × 12 itérations (vérité), réglages non convergés : sur la poitrine, l'écart à une solution fine atteint 5 à 6 mm sur le mouvement réservé. Une nouvelle série est en cours.
 
 | Forme | Raideur retrouvée / vraie | Amortissement retrouvé / vrai | Erreur réservée | Vrais paramètres | Skinning seul |
 |---|---|---|---|---|---|

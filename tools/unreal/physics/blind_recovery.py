@@ -21,6 +21,9 @@ from volume_fixture import build
 DENSITY = 1000.0
 POISSON = 0.45
 FPS = 60
+# VBD is under-converged with few iterations and high damping: see BlindRecovery.md.
+FIT_SOLVER = dict(substeps=8, iterations=48)
+TRUTH_SOLVER = dict(substeps=32, iterations=24)
 BOUNDS = {"young_pa": (4000.0, 60000.0), "damping_pa_s": (5.0, 400.0)}
 
 
@@ -105,7 +108,7 @@ def base_motion(kind, times):
     return offset
 
 
-def simulate(name, cells, params, motion, *, duration=.9, substeps=8, iterations=8):
+def simulate(name, cells, params, motion, *, duration=.9, substeps=8, iterations=48):
     """Newton VBD rollout; returns marker positions at FPS, shape (frames, markers, 3)."""
     import importlib.metadata as md
     if md.version("newton") != NEWTON_VERSION:
@@ -195,7 +198,7 @@ def draw_truth(seed):
 
 def observe(name, params, motion, noise_m, rng):
     """What a camera would give: fine-mesh markers plus independent noise."""
-    markers = simulate(name, SHAPES[name][2], params, motion, substeps=16, iterations=12)
+    markers = simulate(name, SHAPES[name][2], params, motion, **TRUTH_SOLVER)
     return markers + rng.normal(0, noise_m, markers.shape)
 
 
@@ -204,7 +207,7 @@ def fit(name, observed):
     cells = SHAPES[name][1]
 
     def cost(params):
-        return rmse_mm(simulate(name, cells, params, "calibration"), observed)
+        return rmse_mm(simulate(name, cells, params, "calibration", **FIT_SOLVER), observed)
 
     return pattern_search(cost, BOUNDS)
 
@@ -217,14 +220,14 @@ def run(seed, noise_mm, out, shapes=tuple(SHAPES)):
     observations = {name: {m: observe(name, truth[name], m, noise_mm / 1000, rng)
                            for m in ("calibration", "heldout")} for name in shapes}
     report = dict(schema="gs.blind_recovery.v1", status="synthetic_only", seed=seed, noise_mm=noise_mm,
-                  markers=len(marker_coords()), poisson=POISSON, density=DENSITY, shapes={})
+                  markers=len(marker_coords()), fit_solver=FIT_SOLVER, truth_solver=TRUTH_SOLVER, poisson=POISSON, density=DENSITY, shapes={})
     for name in shapes:
         started = time.perf_counter()
         found, residual, evaluations = fit(name, observations[name]["calibration"])
         # Truth is only read from here on, to score the result.
         held = observations[name]["heldout"]
-        predicted = simulate(name, SHAPES[name][1], found, "heldout")
-        oracle = simulate(name, SHAPES[name][1], truth[name], "heldout")
+        predicted = simulate(name, SHAPES[name][1], found, "heldout", **FIT_SOLVER)
+        oracle = simulate(name, SHAPES[name][1], truth[name], "heldout", **FIT_SOLVER)
         times = np.arange(len(held)) / FPS
         skinning = predicted[0][None] + base_motion("heldout", times)[:, None, :]
         report["shapes"][name] = dict(
