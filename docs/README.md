@@ -38,6 +38,9 @@ Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](
 ## Recherche et décisions
 
 - [Détail anatomique par région — audit des dépôts](research/ANATOMY_REGION_REUSE.md)
+- [Anatomie et biomécanique — plan, niveaux et recherches](research/BIOMECHANICS_ANATOMY_PLAN.md)
+- [Tolérances et sécurité de simulation](research/SIMULATION_TOLERANCES.md)
+- [Données biomécaniques — catalogue, droits et pilotes](../tools/unreal/physics/BiomechanicsDatasets.md)
 - [Sharp2 — complément de revue HD, identité incrémentale et densification](research/SHARP2_HD_IDENTITY_REVIEW_2026-12-14.md)
 - [Sharp2 — plan de convergence des recherches et du socle Surface Analysis](research/SHARP2_INTEGRATION_PLAN.md)
 - [9F — Super-résolution régionale optionnelle](research/SHARP2_REGIONAL_SR.md)
