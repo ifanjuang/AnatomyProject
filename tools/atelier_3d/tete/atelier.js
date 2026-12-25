@@ -75,11 +75,12 @@ q('ver').onclick = () => q('tir').hidden ? versions() : q('tir').hidden = true;
 // --- petits controles : chacun porte son action, attachee apres insertion dans la page
 function splats() {                      // nuage de points : un moteur, ses presets et parametres ; le maillage ne change pas
   if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
-  const L = per.methodes_splats, X = per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Très fidèle de face, vide derrière', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange des deux précédentes', match: 'Tête complète, plus floue' }, T_ = { avatar: '2 à 4 min', sapiens: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' };
-  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.externe ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait && !x.externe) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
-  return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + `<details ${L.some(x => x !== A && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A).map(une).join('') + '</details>'
+  const L = per.methodes_splats, X = per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Toutes les photos réunies, fidèle de face et de côté', sapiens1: 'Très fidèle de face, vide sur les côtés', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange de Sapiens2 et SHARP', match: 'Tête complète, plus floue' }, T_ = { avatar: '2 à 4 min', sapiens: '1 à 5 min', sapiens1: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' };
+  const note = c => { const r = per.ressemblance?.[c]; return r ? `<small>Visage : ${r.face.toFixed(2)} de face${r.autres === null ? '' : `, ${r.autres.toFixed(2)} aux autres angles`}</small>` : ''; };
+  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small>${note(x.cle)}</span><span class="et ${x.fait ? '' : 'n'}">${x.externe ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.fait && !x.externe) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
+  return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + L.filter(x => x.cle === 'sapiens').map(une).join('') + `<details ${L.some(x => !['avatar', 'sapiens'].includes(x.cle) && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A && x.cle !== 'sapiens').map(une).join('') + '</details>'
     + (X.some(x => x.categorie === 'splats') ? `<details ${m.externe || X.some(x => x.fait && x.categorie === 'splats') ? 'open' : ''}><summary>Moteurs externes, non calés sur la tête</summary>` + X.filter(x => x.categorie === 'splats').map(une).join('') + '</details>' : '')
-    + reglagesMoteur(m) + historiqueGenerations(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
+    + reglagesMoteur(m) + historiqueGenerations(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + (f.length ? bouton(enNote ? 'Mesure en cours…' : 'Mesurer la ressemblance<small>1 à 5 min, contre tes photos (1 = identique)</small>', mesureNotes, '', enNote || !tache.fini) : '') + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
 }
 // moteurs rangés à l'étape qu'ils servent ; un moteur ouvert à la fois par catégorie
 const CATEGORIE = { 1: ['visage', 'Autres moteurs de visage'], 3: ['cheveux', 'Autres moteurs de cheveux'], 4: ['corps', 'Autres moteurs de corps'] }, ouvert = {};
@@ -117,7 +118,7 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
     if (x.type === 'chemin' || x.type === 'texte') return saisie(x, 'text', v, `placeholder="${E(x.aide)}"`, t => t);
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
   return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
-    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (niv === 'expert' ? m.parametres.map(un).join('') : '')
+    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + m.parametres.filter(x => niv === 'expert' || (!m.externe && x.type === 'case')).map(un).join('')
     + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe ? bouton('État de l’installation', essaie(() => etatInstallation(m))) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
 }
 // mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
@@ -261,12 +262,18 @@ function zoomVisage(v) {                      // environ 40 cm de haut autour du
 }
 let vuePosee = '', cachees = null;
 const faits = () => (per?.methodes_splats || []).filter(m => m.fait && couche(m.couche)); let splat = 'avatar';
-function montreSplat() { const L = faits(); if (!L.some(m => m.cle === splat)) splat = L[0]?.cle || 'avatar'; const m = L.find(m => m.cle === splat); for (const x of L) voir(x.couche, x === m); voir('complement FLAME', m?.cle === 'sapiens'); }
+function montreSplat() { const L = faits(); if (!L.some(m => m.cle === splat)) splat = L[0]?.cle || 'avatar'; const m = L.find(m => m.cle === splat); for (const x of L) voir(x.couche, x === m); voir('complement FLAME', m?.cle === 'sapiens1'); }
 function avatar(v) {                      // les splats remplacent la tete : les autres couches sont cachees, puis remises comme elles etaient
   if (v && cachees) return montreSplat();
   if (v && faits().length) { cachees = [...D('couches').querySelectorAll('input')].filter(e => e.checked); for (const e of cachees) { e.checked = false; e.onchange({ target: e }); } montreSplat(); }
   else if (!v && cachees) { for (const m of faits()) voir(m.couche, false); voir('complement FLAME', false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
 }
+let enNote = false;
+const mesureNotes = essaie(async () => {   // InsightFace (ArcFace) : chaque methode a l'angle de chaque photo
+  if (enNote) return; enNote = true; const n = qui; panneau(); avis('Mesure de la ressemblance…');
+  try { const r = await poste('/api/ressemblance/' + url(n)); if (!r.ok) throw Error(r.texte); if (qui === n) per.ressemblance = r.notes; avis('Ressemblance mesurée.'); }
+  finally { enNote = false; panneau(); }
+});
 let enAvatar = false, methode = 'avatar';
 const faitAvatar = essaie(async () => {
   if (enAvatar) return; enAvatar = true; const n = qui; const M = per.methodes_splats.find(m => m.cle === methode); panneau(); avis(`Splats ${M.nom} en cours…`);

@@ -35,7 +35,8 @@ tete.bat <nom> photo1.jpg photo2.jpg --peau
 | Diagnostic du poste | `diagnostic.py` : carte, disque, pythons et chaque moteur externe, puis `--essai <tête> <moteur>` (durée, mémoire GPU, fichiers) ; rapport dans `<racine>/diagnostic/` |
 | Erreurs et mémoire | vérification avant lancement, journal, libération GPU/RAM : `docs/ERREURS_ATELIER.md` à la racine |
 | Banc de comparaison (tête) | `banc.py` : chaque sortie 3D sous la caméra d'une photo témoin, notée contre elle — fiche : [`docs/BANC.md`](../../docs/BANC.md) |
-| Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`) |
+| Splats au choix | `splats_choix.py` (FlexAvatar, Sapiens2, SHARP, hybride, MATCH par `splats_match.py`), `sapiens_multi.py` (Sapiens2 sur toutes les photos, calées en bloc) |
+| Ressemblance | `comparer_methodes.py` (chaque méthode rendue à l'angle de chaque photo, puis notée), `identite.py` (note de visage ArcFace ; poids `glintr100.onnx` à fournir, `TETE_ARCFACE`), `ressemblance.py` (sourcils, lèvres et rougeur contre les photos), `levres_teinte.py` (teinte des lèvres lue sur les photos ; coupée par défaut, sans gain mesuré) |
 | Textures au choix, calques | `textures_choix.py`, `avatar_texture.py`, `calques.js` |
 | Formes par zone, comparaison | `formes.py`, `zones.py`, `comparer.js`, `juge_auto.py` |
 | Export | `export_tete.py`, `export_metahuman.py` |
@@ -95,7 +96,7 @@ Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul l
 
 **Texture (étape Peau).** Notre albédo, photo principale, sans retouches, toutes les photos, FreeUV, avatar, ou un mélange de calques : mode (détail, couleur, teinte…), opacité, masque par zone ou peint au pinceau, sur la tête ou sur la texture dépliée. La texture et les maps cochées partent dans l'export. La texture normale n'est jamais modifiée. Un mélange est limité à 4096 px.
 
-**Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête.
+**Splats (bouton Splats, en haut de la vue).** Un moteur, un preset puis ses paramètres ; le maillage ne change pas. FlexAvatar est la plus fidèle de côté. Les moteurs externes écrivent à part, sans calage sur la tête. Sapiens2 réunit par défaut toutes les photos, chacune calée en bloc ; ses corrections se décochent une à une, même hors mode Expert. « Mesurer la ressemblance » note chaque méthode contre les photos : une photo utilisée par la méthode l'avantage.
 
 MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `flame_gabarit.npy`. Son réseau utilise son propre Sapiens 1B.
 

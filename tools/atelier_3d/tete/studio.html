@@ -420,7 +420,7 @@ const sssCorps = { value: 0 };
 const sssSuit = { value: 0 };
 const SSS_GLSL = (k) => `#include <lights_fragment_end>
  { float sK = ${k}; vec3 sR = diffuseColor.rgb * vec3(1.0, 0.32, 0.18) * sK;
-  if (sssSuit < 0.5) reflectedLight.indirectDiffuse += sR;
+  if (sssSuit < 0.5) reflectedLight.indirectDiffuse += sR * 0.35;
   #if NUM_DIR_LIGHTS > 0
   else for (int i = 0; i < NUM_DIR_LIGHTS; i++) { float d = dot(geometryNormal, directionalLights[i].direction); reflectedLight.directDiffuse += sR * directionalLights[i].color * max(0.0, clamp((d + 0.5) / 1.5, 0.0, 1.0) - max(0.0, d)) * 1.6 * RECIPROCAL_PI; }
   #endif

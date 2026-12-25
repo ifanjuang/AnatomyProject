@@ -7,7 +7,7 @@ if len(sys.argv) > 6:                                      # photo + mp.json : l
     try:
         sys.path.insert(0, str(T)); from controle_yeux import style
         st = style(sys.argv[5], sys.argv[6]); [J.update({k: {**st[k], **(J[k] if isinstance(J[k], dict) else {})}}) for k in st if J.get(k)]
-        if J.get('sourcils'): J['sourcils']['reperes'] = sys.argv[6]
+        if J.get('sourcils'): J['sourcils'].update(reperes=sys.argv[6], photo=sys.argv[5])
         print('style lu sur la photo :', json.dumps(st))
     except Exception as e: print('style de la photo illisible, reglages par defaut :', e)
 for n in ('cils', 'sourcils', 'larme', 'cornee'):

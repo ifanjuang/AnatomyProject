@@ -21,6 +21,7 @@ _D = {
     'FA_PYTHON': (RAC + '/DenseMarks/venv/Scripts/python.exe'),
     'FA_PKGS': (RAC + '/FaceAlign/pkgs'),
     'FLAME_LMK68': (RAC + '/Face3D/MICA/data/FLAME2020/landmark_embedding.npy'),
+    'ARCFACE': (RAC + '/models/insightface/glintr100.onnx'),            # InsightFace, antelopev2
     # moteurs de tete externes (moteurs.py) : un depot et un python chacun, installes a part
     'UIKA': (RAC + '/UIKA'), 'UIKA_PYTHON': (RAC + '/UIKA/venv/Scripts/python.exe'),
     'FACELIFT': (RAC + '/FaceLift'), 'FACELIFT_PYTHON': (RAC + '/FaceLift/venv/Scripts/python.exe'),

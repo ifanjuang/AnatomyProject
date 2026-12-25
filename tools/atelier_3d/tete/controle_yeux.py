@@ -161,6 +161,8 @@ def controler(noms, rendu='unlit', vue=None, dossier=None):
     for n in noms:
         R = SORTIE / n; rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8')); raw = R / 'travail' / f'9F-bake-uv-{n}-multi-20261216'; v = vue or json.loads((raw / 'forme.json').read_text(encoding='utf-8'))['principale']; ph = np.asarray(ImageOps.exif_transpose(Image.open(rg['vues'][v])).convert('RGB'))
         im, boite, _ = recadre(ph, np.array(next(iter(json.loads((raw / v / 'mp.json').read_text()).values()))['L'])); Image.fromarray(im).save(tmp / f'photo_{n}.png'); photos[n] = im; J.append(dict(tete=n, vue=v, rendu=rendu, f=f'rendu_{n}', boite=boite, W=ph.shape[1], H=ph.shape[0]))
+    import studio_serveur as s_
+    for n in noms: s_.tete(n)                                         # une tete neuve se prepare a l'ouverture (expressions, poils, peau) : avant le navigateur, qui n'attend que 60 s
     ok = capture(J, tmp); im = {f'photo_{n}': tmp / f'photo_{n}.png' for n in noms}; rend = {}
     for n in noms:
         if not ok[f'rendu_{n}']: continue
