@@ -9,13 +9,13 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe
+import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, erreurs, memoire, formes, versions, diagnostic, installe, anny_corps
 from focale_exif import focale as f_exif
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
 CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'avatar_photo', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme')},
-        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'corps_moteur': ('sam3d', 'gnm'), 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
+        **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d'), 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
 EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
 TACHE = {'p': None, 'nom': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0}; VT = threading.Lock(); VC = threading.Lock()
@@ -59,7 +59,7 @@ def personne(nom):
         c = S.chemin_photo(rg, v, nom)
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
-    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
+    return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
@@ -70,6 +70,7 @@ def valide(j):
         if k == 'couleur': o[k] = {a: min(max(float(b), COUL[a][0]), COUL[a][1]) for a, b in v.items() if a in COUL and float(b) != {'temperature': 6500, 'saturation': 1, 'gamma': 1}.get(a, 0)}
         elif k not in CLES: raise ValueError(f'reglage inconnu : {k}')
         elif CLES[k] is bool: o[k] = bool(v)
+        elif k in anny_corps.CURSEURS: o[k] = min(max(float(v), anny_corps.CURSEURS[k][1]), anny_corps.CURSEURS[k][2])
         elif CLES[k] is float: o[k] = min(max(float(v), 0.), 20. if k == 'coque_cheveux_mm' else 2.)
         elif str(v) in CLES[k]: o[k] = int(v) if k == 'texture' and v != 'auto' else str(v)
         else: raise ValueError(f'valeur refusee pour {k}')
@@ -253,6 +254,7 @@ class A(S.H):
                 if not moteurs.MOTEURS.get(m, {}).get('externe'): raise ValueError('moteur externe inconnu')
                 return self.envoie(200, diagnostic.moteur(m, moteurs))
             if s == ['api', 'moteur_dependances']: return self.envoie(200, {'dependances': installe.dependances(lit().get('methode'))})
+            if s == ['api', 'anny_installer']: return self.envoie(200, en_fond('_installation', 'installation-anny', [str(T / 'anny_corps.py'), '--installer']))
             if s == ['api', 'moteur_installer']:
                 j = lit(); m, cle = j.get('methode'), j.get('cle'); C = installe.commandes_prevues(m, cle)
                 if not j.get('confirme'): return self.envoie(200, {'commandes': C})

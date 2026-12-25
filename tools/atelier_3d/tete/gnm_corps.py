@@ -87,24 +87,32 @@ def ecrit_obj(chemin, V, z):
         f.writelines('f ' + ' '.join(f'{Q[q, k] + 1}/{inv[q, k] + 1}' for k in range(4)) + '\n' for q in range(len(Q)))
 
 
-def raccord(corps, b, dossier):
-    """corps.glb dans le repere de la tete (origine entre les yeux et la bouche) : la tete GNM est retiree au-dessus du cou,
-    la tete de la personne prend sa place. Jonction non fondue, pas de texture, ni habits, ni poils du corps."""
+def ecrit_raccord(dossier, V, T, UVt, garde, origine, moteur):
+    """corps.glb dans le repere de la tete (origine entre les yeux et la bouche), sans les faces de la tete (garde).
+
+    Jonction non fondue, pas de texture, ni habits, ni poils du corps.
+    """
     from PIL import Image
     from cils import glb
-    V, J = corps.forme(b); z = corps.z; G = z['vertex_groups']; g = lambda n: G[[str(x) for x in z['vertex_group_names']].index(n)]
-    yeux = (corps.j(J, 'left_eye') + corps.j(J, 'right_eye')) / 2; w = g('upper_lip') + g('lower_lip'); bouche = (w[:, None] * V).sum(0) / w.sum()
-    T = z['triangles']; garde = ~((g('head') > .5)[T].all(1) & (V[T, 1].mean(1) > corps.j(J, 'neck')[1] + .02)); T, UVt = T[garde], z['triangle_uvs'][garde]
-    paire, inv = np.unique(np.c_[T.reshape(-1), np.round(UVt.reshape(-1, 2) * 1e5)], axis=0, return_inverse=True)
-    i, U, F = paire[:, 0].astype(int), paire[:, 1:] / 1e5, inv.reshape(-1, 3); P = V[i] - (yeux + bouche) / 2
-    N = np.zeros_like(V); fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
-    for k in range(3): np.add.at(N, T[:, k], fn)
+    Tg, UVg = T[garde], UVt[garde]
+    paire, inv = np.unique(np.c_[Tg.reshape(-1), np.round(UVg.reshape(-1, 2) * 1e5)], axis=0, return_inverse=True)
+    i, U, F = paire[:, 0].astype(int), paire[:, 1:] / 1e5, inv.reshape(-1, 3); P = V[i] - origine
+    N = np.zeros_like(V); fn = np.cross(V[Tg[:, 1]] - V[Tg[:, 0]], V[Tg[:, 2]] - V[Tg[:, 0]])
+    for k in range(3): np.add.at(N, Tg[:, k], fn)
     N = N[i] / np.maximum(np.linalg.norm(N[i], axis=1, keepdims=True), 1e-12)
     D = Path(dossier); D.mkdir(parents=True, exist_ok=True)
     for nom, c in (('gnm_rgba.png', (168, 160, 152, 255)), ('gnm_n.png', (128, 128, 255)), ('gnm_mr.png', (255, 170, 0))): Image.new('RGBA' if len(c) == 4 else 'RGB', (8, 8), c).save(D / nom)
     glb(D / 'corps.glb', P, N, U, F, D / 'gnm_rgba.png', D / 'gnm_n.png', D / 'gnm_mr.png', nom='corps', alpha='OPAQUE')
-    (D / 'corps.json').write_text(json.dumps({'moteur': 'gnm', 'rotation': np.eye(3).tolist(), 'habits': {}}), encoding='utf-8')
+    (D / 'corps.json').write_text(json.dumps({'moteur': moteur, 'rotation': np.eye(3).tolist(), 'habits': {}}), encoding='utf-8')
     return P
+
+
+def raccord(corps, b, dossier):
+    """corps GNM : la tete GNM est retiree au-dessus du cou, la tete de la personne prend sa place"""
+    V, J = corps.forme(b); z = corps.z; G = z['vertex_groups']; g = lambda n: G[[str(x) for x in z['vertex_group_names']].index(n)]
+    yeux = (corps.j(J, 'left_eye') + corps.j(J, 'right_eye')) / 2; w = g('upper_lip') + g('lower_lip'); bouche = (w[:, None] * V).sum(0) / w.sum()
+    T = z['triangles']; garde = ~((g('head') > .5)[T].all(1) & (V[T, 1].mean(1) > corps.j(J, 'neck')[1] + .02))
+    return ecrit_raccord(dossier, V, T, z['triangle_uvs'], garde, (yeux + bouche) / 2, 'gnm')
 
 
 def principal(argv=None):

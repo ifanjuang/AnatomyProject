@@ -583,6 +583,16 @@ if C['corps'] and C.get('corps_moteur') == 'gnm':                           # GN
     else:
         for l_ in o_.splitlines():
             if ' : vise ' in l_: say('  ' + l_)
+elif C['corps'] and C.get('corps_moteur') == 'anny':                        # Anny : curseurs de la page, sans photo
+    import anny_corps
+    say('corps : Anny regle par les curseurs'); o_, rc = 'Anny n’est pas installe : bouton « Installer Anny » a l’etape Corps', 1
+    if anny_corps.pret():
+        cfa = O / 'corps_anny.json'; cfa.parent.mkdir(exist_ok=True); cfa.write_text(json.dumps({k: C[k] for k in anny_corps.CURSEURS}), encoding='utf-8'); st_ = mesures.lire(R).get('stature_cm')
+        rc, o_ = run([anny_corps.python(), '-I', '-X', 'utf8', T / 'anny_corps.py', cfa, O / 'corps_anny', *(['--stature-cm', str(st_)] if st_ else [])], check=False)
+        for l_ in o_.splitlines():
+            if l_.startswith('stature '): say('  ' + l_)
+        if not rc: rc, o_ = run([W, '-I', '-X', 'utf8', T / 'anny_corps.py', '--raccord', O / 'corps_anny', CO], check=False)
+    if rc: say('  corps impossible, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1]); (CO / 'corps.glb').unlink(missing_ok=True); (CO / 'corps.json').unlink(missing_ok=True)
 elif C['corps']:
     phc = [Path(x) for x in (C.get('photos_corps') or [])] or [views_orig[n] for n in views]; CT = O / 'corps'; CT.mkdir(exist_ok=True); cle = [[x.as_posix(), x.stat().st_size, x.stat().st_mtime_ns] for x in phc if x.is_file()]; mq = CT / 'cle.json'; rc = 0
     if not (CT / 'morpho.npz').exists() or not mq.exists() or json.loads(mq.read_text(encoding='utf-8')) != cle:

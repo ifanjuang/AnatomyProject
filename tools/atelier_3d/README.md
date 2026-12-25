@@ -165,3 +165,7 @@ python tete/coiffure_daz.py cheveux.obj --tete figure.obj --paires paires.txt
 ```
 
 Exporter la coiffure en OBJ **en quadrilatères**. `paires.txt` (au moins quatre lignes « sommet_tête sommet_head_model ») pose la figure sur le crâne de la bibliothèque. La coiffure apparaît ensuite dans la liste, teintée d’après les photos ; la couleur et la transparence des cartes ne sont pas reprises. À lancer avec le Python qui a `numpy`, `scipy` et `opencv`, `ATELIER_RACINE` renseigné. Les fichiers Daz et leur conversion restent sur le poste. Essayé sur des bandes synthétiques seulement.
+
+## Corps Anny (étape Corps)
+
+Troisième moteur de corps, à côté de SAM-3D-Body et GNM Body : onze curseurs (genre, âge en années à partir de 18, musculature, poids, taille, proportions, poitrine, fermeté, trois origines). Bouton « Installer Anny » au premier usage (environnement séparé `<ATELIER_RACINE>/anny/venv`, PyTorch CPU, environ 1,5 Go). La stature saisie dans les mesures l’emporte sur le curseur « Taille ». Corps nu gris posé sous la tête, jonction non fondue, sans habits, texture ni export MetaHuman. Code Apache 2.0, données CC0 (Naver).
