@@ -39,6 +39,25 @@ python tools/head_body/texture_transfer.py tete.obj metahuman.obj --paires paire
 
 Vérifié sur maillages synthétiques seulement. Temps mesuré sur 4 cœurs avec deux cartes, 10 000 faces source et 48 000 faces cible : environ 15 s en 1024, 2 min 30 et 8 Go de mémoire en 4096.
 
+## Convertir d’une topologie à une autre
+
+`convertir.py` passe textures et maillages entre FLAME, Genesis, MHR, Anny, SMPL, MANO ou tout autre OBJ. Chaque topologie est collée **une seule fois** sur un maillage pivot, ici la peau de GNM Body ; les conversions se font ensuite sans repères.
+
+```bash
+python tools/head_body/convertir.py pivot gnm_body.npz pivot.obj
+python tools/head_body/convertir.py enregistrer gnm pivot.obj pivot.obj
+python tools/head_body/convertir.py enregistrer anny anny_body.obj pivot.obj --paires paires_anny.txt
+python tools/head_body/convertir.py texture anny gnm --carte couleur.png couleur_gnm.png --normale n.png n_gnm.png
+python tools/head_body/convertir.py maillage gnm anny forme_gnm.obj forme_anny.obj
+```
+
+- Exporter **la peau seule**, sans géométrie d’aide ni parties dont les UV recouvrent celles de la peau (yeux, dents).
+- Pose proche du pivot (en A), sinon donner des paires le long des membres.
+- `enregistrer` mesure l’écart au pivot (fraction de la diagonale) et l’étirement des arêtes (1 = aucun) : contrôler avant de s’en servir. Un recalage fait dans un autre logiciel (Wrap) peut être déposé tel quel dans la bibliothèque.
+- La bibliothèque (`--bibliotheque`, par défaut `$ATELIER_RACINE/topologies`) reste sur le poste : rien au dépôt.
+
+Essai du 25 décembre 2026, peau Anny (13 380 sommets) vers GNM Body : 98,5 % des sommets à moins de 5 mm du pivot, étirement de 0,64 à 1,30 (5e et 95e centiles, pose et proportions comprises) ; forme reportée avec 0,3 mm d’écart médian, 2 mm au 95e centile ; texture GNM couverte à 99,8 %. **Les orbites sortent abîmées** : à reprendre avant d’utiliser le visage. Genesis, FLAME, MHR, SMPL, MANO et GarmentMeasurements n’ont pas été essayés. Cartes en 8 bits seulement : pas de déplacement 16 bits.
+
 ## Recalage : paires et `--ajuster`
 
 `daz_morph.py` et `texture_transfer.py` posent la source sur la cible avec `--paires`. Donner **au moins dix paires réparties** (yeux, nez, bouche, menton, sommet, côtés) : avec cinq, la déformation extrapole mal. Deux topologies fixes (FLAME, MetaHuman) n’ont besoin que d’un fichier, réutilisable pour toutes les personnes.

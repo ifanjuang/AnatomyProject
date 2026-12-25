@@ -1,0 +1,43 @@
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from convertir import main  # noqa: E402
+from daz_morph import read_mesh, write_obj  # noqa: E402
+from test_texture_transfer import load, ramp, sphere  # noqa: E402
+
+
+def test_trois_topologies_par_le_pivot(tmp_path):
+    """deux sphères de maillages différents, enregistrées sur une troisième : forme et couleur passent."""
+    bib = ["--bibliotheque", str(tmp_path / "bib")]
+    pivot = sphere(tmp_path / "pivot.obj", 72, 54)
+    a, b = sphere(tmp_path / "a.obj", 48, 36), sphere(tmp_path / "b.obj", 40, 30, spin=1.0)
+    for nom, obj in (("a", a), ("b", b)):
+        main(bib + ["enregistrer", nom, obj, pivot])
+
+    # forme dans la topologie a, allongée, puis déplacée dans un autre repère
+    V = read_mesh(a)[0]
+    write_obj(a, V * [1, 1.25, 1] * .01 + [3, 0, 0], tmp_path / "forme.obj")
+    main(bib + ["maillage", "a", "b", str(tmp_path / "forme.obj"), str(tmp_path / "sortie.obj")])
+    S, F = read_mesh(tmp_path / "sortie.obj")
+    assert np.array_equal(F, read_mesh(b)[1])
+    r = np.linalg.norm((S - [3, 0, 0]) / [.1, .125, .1], axis=1)  # sur l'ellipsoïde attendu : rayon 1
+    assert np.abs(r - 1).max() < .03
+
+    Image.fromarray(ramp(0).astype(np.uint8)).save(tmp_path / "ca.png")
+    main(bib + ["texture", "a", "b", "--carte", str(tmp_path / "ca.png"), str(tmp_path / "cb.png"), "--taille", "128"])
+    masque = load(tmp_path / "cb.masque.png") > 250
+    assert masque.mean() > .9
+    assert np.abs(load(tmp_path / "cb.png") - ramp(1.0, 128, 128))[masque].mean() < 6
+
+
+def test_pivot_gnm_ne_garde_que_la_peau(tmp_path):
+    np.savez(tmp_path / "m.npz", template_vertex_positions=np.eye(3).repeat(2, 0).astype(float), triangles=np.array([[0, 2, 4], [1, 3, 5]]),
+             triangle_uvs=np.zeros((2, 3, 2)), vertex_group_names=np.array(["skin"]), vertex_groups=np.array([[1, 0, 1, 0, 1, 0]]))
+    main(["pivot", str(tmp_path / "m.npz"), str(tmp_path / "p.obj")])
+    V, F = read_mesh(tmp_path / "p.obj")
+    assert len(V) == 6 and F.tolist() == [[0, 2, 4]]
