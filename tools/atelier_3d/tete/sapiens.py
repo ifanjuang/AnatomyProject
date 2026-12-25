@@ -20,11 +20,16 @@ for quoi, calcule, ou in (('pointmap', points, PT), ('normales', normales, NM)):
     m = charge(quoi)
     for name, j in J.items(): ou[name] = calcule(m, cadre(name, j)[6])
     del m; liberer()
-mp_, mm, _ = charge('detourage'); sm = charge('seg')
+AL = {}                                                             # detourage puis zones, jamais ensemble : Windows reserve la taille entiere du fichier de poids (20 Go) a son ouverture
+mp_, mm, _ = charge('detourage')
 for name, j in J.items():
-    d, img, W, H, x0, y0, crop, ch, cw = cadre(name, j); P = PT.pop(name)
+    _, _, _, _, _, _, crop, ch, cw = cadre(name, j)
+    with torch.inference_mode(): AL[name] = mp_.post_process_image_matting(mm(**mp_(crop, return_tensors="pt").to("cuda")), target_sizes=[(ch, cw)])[0]["alpha"]
+    if torch.is_tensor(AL[name]): AL[name] = AL[name].cpu()
+del mp_, mm; liberer(); sm = charge('seg')
+for name, j in J.items():
+    d, img, W, H, x0, y0, crop, ch, cw = cadre(name, j); P = PT.pop(name); A = AL.pop(name)
     with torch.inference_mode():
-        A = mp_.post_process_image_matting(mm(**mp_(crop, return_tensors="pt").to("cuda")), target_sizes=[(ch, cw)])[0]["alpha"]
         SG = zones(sm, crop)
         L = np.array(json.load(open(os.path.join(d, 'mp.json')))[name]["L"]); a0, a1 = L.min(0), L.max(0)
         bb = box(*((a0 + a1) / 2), (a1 - a0).max() * 0.9, W, H); sg2 = zones(sm, img.crop(bb))

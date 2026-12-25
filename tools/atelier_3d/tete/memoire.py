@@ -6,15 +6,15 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-def ram():
-    """(total, libre) en Mo ; None si illisible"""
+def ram(reserve=False):
+    """(total, libre) en Mo ; None si illisible. reserve : RAM et fichier d'echange, ce que Windows peut encore promettre aux programmes"""
     try:
         if sys.platform == 'win32':
             import ctypes
 
             class S(ctypes.Structure):
                 _fields_ = [('l', ctypes.c_ulong), ('charge', ctypes.c_ulong), *((n, ctypes.c_ulonglong) for n in ('total', 'libre', 'ptotal', 'plibre', 'vtotal', 'vlibre', 'ext'))]
-            s = S(); s.l = ctypes.sizeof(S); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)); return s.total // 2**20, s.libre // 2**20
+            s = S(); s.l = ctypes.sizeof(S); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)); return (s.ptotal // 2**20, s.plibre // 2**20) if reserve else (s.total // 2**20, s.libre // 2**20)
         d = {l.split(':')[0]: int(l.split()[1]) for l in Path('/proc/meminfo').read_text().splitlines()}
         return d['MemTotal'] // 1024, d['MemAvailable'] // 1024
     except (OSError, KeyError, AttributeError, ValueError): return None, None

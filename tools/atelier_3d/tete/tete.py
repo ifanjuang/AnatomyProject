@@ -29,6 +29,7 @@ options :
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; RAC = _ch.RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import argparse, json, os, shutil, subprocess, sys, time
 from pathlib import Path
+for f_ in (sys.stdout, sys.stderr): f_.reconfigure(encoding='utf-8', errors='replace')      # sinon un accent dans une erreur fait planter l'affichage de l'erreur
 F = Path((RAC + '/Face3D')); S = Path(_ch.CODE) / 'scripts'; T = Path(_ch.CODE) / 'tete'
 W = _ch.WORKER
 IV = (RAC + '/Intrinsic/venv/Scripts/python.exe')
@@ -616,9 +617,10 @@ if C.get('export'):
 if P3D and C.get('groom', True):                                  # cheveux en meches (SAFE-Hair) : couche du studio et Groom Alembic pour Unreal
     say('cheveux en meches (SAFE-Hair)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'groom.py', R], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:300] if not rc else '  cheveux en meches impossibles, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1][:300])
 else: [(R / 'cheveux' / f_).unlink(missing_ok=True) for f_ in ('meches.glb', 'cheveux.abc', 'meches.npz', 'meches.json')]      # d'anciens cheveux n'iraient plus avec une tete refaite
-if P3D and C.get('avatar_photo'):                                 # tete complete en splats, avec la lumiere des photos : a regarder, le maillage reste la sortie a exporter
-    say('avatar photo (FlexAvatar, puis detail des photos)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'avatar_photo.py', R], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:300])
-else: (R / 'splats' / 'avatar_photo.ply').unlink(missing_ok=True); (R / 'studio' / 'avatar_photo.splat').unlink(missing_ok=True)      # il n'irait plus avec une tete refaite
+SPL = C.get('splats_moteur') or ('avatar' if C.get('avatar_photo') else 'non')      # moteur choisi a la creation ; avatar_photo : ancien reglage
+if SPL != 'avatar': (R / 'splats' / 'avatar_photo.ply').unlink(missing_ok=True); (R / 'studio' / 'avatar_photo.splat').unlink(missing_ok=True)      # il n'irait plus avec une tete refaite
+if P3D and SPL != 'non':                                          # tete complete en splats, avec la lumiere des photos : a regarder, le maillage reste la sortie a exporter
+    say(f'tete en splats ({SPL})'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', *splats_choix.commande_creation(R, SPL)], check=False); say(('  splats impossibles, je continue sans : ' if rc else '  ') + (o_.strip().splitlines() or ['?'])[-1][:300])
 if P3D and C.get('controle_yeux', True):                          # l'oeil affiche, compare a la photo principale
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'controle_yeux.py', who], check=False); f_ = R / 'controle/controle_yeux.json'
     if rc or not f_.exists() or 'ecarts' not in o_ and '==' not in o_: say('controle des yeux impossible (details : travail/journal.txt)')

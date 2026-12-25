@@ -627,12 +627,21 @@ function cheveux() {
     + '<div class="m">' + coif.liste.filter(F[filtre]).map(x => `<button data-coif="${x.id}" class="${s === 'usc:' + x.id ? 'on' : ''}" title="${x.cm} cm"><img src="/coiffures/${x.id}.jpg" alt="Coiffure ${+x.id}" loading="lazy">${Math.round(x.cm)} cm</button>`).join('') + '</div></details>';
 }
 q('g').addEventListener('click', e => { const b = e.target.closest('[data-coif]'); if (b) coiffer('usc:' + b.dataset.coif); });
+// moteurs choisis des la premiere page : la forme du maillage, puis la tete en splats
+const NOTE_SPLATS = { non: 'Tu pourras en ajouter plus tard, sans tout recalculer.', avatar: 'La plus ressemblante avec plusieurs photos. 2 à 4 min de plus.', facelift: 'La meilleure avec une seule photo : côtés et arrière inventés. 1 à 2 min de plus.', sapiens: 'Réunit toutes les photos, fidèle de face et de trois quarts.', sapiens1: 'Une seule photo, vide sur les côtés.', sharp: 'Une seule photo, très fidèle de face, trouée de côté.', match: 'Très rapide, moins ressemblante.' };
+function moteursCreation() {
+  const une = ph.filter(p => p.role.startsWith('Tête')).length === 1, v = opt.splats_moteur;
+  return '<h2>Moteurs</h2>' + OL('forme', 'Tête 3D', [['gnm', 'GNM (conseillé)'], ['p3d', 'Pixel3DMM']])
+    + liste('Splats', [['non', 'Aucun'], ...moteursSplats.filter(m => m.pret || m.cle === v).map(m => [m.cle, m.nom + (m.cle === (une ? 'facelift' : 'avatar') ? ' (conseillé)' : '')])], v, x => { opt.splats_moteur = x; panneau(); })
+    + `<p class="s">${NOTE_SPLATS[v] || ''}</p>` + (per ? bouton('Changer seulement les splats<small>sans recalculer la tête</small>', () => { etape = 1; history.replaceState(null, '', `#${url(qui)}/2`); objet('splats'); }) : '');
+}
 const PANNEAUX = [
   () => `<h1>${per ? E(qui) : 'Nouvelle personne'}</h1><p class="s">${per ? 'Ajoute ou retire des photos, puis recalcule.' : 'Dépose tes photos, le reste est automatique.'}</p>`
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
     + ctl('<div class="z" id="#ID">Déposer des photos<br>ou cliquer pour choisir</div>', depose)
     + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); })
-    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps') + O('avatar_photo', 'Tête en splats (FlexAvatar)')
+    + O('groom', 'Cheveux en mèches') + O('corps', 'Ajouter le corps')
+    + moteursCreation()
     + plus(OL('couleur_photos', 'Couleur des photos', [['non', 'Inchangée'], ['peau', 'Peau harmonisée'], ['hvd', 'Blanc auto'], ['hvd+peau', 'Blanc auto + peau']])
       + ctl(`<p class="s" style="margin:12px 0 4px">Chemins sur le disque, un par ligne</p><textarea id="#ID" rows="3" aria-label="Chemins de photos">${E(chemins)}</textarea>`, e => e.oninput = () => chemins = e.value)
       + bouton('Ajouter ces chemins', essaie(async () => { const L = await poste('/api/chemins', { texte: chemins }); chemins = ''; range(L); }))
@@ -691,7 +700,7 @@ async function choisir(n) {
   aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); brancheTete(); panneau(); scene();
 }
 q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF) etape = 1; return choisir(e.target.value); });
-const defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
+const moteursSplats = await api('/api/moteurs_splats'), defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
 tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(5, Math.max(0, (+h[1] || 2) - 1));
 if (!tache.fini) suivre();
 q('poi').onclick = () => q('app').classList.toggle('replie');

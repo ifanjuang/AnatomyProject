@@ -11,6 +11,17 @@ _F = {'avatar': (['avatar_photo'], 'avatar photo'), 'sapiens': (['tete_sapiens',
       'hybride': (['tete_hybride'], 'splats hybrides'), 'match': (['tete_match'], 'splats MATCH')}
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
+A_LA_CREATION = ('non', 'avatar', 'facelift', 'sapiens', 'sapiens1', 'sharp', 'match')      # moteur de la tete en splats, choisi avant de creer la tete
+
+
+def a_la_creation():
+    return [{'cle': m, 'nom': moteurs.MOTEURS[m]['nom'], 'pret': m not in moteurs.POSES or not moteurs.manque(m)} for m in A_LA_CREATION[1:]]
+
+
+def commande_creation(R, m):
+    """arguments du worker pour faire les splats d'une tete qui vient d'etre creee, avec les reglages de depart"""
+    return [T / 'moteurs.py', R, m, '{}'] if m in moteurs.POSES else [T / 'splats_choix.py', R, m]
+
 
 def options(m, o, preset=None):
     cles = {p['cle'] for p in moteurs.MOTEURS[m]['parametres']}       # une cle d'un autre moteur ou d'une ancienne page est ignoree

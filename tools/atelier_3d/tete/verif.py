@@ -1,12 +1,12 @@
 """Verification avant lancement : dependances absentes, entrees manquantes, parametres hors bornes ou contradictoires, machine.
 verifie(<dossier tete>, <moteur>, valeurs) -> {erreurs: [...], avertissements: [...]} ; ne leve pas, ne lance rien.
 Les erreurs empechent le lancement ; les avertissements signalent sans bloquer. Elle ne prouve pas que le moteur marchera."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; import moteurs, diagnostic; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; import moteurs, diagnostic, memoire; _sys.path.pop()
 import json, shutil, sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-DISQUE_MIN_GO, GPU_MIN_MO = 10, 4000        # seuils d'alerte indicatifs, non mesures moteur par moteur
+DISQUE_MIN_GO, GPU_MIN_MO = 10, 4000; RESERVE_MIN_MO = 24 * 1024        # seuils d'alerte indicatifs, non mesures moteur par moteur
 # reglage sans effet quand un autre est coupe : (moteur, parametre ignore, parametre qui commande)
 IGNORES = [('sharp', 'force_calage', 'caler'), ('sapiens1', 'force_calage', 'caler'), ('sapiens1', 'points_comble', 'combler'), ('sapiens1', 'etirement_max', 'limiter_etirement'),
            ('sapiens1', 'rampe_lisse', 'rampe'), ('sapiens1', 'net_saut', 'net'), ('avatar', 'agrandir', 'detail'), ('avatar', 'resolution', 'detail'),
@@ -87,6 +87,12 @@ def machine(sorties=None, lecture=None):
     libre = shutil.disk_usage(base).free / 1e9
     if libre < DISQUE_MIN_GO: A.append(f'Peu de place sur le disque des sorties : {libre:.1f} Go.')
     return A
+
+
+def reserve(lecture=None):
+    """une tete ouvre des fichiers de poids de 20 Go, que Windows reserve en entier : sinon erreur 1455 en plein calcul"""
+    libre = (lecture or memoire.ram)(True)[1]
+    return [f'Mémoire Windows presque pleine ({libre / 1024:.0f} Go libres, {RESERVE_MIN_MO // 1024} conseillés) : ferme les gros logiciels (Unreal, autre calcul) si la création échoue.'] if libre is not None and libre < RESERVE_MIN_MO else []
 
 
 def verifie(R, m, o=None, lecture=None):
