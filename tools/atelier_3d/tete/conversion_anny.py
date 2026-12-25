@@ -58,6 +58,18 @@ def composantes(F, n):
     return connected_components(sparse.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), directed=False)[1]
 
 
+def suivre_os(parents, W, I, dV, impose=None):
+    """deplacement de chaque articulation : moyenne de ceux des sommets, ponderee par les poids ; un os sans sommet
+    suit son parent ; impose : {os : deplacement} connu (les yeux)."""
+    d = np.zeros((len(parents), 3))
+    for i, p in enumerate(parents):
+        w = np.where(I == i, W, 0).sum(1)
+        if impose and i in impose: d[i] = impose[i]
+        elif w.sum() > 1e-6: d[i] = w @ dV / w.sum()
+        elif p >= 0: d[i] = d[p]
+    return d
+
+
 def recale(tete, z, rapproche=.005):
     """tete : dict V (repere tete, metres), F, yeux (indices des sommets du globe gauche, du droit).
     z : corps_anny.npz avec squelette. Rend les sommets convertis, le decalage de chaque os et les mesures."""
@@ -88,13 +100,8 @@ def recale(tete, z, rapproche=.005):
     for c_ in np.unique(comp[autres]):
         v = comp == c_; proches = cKDTree(Vref[v]).query(Vref[idx])[0] < .03
         if proches.any(): res[v] = V[v] + D[idx[proches]].mean(0)
-    # articulations : moyenne des deplacements, ponderee par les poids ; un os sans sommet suit son parent
-    os_d = np.zeros((len(noms), 3)); dV = res - V
-    for i, p in enumerate(z['parents']):
-        w = np.where(I == i, W, 0).sum(1)
-        if i in yeux_os: os_d[i] = yc[yeux_os.index(i)] - Vref[globes[yeux_os.index(i)]].mean(0)
-        elif w.sum() > 1e-6: os_d[i] = w @ dV / w.sum()
-        elif p >= 0: os_d[i] = os_d[p]
+    yeux_d = {i: yc[k] - Vref[globes[k]].mean(0) for k, i in enumerate(yeux_os)}
+    os_d = suivre_os(z['parents'], W, I, res - V, yeux_d)
     visage = (pts[1][4][1] - .01 < Ct[:, 1]) & (Ct[:, 1] < pts[1][5][1] - .03) & (Ct[:, 2] > (yc[0][2] + yc[1][2]) / 2 - .04)
     ecart = distances(Ct[visage], res[idx], Fa)                  # visage seul : le col et le buste n'ont pas de vis-a-vis
     mesures = {'ecart_median_mm': round(float(np.median(ecart)) * 1000, 2), 'ecart_95_mm': round(float(np.quantile(ecart, .95)) * 1000, 2),
@@ -152,9 +159,13 @@ def convertir(tete, npz, sortie, taille=2048):
     peau = a[a.sum(1) > 60]; Image.new('RGB', (64, 64), tuple(int(v) for v in np.median(peau if len(peau) else a, 0))).save(S / 'fond.png')
     texture_transfer.main([str(S / 'source.obj'), str(S / 'personne_anny.obj'), '--carte', str(tete['albedo']), str(S / 'albedo.png'), str(S / 'fond.png'), '--taille', str(taille)])
     for f in ('source.obj', 'fond.png'): (S / f).unlink()
-    sol = np.array([0, res[np.unique(z['T']), 1].min(), 0]); M = z['M'].copy(); M[:, :3, 3] += os_d - sol
+    sol = np.array([0, res[np.unique(z['T']), 1].min(), 0])
+    sq = {k: z[k] for k in ('M', 'parents', 'os', 'poids', 'indices')}
+    if 'exp_M' in z:                                             # autre squelette choisi : ses os suivent la meme forme
+        sq = {k: z['exp_' + k] for k in sq}; os_d = suivre_os(sq['parents'], sq['poids'], sq['indices'], res - z['V']); mesures['os'] = len(sq['os'])
+    M = sq['M'].copy(); M[:, :3, 3] += os_d - sol
     obj(S / 'personne_anny.obj', res - sol, z['T'], z['UVt'])
-    mesures['poids_perdu_max'] = round(glb_rig(S / 'personne_anny.glb', res - sol, z['T'], z['UVt'], M, z['parents'], [str(x) for x in z['os']], z['poids'], z['indices'], S / 'albedo.png'), 3)
+    mesures['poids_perdu_max'] = round(glb_rig(S / 'personne_anny.glb', res - sol, z['T'], z['UVt'], M, sq['parents'], [str(x) for x in sq['os']], sq['poids'], sq['indices'], S / 'albedo.png'), 3)
     mesures['hauteur_cm'] = round(float((res - sol)[:, 1].max()) * 100, 1)
     (S / 'conversion.json').write_text(json.dumps(mesures, indent=1), encoding='utf-8')
     return mesures

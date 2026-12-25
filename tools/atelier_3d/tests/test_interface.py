@@ -56,7 +56,7 @@ def test_commandes_de_l_etape_visage(atelier):
         courant = page.evaluate('__panneau("zone")'); expert = page.evaluate('__panneau("expert")')
         avant = page.evaluate('atelier.etat().modifs'); texte, pied_, curseurs, apres = page.evaluate('__conversion()')
         page.eval_on_selector('#g input[type=range] >> nth=0', "e => { e.value = 1.2; e.oninput(); }")
-        assert 'Retouches du visage' in texte and 'Convertir' in pied_ and curseurs == 23 and apres == avant == page.evaluate('atelier.etat().modifs')
+        assert 'Retouches du visage' in texte and 'Convertir' in pied_ and curseurs == 23 and 'Mixamo' in texte and 'Moteur de jeu' in texte and apres == avant == page.evaluate('atelier.etat().modifs')
         # seuls les modes que l'interface propose comptent : le mode Simple n'est lu que si son bouton existe
         hors_expert = courant + (page.evaluate('__panneau("simple")') if 'SimplePar zone' in courant else '')
         # memoire et erreurs : la confirmation precede tout arret, le refus d'un lancement est detaille et garde au journal

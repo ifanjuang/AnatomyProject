@@ -224,19 +224,20 @@ const VISAGE = [['anny_nez_largeur', 'Nez : largeur'], ['anny_nez_longueur', 'Ne
 const curseursAnny = () => (per?.anny_pret ? '' : '<p class="s">Anny n’est pas installé (environ 1,5 Go).</p>' + bouton('Installer Anny', essaie(async () => { await poste('/api/anny_installer', {}); await suisExterne(); })))
   + '<h2>Corps Anny</h2>' + ANNY.map(([k, l, d, mi = 0, ma = 1, pas = .01, u = '']) => curs(l, opt[k] ?? d, d, v => { opt[k] = v; pied(); }, mi, ma, pas, u)).join('') + '<p class="s">Les trois origines sont mélangées en proportion. Âge à partir de 18 ans. Pour les autres, 0,5 = moyenne, 0 à 1 = plage du modèle, au-delà il extrapole. Ces curseurs reflètent les choix des artistes de MakeHuman, pas une mesure de la personne ; la stature, la masse et le tour de taille obtenus s’affichent dans le journal.</p>';
 // --- conversion vers une autre topologie : ses reglages ne comptent pas comme des changements a recalculer
-let conv = {}, convDe = null;
+let conv = {}, convDe = null, convRig = 'anny';
+const RIGS = [['anny', 'Anny (104 os)'], ['mixamo', 'Mixamo (52 os)'], ['game_engine', 'Moteur de jeu (53 os)']];
 const curseurConv = (k, l, d, mi = 0, ma = 1, pas = .01, u = '') => curs(l, conv[k] ?? d, d, v => { conv[k] = v; }, mi, ma, pas, u);
 function conversion() {
   if (!per) return '<h1>Conversion</h1><p class="s">Créer d’abord la personne.</p>';
-  if (convDe !== qui) { convDe = qui; const { expression, ...garde } = per.conversion || {}; conv = { ...Object.fromEntries(ANNY.map(([k]) => [k, opt[k]]).filter(([, v]) => v !== undefined)), ...garde }; }
-  return '<h1>Conversion</h1><p class="s">La tête issue des photos, posée sur un corps avec squelette.</p>' + liste('Vers', [['anny', 'Anny (104 os)']], 'anny', () => {})
+  if (convDe !== qui) { convDe = qui; const { expression, rig, ...garde } = per.conversion || {}; convRig = rig || 'anny'; conv = { ...Object.fromEntries(ANNY.map(([k]) => [k, opt[k]]).filter(([, v]) => v !== undefined)), ...garde }; }
+  return '<h1>Conversion</h1><p class="s">La tête issue des photos, posée sur un corps avec squelette.</p>' + liste('Vers', [['anny', 'Anny']], 'anny', () => {}) + liste('Squelette', RIGS, convRig, v => { convRig = v; })
     + (per.anny_pret ? '' : '<p class="s">Anny n’est pas installé (environ 1,5 Go).</p>' + bouton('Installer Anny', essaie(async () => { await poste('/api/anny_installer', {}); await suisExterne(); })))
     + '<h2>Corps</h2>' + ANNY.map(([k, ...r]) => curseurConv(k, ...r)).join('')
     + '<h2>Retouches du visage</h2><p class="s">0 : le visage des photos, sans retouche.</p>' + VISAGE.map(([k, l]) => curseurConv(k, l, 0, -1, 1, .05)).join('') + '<div id="fi"></div>';
 }
 const convertit = essaie(async () => {
-  avis('Conversion en cours…'); const r = await poste('/api/conversion/' + url(qui), { valeurs: conv, expression: { ...St().poids() } });
-  if (!r.ok) throw Error(r.sortie); per.conversion = { ...conv }; liens(r.fichiers); avis('Conversion prête.');
+  avis('Conversion en cours…'); const r = await poste('/api/conversion/' + url(qui), { valeurs: conv, rig: convRig, expression: { ...St().poids() } });
+  if (!r.ok) throw Error(r.sortie); per.conversion = { ...conv, rig: convRig }; liens(r.fichiers); avis('Conversion prête.');
 });
 const OC = (k, l, d, mi, ma, pas) => curs(l, opt.couleur?.[k] ?? d, d, v => { opt.couleur = { ...opt.couleur, [k]: v }; if (v === d) delete opt.couleur[k]; pied(); }, mi, ma, pas);
 

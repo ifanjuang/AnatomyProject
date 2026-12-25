@@ -58,7 +58,9 @@ def lit_conversion(R):
 def convertit(nom, j):
     """etape Conversion : la personne vers la topologie Anny (conversion_anny.py)"""
     R = S.SORTIE / nom_ok(nom); C = R / 'conversion'; C.mkdir(parents=True, exist_ok=True); cf = C / 'reglages.json'
-    cf.write_text(json.dumps({**anny_corps.reglages(j.get('valeurs')), 'expression': j.get('expression') or {}}), encoding='utf-8')
+    rig = j.get('rig') or 'anny'
+    if rig not in anny_corps.RIGS: raise ValueError(f'squelette inconnu : {rig}')
+    cf.write_text(json.dumps({**anny_corps.reglages(j.get('valeurs')), 'rig': rig, 'expression': j.get('expression') or {}}), encoding='utf-8')
     r = subprocess.run([S.W, '-I', '-X', 'utf8', str(T / 'conversion_anny.py'), str(R), str(cf)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
     L = [C / f for f in ('personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json')]
     return {'ok': not r.returncode, 'sortie': (r.stdout + r.stderr).strip()[-400:], 'fichiers': [{'nom': f.name, 'mo': round(f.stat().st_size / 1e6, 1), 'url': f'/tetes/{R.name}/conversion/{f.name}'} for f in L if f.exists()] if not r.returncode else []}

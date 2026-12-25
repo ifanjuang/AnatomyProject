@@ -31,6 +31,10 @@ VISAGE = {'anny_nez_largeur': 'nose-scale-horiz-incr', 'anny_nez_longueur': 'nos
           'anny_menton_saillie': 'chin-prominent-incr', 'anny_menton_largeur': 'chin-width-incr', 'anny_menton_hauteur': 'chin-height-incr', 'anny_machoire': 'chin-bones-incr'}
 
 
+# squelettes proposes a l'export (memes sommets pour les trois) : nom Anny -> libelle
+RIGS = {'anny': 'Anny', 'mixamo': 'Mixamo', 'game_engine': 'moteur de jeu'}
+
+
 def python():
     return ENV / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
 
@@ -88,10 +92,18 @@ def genere(config, sortie, stature_cm=None, rig=False):
     S = Path(sortie); S.mkdir(parents=True, exist_ok=True)
     plus = {}
     if rig:
-        M = o['rest_bone_poses'][0].numpy().astype(float); base = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
-        M[:, :3] = base @ M[:, :3]                                  # os dans le meme repere que les sommets
-        plus = dict(Vref=haut(ref['rest_vertices'][0].numpy()), M=M, parents=np.array(m.bone_parents), os=np.array(m.bone_labels),
-                    poids=m.vertex_bone_weights.numpy(), indices=m.vertex_bone_indices.numpy())
+        def squelette(m, o):
+            M = o['rest_bone_poses'][0].numpy().astype(float); base = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
+            M[:, :3] = base @ M[:, :3]                              # os dans le meme repere que les sommets
+            return dict(M=M, parents=np.array(m.bone_parents), os=np.array(m.bone_labels), poids=m.vertex_bone_weights.numpy(), indices=m.vertex_bone_indices.numpy())
+        plus = dict(Vref=haut(ref['rest_vertices'][0].numpy()), **squelette(m, o))      # recalage : toujours sur le rig d'Anny
+        choix = config.get('rig', 'anny')
+        if choix not in RIGS: raise ValueError(f'squelette inconnu : {choix}')
+        if choix != 'anny':
+            m2 = anny.Anny(rig=choix, phenotypes='all', local_changes=list(VISAGE.values()), extrapolate_phenotypes=True)
+            o2 = m2(phenotype_kwargs=t(p), local_changes_kwargs=t(visage))
+            if not np.allclose(haut(o2['rest_vertices'][0].numpy()), V, atol=1e-6): raise ValueError(f'le rig {choix} ne suit pas les memes sommets')
+            plus |= {'exp_' + k: v for k, v in squelette(m2, o2).items()}
     np.savez(S / 'corps_anny.npz', V=V, T=T_, UVt=UVt, cou=os_['neck01'][1], origine=(yeux + bouche) / 2, **plus)
     lignes = [f'v {x:.6f} {y:.6f} {z:.6f}' for x, y, z in V - [0, V[:, 1].min(), 0]] + [f'vt {u:.6f} {v:.6f}' for u, v in UVt.reshape(-1, 2)]
     lignes += [f'f {a + 1}/{3 * i + 1} {b + 1}/{3 * i + 2} {c + 1}/{3 * i + 3}' for i, (a, b, c) in enumerate(T_)]
