@@ -97,6 +97,7 @@ def tete(nom):
     for k, t in (('corps', 'corps (sous-couche unie)'), ('bas', 'habit : bas'), ('haut', 'habit : haut'), ('chaussures', 'chaussures')):
         g_ = R / 'corps' / f'{k}.glb'
         if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'coche': True, 'corps': True, **({'specular': f'/tetes/{nom}/corps/{cs.name}?{int(cs.stat().st_mtime)}'} if k == 'corps' and cs.exists() else {}), 'url': f'/tetes/{nom}/corps/{k}.glb?{int(g_.stat().st_mtime)}'})
+        if g_.exists() and k == 'corps' and (cu := g_.with_name('corps_couleur_base.png')).exists(): couches[-1]['textures'] = {'unie': f'/tetes/{nom}/corps/{cu.name}?{int(cu.stat().st_mtime)}'}
     pj = st / 'poils.json'; sp = [T / 'poils.py', camr, T / 'corps_zones.npz', *(R / 'corps').glob('corps.npz'), *(R / 'cheveux').glob('meches.json')]      # vrais poils : refaits si la forme, le corps ou les cheveux changent
     if not pj.exists() or pj.stat().st_mtime < max(x.stat().st_mtime for x in sp if x.exists()):
         with VERROU: rp = subprocess.run([W, '-I', '-X', 'utf8', str(T / 'poils.py'), str(R), str(camr)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=ENV)
@@ -182,6 +183,7 @@ def exporter(nom, j):
           'translation_m': [float(x) for x in j.get('translation_m', [0, 0, 0])], 'unite': 'cm' if j.get('unite') == 'cm' else 'm'}
     import textures_choix, splats_choix; rg['peau'] = j.get('peau') if j.get('peau') in ('photo', 'unie', 'calques', *textures_choix.METHODES) else 'albedo'
     tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
+    cp = j.get('corps_peau') or {}; rg['corps_peau'] = {'peau': 'unie' if cp.get('peau') == 'unie' else 'detail', **{k: [float(x) for x in cp[k]][:3] for k in ('pres', 'loin') if isinstance(cp.get(k), list)}}
     pq = j.get('poils') or {}; rg['poils'] = {k: min(1., max(0., float(pq.get(k) or 0))) for k in ('visage', 'bras', 'jambes') if math.isfinite(float(pq.get(k) or 0))}
     if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
     f_ = splats_choix.METHODES[j['splats']][1] if j.get('splats') in splats_choix.METHODES else [splats_choix.moteurs.POSES[j['splats']][0]] if j.get('splats') in splats_choix.moteurs.POSES else None

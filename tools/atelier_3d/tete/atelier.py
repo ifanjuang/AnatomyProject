@@ -306,6 +306,12 @@ class A(S.H):
                 R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
                 if not (R / 'reglages.json').exists() or m not in moteurs.MOTEURS: raise ValueError('inconnu')
                 moteurs.garde(R, m, j.get('valeurs')); return self.envoie(200, {'ok': True})
+            if s[:2] == ['api', 'generation'] and len(s) == 3:      # remet une generation conservee a l'ecran, sans calcul
+                R = S.SORTIE / nom_ok(s[2]); j = lit(); m = j.get('methode')
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                with VC, S.VERROU: v = splats_choix.reprendre(R, m, j.get('id'))
+                moteurs.garde(R, m, moteurs.relu(m, v)); return self.envoie(200, {'ok': True})
             if s[:2] == ['api', 'moteur'] and len(s) == 3: return self.envoie(200, moteur_externe(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'coiffure'] and len(s) == 3:      # reglages : gardes, et cheveux.abc refait
                 R = S.SORTIE / nom_ok(s[2]); r = coiffure.valide(lit())

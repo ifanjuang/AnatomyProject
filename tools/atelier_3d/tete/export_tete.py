@@ -96,6 +96,14 @@ if 'ply' in fmt:
     v['s'], v['t'] = UV[:, 0], UV[:, 1]
     fa = np.empty(len(I), [('vertex_indices', 'i4', (3,))]); fa['vertex_indices'] = I
     PlyData([PlyElement.describe(v, 'vertex'), PlyElement.describe(fa, 'face')], comments=[f'TextureFile {who}_albedo.png']).write(str(O / f'{who}_maillage.ply')); ecrit.append(f'{who}_maillage.ply')
+import corps_accord
+KC = RG.get('corps_peau') or {}; GC = corps_accord.gains(KC); BASE = R / 'corps' / 'corps_couleur_base.png'; UNIE = KC.get('peau') == 'unie' and BASE.exists()
+def peau_corps(im, lis):
+    """couleur du corps comme a l'ecran : peau unie ou detaillee, teint, puis raccord au cou"""
+    import teint; Image.MAX_IMAGE_PIXELS = None
+    if UNIE: im = np.array(Image.open(BASE).convert('RGB').resize(im.shape[1::-1], Image.LANCZOS))
+    im = teint.applique(im, **(RG.get('teint') or {}))
+    return im if GC is None else corps_accord.applique(im, lis(0).astype(float), lis(3).reshape(-1, 3).astype(int), lis(2), np.load(COL)['V'].astype(float), GC)
 if 'glb' in fmt:
     bufs, views, acc = [], [], []
     def add(data, target=None):
@@ -132,10 +140,10 @@ if 'glb' in fmt:
             Image.MAX_IMAGE_PIXELS = None; sv = lambda k: g2['images'][g2['textures'][k['index']]['source']]['bufferView']; m0 = g2['materials'][0]
             for k, f in (('normal', dc), ('roughness', R / 'corps' / 'corps_roughness.png'), ('specular', R / 'corps' / 'corps_specular.png')): shutil.copy(f, O / f'{who}_corps_{k}.png')
             c8 = R / 'corps' / 'corps_couleur_8k.png'
-            if c8.exists(): Image.fromarray(__import__('teint').applique(np.array(Image.open(c8).convert('RGB')), **TN)).save(O / f'{who}_corps_couleur.png')
+            if c8.exists(): Image.fromarray(peau_corps(np.array(Image.open(c8).convert('RGB')), lis)).save(O / f'{who}_corps_couleur.png')
             bo = io.BytesIO(); Image.open(dc).resize((4096, 4096), Image.BOX).save(bo, 'PNG'); vw[sv(m0['normalTexture'])] = bo.getvalue(); r8 = np.asarray(Image.open(R / 'corps' / 'corps_roughness.png').convert('L').resize((4096, 4096), Image.BOX)); mr8 = np.zeros((4096, 4096, 3), np.uint8); mr8[..., 1] = r8; bo = io.BytesIO(); Image.fromarray(mr8).save(bo, 'PNG'); vw[sv(m0['pbrMetallicRoughness']['metallicRoughnessTexture'])] = bo.getvalue()
-        if src.stem == 'corps' and any(TN.values()):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
-            import teint; ic = g2['images'][g2['textures'][g2['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']; bo = io.BytesIO(); Image.fromarray(teint.applique(np.array(Image.open(io.BytesIO(vw[ic]))), **TN)).save(bo, 'PNG'); vw[ic] = bo.getvalue()
+        if src.stem == 'corps' and (any(TN.values()) or GC is not None or UNIE):                   # le corps prend le meme teint que la tete ; la sous-couche grise ne change pas
+            import teint; ic = g2['images'][g2['textures'][g2['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']; bo = io.BytesIO(); Image.fromarray(peau_corps(np.array(Image.open(io.BytesIO(vw[ic])).convert('RGB')), lis)).save(bo, 'PNG'); vw[ic] = bo.getvalue()
         for im_ in g2['images']: images.append({'bufferView': add(np.frombuffer(vw[im_['bufferView']], np.uint8)), 'mimeType': 'image/png'}); textures.append({'source': len(images) - 1})
         m2 = g2['materials'][0]; p2 = m2['pbrMetallicRoughness']; p2['baseColorTexture']['index'] += t0; p2['metallicRoughnessTexture']['index'] += t0; m2['normalTexture']['index'] += t0
         if src.stem == 'corps' and dc.exists():                        # reflets : extension standard, intensite dans l'alpha

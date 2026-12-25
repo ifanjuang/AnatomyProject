@@ -75,9 +75,36 @@ def generations(R, m):
             if not any(s['nom'] == METHODES[m][1][0] + '.ply' for s in sorties): continue
             L.append({'id': p.parent.name, 'date': j.get('date', p.stat().st_mtime),
                       'valeurs': j.get('valeurs', {}), 'sorties': sorties,
-                      'ressources': j.get('ressources', [])})
+                      'ressources': j.get('ressources', []), 'affichee': affichee(Path(R), m, p.parent)})
         except (OSError, ValueError, TypeError): continue
     return sorted(L, key=lambda x: (x['date'], x['id']), reverse=True)
+
+
+def reprendre(R, m, identifiant):
+    """Remet une génération conservée comme résultat affiché, sans calcul. Les autres générations restent."""
+    R = Path(R)
+    if not isinstance(identifiant, str) or len(identifiant) != 32 or any(x not in '0123456789abcdef' for x in identifiant): raise ValueError('génération inconnue')
+    if m in moteurs.POSES: return moteurs.reprendre(R, m, identifiant)
+    if m not in METHODES: raise ValueError('moteur inconnu')
+    SP = R / 'splats'; D = SP / 'generations' / m / identifiant
+    if not (D / 'generation.json').is_file(): raise ValueError('génération inconnue')
+    j = registre_generations.reprenable(D, m, identifiant)
+    if METHODES[m][1][0] + '.ply' not in j['sorties']: raise ValueError('génération incomplète')
+    for n in j['sorties']:
+        tmp = SP / (n + '.tmp-' + uuid.uuid4().hex); os.utime(D / n); shutil.copy2(D / n, tmp); os.replace(tmp, SP / n)      # date du jour des deux cotes : une note de ressemblance plus ancienne ne vaut plus
+    if m in ('sapiens', 'sapiens1') and 'comble_flame.ply' not in j['sorties']:
+        (SP / 'comble_flame.ply').unlink(missing_ok=True); (R / 'studio/comble_flame.splat').unlink(missing_ok=True)
+    for f in METHODES[m][1]: (R / 'studio' / f'{f}.splat').unlink(missing_ok=True)      # refait par l'export du studio
+    (R / 'studio' / f'{R.name}.glb').unlink(missing_ok=True)
+    c = SP / 'choix.json'; g = json.loads(c.read_text(encoding='utf-8')) if c.exists() else {}
+    g[m] = j['valeurs']; g.update({'sapiens': {'sapiens1': None}, 'sapiens1': {'sapiens': None}}.get(m, {})); c.write_text(json.dumps(g, indent=1), encoding='utf-8')
+    return j['valeurs']
+
+
+def affichee(R, m, D):
+    """la génération D est-elle celle affichée ? copie datée comme l'original"""
+    a, b = R / 'splats' / f'{METHODES[m][1][0]}.ply', D / f'{METHODES[m][1][0]}.ply'
+    return a.is_file() and b.is_file() and (a.stat().st_size, int(a.stat().st_mtime)) == (b.stat().st_size, int(b.stat().st_mtime))
 
 
 def etat(R):

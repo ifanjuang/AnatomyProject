@@ -33,7 +33,8 @@ const signe = L => JSON.stringify(L.map(p => [p.chemin, p.role, p.focale, !!p.pr
 // --- historique : un etat = curseurs, peau, maps et calques ; tout changement garde d'abord l'etat d'avant
 let H = [], R_ = [], dernierGeste = '', tGeste = 0, muet = false;
 const MAPS = ['normal', 'roughness', 'specular', 'sss'], forme_ = p => Object.fromEntries(Object.entries(p).filter(([k, w]) => w && (k.startsWith('zone ') || k.startsWith('mix ') || k === 'correction Sapiens2')));
-const memo = () => ({ poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), poils: St().poils(), cal: St().calques.memoire() });
+const corpsMemo = () => { const { peau, accord, reference } = St().corps(); return { peau, accord, reference }; };
+const memo = () => ({ poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), poils: St().poils(), corps: corpsMemo(), cal: St().calques.memoire() });
 const menage = () => St().calques.menage([...H, ...R_].map(m => m.cal));
 function pousse(geste = '') {               // geste : un curseur qu'on fait glisser ne compte qu'une fois
   if (muet || !libre) return; const t = performance.now(); if (geste && geste === dernierGeste && t - tGeste < 900) { tGeste = t; return; } dernierGeste = geste; tGeste = t; H.push(memo()); R_ = []; if (H.length > 60) H.shift(); menage(); entete();
@@ -42,7 +43,7 @@ async function applique(m) {
   muet = true;
   try {
     const p = St().poids(), autres = Object.fromEntries(Object.entries(p).filter(([k]) => !(k.startsWith('zone ') || k.startsWith('mix ') || k === 'correction Sapiens2'))); St().posePoids({ ...autres, ...m.poids }); for (const k of MAPS) if (St().maps(k) !== m.maps[k]) St().maps(k, m.maps[k]);
-    if (m.teint) St().teint(m.teint); if (m.poils) St().poils(m.poils);
+    if (m.teint) St().teint(m.teint); if (m.poils) St().poils(m.poils); if (m.corps) await St().peauCorps(m.corps);
     if (m.cal && St().calques.ouvert()) { St().calques.rappeler(m.cal); gardeCalques(); } if (m.peau !== St().quellePeau()) await posePeau(m.peau);
   } finally { muet = false; }
 }
@@ -55,7 +56,7 @@ q('an').onclick = () => annuler(); q('re').onclick = () => retablir();
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !(e.target.matches?.('textarea,input:not([type=range]):not([type=checkbox])'))) { const k = e.key.toLowerCase(); if (k === 'z' || k === 'y') { e.preventDefault(); k === 'y' || e.shiftKey ? retablir() : annuler(); } } });
 // --- versions : gardees sur le disque, avant chaque recalcul ou a la demande
 const mini = () => { try { const c = document.createElement('canvas'), i = D('c'); c.width = 200; c.height = 200; const n = Math.min(i.width, i.height); return new Promise(ok => { const m = new Image(); m.onload = () => { const x = c.getContext('2d'); x.fillStyle = '#18181c'; x.fillRect(0, 0, 200, 200); x.drawImage(m, (m.width - n) / 2, (m.height - n) / 2, n, n, 0, 0, 200, 200); ok(c.toDataURL('image/jpeg', .85)); }; m.onerror = () => ok(null); m.src = St().capture(); }); } catch { return null; } };
-const ecran = () => libre ? { poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), poils: St().poils() } : {};
+const ecran = () => libre ? { poids: forme_(St().poids()), peau: St().quellePeau(), maps: Object.fromEntries(MAPS.map(k => [k, St().maps(k)])), teint: St().teint(), poils: St().poils(), corps: corpsMemo() } : {};
 const quand = t => new Date(t * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 let enVersion = false;
 const agit = essaie(async (action, o = {}) => {
@@ -73,9 +74,10 @@ function versions() {
 q('ver').onclick = () => q('tir').hidden ? versions() : q('tir').hidden = true;
 
 // --- petits controles : chacun porte son action, attachee apres insertion dans la page
+const choixObjet = () => !per || per.seul || !etape ? '' : '<div class="seg niv" role="group" aria-label="Type de tête">' + [['tete', 'Maillage'], ['splats', 'Splats']].map(([k, t]) => bouton(t, () => objet(k), (aff.aspect === 'avatar') === (k === 'splats') ? 'on' : '')).join('') + '</div>';
 function splatsSeuls() {                 // personne creee sans maillage : son nuage, ses reglages, et la suite possible
   const m = per.moteurs_externes.find(x => x.cle === splat && x.couche) || per.moteurs_externes.find(x => x.couche);
-  return '<h1>Tête en splats</h1><p class="s">Splats seuls, sans maillage. La taille est estimée à partir de l’écart moyen entre les yeux d’un adulte.</p>' + (m ? reglagesMoteur({ ...m, texte: '', parametres: m.parametres.filter(x => !['detourage', 'poser'].includes(x.cle)) }) + boutonExterne(m) : '')
+  return '<h1>Tête en splats</h1><p class="s">Splats seuls, sans maillage. La taille est estimée à partir de l’écart moyen entre les yeux d’un adulte.</p>' + (m ? '<h2>Réglages de ' + E(m.nom) + '</h2>' + reglagesMoteur({ ...m, texte: '', parametres: m.parametres.filter(x => !['detourage', 'poser'].includes(x.cle)) }) + boutonExterne(m) + generationsDe(m) : '')
     + '<h2>Aller plus loin</h2><p class="s">Un maillage donne la peau rééclairable, les cheveux, le corps et les autres moteurs de splats.</p>' + bouton('Ajouter le maillage', () => { opt.forme = 'gnm'; va(0); });
 }
 function splats() {                      // nuage de points : un moteur, ses presets et parametres ; le maillage ne change pas
@@ -83,10 +85,10 @@ function splats() {                      // nuage de points : un moteur, ses pre
   if (per.seul) return splatsSeuls();
   const L = per.methodes_splats, X = per.moteurs_externes || [], m = [...L, ...X].find(x => x.cle === methode) || L[0], f = L.filter(x => x.fait), A = L.find(x => x.cle === 'avatar'), D_ = { avatar: 'Cheveux compris, la plus fidèle de côté', sapiens: 'Toutes les photos réunies, fidèle de face et de côté', sapiens1: 'Très fidèle de face, vide sur les côtés', sharp: 'Une seule photo, trouée de côté', hybride: 'Mélange de Sapiens2 et SHARP', match: 'Tête complète, plus floue', facelift: 'Une seule photo, tête complète ; côtés et arrière inventés' }, T_ = { avatar: '2 à 4 min', sapiens: '1 à 5 min', sapiens1: '10 s', sharp: '20 s', hybride: '40 s', match: '25 s' }, P = X.filter(x => x.posable), Y = X.filter(x => x.categorie === 'splats' && !x.posable);
   const note = c => { const r = per.ressemblance?.[c]; return r ? `<small>Visage : ${r.face.toFixed(2)} de face${r.autres === null ? '' : `, ${r.autres.toFixed(2)} aux autres angles`}</small>` : ''; };
-  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small>${note(x.cle)}</span><span class="et ${x.fait ? '' : 'n'}">${x.externe && !x.couche ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.externe || x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { methode = x.cle; if (x.externe ? x.couche : x.fait) splat = x.cle; panneau(); scene(); }, 'li' + (x.cle === methode ? ' on' : ''));
+  const une = x => bouton(`<span><b>${E(x.nom)}</b><small>${D_[x.cle] || E(x.texte)}</small>${note(x.cle)}</span><span class="et ${x.fait ? '' : 'n'}">${x.externe && !x.couche ? (x.fait ? 'Créé' : x.manque.length ? 'Non installé' : 'Prêt') : x.externe || x.fait ? (x.cle === splat && couche(x.couche) ? 'Affichée' : 'Créée') : 'environ ' + T_[x.cle]}</span>`, () => { plie = x === m && !plie; methode = x.cle; if (x.externe ? x.couche : x.fait) splat = x.cle; panneau(); scene(); if (!plie) q('g').querySelector('.li.on')?.scrollIntoView({ block: 'nearest' }); }, 'li' + (x === m ? ' on' : '')) + (x === m && !plie ? `<div class="sous">${reglagesMoteur(x)}${x.externe ? boutonExterne(x) : bouton(enAvatar ? 'En cours…' : `${x.fait ? 'Refaire' : 'Créer'} avec ${E(x.nom)}<small>environ ${T_[x.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)}${generationsDe(x)}</div>` : '');
   return '<h1>Tête en splats</h1><p class="s">Très ressemblante, à regarder. Elle garde la lumière des photos, sans maillage ni rééclairage.</p>' + une(A) + L.filter(x => x.cle === 'sapiens').map(une).join('') + P.map(une).join('') + `<details ${L.some(x => !['avatar', 'sapiens'].includes(x.cle) && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A && x.cle !== 'sapiens').map(une).join('') + '</details>'
     + (Y.length ? `<details ${Y.includes(m) || Y.some(x => x.fait) ? 'open' : ''}><summary>Moteurs externes, non calés sur la tête</summary>` + Y.map(une).join('') + '</details>' : '')
-    + reglagesMoteur(m) + historiqueGenerations(m) + (m.externe ? boutonExterne(m) : bouton(enAvatar ? 'En cours…' : `${m.fait ? 'Refaire' : 'Créer'} avec ${E(m.nom)}<small>environ ${T_[m.cle]}</small>`, faitAvatar, 'w', enAvatar || !tache.fini)) + (f.length || P.some(x => x.couche) ? bouton(enNote ? 'Mesure en cours…' : 'Mesurer la ressemblance<small>1 à 5 min, contre tes photos (1 = identique)</small>', mesureNotes, '', enNote || !tache.fini) : '') + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
+    + (f.length || P.some(x => x.couche) ? bouton(enNote ? 'Mesure en cours…' : 'Mesurer la ressemblance<small>1 à 5 min, contre tes photos (1 = identique)</small>', mesureNotes, '', enNote || !tache.fini) : '') + '<div id="fi"></div>' + blocMoteurs('vues', 'Autres vues : orbite, ArtiFixer, multi-vues');
 }
 // moteurs rangés à l'étape qu'ils servent ; un moteur ouvert à la fois par catégorie
 const CATEGORIE = { 1: ['visage', 'Autres moteurs de visage'], 3: ['cheveux', 'Autres moteurs de cheveux'], 4: ['corps', 'Autres moteurs de corps'] }, ouvert = {};
@@ -94,24 +96,23 @@ function blocMoteurs(cat, titre) {
   const X = (per?.moteurs_externes || []).filter(x => x.categorie === cat); if (!X.length) return '';
   if (!externe) { externe = { fini: true }; essaie(suisExterne)(); }
   const m = X.find(x => x.cle === ouvert[cat]);
-  return `<details ${m ? 'open' : ''}><summary>${titre}</summary>` + X.map(x => bouton(`<span><b>${E(x.nom)}</b><small>${E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? 'Créé' : x.manque.length ? 'Non installé' : x.cle === 'sipp' ? 'À démarrer' : 'Prêt'}</span>`, () => { ouvert[cat] = x.cle === ouvert[cat] ? '' : x.cle; panneau(); }, 'li' + (x === m ? ' on' : ''))).join('')
-    + (m ? reglagesMoteur(m) + boutonExterne(m) : '') + '</details>';
+  return `<details ${m ? 'open' : ''}><summary>${titre}</summary>` + X.map(x => bouton(`<span><b>${E(x.nom)}</b><small>${E(x.texte)}</small></span><span class="et ${x.fait ? '' : 'n'}">${x.fait ? 'Créé' : x.manque.length ? 'Non installé' : x.cle === 'sipp' ? 'À démarrer' : 'Prêt'}</span>`, () => { ouvert[cat] = x.cle === ouvert[cat] ? '' : x.cle; panneau(); }, 'li' + (x === m ? ' on' : '')) + (x === m ? `<div class="sous">${reglagesMoteur(m)}${boutonExterne(m)}</div>` : '')).join('') + '</details>';
 }
 async function relitMoteurs() { const n = qui, p = await api('/api/personne/' + url(n)); if (qui !== n) return; per.moteurs_externes = p.moteurs_externes; per.methodes_splats = p.methodes_splats; panneau(); }
 const gardeReglages = m => essaie(() => poste('/api/moteur_config/' + url(qui), { methode: m.cle, valeurs: m.valeurs }))();
-function historiqueGenerations(m) {
-  const G = m.generations || [];
-  if (!G.length) return '';
-  return '<details><summary>Générations conservées (' + G.length + ')</summary>' + G.map(g =>
-    '<div class="k"><b>' + E(new Date(g.date * 1000).toLocaleString('fr-FR')) + '</b><small> · ' + E(g.id.slice(0, 8)) + '</small>'
-    + '<p class="s">' + g.sorties.map(s => E(s.nom) + ' (' + (s.octets / 1048576).toFixed(1) + ' Mo)').join('<br>') + '</p>'
-    + bouton('Reprendre les réglages', essaie(async () => {
-        if (!await demande('Reprendre les réglages de cette génération ? Le résultat affiché ne changera pas.', 'Reprendre', 'Annuler')) return;
-        const n = qui, v = {...m.valeurs};
-        for (const p of m.parametres) if (Object.hasOwn(g.valeurs, p.cle)) v[p.cle] = g.valeurs[p.cle];
-        await poste('/api/moteur_config/' + url(n), {methode: m.cle, valeurs: v});
-        if (qui === n) { await relitMoteurs(); avis('Réglages repris, sans recalcul.'); }
-      })) + '</div>').join('') + '</details>';
+let plie = false; const reference = {};    // generation choisie, par moteur
+function generationsDe(m) {              // resultats conserves : en remettre un a l'ecran, ou repartir de ses reglages
+  const G = m.generations || []; if (!G.length) return '';
+  const g = G.find(x => x.id === reference[m.cle]) || G.find(x => x.affichee) || G[0], n = qui, nomG = x => new Date(x.date * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + (x.affichee ? ' (affichée)' : '');
+  const ecarts = m.parametres.filter(p => Object.hasOwn(g.valeurs, p.cle) && g.valeurs[p.cle] !== m.valeurs[p.cle]).map(p => p.nom), libre_ = tache.fini && (!externe || externe.fini) && !enAvatar;
+  return '<h2>Génération de référence</h2>' + liste('Partir de', G.map(x => [x.id, nomG(x)]), g.id, v => { reference[m.cle] = v; panneau(); })
+    + `<p class="s">${ecarts.length ? 'Réglages différents : ' + ecarts.map(E).join(', ') + '.' : 'Mêmes réglages que ceux ci-dessus.'}</p>`
+    + (g.affichee ? '' : bouton('Afficher cette génération<small>sans recalcul, l’autre reste conservée</small>', essaie(async () => {
+        await poste('/api/generation/' + url(n), { methode: m.cle, id: g.id }); if (qui !== n) return; delete reference[m.cle]; await relitMoteurs(); avis('Je charge cette génération…');
+        if (await ouvre(n) && qui === n) { splat = m.cle; vuePosee = ''; aff.aspect = 'avatar'; panneau(); scene(); avis('Génération remise à l’écran.'); } }), 'w', !libre_))
+    + (ecarts.length ? bouton('Reprendre ses réglages<small>puis relancer le calcul</small>', essaie(async () => {
+        const v = { ...m.valeurs }; for (const p of m.parametres) if (Object.hasOwn(g.valeurs, p.cle)) v[p.cle] = g.valeurs[p.cle];
+        await poste('/api/moteur_config/' + url(n), { methode: m.cle, valeurs: v }); if (qui === n) { await relitMoteurs(); avis('Réglages repris, sans recalcul.'); } })) : '');
 }
 function reglagesMoteur(m) {              // presets puis chaque parametre, avec sa valeur de depart
   const egal = p => m.parametres.every(x => x.type === 'chemin' || p.valeurs[x.cle] === m.valeurs[x.cle]), choisi = m.presets.find(egal)?.nom || '';
@@ -123,8 +124,8 @@ function reglagesMoteur(m) {              // presets puis chaque parametre, avec
     if (x.type === 'choix') return liste(E(x.nom), x.choix.map(k => [k, E(k)]), v, n => change(x.cle, n));
     if (x.type === 'chemin' || x.type === 'texte') return saisie(x, 'text', v, `placeholder="${E(x.aide)}"`, t => t);
     return saisie(x, 'number', v, `min="${x.min}" max="${x.max}" step="${x.type === 'entier' ? 1 : 'any'}"`, Number); };
-  return `<h2>Réglages de ${E(m.nom)}</h2><p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
-    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + m.parametres.filter(x => niv === 'expert' || ((!m.externe || m.posable) && x.type === 'case')).map(un).join('')
+  return `<p class="s">Entrées : ${E(m.entrees)}<br>Sorties : ${E(m.sorties)}<br>Durée : ${E(m.duree)}</p>`
+    + liste('Preset', [...(choisi ? [] : [['', 'Personnalisé']]), ...m.presets.map(p => [p.nom, E(p.nom)])], choisi, applique) + (m.parametres.some(x => x.type === 'case') && (!m.externe || m.posable || niv === 'expert') ? '<h2>Améliorations</h2>' : '') + [...m.parametres].sort((a, b) => (b.type === 'case') - (a.type === 'case')).filter(x => niv === 'expert' || ((!m.externe || m.posable) && x.type === 'case')).map(un).join('')
     + bouton('Valeurs par défaut', () => applique('Défaut')) + '<details><summary>Gérer les presets</summary>' + mesPresets(m, choisi) + '</details>' + (m.externe ? bouton('État de l’installation', essaie(() => etatInstallation(m))) : '') + (m.externe && (niv === 'expert' || m.manque.length) ? installation(m) : '');
 }
 // mesures prises sur la personne : la vérité de référence des moteurs de corps, reprise par l'export et par SIPP
@@ -271,10 +272,11 @@ function zoomVisage(v) {                      // environ 40 cm de haut autour du
 let vuePosee = '', cachees = null;
 const faits = () => [...(per?.methodes_splats || []).filter(m => m.fait), ...(per?.moteurs_externes || []).filter(m => m.couche)].filter(m => couche(m.couche)); let splat = 'avatar';
 function montreSplat() { const L = faits(); if (!L.some(m => m.cle === splat)) splat = L[0]?.cle || 'avatar'; const m = L.find(m => m.cle === splat); for (const x of L) voir(x.couche, x === m); voir('complement FLAME', m?.cle === 'sapiens1'); }
+const nuages = () => (St()?.donnees?.()?.couches || []).filter(c => c.type === 'splat').map(c => c.nom);
 function avatar(v) {                      // les splats remplacent la tete : les autres couches sont cachees, puis remises comme elles etaient
   if (v && cachees) return montreSplat();
   if (v && faits().length) { cachees = [...D('couches').querySelectorAll('input')].filter(e => e.checked); for (const e of cachees) { e.checked = false; e.onchange({ target: e }); } montreSplat(); }
-  else if (!v && cachees) { for (const m of faits()) voir(m.couche, false); voir('complement FLAME', false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
+  else if (!v && cachees) { for (const n of nuages()) voir(n, false); for (const e of cachees) if (e.isConnected) { e.checked = true; e.onchange({ target: e }); } cachees = null; }
 }
 let enNote = false;
 const mesureNotes = essaie(async () => {   // InsightFace (ArcFace) : chaque methode a l'angle de chaque photo
@@ -325,7 +327,6 @@ function cadrePhoto() {
   Object.assign(f.querySelector('.cad').style, { width: c.l, height: c.h }); Object.assign(f.querySelector('img').style, c.css);
 }
 new ResizeObserver(() => { if (libre && !q('td').hidden) requestAnimationFrame(vue3d); }).observe(q('td'));
-const seg = (id, L, v, f) => { q(id).innerHTML = L.map(([k, t]) => `<button data-k="${k}" class="${k === v ? 'on' : ''}">${t}</button>`).join(''); q(id).onclick = e => { const k = e.target.dataset.k; if (k) { f(k); scene(); } }; };
 const occupe = () => !tache.fini && tache.nom === nom;
 const VUES = () => { const cmp_ = etape === 1 && St()?.expr?.()?.morphs.some(m => m.nom.startsWith('mix ')); return [['a:pbr', 'Rendu'], ['a:argile', 'Forme seule'], ['a:unlit', 'Texture seule'], ...(cmp_ ? [['a:cmp', 'Comparer deux formes']] : []), ...(etape === 2 ? [['a:plat', 'Texture dépliée']] : []), ...(niv === 'expert' ? [['a:aretes', 'Arêtes']] : []), ['m:sur', 'Superposer à la photo'], ['m:rideau', 'Rideau sur la photo']]; };
 function objet(v) { q('avis').hidden = true; if (peinture) finPeinture(); if (v === 'splats') { aff.aspect = 'avatar'; } else if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }
@@ -333,7 +334,6 @@ function scene() {
   const photos = etape === 0 || !per || occupe(), sp = aff.aspect === 'avatar', d = St()?.donnees?.();
   q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode); q('z').classList.toggle('peint', !!peinture); entete();
   if (photos) { q('pop').style.display = 'none'; q('pip').hidden = q('ou').hidden = true; q('f').hidden = false; grille(); film(); return; }
-  seg('mode', [...(per.seul ? [] : [['tete', 'Tête 3D']]), ['splats', 'Splats']], sp ? 'splats' : 'tete', objet);
   const V = VUES(), v = ['sur', 'rideau'].includes(aff.mode) ? 'm:' + aff.mode : 'a:' + aff.aspect, e = q('vues'); e.hidden = sp || !!peinture && false; e.innerHTML = V.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('');
   const p = d?.vues.find(x => x.principale) || d?.vues[0], pp = per.photos.find(x => x.vue === p?.vue); q('pip').hidden = aff.mode !== 'seul' || !pp || !libre; if (pp) { const u = vignette(pp.chemin), i = q('pip').firstElementChild; if (i.getAttribute('src') !== u) i.src = u; }
   q('f').hidden = aff.mode === 'seul'; q('ou').hidden = !peinture; if (peinture) outils();
@@ -346,9 +346,18 @@ q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete
 let champ = 30;
 // lumiere de l'apercu : le studio garde l'etat ; ici on ne fait que le montrer et le changer
 const lumiere = r => St().eclairage(r);
+const GROUPES = [['Tête', /^(maillage|cornee|coins|bord|film|cils|sourcils|interieur|sapiens_maillage)/], ['Cheveux et poils', /^(cheveux|poils)/], ['Corps et habits', /^(corps|habit|chaussures)/]];
+function panneauCouches() {               // jamais les deux familles melangees : celle qui est affichee se regle, l'autre s'ouvre
+  const sp = aff.aspect === 'avatar', S = new Set(nuages()), F = faits(), L = [...(D('couches')?.querySelectorAll('label') || [])].map(l => [l.textContent.trim(), l.querySelector('input')]), rouvre = () => { q('aff').onclick(); q('aff').onclick(); };
+  const un = ([n, e], t = n) => caseA(E(t[0].toUpperCase() + t.slice(1)), e.checked, v => { e.checked = v; e.onchange({ target: e }); panneau(); }), G = L.filter(([n]) => !S.has(n)), reste = G.filter(([n]) => !GROUPES.some(([, r]) => r.test(n)));
+  const moteurs_ = F.map(m => bouton(E(m.nom), () => { splat = methode = m.cle; if (!sp) objet('splats'); else { panneau(); scene(); } rouvre(); }, 'w' + (sp && splat === m.cle ? ' on' : ''))).join('');
+  if (!sp) return '<h2>Couches du maillage</h2>' + [...GROUPES.map(([t, r]) => [t, G.filter(([n]) => r.test(n))]), ['Autres moteurs', reste]].filter(([, x]) => x.length).map(([t, x]) => `<h3>${t}</h3>` + x.map(l => un(l)).join('')).join('') + (F.length ? '<h2>Voir les splats</h2>' + moteurs_ : '');
+  const bruts = L.filter(([n]) => S.has(n) && !F.some(m => n.startsWith(m.couche)));
+  return '<h2>Splats, par moteur</h2>' + (moteurs_ || '<p class="s">Pas encore de splats.</p>') + (bruts.length ? plus(bruts.map(l => un(l)).join(''), 'Nuages bruts et compléments') : '') + (per?.seul ? '' : plus(G.map(l => un(l)).join(''), 'Superposer le maillage'));
+}
 q('aff').onclick = () => {
   const p = q('pop'); if (p.style.display === 'block') { p.style.display = 'none'; return; }
-  p.innerHTML = '<h2>Couches</h2>' + [...(D('couches')?.querySelectorAll('label') || [])].map(l => { const e = l.querySelector('input'); return caseA(E(l.textContent.trim()), e.checked, v => { e.checked = v; e.onchange({ target: e }); panneau(); }); }).join('')
+  p.innerHTML = panneauCouches()
     + '<h2>Lumière</h2>' + (St()?.eclairage ? liste('Éclairage (rendu PBR)', lumiere().choix, lumiere().preset, v => { lumiere({ preset: v }); q('aff').onclick(); q('aff').onclick(); }) : '') + caseA('Contre-jour, ambiance sombre', !!St()?.ambiance?.(), v => { St().ambiance(v); }) + caseA('Accorder à la peau de la photo', accordAuto, v => { accordAuto = v; vue3d(); }) + (St()?.eclairage ? curs('Angle', lumiere().angle, 35, v => lumiere({ angle: v }), -180, 180) + curs('Force', Math.round(lumiere().force * 50), 50, v => lumiere({ force: v / 50 })) + curs('Exposition', Math.round(lumiere().expo * 100), 100, v => lumiere({ expo: v / 100 }), 40, 200, 5, ' %')
       + bouton('Ouvrir en mode WebGPU (peau)', () => window.open('/pbr_webgpu.html?tete=' + url(qui), '_blank')) : '')
     + '<h2>Caméra (3D seule)</h2>' + curs('Champ', champ, 30, v => { champ = v; met('fov', v); }, 5, 90, 1, '°');
@@ -620,11 +629,19 @@ function peintre() {                     // panneau du mode peinture
     + caseA('Montrer le masque en orange', !!P.vu, v => { P.vu = v; C.voir(v); }) + caseA('Peindre aussi de l’autre côté', P.miroir, v => P.miroir = v) + '<p class="s" id="ec"></p>';
 }
 const PN = { albedo: ['Peau sans ombres', 'À garder pour rééclairer', 'Notre albédo'], photo: ['Photo directe', 'Avec ses ombres', 'Photo principale'], brute: ['Sans retouches', 'Grain d’origine', 'Albédo brut'], photos: ['Toutes les photos', 'Ombres mélangées', 'Toutes les photos'], freeuv: ['Redessinée', 'Régulière, en partie inventée', 'FreeUV'], avatar: ['Lissée', 'Perd des taches de rousseur', 'Depuis l’avatar'], calques: ['Ma peinture', 'Tes calques', 'Mélange de calques'], unie: ['Unie', 'Pour juger la forme', 'Sans texture'] };
+function peauDuCorps() {                  // le corps suit la tete : texture, puis raccord des couleurs sur le cou
+  const c = St()?.corps?.(); if (!per?.corps || !c?.present) return per?.corps ? '' : '<h2>Peau du corps</h2><p class="s">Pas encore de corps : étape Corps.</p>';
+  const change = essaie(async o => { pousse(); await St().peauCorps(o); panneau(); pied(); }), pc = c.gains ? c.gains.loin.map(g => Math.round(100 * (g - 1))) : null, sg = n => (n > 0 ? '+' : '') + n;
+  return '<h2>Peau du corps</h2>' + (c.unie ? liste('Texture', [['detail', 'Détaillée (rougeurs, grain)'], ['unie', 'Unie']], c.peau, v => change({ peau: v })) : '<p class="s">Ce corps est gris, avec la peau au cou seulement. Pour des bras et des jambes texturés : moteur SAM-3D-Body, étape Corps.</p>')
+    + (c.accord ? bouton('Raccordé à la tête<small>touche pour enlever</small>', () => change({ accord: 0 }), 'w on') : bouton('Raccorder la peau au cou<small>automatique, sans recalcul</small>', () => change({ accord: 1 })))
+    + (c.accord ? liste('Couleur prise sur', [['cou', 'Le cou'], ['visage', 'Le visage']], c.reference, v => change({ reference: v })) + jauge('Force', Math.round(c.accord * 100), 100, w => { St().peauCorps({ accord: Math.max(.05, w / 100) }); }, 'corps', 5, 100, 5, ' %') + `<p class="s">${pc ? `Bras et jambes : rouge ${sg(pc[0])} %, vert ${sg(pc[1])} %, bleu ${sg(pc[2])} %. Part aussi dans l’export.` : 'Raccord impossible : pas assez de peau visible au cou.'}</p>` : '')
+    + bouton('Voir le corps entier', () => { aff.mode = 'seul'; carte = null; voir('corps', true); scene(); D('corpsEntier').click(); }) + bouton('Voir la tête', () => { aff.mode = 'seul'; scene(); D('teteSeule').click(); });
+}
 function peau() {
   if (peinture) return peintre(); const v = St()?.quellePeau?.() || 'albedo', M = St()?.donnees?.()?.maps || {}, x = niv === 'expert', C = M.choix || [], L = ['albedo', ...(M.photo ? ['photo'] : []), ...C.map(c => c.cle), ...(St().calques.liste().length || M.calques ? ['calques'] : []), ...(x ? ['unie'] : [])], ok = k => k === 'calques' ? St().calques.ouvert() : k === 'unie' ? false : M.minis?.[k];
   return `<h1>La peau</h1><p class="s">Choisis la base, puis peins là où une autre te plaît mieux.</p><div class="vi">` + L.map(k => { const f = C.find(c => c.cle === k), faire = f && !f.url; return bouton((ok(k) ? `<canvas data-p="${k}"></canvas>` : `<span class="pls">${faire ? '+' : ''}</span>`) + (k === 'albedo' ? '<span class="tag">Conseillé</span>' : '') + `<b>${PN[k][x ? 2 : 0]}</b><small>${faire ? 'À calculer, environ 10 s' : v === k ? 'Affichée' : PN[k][1]}</small>`, () => choixPeau(k), v === k ? 'on' : '', enTexture); }).join('') + '</div>'
     + '<h2>Teint</h2>' + [['rougeur', 'Rougeur', -100], ['bronzage', 'Bronzage', -100], ['duvet', 'Duvet', 0], ['mouille', 'Peau mouillée', 0], ['sueur', 'Sueur', 0], ['grain', 'Grain de peau', 0]].map(([k, l, m]) => jauge(l, Math.round(St().teint()[k] * 100), k === 'grain' ? 50 : 0, w => St().teint({ [k]: w / 100 }), 'teint' + k, m, 100, 5, '')).join('') + '<p class="s">Rougeur et bronzage changent aussi le corps et partent dans l’export. Duvet, eau et sueur : à l’écran seulement. Pour bien les voir : Affichage, puis Contre-jour.</p>'
-    + '<h2>Poils</h2>' + (St().aPoils?.() ? [['visage', 'Visage'], ['bras', 'Bras et cou'], ['jambes', 'Jambes']].map(([k, l]) => jauge(l, Math.round(St().poils()[k] * 100), k === 'jambes' ? 15 : 50, w => St().poils({ [k]: w / 100 }), 'poils' + k, 0, 100, 5, '')).join('') + '<p class="s">De vrais poils, à la couleur des cheveux. L’export Unreal les donne en Groom.</p>' : '<p class="s">Les poils arrivent…</p>')
+    + peauDuCorps() + '<h2>Poils</h2>' + (St().aPoils?.() ? [['visage', 'Visage'], ['bras', 'Bras et cou'], ['jambes', 'Jambes']].map(([k, l]) => jauge(l, Math.round(St().poils()[k] * 100), k === 'jambes' ? 15 : 50, w => St().poils({ [k]: w / 100 }), 'poils' + k, 0, 100, 5, '')).join('') + '<p class="s">De vrais poils, à la couleur des cheveux. L’export Unreal les donne en Groom.</p>' : '<p class="s">Les poils arrivent…</p>')
     + (x ? '<h2>Maps utilisées</h2>' + [['normal', 'Relief (normal)'], ['roughness', 'Rugosité'], ['specular', 'Reflets'], ['sss', 'Diffusion sous la peau']].map(([k, t]) => caseA(t, St()?.maps?.(k), e => { pousse(); St().maps(k, e); })).join('') + '<p class="s">La texture et les maps cochées partent dans l’export. Touche une map pour la voir en grand.</p>' + maps() + '<h2>Aperçu immédiat</h2>' + [['brut', 'Rugosité'], ['spec', 'Reflets'], ['sss', 'SSS'], ['relief', 'Relief de peau']].map(([k, l]) => curs(l, mat[k], 50, v => { mat[k] = v; St().matiere({ [k]: v / 50 }); pied(); })).join('') + '<p class="s">Pour juger à l’écran : ces quatre curseurs ne changent pas les fichiers.</p>' : '');
 }
 const surMesure = { f: ['glb'], u: 'm', e: 1 };
@@ -634,7 +651,7 @@ const exporte = essaie(async () => {
   if (St().quellePeau() === 'calques') await ecritCalques();
   avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), poils: St().poils(), splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), poils: St().poils(), corps_peau: { peau: St().corps().peau, ...St().corps().gains }, splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal
@@ -729,7 +746,7 @@ function panneau() {
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. ${SEUL() ? 'Compte 1 à 2 minutes.' : 'Compte 10 à 20 minutes, cheveux compris.'}</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / jalons().length)}%"></div></div><ol>${jalons().map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : ''); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = choixObjet() + (per && etape && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }

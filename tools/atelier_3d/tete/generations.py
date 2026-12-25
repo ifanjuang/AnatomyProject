@@ -226,3 +226,14 @@ def verifier_generation(D, m, identifiant, *, sorties_requises=(), sources_requi
             'activation': False}  # identité des fichiers != compatibilité spatiale démontrée
 
 
+
+
+def reprenable(D, m, identifiant, depuis=None):
+    """Une ancienne génération peut redevenir le résultat affiché : fichiers intacts, et tête (caméra, forme) inchangée depuis.
+    depuis : date de la tête, pour les moteurs qui ne notent pas leurs sources. Lève ValueError avec la raison."""
+    r = verifier_generation(D, m, identifiant)
+    if r['integrite'] != 'verifiee': raise ValueError('Fichiers de cette génération absents ou modifiés : elle ne peut pas être remise.')
+    if {'camera', 'forme'} & set(r['sources_modifiees']): raise ValueError('La tête a été recalculée depuis : cette génération ne serait plus calée dessus.')
+    j = json.loads((Path(D) / 'generation.json').read_text(encoding='utf-8'))
+    if depuis and j.get('date', 0) < depuis: raise ValueError('La tête a été recalculée depuis : cette génération ne serait plus calée dessus.')
+    return j

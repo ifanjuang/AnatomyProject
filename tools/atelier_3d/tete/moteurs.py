@@ -551,13 +551,38 @@ def relu(m, o):
     except (ValueError, TypeError): return valeurs(m)
 
 
+def generations(R, m):
+    """générations finies d'un moteur posé sur la tête, la plus récente d'abord"""
+    L = []; actif = (dernier(R, m) or {}).get('generation')
+    for p in (R / 'splats/generations' / m).glob('*/generation.json'):
+        try: j = json.loads(p.read_text(encoding='utf-8'))
+        except (OSError, ValueError): continue
+        f = f'sortie/{POSES[m][0]}.ply'
+        if j.get('moteur') != m or f not in j.get('sorties', []): continue
+        L.append({'id': p.parent.name, 'date': j.get('date', 0), 'valeurs': j.get('valeurs', {}), 'sorties': [{'nom': Path(f).name, 'octets': j['integrite'][f]['octets']}], 'affichee': p.parent.name == actif})
+    return sorted(L, key=lambda x: x['date'], reverse=True)
+
+
+def reprendre(R, m, identifiant):
+    """remet une génération conservée comme résultat publié, sans calcul"""
+    S = R / 'splats/generations' / m / identifiant; f = f'{POSES[m][0]}.ply'
+    if not (S / 'generation.json').is_file(): raise ValueError('génération inconnue')
+    if (dernier(R, m) or {}).get('generation') == identifiant: return dernier(R, m)['valeurs']
+    cam = [p.stat().st_mtime for p in R.glob('travail/9F-bake-uv-*/*/cam_tete.npz')]
+    j = registre_generations.reprenable(S, m, identifiant, max(cam, default=None))
+    if not (S / 'sortie' / f).is_file(): raise ValueError('génération sans nuage posé sur la tête')
+    run = json.loads((S / 'run.json').read_text(encoding='utf-8')) | {'cale_sur_la_tete': True}; publie(R / 'splats/externe' / m, S, run)
+    tmp = (R / 'splats' / f).with_suffix('.tmp'); shutil.copyfile(R / 'splats/externe' / m / 'sortie' / f, tmp); os.replace(tmp, R / 'splats' / f)
+    return j['valeurs']
+
+
 def externes(R):
     L = []
     for m, M in MOTEURS.items():
         if not M['externe']: continue
         d = dernier(R, m) or {}; S = R / 'splats/externe' / m
         r = config()['installations'].get(m, {}); depot, py = installation(m)
-        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None, 'posable': m in POSES, 'couche': POSES[m][1] if m in POSES and (R / 'splats' / f'{POSES[m][0]}.ply').exists() else None,
+        L.append(fiche(m, relu(m, gardes(R).get(m, d.get('valeurs')))) | {'generations': generations(R, m) if m in POSES else [], 'fait': d.get('etat') == 'fini', 'echec': (d.get('dernier_echec') or {}).get('etat'), 'manque': manque(m), 'dossier': S.as_posix() if S.exists() else None, 'posable': m in POSES, 'couche': POSES[m][1] if m in POSES and (R / 'splats' / f'{POSES[m][0]}.ply').exists() else None,
                  'installation': {'dossier': r.get('dossier', ''), 'python': r.get('python', ''), 'defaut': [depot.as_posix(), py.as_posix()]}})
     return L
 
