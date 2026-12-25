@@ -9,7 +9,7 @@ usage : conversion_anny.py <dossier tete> <reglages.json>      (curseurs Anny et
 Ecrit <tete>/conversion/ : personne_anny.glb (avec squelette), .obj, albedo.png, conversion.json.
 La forme du corps vient des curseurs, pas des photos ; l'IK se regle dans Unreal ou Blender.
 """
-import json, struct, subprocess, sys
+import json, struct, subprocess, sys, zipfile
 from pathlib import Path
 
 import numpy as np
@@ -149,6 +149,26 @@ def obj(chemin, V, F, UVt):
     Path(chemin).write_text('\n'.join(lignes) + '\n', encoding='utf-8')
 
 
+NOTE = """Personnage converti ({os} os)
+
+personne_anny.glb   maillage, squelette, poids, texture de couleur. Metres, y en haut, pose en A.
+personne_anny.obj   meme forme sans squelette.
+albedo.png          couleur seule. La tete vient des photos ; le corps est une teinte unie : ne pas le prendre
+                    pour la peau de la personne.
+conversion.json     ecarts mesures entre la tete des photos et la tete convertie.
+
+Unreal : importer le GLB (ou passer par Blender pour un FBX). Non verifie dans Unreal.
+Ni cheveux, ni cils, ni cartes de relief ou de rugosite, ni IK.
+"""
+
+
+def archive(dossier, os_):
+    D = Path(dossier)
+    with zipfile.ZipFile(D / 'personne_anny.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+        for f in ('personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json'): z.write(D / f, f)
+        z.writestr('LISEZMOI.txt', NOTE.format(os=os_))
+
+
 def convertir(tete, npz, sortie, taille=2048):
     """tete : V, F, UV (coins des triangles), yeux, albedo (chemin)"""
     z = dict(np.load(npz)); res, os_d, mesures, _ = recale(tete, z)
@@ -168,6 +188,7 @@ def convertir(tete, npz, sortie, taille=2048):
     mesures['poids_perdu_max'] = round(glb_rig(S / 'personne_anny.glb', res - sol, z['T'], z['UVt'], M, sq['parents'], [str(x) for x in sq['os']], sq['poids'], sq['indices'], S / 'albedo.png'), 3)
     mesures['hauteur_cm'] = round(float((res - sol)[:, 1].max()) * 100, 1)
     (S / 'conversion.json').write_text(json.dumps(mesures, indent=1), encoding='utf-8')
+    archive(S, len(sq['os']))
     return mesures
 
 

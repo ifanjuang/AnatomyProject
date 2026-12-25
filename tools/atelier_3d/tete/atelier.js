@@ -232,12 +232,13 @@ function conversion() {
   if (convDe !== qui) { convDe = qui; const { expression, rig, ...garde } = per.conversion || {}; convRig = rig || 'anny'; conv = { ...Object.fromEntries(ANNY.map(([k]) => [k, opt[k]]).filter(([, v]) => v !== undefined)), ...garde }; }
   return '<h1>Conversion</h1><p class="s">La tête issue des photos, posée sur un corps avec squelette.</p>' + liste('Vers', [['anny', 'Anny']], 'anny', () => {}) + liste('Squelette', RIGS, convRig, v => { convRig = v; })
     + (per.anny_pret ? '' : '<p class="s">Anny n’est pas installé (environ 1,5 Go).</p>' + bouton('Installer Anny', essaie(async () => { await poste('/api/anny_installer', {}); await suisExterne(); })))
+    + (per.conversion_prete ? bouton('Aperçu avec poses d’essai', () => window.open(`/apercu_rig.html?f=${encodeURIComponent(`/tetes/${url(qui)}/conversion/personne_anny.glb`)}&t=${Date.now()}`, '_blank')) : '')
     + '<h2>Corps</h2>' + ANNY.map(([k, ...r]) => curseurConv(k, ...r)).join('')
     + '<h2>Retouches du visage</h2><p class="s">0 : le visage des photos, sans retouche.</p>' + VISAGE.map(([k, l]) => curseurConv(k, l, 0, -1, 1, .05)).join('') + '<div id="fi"></div>';
 }
 const convertit = essaie(async () => {
   avis('Conversion en cours…'); const r = await poste('/api/conversion/' + url(qui), { valeurs: conv, rig: convRig, expression: { ...St().poids() } });
-  if (!r.ok) throw Error(r.sortie); per.conversion = { ...conv, rig: convRig }; liens(r.fichiers); avis('Conversion prête.');
+  if (!r.ok) throw Error(r.sortie); per.conversion = { ...conv, rig: convRig }; per.conversion_prete = true; panneau(); liens(r.fichiers); avis('Conversion prête.');
 });
 const OC = (k, l, d, mi, ma, pas) => curs(l, opt.couleur?.[k] ?? d, d, v => { opt.couleur = { ...opt.couleur, [k]: v }; if (v === d) delete opt.couleur[k]; pied(); }, mi, ma, pas);
 

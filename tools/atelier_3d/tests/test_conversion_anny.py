@@ -37,3 +37,11 @@ def test_os_suivent_les_sommets_ou_leur_parent():
     dV = np.array([[0, 0, 1.0], [0, 0, 3.0]])
     d = c.suivre_os(np.array([-1, 0, 1]), np.array([[1.0], [1.0]]), np.array([[0], [0]]), dV, {2: np.array([1.0, 0, 0])})
     assert np.allclose(d, [[0, 0, 2], [0, 0, 2], [1, 0, 0]])
+
+
+def test_archive_avec_note(tmp_path):
+    for f in ('personne_anny.glb', 'personne_anny.obj', 'albedo.png', 'conversion.json'):
+        (tmp_path / f).write_text('x')
+    c.archive(tmp_path, 52)
+    with c.zipfile.ZipFile(tmp_path / 'personne_anny.zip') as z:
+        assert len(z.namelist()) == 5 and '52 os' in z.read('LISEZMOI.txt').decode()
