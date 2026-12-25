@@ -60,7 +60,7 @@ def personne(nom):
         if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
-            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
+            'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
 def valide(j):
@@ -318,6 +318,12 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'{s[1]} {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'ressemblance'] and len(s) == 3:  # chaque methode rendue a l'angle des photos, puis notee (visage ArcFace, ecart percu, contour)
+                R = S.SORTIE / nom_ok(s[2])
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'comparer_methodes.py'), R.name], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:], 'notes': splats_choix.notes(R)})
             if s[:2] == ['api', 'yeux'] and len(s) == 3:          # iris choisi : les yeux sont refaits, le reste ne bouge pas
                 R = S.SORTIE / nom_ok(s[2]); v = yeux_choix.valide(lit())
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')

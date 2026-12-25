@@ -8,8 +8,8 @@ from urllib.parse import urlparse
 
 DISQUE_MIN_GO, GPU_MIN_MO = 10, 4000        # seuils d'alerte indicatifs, non mesures moteur par moteur
 # reglage sans effet quand un autre est coupe : (moteur, parametre ignore, parametre qui commande)
-IGNORES = [('sharp', 'force_calage', 'caler'), ('sapiens', 'force_calage', 'caler'), ('sapiens', 'points_comble', 'combler'), ('sapiens', 'etirement_max', 'limiter_etirement'),
-           ('sapiens', 'rampe_lisse', 'rampe'), ('sapiens', 'net_saut', 'net'), ('avatar', 'agrandir', 'detail'), ('avatar', 'resolution', 'detail'),
+IGNORES = [('sharp', 'force_calage', 'caler'), ('sapiens1', 'force_calage', 'caler'), ('sapiens1', 'points_comble', 'combler'), ('sapiens1', 'etirement_max', 'limiter_etirement'),
+           ('sapiens1', 'rampe_lisse', 'rampe'), ('sapiens1', 'net_saut', 'net'), ('avatar', 'agrandir', 'detail'), ('avatar', 'resolution', 'detail'),
            ('hybride', 'iterations_couleur', 'couleur'), ('hybride', 'lr_couleur', 'couleur'), ('hybride', 'points', 'maillage'), ('hybride', 'dense', 'maillage'), ('hybride', 'coque_mm', 'maillage')]
 # chemins qui peuvent ne pas exister encore (le moteur les cree ou les telecharge)
 CHEMINS_LIBRES = {('artifixer', 'donnees')}
@@ -68,10 +68,11 @@ def entrees(R, m, v):
     try: pr = json.loads((bake / 'forme.json').read_text(encoding='utf-8'))['principale']
     except (OSError, ValueError, KeyError): return ['Calcul de la tête incomplet (forme.json illisible) : recréer la tête.'], []
     besoin = {'sharp': [bake / pr / 'cam_tete.npz'], 'sapiens': [bake / pr / 'cam_tete.npz', bake / pr / 'sapiens_raw_0.npz', R / 'textures/albedo.png']}
-    besoin['hybride'] = besoin['sapiens']
+    besoin['hybride'] = besoin['sapiens1'] = besoin['sapiens']
     E += [f'Fichier de la tête manquant : {p.relative_to(R).as_posix()} (recréer la tête)' for p in besoin.get(m, []) if not p.is_file()]
-    if m in ('sapiens', 'hybride') and not (Path(_ch.RAC) / 'Face3D/RealDenseFace/weights/flame/flame_assets.npz').is_file():
+    if m in ('sapiens', 'sapiens1', 'hybride') and not (Path(_ch.RAC) / 'Face3D/RealDenseFace/weights/flame/flame_assets.npz').is_file():
         E.append('Dépendance absente : Face3D/RealDenseFace/weights/flame/flame_assets.npz (repère FLAME des splats Sapiens).')
+    if m == 'sapiens' and not all((bake / x / 'sapiens_raw_0.npz').is_file() for x in json.loads((bake / 'forme.json').read_text(encoding='utf-8')).get('vues', [])): A.append('Une photo sans relief Sapiens2 sera ignorée.')
     if m == 'hybride' and v['couleur'] and len(json.loads((bake / 'forme.json').read_text(encoding='utf-8')).get('vues', [])) < 2: A.append('Une seule photo : la couleur ne sera pas réoptimisée.')
     return E, A
 

@@ -568,6 +568,8 @@ if P3D and C.get('nez_peau', True):                                    # ombre d
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'nez_peau.py', RAW, tex / 'albedo.png', tex / 'albedo.png'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1] if not rc else '  pli du nez : echec, texture gardee telle quelle')
 if P3D and C.get('peau_yeux', True):                                   # cils peints, sourcil qui depasse, meches : retires de la peau autour des yeux
     rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'peau_yeux.py', RAW, tex / 'albedo.png', tex / 'albedo.png', R / 'cils'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1] if not rc else '  peau des yeux : echec, texture gardee telle quelle')
+if P3D and C.get('levres_teinte', True):                               # couleur des levres : meme rapport a la peau que sur les photos
+    rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'levres_teinte.py', RAW, tex / 'albedo.png', tex / 'albedo.png'], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1] if not rc else '  teinte des levres : echec, texture gardee telle quelle')
 if yeux_ok:                                                          # studio et export : les yeux sont poses dans la texture
     rc, o_ = run([W, '-I', '-X', 'utf8', T / 'gnm_yeux.py', 'cuire', tex / 'albedo.png', MAPS, camr], check=False)
     if rc: say('  yeux non poses dans la texture (details : travail/journal.txt)')

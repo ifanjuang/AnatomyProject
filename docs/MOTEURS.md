@@ -32,7 +32,29 @@ Le registre des moteurs de tête est `tools/atelier_3d/tete/moteurs.py` : y ajou
 
 Presets : **Défaut**, **Rapide, sans détail** (`detail`=non), **Sans détail deviné** (`agrandir`=non).
 
-### Sapiens2 5B
+### Sapiens2 5B, toutes les photos
+
+- **Entrées** : Toutes les photos (pointmaps et normales Sapiens2)
+- **Sorties** : tete_sapiens.ply
+- **Durée** : 1 à 5 min
+
+Chaque photo est calée en bloc : une rotation, une échelle, une position. Le calage point par point déformait le relief ; il est
+désormais décoché par défaut dans « une photo » et dans SHARP. Les deux versions de Sapiens2 écrivent le même fichier : la dernière
+calculée remplace l'autre.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Caler chaque photo sur la principale (`affiner`) | oui | oui / non |
+| Retirer ce qui contredit la photo principale (`contredit`) | oui | oui / non |
+| Accorder les couleurs entre photos (`couleur`) | oui | oui / non |
+| Côté jamais photographié : l'autre en miroir (`miroir`) | oui | oui / non |
+| Orienter les points avec les normales 5B (`normales`) | oui | oui / non |
+| Boucher les fentes de peau (`fentes`) | oui | oui / non |
+| Plus de définition (`definition`) | non | oui / non ; environ 5 min, détail inventé par l'agrandissement |
+
+Presets : **Défaut**, **Plus de définition** (`definition`=oui), **Sans miroir** (`miroir`=non).
+
+### Sapiens2 5B, une photo
 
 - **Entrées** : Photo principale (pointmap Sapiens2) et albedo
 - **Sorties** : tete_sapiens.ply, comble_flame.ply
@@ -40,8 +62,8 @@ Presets : **Défaut**, **Rapide, sans détail** (`detail`=non), **Sans détail d
 
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
-| Relief calé sur notre forme (`caler`) | oui | oui / non |
-| Combler le non-vu avec la texture (`combler`) | oui | oui / non |
+| Relief forcé sur notre forme (`caler`) | non | oui / non |
+| Combler le non-vu avec la texture (`combler`) | non | oui / non |
 | Force du calage (`force_calage`) | 0.7 | 0.0 à 1.0 ; sans effet si le calage est décoché |
 | Un point tous les n pixels (`pas`) | 2 | 1 à 4 |
 | Ruptures de profondeur (`net`) | 0 | 0 à 15 px ; 0 désactivé, 1 automatique |
@@ -59,7 +81,7 @@ Presets : **Défaut**, **Rapide, sans détail** (`detail`=non), **Sans détail d
 
 Ces réglages expérimentaux réutilisent le worker existant. Bornes provisoires, pas de qualification GPU ni d'édition en temps réel ; les nouveaux correctifs sont désactivés par défaut.
 
-Presets : **Défaut**, **Dense, 1 point par pixel** (`pas`=1), **Brut** (`caler`=non, `combler`=non).
+Presets : **Défaut**, **Dense, 1 point par pixel** (`pas`=1), **Calé et comblé (ancien réglage)** (`caler`=oui, `combler`=oui).
 
 ### SHARP
 
@@ -69,11 +91,12 @@ Presets : **Défaut**, **Dense, 1 point par pixel** (`pas`=1), **Brut** (`caler`
 
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
-| Relief calé sur notre forme (`caler`) | oui | oui / non |
+| Relief forcé sur notre forme (`caler`) | non | oui / non |
+| Plus de définition (`definition`) | non | oui / non ; points découpés, détail pris dans la photo |
 | Force du calage (`force_calage`) | 0.7 | 0.0 à 1.0 ; sans effet si le calage est décoché |
 | Marge autour de la tête (`marge`) | 0.25 | 0.0 à 1.0 |
 
-Presets : **Défaut**, **Brut** (`caler`=non).
+Presets : **Défaut**, **Brut** (`caler`=non), **Calé (ancien réglage)** (`caler`=oui), **Plus de définition** (`definition`=oui).
 
 ### Hybride
 

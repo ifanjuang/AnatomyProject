@@ -25,7 +25,7 @@ def moteur(nom, texte, entrees, sorties, duree, parametres, presets=None, extern
     return {'nom': nom, 'texte': texte, 'entrees': entrees, 'sorties': sorties, 'duree': duree, 'parametres': parametres, 'presets': {'Défaut': {}, **(presets or {})}, 'externe': externe, 'categorie': categorie}
 
 
-CALER = case('caler', 'Relief calé sur notre forme', True)
+CALER = case('caler', 'Relief forcé sur notre forme (peut déchirer de côté)', False)      # point par point : note moins bien que le relief d'origine
 FORCE = nombre('force_calage', 'Force du calage', .7, 0., 1., 'sans effet si le calage est décoché')
 MOTEURS = {
     'avatar': moteur('FlexAvatar', 'La plus ressemblante, cheveux compris.', 'Photos des vues de la tête (1 suffit)', 'avatar_photo.ply (splats, lumière des photos)', '2 à 4 min', [
@@ -33,8 +33,14 @@ MOTEURS = {
         choix('resolution', 'Définition du détail', ('1024', '2048'), '2048', 'avec détail seulement'),
         entier('pas', 'Pas de réglage fin', 300, 0, 1000, '0 : sortie directe du réseau')],
         {'Rapide, sans détail': {'detail': False}, 'Sans détail deviné': {'agrandir': False}}),
-    'sapiens': moteur('Sapiens2 5B', 'Très fidèle sous l’angle de la photo principale. Vide derrière.', 'Photo principale (pointmap Sapiens2) et albedo', 'tete_sapiens.ply, comble_flame.ply', '10 s', [
-        CALER, case('combler', 'Combler le non-vu avec la texture', True), FORCE, entier('pas', 'Un point tous les n pixels', 2, 1, 4),
+    'sapiens': moteur('Sapiens2 5B, toutes les photos', 'Relief et couleur des photos, calés en bloc : une rotation, une échelle, une position par photo.', 'Toutes les photos (pointmaps et normales Sapiens2)', 'tete_sapiens.ply', '1 à 5 min', [
+        case('affiner', 'Caler chaque photo sur la principale', True), case('contredit', 'Retirer ce qui contredit la photo principale', True),
+        case('couleur', 'Accorder les couleurs entre photos', True), case('miroir', 'Côté jamais photographié : l’autre en miroir', True),
+        case('normales', 'Orienter les points avec les normales 5B', True), case('fentes', 'Boucher les fentes de peau', True),
+        case('definition', 'Plus de définition : 4 fois plus de points, détail deviné', False, 'environ 5 minutes ; détail inventé par l’agrandissement, jamais mesuré')],
+        {'Plus de définition': {'definition': True}, 'Sans miroir': {'miroir': False}}),
+    'sapiens1': moteur('Sapiens2 5B, une photo', 'La photo principale seule : très fidèle de face, vide sur les côtés. Remplace la version toutes photos.', 'Photo principale (pointmap Sapiens2) et albedo', 'tete_sapiens.ply, comble_flame.ply', '10 s', [
+        CALER, case('combler', 'Combler le non-vu avec la texture', False), FORCE, entier('pas', 'Un point tous les n pixels', 2, 1, 4),
         entier('net', 'Ruptures de profondeur (fenêtre px)', 0, 0, 15, '0 : désactivé ; 1 : automatique'),
         nombre('net_saut', 'Seuil de rupture (m)', .006, .001, .03),
         case('conformer_peau_seule', 'Limiter le calage à la peau', False),
@@ -47,9 +53,10 @@ MOTEURS = {
         nombre('volants', 'Seuil des points volants (m ; 0 : désactivé)', 0., 0., .05),
         nombre('rasant', 'Seuil des rideaux (cosinus ; 0 : désactivé)', 0., 0., 1.),
         entier('points_comble', 'Points de comblement', 150000, 1000, 500000)],
-        {'Dense, 1 point par pixel': {'pas': 1}, 'Brut': {'caler': False, 'combler': False}}),
+        {'Dense, 1 point par pixel': {'pas': 1}, 'Calé et comblé (ancien réglage)': {'caler': True, 'combler': True}}),
     'sharp': moteur('SHARP', 'Une seule photo, très net de face, déformé de côté.', 'Photo principale', 'tete_sharp.ply', '20 s', [
-        CALER, FORCE, nombre('marge', 'Marge autour de la tête', .25, 0., 1.)], {'Brut': {'caler': False}}),
+        CALER, case('definition', 'Plus de définition : points découpés, détail de la photo', False), FORCE, nombre('marge', 'Marge autour de la tête', .25, 0., 1.)],
+        {'Brut': {'caler': False}, 'Calé (ancien réglage)': {'caler': True}, 'Plus de définition': {'definition': True}}),
     'hybride': moteur('Hybride', 'Peau sur notre maillage, cheveux Sapiens2 et SHARP. Calcule aussi ces deux-là.', 'Toutes les photos, maillage et textures de la tête', 'tete_hybride.ply', '40 s', [
         case('maillage', 'Peau posée sur le maillage', True), case('cheveux_sharp', 'Cheveux SHARP au lieu de Sapiens2', False), case('couleur', 'Couleur réglée sur toutes les photos', True),
         entier('points', 'Points de peau', 800000, 100000, 2000000), nombre('dense', 'Densité près des détails', 10., 1., 30.), nombre('coque_mm', 'Coque des cheveux (mm)', 8., 0., 30.),
@@ -469,7 +476,8 @@ def capacites(m):
     M = MOTEURS[m]
     types = {
         'sharp': ['gs_statique'],
-        'sapiens': ['gs_statique', 'segmentation', 'gs_complement'],
+        'sapiens': ['gs_statique', 'segmentation'],
+        'sapiens1': ['gs_statique', 'segmentation', 'gs_complement'],
         'hybride': ['gs_statique', 'provenance_points'],
         'avatar': ['gs_statique'],
         'match': ['gs_statique'],
@@ -508,7 +516,7 @@ def capacites(m):
             'execution': 'externe' if M['externe'] else 'worker',
             'qualification': 'non_evaluee',
             'edition_interactive': False,
-            'historique_generations': m in ('sharp', 'sapiens', 'hybride')}
+            'historique_generations': m in ('sharp', 'sapiens', 'sapiens1', 'hybride')}
 
 
 def fiche(m, val):

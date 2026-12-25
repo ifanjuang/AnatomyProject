@@ -1,5 +1,5 @@
 """Registre des moteurs : parametres, presets, commandes des moteurs externes. Aucun moteur n'est lance."""
-import json, struct
+import os, json, struct
 import sys
 import types
 from pathlib import Path
@@ -23,7 +23,7 @@ def test_defauts_et_presets_sont_valides():
 
 
 def test_valeurs_refusees():
-    for m, o in [('sharp', {'inconnu': 1}), ('sharp', {'marge': 2}), ('sapiens', {'pas': 1.5}), ('uika', {'camera_path': 'x'}), ('facelift', {'step_2D': float('nan')})]:
+    for m, o in [('sharp', {'inconnu': 1}), ('sharp', {'marge': 2}), ('sapiens1', {'pas': 1.5}), ('uika', {'camera_path': 'x'}), ('facelift', {'step_2D': float('nan')})]:
         with pytest.raises(ValueError):
             moteurs.valeurs(m, o)
     with pytest.raises(ValueError, match='preset'):
@@ -33,7 +33,7 @@ def test_valeurs_refusees():
 
 def test_methodes_de_l_atelier_gardent_leurs_reglages():
     assert set(splats_choix.METHODES) == {m for m, M in moteurs.MOTEURS.items() if not M['externe']}
-    assert splats_choix.METHODES['sapiens'][1] == ['tete_sapiens', 'comble_flame']
+    assert splats_choix.METHODES['sapiens'][1] == splats_choix.METHODES['sapiens1'][1] == ['tete_sapiens', 'comble_flame']
     d = splats_choix.options('hybride', None)                      # memes valeurs qu'avant le registre
     assert (d['points'], d['dense'], d['coque_mm'], d['iterations_couleur'], d['lr_couleur']) == (800000, 10.0, 8.0, 300, 0.01)
     assert splats_choix.options('sharp', None)['force_calage'] == 0.7 and splats_choix.options('avatar', None)['pas'] == 300
@@ -127,7 +127,7 @@ def test_installation_presets_et_reglages_gardes(tmp_path, monkeypatch):
     assert [h['valeurs']['marge'] for h in H] == [.4, .5]
     assert 'Le mien' not in moteurs.presets('sharp')
     moteurs.garde(tmp_path, 'sharp', {'marge': .3})
-    assert moteurs.gardes(tmp_path)['sharp']['marge'] == .3 and splats_choix.etat(tmp_path)[2]['valeurs']['marge'] == .3
+    assert moteurs.gardes(tmp_path)['sharp']['marge'] == .3 and next(x for x in splats_choix.etat(tmp_path) if x['cle'] == 'sharp')['valeurs']['marge'] == .3
 
 
 def test_corps_up2you_sipp_etchx(tmp_path):
@@ -520,3 +520,24 @@ def test_graphe_generations(tmp_path):
     g.manifeste(B, 'hybride', {}, {}, {}, parents=[ref, ref])
     with pytest.raises(ValueError, match='dupliquee'):
         g.graphe(tmp_path)
+
+
+def test_sapiens_cale_en_bloc_par_defaut():
+    o = splats_choix.options('sapiens', None)
+    assert all(o[k] for k in ('affiner', 'contredit', 'couleur', 'miroir', 'normales', 'fentes')) and not o['definition']
+    assert not splats_choix.options('sapiens1', None)['caler'] and not splats_choix.options('sharp', None)['caler']      # le calage point par point dechire
+
+
+def test_une_seule_version_de_sapiens_est_faite(tmp_path):
+    SP = tmp_path / 'splats'; SP.mkdir(); (SP / 'tete_sapiens.ply').write_bytes(b'x')
+    fait = lambda: {x['cle'] for x in splats_choix.etat(tmp_path) if x['fait']}
+    (SP / 'choix.json').write_text(json.dumps({'sapiens': {'caler': True}})); assert fait() == {'sapiens1'}      # tete d'avant le calage en bloc
+    (SP / 'choix.json').write_text(json.dumps({'sapiens': splats_choix.options('sapiens', None), 'sapiens1': None})); assert fait() == {'sapiens'}
+    moteurs.garde(tmp_path, 'sapiens1', {'pas': 1}); assert fait() == {'sapiens'}                                  # changer un reglage ne change pas ce qui a ete calcule
+
+
+def test_notes_oubliees_quand_la_methode_est_refaite(tmp_path):
+    SP = tmp_path / 'splats'; SP.mkdir(); (tmp_path / 'controle').mkdir(); p = SP / 'tete_sharp.ply'; p.write_bytes(b'x'); os.utime(p, (1000, 1000))
+    j = tmp_path / 'controle/methodes.json'; j.write_text(json.dumps({'SHARP': {'a': {'cle': 'sharp', 'identite': .9}, 'b': {'cle': 'sharp', 'identite': .5}}}))
+    assert splats_choix.notes(tmp_path) == {'sharp': {'face': .9, 'autres': .5}}
+    os.utime(j, (500, 500)); assert splats_choix.notes(tmp_path) == {}
