@@ -10,7 +10,7 @@ Trois étages, jamais mélangés :
 
 | Étage | Répond à | Où |
 |---|---|---|
-| Photos | Avec quoi ? | page **Photos** |
+| Photos | Avec quoi ? | page **Input** |
 | Calques | Quoi, et corrigé comment ? | page **Build** |
 | Sortie | Pour quel logiciel ? | page **Export** |
 
@@ -20,15 +20,15 @@ Les sept sections actuelles ne disparaissent pas, elles changent de forme : Gén
 
 | Calque | Part de | Onglets à droite | Peut servir à |
 |---|---|---|---|
-| **Splats** | photos | Settings, Fixes, Results | Merge, Join, Splats to mesh, Sharpen |
-| **Head mesh** | photos | Settings, Fixes, Eyes, Skin, Results | Shape mix, Hair, Join, Skeleton |
+| **Splats** | photos | Settings, Fixes, Make, Results | Merge, Join, Splats to mesh, Sharpen |
+| **Head mesh** | photos | Settings, Fixes, Eyes, Skin, Make, Results | Shape mix, Hair, Join, Skeleton |
 | **Hair** | photos et une tête | Settings, Fixes, Results | Head mesh, Export |
-| **Body** | photos, mesures ou curseurs | Settings, Fixes, Skin, Results | Join, Skeleton |
-| **Merge** | deux Splats | Blend, Zones, Mask, Fixes, Results | comme Splats |
-| **Shape mix** | deux Head mesh ou plus | Zones, Fixes, Eyes, Skin, Results | comme Head mesh |
-| **Join** | une tête et un corps | Settings, Fixes, Results | Skeleton, Export |
-| **Sharpen** | un Splats ou un Merge | Settings, Results | comme Splats |
-| **Splats to mesh** | un Splats ou un Merge | Settings, Skin, Results | Export |
+| **Body** | photos, mesures ou curseurs | Settings, Fixes, Skin, Make, Results | Join, Skeleton |
+| **Merge** | deux Splats | Blend, Zones, Mask, Fixes, Make, Results | comme Splats |
+| **Shape mix** | deux Head mesh ou plus | Zones, Fixes, Eyes, Skin, Make, Results | comme Head mesh |
+| **Join** | une tête et un corps | Settings, Fixes, Make, Results | Skeleton, Export |
+| **Sharpen** | un Splats ou un Merge | Settings, Make, Results | comme Splats |
+| **Splats to mesh** | un Splats ou un Merge | Settings, Skin, Make, Results | Export |
 | **Skeleton** | une tête, avec ou sans corps | Settings, Results | Export |
 
 Une combinaison impossible reste visible, grisée, avec la raison (« Needs two head meshes »). Deux corps de moteurs différents ne se mélangent pas par curseur : leurs points ne se correspondent pas.
@@ -61,12 +61,37 @@ Une combinaison impossible reste visible, grisée, avec la raison (« Needs two 
 
 ## 5. L'écran
 
-- **Barre du haut :** personne, Photos, Build, Export, puis Undo, Redo, Versions, Activity, Engines et un menu More (Free memory, Errors, Expert mode).
+- **Barre du haut :** personne, Input, Build, Export, puis Undo, Redo, Versions, Activity, Engines et un menu More (Free memory, Errors, Expert mode).
 - **Gauche :** la pile de calques. Œil, vignette, nom, état. Menu du calque : Duplicate, Rename, Lock, Solo, Use in…, Delete.
-- **Centre :** la vue. Barre de regard : View, Compare, Over photo, Light, Camera.
+- **Centre :** la vue, avec sa barre en haut (détail au §5 bis).
 - **Droite :** les onglets du calque choisi. Le bouton d'action reste en bas, toujours au même endroit.
 - **Activity :** la file de calcul, un calcul lourd à la fois, avec Stop, le journal et les anciens calculs. Fermer la page n'arrête rien.
 - **Téléphone :** la vue et sa barre de regard en haut ; en bas, deux boutons, Layers et Edit, changent le contenu de la moitié basse.
+
+### 5 bis. La vue
+
+| Groupe | Choix | Aujourd'hui |
+|---|---|---|
+| Caméra | Perspective, Orthographic, From photo (une photo au choix) | Orthographic à créer |
+| From photo | 3D only, Overlay, Curtain, Photo | existe |
+| Mesh | PBR, WebGPU, Unlit, Clay, Unwrapped | WebGPU s'ouvre dans une page à part, à ramener dans la vue |
+| Edges | se coche par-dessus n'importe quel rendu | existe |
+| Splats | Splats, Points, Depth | Points et Depth à créer |
+| Maps | On et Alone pour Colour, Normal, Roughness, Specular, Subsurface, Crease shading, puis Wet, Moist, Sweat drops, Fine hair, Tan | interrupteurs à créer, Moist aussi |
+| Light, Camera, Parts, Compare | lumière, angle de vue, éléments affichés, comparaison | existe en grande partie |
+
+Ces interrupteurs ne changent que l'affichage. Les quantités restent dans l'onglet Skin et l'export ne bouge pas. Une carte absente du calque n'est pas proposée. Les splats n'ont pas de cartes, donc Maps y est grisé.
+
+### 5 ter. L'onglet Make
+
+Améliorer, combiner et convertir ne sont pas dans Add layer, qui ne contient que ce qui part des photos ou des vidéos. Ces actions sont dans l'onglet **Make** du calque, après Fixes. Chacune crée un nouveau calque relié au premier, qui ne change pas.
+
+### 5 quater. La page Input
+
+- Chaque photo et chaque vidéo a ses propres réglages et ses propres analyses.
+- Analyses : Zones, Objects by words, Cut-out, Depth, Normals, Face points. Plusieurs moteurs possibles pour une même analyse. Aujourd'hui, seule Depth en a deux (Sapiens2 5B, Depth Pro 2).
+- Un point marque le résultat dont les calques se servent. Le changer rend Outdated les calques concernés.
+- Vidéo : début, durée, images par seconde, prendre une image comme photo, chercher les meilleures images.
 
 ## 6. Les allers-retours, vérifiés un par un
 
@@ -90,8 +115,8 @@ Une combinaison impossible reste visible, grisée, avec la raison (« Needs two 
 | Disque plein | Results montre la taille. « Clean old results » liste avant d'effacer. |
 | Seulement des splats | Head mesh et Skin ne sont pas proposés tant qu'aucun mesh n'existe. |
 | Ajouter un mesh après coup | Add layer, Head mesh : les splats existants ne sont pas recalculés. |
-| Tester une focale | Photos, Test focal length : un essai SHARP de cette photo, à regarder tourné, jamais ajouté à la pile. |
-| Partir d'une vidéo | Photos : choisir une image, ou « Best frames ». |
+| Tester une focale | Input, Test focal length : un essai SHARP de cette photo, à regarder tourné, jamais ajouté à la pile. |
+| Partir d'une vidéo | Input : choisir une image, ou « Best frames ». |
 | Noter les moteurs | Compare, Score : notes par photo, ou classement à l'aveugle. |
 | Exporter plusieurs choses | Export coche un ou plusieurs calques, un dossier par calque. |
 | Ouvrir une ancienne personne | Ses résultats deviennent des calques, sans déplacer ni recalculer un fichier. |
@@ -177,11 +202,11 @@ Tableau tiré du code de la page : une commande sans place fait échouer sa gén
 | Engines › moteur | État de l’installation ; Vérifier ; Enregistrer les dossiers |
 | Engines, et Build › Body | Installer Anny |
 | Export | Caler l’échelle de l’export sur la stature ; choix du logiciel ; Unité ; Échelle ; Télécharger les splats ; Exporter les splats |
+| Input | Cacher l’arrière-plan de toutes les photos ; Couleur des photos ; Ajouter ces chemins |
+| Input › Analysis | Source ; Ajouter une vidéo ; Taille de travail ; Garder les données brutes (.npz) ; Arrêter l’analyse ; Analyser |
+| Input › Start | Choisir quoi générer |
+| Input › Video | Prendre les meilleures images de la vidéo |
 | More › Expert mode | Expert : |
-| Photos | Cacher l’arrière-plan de toutes les photos ; Couleur des photos ; Ajouter ces chemins |
-| Photos › Analysis | Source ; Ajouter une vidéo ; Taille de travail ; Garder les données brutes (.npz) ; Arrêter l’analyse ; Analyser |
-| Photos › Start | Choisir quoi générer |
-| Photos › Video | Prendre les meilleures images de la vidéo |
 | Versions | Fermer ; Revenir ici ; Supprimer ; Voir le journal du dernier calcul |
 
 Commandes écrites à la main dans la page, donc absentes de ce relevé :
@@ -190,11 +215,13 @@ Commandes écrites à la main dans la page, donc absentes de ce relevé :
 |---|---|
 | Barre du haut | personne ; Undo ; Redo ; Engines ; Versions |
 | More | libérer la mémoire ; erreurs |
-| Photos | déposer, retirer, rôle, focale et capteur, photo principale, cacher le fond, agrandir (ComfyUI), tester la focale, version précédente, vidéo et choix d’images |
-| Photos › Setup | repères du visage, masques et caméra : calculés une fois, communs à tous les calques |
-| Photos › Analysis | choix des analyses, objets à chercher, début, durée et images par seconde, résultats |
+| Input | déposer, retirer, rôle, focale et capteur, photo principale, cacher le fond, agrandir (ComfyUI), tester la focale, version précédente, vidéo et choix d’images |
+| Input › Setup | repères du visage, masques et caméra : calculés une fois, communs à tous les calques |
+| Input › Analysis | choix des analyses, objets à chercher, début, durée et images par seconde, résultats |
 | Build › Add layer | sortie voulue, moteur du visage, du corps et des splats, autres sorties de forme |
-| Build › vue › View | rendu, forme seule, texture seule, texture dépliée, arêtes, éléments affichés |
+| Build › vue › Shading | PBR, WebGPU, sans éclairage, argile, texture dépliée, arêtes |
+| Build › vue › Maps | chaque carte et chaque effet de peau : affiché ou non, ou seul |
+| Build › vue › Parts | éléments affichés |
 | Build › vue › Compare | diviser gauche et droite ou haut et bas, même vue superposée, comparer deux formes, maintenir : avant |
 | Build › vue › Over photo | superposer, rideau, mélange, photo côte à côte |
 | Build › Splats › Fixes | quart de tour ; doublons (à créer) |
