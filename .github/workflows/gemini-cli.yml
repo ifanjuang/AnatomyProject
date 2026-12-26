@@ -52,7 +52,7 @@ jobs:
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
 
     steps:
       - name: Add eyes reaction
@@ -64,7 +64,7 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           COMMENT_ID: ${{ github.event.comment.id || '' }}
         run: |
-          if [ "$EVENT_NAME" = "issues" ] || [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "issues" ] \vert{}\vert{} [ "$EVENT_NAME" = "pull_request" ]; then
             gh api "repos/${{ github.repository }}/issues/${ISSUE_NUMBER}/reactions" -f content=eyes >/dev/null
           elif [ "$EVENT_NAME" = "issue_comment" ]; then
             gh api "repos/${{ github.repository }}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
@@ -83,6 +83,17 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Install Python dependencies (CPU)
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch || true
+          if [ -f "requirements.txt" ]; then
+            pip install -r requirements.txt
+          elif [ -f "pyproject.toml" ]; then
+            pip install -e . --no-build-isolation || pip install -e .
+          fi
+          pip install pytest
 
       - name: Configure Git & sync remote refs
         run: |
@@ -108,32 +119,33 @@ jobs:
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
-            Tu interviens sur le dépôt GitHub ${{ github.repository }} (événement : ${{ env.EVENT_NAME }}, fil : #${{ env.ISSUE_NUMBER }}, PR : ${{ env.IS_PR }}, label : "${{ env.TRIGGER_LABEL }}").
+            Tu interviens sur ${{ github.repository }} (événement: ${{ env.EVENT_NAME }}, fil: #${{ env.ISSUE_NUMBER }}, PR: ${{ env.IS_PR }}, label: "${{ env.TRIGGER_LABEL }}").
 
-            Étape 0 (OBLIGATOIRE avant toute autre action) : vérifie l'état le plus récent du dépôt distant :
-            - Exécute `git fetch --all --prune`, `git status` et `git log -n 10 --oneline --all --decorate`.
-            - Consulte les PR ouvertes (`gh pr list`) pour éviter tout doublon ou conflit.
-            - Si IS_PR vaut true et que ISSUE_NUMBER n'est pas vide, récupère la branche à jour avec `gh pr checkout ${{ env.ISSUE_NUMBER }}` et compare-la à `origin/${{ env.DEFAULT_BRANCH }}`.
+            Étape 0 (OBLIGATOIRE) : synchronise et vérifie l'état distant avant toute action :
+            - Exécute `git fetch --all --prune`, `git status -sb`, `git log -n 5 --oneline` et `gh pr list --limit 10`.
+            - Si IS_PR == true et ISSUE_NUMBER non vide : exécute `gh pr checkout ${{ env.ISSUE_NUMBER }}`.
+            - Vérifie si un skill dans `.gemini/skills/` correspond au domaine de la tâche et applique son `SKILL.md`.
 
-            Étape 1 (OBLIGATOIRE si ISSUE_NUMBER est renseigné) : lis l'intégralité du fil (description + tous les commentaires) avec :
-            - `gh pr view ${{ env.ISSUE_NUMBER }} --comments` si IS_PR vaut true,
-            - sinon `gh issue view ${{ env.ISSUE_NUMBER }} --comments`.
+            Étape 1 (OBLIGATOIRE si ISSUE_NUMBER renseigné) : lis tout le fil :
+            - `gh pr view ${{ env.ISSUE_NUMBER }} --comments` si IS_PR == true, sinon `gh issue view ${{ env.ISSUE_NUMBER }} --comments`.
 
-            Étape 2 : applique le mode correspondant au déclencheur :
-            - **Mode `gemini-plan`** (si TRIGGER_LABEL == "gemini-plan") : analyse uniquement le dépôt et poste un plan d'implémentation détaillé en commentaire (`gh issue comment`). N'édite aucun fichier, ne crée aucune branche ni PR.
-            - **Mode `gemini-review`** (si TRIGGER_LABEL == "gemini-review") : examine le diff de la PR (`gh pr diff ${{ env.ISSUE_NUMBER }}`) et publie uniquement une revue constructive avec `gh pr review ${{ env.ISSUE_NUMBER }} --comment`. Ne pousse aucun commit.
-            - **Mode manuel** (si EVENT_NAME == "workflow_dispatch") : exécute la demande suivante : "${{ env.MANUAL_PROMPT }}".
-            - **Mode standard** (`gemini` ou `@gemini`) : traite la demande à la lumière de tout le fil. Si un commentaire déclencheur est présent ("${{ env.TRIGGER_COMMENT }}"), réponds en priorité à celui-ci.
+            Étape 2 : applique le mode :
+            - `gemini-plan` : analyse uniquement et poste un plan détaillé (`gh issue comment`). Aucune modification de fichier, branche ou PR.
+            - `gemini-review` : inspecte d'abord `gh pr diff ${{ env.ISSUE_NUMBER }} --stat`, puis les fichiers critiques, et publie uniquement `gh pr review ${{ env.ISSUE_NUMBER }} --comment`. Aucun commit.
+            - `workflow_dispatch` : exécute "${{ env.MANUAL_PROMPT }}".
+            - Mode standard (`gemini` / `@gemini`) : traite la demande avec le contexte complet. Si un commentaire déclencheur existe ("${{ env.TRIGGER_COMMENT }}"), réponds-y en priorité.
 
-            Consignes strictes de sécurité et de qualité :
-            - Respecte les conventions de `AGENTS.md` à la racine du dépôt.
+            Règles strictes (sécurité & sobriété en tokens) :
+            - Respecte `AGENTS.md` à la racine.
+            - Cible tes lectures de fichiers (évite de lire des fichiers entiers volumineux si un extrait suffit).
             - Ne modifie JAMAIS `.github/workflows/` sauf mention explicite dans la demande.
-            - Avant tout `git push`, refais `git fetch origin` pour vérifier qu'aucun commit n'est arrivé entre-temps sur la branche cible (rebase si trivial, sinon signale le conflit).
-            - Pour une nouvelle modification depuis une issue : crée une branche depuis `origin/${{ env.DEFAULT_BRANCH }}`, lance les tests pertinents si possible, pousse et ouvre une PR en mode brouillon avec `gh pr create --draft` en incluant `Closes #${{ env.ISSUE_NUMBER }}` dans le corps de la PR.
-            - Pour une PR existante (`IS_PR` == true, hors `gemini-review`), pousse directement sur sa branche.
-            - Utilise `gh pr checks` et `gh run list` si on te demande l'avancement des tests.
-            - Ne lance `gh pr merge` QUE sur demande explicite de l'utilisateur dans son dernier message et si la branche est à jour et sans conflit.
-            - Si ISSUE_NUMBER est renseigné, termine toujours par une réponse claire dans le fil (`gh issue comment` ou `gh pr comment`).
+            - Tests : exécute `pytest -q --tb=short --maxfail=3` sur les tests concernés. Si un test échoue après 2 tentatives de correction, arrête-toi, pousse la branche en brouillon et explique le blocage en commentaire.
+            - Avant tout `git push`, refais `git fetch origin` pour vérifier l'absence de nouveaux commits sur la branche cible (rebase si trivial, sinon signale le conflit).
+            - Nouvelle modif depuis une issue : crée une branche depuis `origin/${{ env.DEFAULT_BRANCH }}`, pousse et ouvre une PR brouillon (`gh pr create --draft`) contenant `Closes #${{ env.ISSUE_NUMBER }}`.
+            - PR existante (hors `gemini-review`) : pousse directement sur sa branche.
+            - Utilise `gh pr checks` / `gh run list` si on demande l'avancement des checks.
+            - Ne lance `gh pr merge` QUE sur demande explicite dans le dernier message, si la branche est à jour et sans conflit.
+            - Si ISSUE_NUMBER est renseigné, termine toujours par un commentaire concis dans le fil (`gh issue comment` ou `gh pr comment`).
 
       - name: Add final status reaction
         if: always() && github.event_name != 'workflow_dispatch'
@@ -145,7 +157,7 @@ jobs:
           COMMENT_ID: ${{ github.event.comment.id || '' }}
           REACTION: ${{ steps.gemini.outcome == 'success' && 'rocket' || 'confused' }}
         run: |
-          if [ "$EVENT_NAME" = "issues" ] || [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "issues" ] \vert{}\vert{} [ "$EVENT_NAME" = "pull_request" ]; then
             gh api "repos/${{ github.repository }}/issues/${ISSUE_NUMBER}/reactions" -f content="${REACTION}" >/dev/null
           elif [ "$EVENT_NAME" = "issue_comment" ]; then
             gh api "repos/${{ github.repository }}/issues/comments/${COMMENT_ID}/reactions" -f content="${REACTION}" >/dev/null
@@ -161,7 +173,7 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue comment "${ISSUE_NUMBER}" --body "⚠️ L'exécution de Gemini CLI a échoué ou a dépassé le délai de 15 minutes. Consultez les logs ici : ${RUN_URL}"
+          gh issue comment "${ISSUE_NUMBER}" --body "⚠️ L'exécution de Gemini CLI a échoué ou dépassé le délai de 10 minutes. Logs : ${RUN_URL}"
 
       - name: Remove trigger label
         if: |
@@ -173,11 +185,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GEMINI_PAT || secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
-          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-          TRIGGER_LABEL: ${{ github.event.label.name }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            gh pr edit "${ISSUE_NUMBER}" --remove-label "${TRIGGER_LABEL}" || true
-          else
-            gh issue edit "${ISSUE_NUMBER}" --remove-label "${TRIGGER_LABEL}" || true
-          fi
+          ISSUE_NUMBER: ${{ github.event
