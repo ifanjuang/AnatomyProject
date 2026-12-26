@@ -89,7 +89,28 @@ def tete(nom):
     import nuage_libre; couches += nuage_libre.couches(R, nom)
     for k, t in (('mhr', 'MHR topology'), ('metahuman', 'MetaHuman topology')):
         g_ = R / 'topologie' / k / f'{k}.glb'
-        if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'url': f'/tetes/{nom}/topologie/{k}/{g_.name}?{int(g_.stat().st_mtime)}'})
+        if g_.exists():
+            # Les anciennes conversions depuis les splats utilisaient le repère posé et non celui au repos.
+            try:
+                info = json.loads(g_.with_name('infos.json').read_text(encoding='utf-8'))
+                if info.get('source') == 'splats' and not info.get('repere'):
+                    pose = raw / pr / 'cam_tete.npz'
+                    if max(pose.stat().st_mtime,camr.stat().st_mtime) > g_.stat().st_mtime:
+                        t += ' (ancienne référence : reconvertir)'
+                    else:
+                        from topologie import deplace_glb
+                        import shutil
+                        corr = g_.with_name(k+'_aligne.glb')
+                        if not corr.exists() or corr.stat().st_mtime < max(g_.stat().st_mtime,pose.stat().st_mtime,camr.stat().st_mtime):
+                            with VERROU:
+                                o,Q=repere(np.load(pose)['Xc'].astype(float)); r,A=repere(np.load(camr)['Xc'].astype(float))
+                                tmp=corr.with_suffix('.tmp.glb'); shutil.copy2(g_,tmp); deplace_glb(tmp,(o-r)@A,A.T@Q); os.replace(tmp,corr)
+                        g_=corr
+                elif camr.stat().st_mtime > g_.stat().st_mtime:
+                    t += ' (ancienne référence : reconvertir)'
+            except (OSError,ValueError,KeyError,ImportError) as e:
+                print(f'Topologie {k} : repère non vérifié ({e})',flush=True)
+            couches.append({'nom': t, 'type': 'glb_brut', 'url': f'/tetes/{nom}/topologie/{k}/{g_.name}?{g_.stat().st_mtime_ns}'})
     for k, t in (('cornee', 'cornee (reflet)'), ('coin', 'coins de l oeil (caroncule)'), ('paupiere', 'bord interne des paupieres'), ('larme', 'film de larme'), ('sourcils', 'sourcils'), ('cils', 'cils')):
         g_ = R / 'cils' / f'{k}.glb'
         if g_.exists():
@@ -111,7 +132,16 @@ def tete(nom):
     if g_.exists():
         import coiffure
         mj_ = json.loads((R / 'cheveux' / 'meches.json').read_text()); couches.append({**coiffure.lire(R), 'points': mj_['points'], 'couleur': mj_['couleur'], 'nom': 'cheveux en meches', 'type': 'glb_brut', 'meches': True, 'coche': True, 'url': f'/tetes/{nom}/cheveux/meches.glb?{int(g_.stat().st_mtime)}'})
-    if (R / 'gnm' / 'gnm.glb').exists(): couches.append({'nom': 'GNM (Google), texture des photos', 'type': 'glb_brut', 'url': f'/tetes/{nom}/gnm/gnm.glb'})
+    if (R / 'gnm' / 'gnm.glb').exists():
+        # GNM a sa propre caméra ; il doit être recalé sur le même FLAME de référence que MHR/MetaHuman.
+        try:
+            from gnm_repere import prepare
+            with VERROU: g_ = prepare(R,camr)
+            couches.append({'nom': 'GNM (Google), texture des photos', 'type': 'glb_brut', 'url': f'/tetes/{nom}/gnm/{g_.name}?{g_.stat().st_mtime_ns}'})
+        except (OSError,ValueError,KeyError,ImportError) as e:
+            print(f'GNM non aligné : {e}',flush=True)
+            couches.append({'nom': 'GNM brut (alignement indisponible)', 'type': 'glb_brut', 'url': f'/tetes/{nom}/gnm/gnm.glb'})
+
     sv = st / 'sapiens_visu.json'; srcs = [raw / v / 'sapiens_raw_0.npz' for v in fo['vues'] if (raw / v / 'sapiens_raw_0.npz').exists()]
     if srcs and (not sv.exists() or sv.stat().st_mtime < max(x.stat().st_mtime for x in srcs)):
         with VERROU: subprocess.run([W, '-I', '-X', 'utf8', str(T / 'sapiens_visu.py'), str(R)], capture_output=True, env=ENV)
@@ -136,6 +166,10 @@ def tete(nom):
             w_, h_ = int(round(2 * K[0, 2] + 1)), int(round(2 * K[1, 2] + 1))
         vues.append({'vue': v, 'photo': ph.name if ph else None, 'url': f'/api/photo/{nom}/{v}' if ph else None, 'principale': v == pr,
                      'K': K.tolist(), 'taille': [w_, h_], 'centre': [float(K[0, 0] * o0[0] / o0[2] + K[0, 2]), float(K[1, 1] * o0[1] / o0[2] + K[1, 2])], 'position': pos.tolist(), 'axes': ax.tolist()})
+    # Centre du volume crânien dans le repère anatomique commun ; x=0 verrouille le plan sagittal.
+    Xref = np.load(camr)['Xc'].astype(float); oc,Qc = repere(Xref)
+    ids = np.unique(np.concatenate([np.asarray(MK[k],int) for k in ('scalp','face') if k in MK])) if any(k in MK for k in ('scalp','face')) else np.arange(len(Xref))
+    pmin,pmax = np.percentile((Xref[ids]-oc)@Qc,[1,99],axis=0); pivot = (pmin+pmax)/2; pivot[0]=0
     tr = {'echelle': rg.get('echelle', [1, 1, 1]), 'rotation_deg': rg.get('rotation_deg', [0, 0, 0]), 'translation_m': rg.get('translation_m', [0, 0, 0]),
           'unite': rg.get('unite', 'm'), 'formats': rg.get('export') or ['glb']}
     maps = {}
@@ -171,7 +205,7 @@ def tete(nom):
             info += f', {f.stat().st_size / 1e6:.1f} Mo'
             fs.append({'nom': f.name, 'info': info, 'image': f.suffix.lower() in ('.png', '.jpg', '.jpeg'), 'url': f'/tetes/{nom}/{d.name}/{f.name}'})
         if fs: liste.append({'groupe': grp, 'fichiers': fs})
-    return {'poils': {**json.loads(pj.read_text()), 'url': f'/tetes/{nom}/studio/poils.bin?{int(pj.stat().st_mtime)}'} if pj.exists() else None, 'corps': json.loads((R / 'corps' / 'corps.json').read_text()) if (R / 'corps' / 'corps.json').exists() else None, 'nom': nom, 'couches': couches, 'expressions': expr, 'maps': maps, 'lumieres': lumieres, 'regards': reg_, 'liste_maps': liste, 'sapiens': sapiens, 'vues': vues, 'transformation': tr,
+    return {'poils': {**json.loads(pj.read_text()), 'url': f'/tetes/{nom}/studio/poils.bin?{int(pj.stat().st_mtime)}'} if pj.exists() else None, 'corps': json.loads((R / 'corps' / 'corps.json').read_text()) if (R / 'corps' / 'corps.json').exists() else None, 'nom': nom, 'couches': couches, 'expressions': expr, 'maps': maps, 'lumieres': lumieres, 'regards': reg_, 'liste_maps': liste, 'sapiens': sapiens, 'vues': vues, 'transformation': tr, 'pivot_correction': pivot.tolist(),
             'note': '' if any(v['url'] for v in vues) else "chemins des photos inconnus pour cette tete (refaire la tete une fois pour les enregistrer)"}
 
 
@@ -190,7 +224,7 @@ def exporter(nom, j):
     tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
     cp = j.get('corps_peau') or {}; rg['corps_peau'] = {'peau': 'unie' if cp.get('peau') == 'unie' else 'detail', **{k: [float(x) for x in cp[k]][:3] for k in ('pres', 'loin') if isinstance(cp.get(k), list)}}
     import matieres; rg['matieres'] = matieres.valide(j.get('matieres'))
-    pq = j.get('poils') or {}; rg['poils'] = {k: min(1., max(0., float(pq.get(k) or 0))) for k in ('visage', 'bras', 'jambes') if math.isfinite(float(pq.get(k) or 0))}
+    from poils_reglages import valide as valide_poils; rg['poils'] = valide_poils(j['poils']) if isinstance(j.get('poils'), dict) else {}
     if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
     f_ = splats_choix.METHODES[j['splats']][1] if j.get('splats') in splats_choix.METHODES else [splats_choix.moteurs.POSES[j['splats']][0]] if j.get('splats') in splats_choix.moteurs.POSES else None
     if f_: rg['splats'] = f_

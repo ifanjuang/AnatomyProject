@@ -303,3 +303,14 @@ Photos conserve les sources, focales et raccourcis one-shot (SHARP natif, mesh G
 Voir [l'audit des dépendances des générateurs](../../docs/ATELIER_3D_GENERATEURS.md). SHARP natif ne lance ni GNM, ni Sapiens2, ni Depth Pro 2 ; en mode automatique il utilise l'EXIF fiable, sinon une hypothèse explicite de 35 mm équiv. 
 
 Photos → Recadrer : nouveau fichier PNG, rectangle centré sur l'ancien cadre, aucune interpolation. La focale optique ne change pas ; la focale équivalente du cadre est recalculée par le rapport des diagonales, à partir de la saisie ou de l'EXIF fiable (ou d'un essai déjà calculé). Si la focale d'origine est inconnue, la renseigner ou la tester d'abord. Le centre est verrouillé pour ne pas introduire une caméra décentrée incompatible avec le SHARP scalaire. Le fichier précédent reste disponible avec Annuler le crop.
+
+### Repère commun GNM, MHR et corrections d'échelle
+
+Le studio recale le GNM brut sur les sommets homologues FLAME de la tête au repos par une similitude (rotation propre, translation et échelle uniforme), puis réutilise ses textures sans les recalculer. Le cache `gnm_aligne.glb` est distinct du GLB brut et accompagné de mesures de résidu ; un recalage incohérent est refusé. MHR/MetaHuman utilisent le même repère de la tête au repos même lorsque la source est un nuage de splats. Les anciennes conversions depuis les splats peuvent être remises dans ce repère sans retoucher les UV si la caméra de référence n'a pas changé ; sinon une nouvelle conversion est nécessaire.
+
+Corriger → Échelle de la tête : axes X (largeur), Y (hauteur), Z (profondeur), pivot commun au centre du volume crânien de référence (plan sagittal, axe X = 0). Le déplacement compensatoire conserve exactement le pivot. Valeurs indépendantes ou liées, limites provisoires 0,5 à 1,5, remise à 1. La transformation est enregistrée dans les réglages du studio, commune aux couches, y compris au corps présent ; l'export standard reprend ces facteurs. Elle ne modifie ni les données sources, ni la caméra de contrôle photo, ni les fichiers de conversion spécialisés déjà générés.
+
+
+### Densité des poils
+
+Peau → Poils : la densité générale (0–200 %, 100 % par défaut) multiplie les réglages indépendants visage, bras/cou et jambes. La sélection est stable et plafonnée au nombre de racines disponible ; aucune génération supplémentaire ni modification de longueur. La même sélection est utilisée dans le Groom Alembic et ses cartes de sens, densité et longueur à l'export Unreal.

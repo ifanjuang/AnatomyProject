@@ -519,12 +519,12 @@ def principal(R, t, D, o, nuage=None):
     if m := manque(t): raise ValueError('pas installe : ' + ', '.join(m))
     o = options(o); raw = next(iter(sorted(R.glob('travail/9F-bake-uv-*'))), None)
     if raw is None or not (raw / 'forme.json').is_file(): raise ValueError('cette personne n’a pas encore de tete calculee')
-    pr = json.loads((raw / 'forme.json').read_text(encoding='utf-8'))['principale']; c = raw / pr / 'cam_tete_repos.npz'; Xc = np.load(c if c.is_file() and not nuage else raw / pr / 'cam_tete.npz')['Xc'].astype(np.float64); o0, R0 = repere(Xc); X = (Xc - o0) @ R0; Xm = X; D.mkdir(parents=True, exist_ok=True); st = {'topologie': t, 'source': 'splats' if nuage else 'mesh'}
+    pr = json.loads((raw / 'forme.json').read_text(encoding='utf-8'))['principale']; c = raw / pr / 'cam_tete_repos.npz'; Xc = np.load(c if c.is_file() and not nuage else raw / pr / 'cam_tete.npz')['Xc'].astype(np.float64); ref = np.load(c)['Xc'].astype(np.float64) if c.is_file() else Xc; o0, R0 = repere(ref); X = (Xc - o0) @ R0; Xm = (ref - o0) @ R0; D.mkdir(parents=True, exist_ok=True); st = {'topologie': t, 'source': 'splats' if nuage else 'mesh', 'repere': 'tete_repos_studio_v1', 'unite': 'm'}
     with tempfile.TemporaryDirectory(dir=D) as tmp:
         tmp = Path(tmp)
         if nuage:
             if c.is_file():
-                r = np.load(c)['Xc'].astype(np.float64); oc, Rc = repere(r); Xm = (r - oc) @ Rc      # tete au repos : c'est sur elle que les meches sont calees
+                Xm = (ref - o0) @ R0      # même repère que le mesh et les mèches au repos
                 if o['regard']: X = regard_droit(X, Xm, idx)
             print('cheveux et crane', flush=True); s = surface_nuage(R, nuage, X, o0, R0, tmp); X, a = crane(X, F, idx, s, o['paupieres'], o['proportions']); st.update(a); k = (s['L'][s['F']] == 0).sum(1) >= 2; f = s['F'][k]; u, i = np.unique(f, return_inverse=True)
             if len(u) > 500: ecrit_glb(D / 'cheveux.glb', s['V'][u], s['N'][u], i.reshape(-1, 3), couleurs=s['C'][u].astype(float), nom='cheveux')
