@@ -328,6 +328,7 @@ def poids(m, v):
     d = installation(m)[0]; L = []
     for cle, defaut in POIDS.get(m, []):
         p = poids_faceanything(d) if m == 'faceanything' and not v.get(cle) else d / ((cle and v.get(cle)) or defaut.format(**v, GENRE=str(v.get('genre', '')).upper()))
+        if m == 'gsavatar' and not p.is_file() and p.with_suffix('.npz').is_file(): p = p.with_suffix('.npz')      # SMPL existe dans les deux formats
         L.append({'fichier': p.as_posix(), 'present': p.is_file() or (p.is_dir() and any(p.iterdir()))})
     return L
 

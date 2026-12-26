@@ -14,7 +14,12 @@ RES, ENTREE, SH0 = 512, 128, .28209479177387814
 def modele(genre): return f'assets/smpl_files/smpl/SMPL_{genre.upper()}.pkl'
 
 
-def absents(depot, genre): return [f for f in (*FICHIERS, modele(genre)) if not (Path(depot) / f).is_file()]
+def source_smpl(depot, genre):
+    """SMPL 1.1.0 existe en .npz (simples tableaux, prefere) et en .pkl"""
+    p = Path(depot) / modele(genre); return p.with_suffix('.npz') if p.with_suffix('.npz').is_file() else p
+
+
+def absents(depot, genre): return [f for f in FICHIERS if not (Path(depot) / f).is_file()] + ([] if source_smpl(depot, genre).is_file() else [modele(genre) + ' (ou .npz)'])
 
 
 # ---- modele SMPL : les fichiers officiels contiennent des objets chumpy, qui ne s'installe plus
@@ -37,7 +42,12 @@ class _Lecteur(pickle.Unpickler):
 
 
 def sans_chumpy(source, cible):
-    with open(source, 'rb') as f: d = {k: en_tableau(v) for k, v in _Lecteur(f, encoding='latin1').load().items()}
+    if Path(source).suffix == '.npz':
+        with np.load(source) as z: d = {k: z[k] for k in z.files}         # sans objets : rien a executer dans ce fichier
+    else:
+        with open(source, 'rb') as f: d = {k: en_tableau(v) for k, v in _Lecteur(f, encoding='latin1').load().items()}
+    f = {'v_template': (6890, 3), 'weights': (6890, 24), 'J_regressor': (24, 6890)}; faux = [k for k, s in f.items() if k not in d or tuple(d[k].shape) != s]
+    if faux: raise SystemExit(f'{Path(source).name} : ce n’est pas un modele SMPL (6890 points, 24 articulations) : ' + ', '.join(faux))
     Path(cible).parent.mkdir(parents=True, exist_ok=True)
     with open(cible, 'wb') as f: pickle.dump(d, f, 2)
 
@@ -150,7 +160,7 @@ def main(a):
     os.chdir(G); sys.path.insert(0, str(G)); remplacants()                  # leur code lit ses fichiers depuis le dossier courant
     import torch, arguments
     from submodules import smplx
-    propre = G / 'assets/smpl_files/sans_chumpy'; sans_chumpy(G / modele(a.genre), propre / f'SMPL_{a.genre.upper()}.pkl')
+    propre = G / 'assets/smpl_files/sans_chumpy'; sans_chumpy(source_smpl(G, a.genre), propre / f'SMPL_{a.genre.upper()}.pkl')
     D = S / 'donnees'; beta = torch.tensor(beta[None], dtype=torch.float32); poses, trans = (torch.tensor(np.asarray(x), dtype=torch.float32) for x in (poses, trans)); F = np.load(G / 'assets/smpl_faces.npy').astype(int)
     cano, A = corps_smpl(smplx, propre, a.genre, beta, arguments.smpl_cpose_param, torch.tensor([[0, .30, 0]])); vt, ft = lit_uv(G / FICHIERS[0])
     if ft.shape != F.shape: raise SystemExit('assets/ : le depliage et les faces ne vont pas ensemble')

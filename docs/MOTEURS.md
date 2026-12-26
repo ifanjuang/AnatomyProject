@@ -572,7 +572,7 @@ Corps entier depuis une seule vidéo (à ne pas confondre avec GaussianAvatars, 
 À déposer dans `assets/` du dépôt :
 
 - `assets.zip` (16,5 Mo, lien Google Drive de leur page), à extraire ;
-- `smpl_files/smpl/SMPL_NEUTRAL.pkl`, SMPL 1.1.0, compte gratuit sur [smpl.is.tue.mpg.de](https://smpl.is.tue.mpg.de).
+- dans `smpl_files/smpl/`, `SMPL_NEUTRAL`, `SMPL_FEMALE` ou `SMPL_MALE` (`.npz` ou `.pkl`, selon le modèle choisi), SMPL 1.1.0, compte gratuit sur [smpl.is.tue.mpg.de](https://smpl.is.tue.mpg.de).
 
 La vidéo doit déjà être préparée, au format d’InstantAvatar : l’atelier n’extrait pas encore les poses SMPL. Une seule caméra est attendue ; si elle bouge, donner les poses dans le repère de la caméra. `gsavatar_lance.py` enchaîne leurs scripts sans modifier leur dépôt, et refait en calcul simple leur carte des positions, qui demandait une fenêtre OpenGL.
 

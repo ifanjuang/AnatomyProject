@@ -160,6 +160,10 @@ def test_gaussianavatar_prepare_une_video(tmp_path):
     (D / 'masks/003.png').unlink()
     with pytest.raises(SystemExit, match='masque'): G.lit_donnees(D)
     G.ecrit_ply(tmp_path / 'c.ply', np.zeros((5, 3)), np.ones((5, 3)) * .5, np.ones((5, 3)) * .01); import nuage_libre; assert nuage_libre.en_splats(tmp_path / 'c.ply') and nuage_libre.SORTIES['gsavatar'][0] == 'corps'
+    q = tmp_path / G.modele('male'); q.parent.mkdir(parents=True); np.savez(q.with_suffix('.npz'), v_template=np.zeros((6890, 3)), weights=np.zeros((6890, 24)), J_regressor=np.zeros((24, 6890)))
+    assert len(G.absents(tmp_path, 'male')) == 4 and len(G.absents(tmp_path, 'female')) == 5; G.sans_chumpy(G.source_smpl(tmp_path, 'male'), tmp_path / 'm.pkl'); assert pickle.load(open(tmp_path / 'm.pkl', 'rb'))['weights'].shape == (6890, 24)
+    np.savez(tmp_path / 'autre.npz', eigvec=np.zeros((6890, 3, 8)))
+    with pytest.raises(SystemExit, match='SMPL'): G.sans_chumpy(tmp_path / 'autre.npz', tmp_path / 'x.pkl')
     with open(tmp_path / 'mal.pkl', 'wb') as h: pickle.dump(os.system, h)
     with pytest.raises(pickle.UnpicklingError): G.sans_chumpy(tmp_path / 'mal.pkl', tmp_path / 'x.pkl')
 
@@ -565,6 +569,7 @@ def test_notes_oubliees_quand_la_methode_est_refaite(tmp_path):
 
 
 def test_python_trouve_sans_le_lanceur_py(tmp_path, monkeypatch):
+    import installe
     p = tmp_path / 'Python310/python.exe'; p.parent.mkdir(); p.write_bytes(b''); monkeypatch.setenv('ProgramFiles', str(tmp_path)); monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'x'))
     monkeypatch.setattr(installe.shutil, 'which', lambda n: 'py' if n == 'py' else None); monkeypatch.setattr(installe, 'sortie_de', lambda *a: None)      # « py » present, mais il ne connait pas cette version
     assert installe.python_de('3.10') == [str(p)] and installe.python_de('3.9') is None

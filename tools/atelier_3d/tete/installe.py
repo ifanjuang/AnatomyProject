@@ -50,7 +50,7 @@ RECETTES = {
                  'sources': [('diff-gaussian-rasterization', 'https://github.com/graphdeco-inria/diff-gaussian-rasterization@59f5f77e3ddbac3ed9db93ec2cfe99ed6c5d121d')],
                  'paquets': ['numpy==1.26.4', 'scipy==1.15.3', 'opencv-python==4.10.0.84', 'Pillow==10.4.0', 'lpips==0.1.4', 'trimesh', 'tqdm', 'wheel==0.45.1'],
                  'notes': ['à déposer soi-même : assets.zip (16,5 Mo, lien Google Drive de leur page), à extraire dans assets/ du dépôt',
-                           'à déposer soi-même : SMPL_NEUTRAL.pkl (SMPL 1.1.0, compte gratuit sur https://smpl.is.tue.mpg.de, licence à accepter), dans assets/smpl_files/smpl/']},
+                           'à déposer soi-même : SMPL_NEUTRAL, SMPL_FEMALE ou SMPL_MALE, en .npz ou .pkl (SMPL 1.1.0, compte gratuit sur https://smpl.is.tue.mpg.de, licence à accepter), dans assets/smpl_files/smpl/']},
     'webavatar': {'python': '3.10', 'torch': (['torch==2.4.1', 'torchvision==0.19.1'], 'cu121'),
                   'notes': ['le reste des paquets est décrit par leur pyproject.toml : « pip install uv » puis « uv sync » dans le dépôt', 'compiler PointInterpolant (AnimatableGaussians) et le placer dans script/']},
     'lam': {'python': '3.10', 'torch': (['torch==2.3.0', 'torchvision==0.18.0', 'torchaudio==2.3.0', 'xformers==0.0.26.post1'], 'cu118'),
@@ -230,6 +230,11 @@ def manquants(D):
     return [x for x in D if x['action'] in ('Installer', 'Mettre à jour') and not x['cle'].startswith('outil:')]      # outils du poste : un par un
 
 
+def pip_recent(py):
+    """le pip livre avec Python 3.10 ignore les certificats de Windows : il echoue derriere un antivirus qui controle le trafic. uv, s'il est la, sait les lire"""
+    return ['uv', 'pip', 'install', '--python', str(py), '--upgrade', 'pip'] if shutil.which('uv') else [str(py), '-m', 'pip', 'install', '--upgrade', 'pip']
+
+
 def etapes(m, cle):
     """commandes d'un élément ; refuse tout ce qui n'est pas installable ou mettable à jour"""
     nom, commit, sous, d, py = dossiers(m)
@@ -257,7 +262,7 @@ def etapes(m, cle):
         if v.exists() and any(v.iterdir()) and not (v / MARQUE).is_file() and not refaire: raise ValueError(f'{v.as_posix()} existe mais ne contient pas {py.name} : à vérifier à la main')
         veut = RECETTES.get(m, {}).get('python'); choisi = os.environ.get('TETE_PYTHON_BASE')
         base = [choisi] if choisi else (python_de(veut) or ['py', f'-{veut}']) if veut else [sys.executable]
-        return [[*base, '-m', 'venv', *(['--clear'] if refaire else []), str(v)]]
+        return [[*base, '-m', 'venv', *(['--clear'] if refaire else []), str(v)], pip_recent(py)]
     R = RECETTES.get(m, {}); torch, cuda = R.get('torch', ([], '')); index = {PAQUET.fullmatch(l)[1] for l in torch}; G = {}
     for n, ligne, _ in requis(m)[0]:                     # un appel pip par jeu d'options, torch d'abord
         if f'paquet:{n}' not in cles: continue
@@ -340,7 +345,7 @@ def installe(m, cle, simuler=False, lance=subprocess.run):
                     if x.name != MARQUE: supprime(x)
                 argv = [a for a in argv if a != '--clear']
             (v / MARQUE).write_text('', encoding='utf-8')
-        r = lance(argv, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+        r = lance(argv, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'UV_SYSTEM_CERTS': '1'})
         if r.returncode: sys.exit(f'échec (code {r.returncode})')
         if neuf and argv[1] == 'clone':
             (tmp / '.git' / MARQUE).write_text('', encoding='utf-8')
