@@ -904,7 +904,7 @@ const exporte = essaie(async () => {
   if (St().quellePeau() === 'calques') await ecritCalques();
   avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: [e, e, e], peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), matieres: St().matieres(), poils: St().poils(), corps_peau: { peau: St().corps().peau, ...St().corps().gains }, splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: (St().echelleCorrection?.() || [1,1,1]).map(x => x*e), peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), matieres: St().matieres(), poils: St().poils(), corps_peau: { peau: St().corps().peau, ...St().corps().gains }, splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal
@@ -1042,6 +1042,19 @@ function workflowsPhotos() {
     + bouton('Mesh GNM<small>Visage texturé, qualité équilibrée</small>', () => lanceWorkflow('gnm','non'), 'w', off)
     + bouton('Mesh Pixel3DMM<small>Visage texturé, qualité équilibrée</small>', () => lanceWorkflow('p3d','non'), 'w', off);
 }
+let echelleLiee = false;
+function echellesCorrection() {
+  if (!libre || per?.seul || !St()?.echelleCorrection) return '';
+  const v = St().echelleCorrection();
+  const applique = (k, n) => {
+    const a = St().echelleCorrection(); a[k] = n;
+    aff.mode = 'seul'; aff.div = null; St().echelleCorrection(echelleLiee ? [n,n,n] : a); scene();
+  };
+  return '<h2>Échelle de la tête</h2><p class="s">Axes locaux, pivot sur le milieu du visage (entre les yeux et la bouche). Le centre reste fixe ; toutes les couches suivent, sans recalcul. L’échelle figure dans l’export standard.</p>'
+    + caseA('Lier X, Y et Z', echelleLiee, x => { echelleLiee = x; panneau(); })
+    + ['X · largeur','Y · hauteur','Z · profondeur'].map((l,k) => ctl(`<div class="o"><label for="#ID">${l}</label><input id="#ID" type="number" min="0.5" max="1.5" step="0.01" value="${v[k].toFixed(3)}"></div>`,e => e.onchange = () => { const n = Number(e.value); if (Number.isFinite(n)) applique(k,Math.max(.5,Math.min(1.5,n))); panneau(); })).join('')
+    + bouton('Réinitialiser X, Y, Z', () => { aff.mode = 'seul'; aff.div = null; St().echelleCorrection([1,1,1]); panneau(); scene(); });
+}
 const PANNEAUX = [
   () => `<h1>${per ? E(qui) : 'Nouvelle personne'}</h1><p class="s">${per ? 'Ajoute ou retire des photos, puis recalcule.' : 'Dépose tes photos, le reste est automatique.'}</p>`
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
@@ -1089,7 +1102,7 @@ function panneau() {
     g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. ${SEUL() ? (jalons().length < 3 ? 'Moteur autonome, durée selon le modèle.' : 'Compte 3 à 6 minutes, sans mesh ni textures.') : 'Compte 10 à 20 minutes, cheveux compris.'}</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / jalons().length)}%"></div></div><ol>${jalons().map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = sousOnglets() + choixObjet() + (per && ![0, 6, 7, 8, 10].includes(etape) && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && !per.seul && etape === 1 ? bouton('SHARP posé sur la tête', () => { methode = 'sharp'; plie = false; objet('splats'); }) : '') + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = sousOnglets() + choixObjet() + (per && ![0, 6, 7, 8, 10].includes(etape) && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && !per.seul && etape === 1 ? bouton('SHARP posé sur la tête', () => { methode = 'sharp'; plie = false; objet('splats'); }) : '') + (per && etape === 1 ? echellesCorrection() + plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }

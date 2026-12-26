@@ -89,7 +89,28 @@ def tete(nom):
     import nuage_libre; couches += nuage_libre.couches(R, nom)
     for k, t in (('mhr', 'MHR topology'), ('metahuman', 'MetaHuman topology')):
         g_ = R / 'topologie' / k / f'{k}.glb'
-        if g_.exists(): couches.append({'nom': t, 'type': 'glb_brut', 'url': f'/tetes/{nom}/topologie/{k}/{g_.name}?{int(g_.stat().st_mtime)}'})
+        if g_.exists():
+            # Les anciennes conversions depuis les splats utilisaient le repère posé et non celui au repos.
+            try:
+                info = json.loads(g_.with_name('infos.json').read_text(encoding='utf-8'))
+                if info.get('source') == 'splats' and not info.get('repere'):
+                    pose = raw / pr / 'cam_tete.npz'
+                    if max(pose.stat().st_mtime,camr.stat().st_mtime) > g_.stat().st_mtime:
+                        t += ' (ancienne référence : reconvertir)'
+                    else:
+                        from topologie import deplace_glb
+                        import shutil
+                        corr = g_.with_name(k+'_aligne.glb')
+                        if not corr.exists() or corr.stat().st_mtime < max(g_.stat().st_mtime,pose.stat().st_mtime,camr.stat().st_mtime):
+                            with VERROU:
+                                o,Q=repere(np.load(pose)['Xc'].astype(float)); r,A=repere(np.load(camr)['Xc'].astype(float))
+                                tmp=corr.with_suffix('.tmp.glb'); shutil.copy2(g_,tmp); deplace_glb(tmp,(o-r)@A,A.T@Q); os.replace(tmp,corr)
+                        g_=corr
+                elif camr.stat().st_mtime > g_.stat().st_mtime:
+                    t += ' (ancienne référence : reconvertir)'
+            except (OSError,ValueError,KeyError,ImportError) as e:
+                print(f'Topologie {k} : repère non vérifié ({e})',flush=True)
+            couches.append({'nom': t, 'type': 'glb_brut', 'url': f'/tetes/{nom}/topologie/{k}/{g_.name}?{g_.stat().st_mtime_ns}'})
     for k, t in (('cornee', 'cornee (reflet)'), ('coin', 'coins de l oeil (caroncule)'), ('paupiere', 'bord interne des paupieres'), ('larme', 'film de larme'), ('sourcils', 'sourcils'), ('cils', 'cils')):
         g_ = R / 'cils' / f'{k}.glb'
         if g_.exists():
@@ -111,7 +132,16 @@ def tete(nom):
     if g_.exists():
         import coiffure
         mj_ = json.loads((R / 'cheveux' / 'meches.json').read_text()); couches.append({**coiffure.lire(R), 'points': mj_['points'], 'couleur': mj_['couleur'], 'nom': 'cheveux en meches', 'type': 'glb_brut', 'meches': True, 'coche': True, 'url': f'/tetes/{nom}/cheveux/meches.glb?{int(g_.stat().st_mtime)}'})
-    if (R / 'gnm' / 'gnm.glb').exists(): couches.append({'nom': 'GNM (Google), texture des photos', 'type': 'glb_brut', 'url': f'/tetes/{nom}/gnm/gnm.glb'})
+    if (R / 'gnm' / 'gnm.glb').exists():
+        # GNM a sa propre caméra ; il doit être recalé sur le même FLAME de référence que MHR/MetaHuman.
+        try:
+            from gnm_repere import prepare
+            with VERROU: g_ = prepare(R,camr)
+            couches.append({'nom': 'GNM (Google), texture des photos', 'type': 'glb_brut', 'url': f'/tetes/{nom}/gnm/{g_.name}?{g_.stat().st_mtime_ns}'})
+        except (OSError,ValueError,KeyError,ImportError) as e:
+            print(f'GNM non aligné : {e}',flush=True)
+            couches.append({'nom': 'GNM brut (alignement indisponible)', 'type': 'glb_brut', 'url': f'/tetes/{nom}/gnm/gnm.glb'})
+
     sv = st / 'sapiens_visu.json'; srcs = [raw / v / 'sapiens_raw_0.npz' for v in fo['vues'] if (raw / v / 'sapiens_raw_0.npz').exists()]
     if srcs and (not sv.exists() or sv.stat().st_mtime < max(x.stat().st_mtime for x in srcs)):
         with VERROU: subprocess.run([W, '-I', '-X', 'utf8', str(T / 'sapiens_visu.py'), str(R)], capture_output=True, env=ENV)
