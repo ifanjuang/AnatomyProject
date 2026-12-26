@@ -1,0 +1,54 @@
+name: Gemini CLI Assistant
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+concurrency:
+  group: gemini-cli-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  gemini-cli:
+    # Déclenche uniquement si le commentaire mentionne @gemini-cli
+    # et provient du propriétaire ou d'un collaborateur autorisé
+    if: |
+      contains(github.event.comment.body, '@gemini-cli') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "gemini-cli[bot]"
+          git config user.email "gemini-cli[bot]@users.noreply.github.com"
+
+      - name: Run Gemini CLI
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            Tu interviens sur le dépôt GitHub ${{ github.repository }} suite à un commentaire sur l'issue ou la PR #${{ env.ISSUE_NUMBER }}.
+            Demande de l'utilisateur :
+            "${{ env.COMMENT_BODY }}"
+
+            Consignes :
+            - Respecte les conventions du dépôt (notamment AGENTS.md s'il est présent à la racine).
+            - Si la demande implique une modification de code, crée une nouvelle branche dédiée, applique les changements, lance les tests pertinents si possible, pousse la branche et ouvre une Pull Request avec `gh pr create`.
+            - Réponds ensuite directement dans le fil avec `gh issue comment` (ou `gh pr comment`) en résumant tes actions et le lien vers la PR.
