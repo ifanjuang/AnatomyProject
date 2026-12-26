@@ -372,7 +372,7 @@ async function charger(nom) {
   pret = false; yeuxU = null; vider(); choisirVue(''); etat('preparation de ' + nom + ' (la premiere fois : export sans transformation, quelques secondes)...');
   const r = await fetch('/api/tete/' + encodeURIComponent(nom)); const recu = await r.json(); donnees = r.ok ? recu : null; echec = r.ok ? '' : recu.erreur || 'erreur ' + r.status;
   if (echec) { etat('erreur : ' + echec); return; }
-  poils.regle({ visage: .5, bras: .5, jambes: .15, ...reprendre().poils }); corpsP = { peau: 'detail', accord: 0, reference: 'cou', ...reprendre().corps }; corpsG = null; corpsTex = {}; teint.raccordCorps([1, 1, 1], [1, 1, 1]); matieres.vider(); matVoulue = reprendre().matieres || null; teint.matiere([.5, 1, 1, 1], [.5, 1, 1, 1], [1, 1, 1]); teint.oublie(); teint.regle({ rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, coulures: 0, suivi: .4, grain: .5, ...reprendre().teint });
+  poils.regle({ visage: .5, bras: .5, jambes: .15, densite: 1, ...reprendre().poils }); corpsP = { peau: 'detail', accord: 0, reference: 'cou', ...reprendre().corps }; corpsG = null; corpsTex = {}; teint.raccordCorps([1, 1, 1], [1, 1, 1]); matieres.vider(); matVoulue = reprendre().matieres || null; teint.matiere([.5, 1, 1, 1], [.5, 1, 1, 1], [1, 1, 1]); teint.oublie(); teint.regle({ rougeur: 0, bronzage: 0, duvet: 0, mouille: 0, sueur: 0, coulures: 0, suivi: .4, grain: .5, ...reprendre().teint });
   peauVoulue = reprendre().peau ?? null;       // lue avant tout : les expressions, posees plus tot que le maillage, reecrivent ces reglages
   $('corpsEntier').style.display = $('teteSeule').style.display = donnees.corps ? '' : 'none';
   for (const c of donnees.couches) {

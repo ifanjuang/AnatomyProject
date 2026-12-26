@@ -224,7 +224,7 @@ def exporter(nom, j):
     tn = j.get('teint') or {}; rg['teint'] = {k: min(1., max(-1., float(tn.get(k) or 0))) for k in ('rougeur', 'bronzage') if math.isfinite(float(tn.get(k) or 0))}
     cp = j.get('corps_peau') or {}; rg['corps_peau'] = {'peau': 'unie' if cp.get('peau') == 'unie' else 'detail', **{k: [float(x) for x in cp[k]][:3] for k in ('pres', 'loin') if isinstance(cp.get(k), list)}}
     import matieres; rg['matieres'] = matieres.valide(j.get('matieres'))
-    pq = j.get('poils') or {}; rg['poils'] = {k: min(1., max(0., float(pq.get(k) or 0))) for k in ('visage', 'bras', 'jambes') if math.isfinite(float(pq.get(k) or 0))}
+    from poils_reglages import valide as valide_poils; rg['poils'] = valide_poils(j['poils']) if isinstance(j.get('poils'), dict) else {}
     if isinstance(j.get('maps'), list): rg['maps'] = [k for k in ('normal', 'roughness', 'specular', 'sss') if k in j['maps']]
     f_ = splats_choix.METHODES[j['splats']][1] if j.get('splats') in splats_choix.METHODES else [splats_choix.moteurs.POSES[j['splats']][0]] if j.get('splats') in splats_choix.moteurs.POSES else None
     if f_: rg['splats'] = f_
