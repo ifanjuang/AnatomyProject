@@ -1,21 +1,21 @@
-# Règles de développement
+# Règles de développement — AnatomyProject
 
-## Règles agent (Synchronisation Git, Skills & Tests)
+## 1. Budget tokens & lectures (priorité CI / TPM)
+- **Lectures ciblées uniquement :** ne jamais charger `ARCHITECTURE.md`, `ROADMAP.md`, `sources.json` ou l'historique en entier. Utiliser `rg` / extraits courts (< 150 lignes) et plafonner à 1–2 fichiers lus par tour.
+- **Mode lecture (`gemini-plan`, `gemini-review`) :** zéro édition, zéro branche, zéro PR. Ne pas ouvrir `docs/history/`, `test-results/`, logs ni registres JSON.
+- **Compacité :** réponses courtes, chemins/symboles exacts, pas de répétition des logs.
 
-- **Synchronisation Git obligatoire avant toute tâche :** exécute `git fetch --all --prune`, `git status -sb`, `git log -n 5 --oneline` et `gh pr list --limit 10` pour éviter tout doublon ou conflit. Crée toujours une nouvelle branche depuis `origin/main` à jour (ou `gh pr checkout <num>` sur une PR existante). Refais `git fetch origin` avant tout `git push` (rebase si trivial, sinon stoppe et signale le conflit).
-- **Skills de projet :** vérifie `.gemini/skills/` avant d'agir et applique le `SKILL.md` correspondant au domaine touché.
-- **Tests & sobriété en tokens :** cible tes lectures de fichiers et exécute `pytest -q --tb=short --maxfail=3` sur les tests CPU concernés avant tout push. Après 2 échecs consécutifs sur un test, pousse la branche en brouillon (`--draft`) et explique le blocage en commentaire.
-- **Sécurité & merge :** ne modifie jamais `.github/workflows/` sans demande explicite. N'exécute `gh pr merge` que sur ordre explicite de l'utilisateur et sur une branche à jour.
+## 2. Git & livraison
+- Synchroniser avant travail : `git fetch --all --prune`, `git status -sb`, `git log -n 5 --oneline`, `gh pr list --limit 10`.
+- Nouvelle modif : branche depuis `origin/main` à jour (ou `gh pr checkout <num>`). Refaire `git fetch origin` avant `git push` (rebase trivial, sinon stop et signaler).
+- Ne jamais modifier `.github/workflows/` sans demande explicite. Jamais de `gh pr merge` sans ordre explicite.
 
-## Règles projet & architecture
+## 3. Skills & tests CPU
+- Consulter uniquement le `SKILL.md` pertinent dans `.gemini/skills/` pour le domaine touché.
+- Avant push : `pytest -q --tb=short --maxfail=3` sur les tests CPU concernés. Après 2 échecs consécutifs, pousser en `--draft` et expliquer le blocage.
 
-- Le dépôt AnatomyProject est la cible unique : génération Sharp2, préparation Human Asset Baker, outils de physique et viewer Unreal. Ne pas modifier les anciens dépôts sans demande explicite.
-- Toujours lire ARCHITECTURE, ROADMAP, sources.json, les contrats et l'historique du module concerné. Rechercher les implémentations récentes avant de réinventer ; vérifier code, version, licence, formats, conventions et preuve d'exécution. Séparer recherches, hypothèses, CPU, GPU, tests réels et production.
-- Un seul arbre de code. Pas de dossier par version, ni de copie de l'ancien moteur pour chaque expérience. Branches/PR courtes, tags de release ; aucune release qualifiée sans rapports.
-- Conserver les imports, CLI et contrats existants au premier import. Ne pas déplacer massivement les fichiers avant tests. Les dépendances natives et IA restent isolées. Ne pas installer de versions flottantes ni modifier l'environnement legacy validé par défaut.
-- Fidélité morphologique d'abord : aucune source géométrique universelle. SAPIENS XYZ FP32, SHARP natif et DP2/MoGe sont des candidats ; la génération directe sans SHARP et la fusion locale sont des objectifs à qualifier. RGB source immuable. Voir docs/9E_CAMERA_AND_MULTISOURCE.md. Préserver covariances, couches, couleur, profondeur relative. Caméra physique verrouillée lorsqu'elle est fiable ; sinon hypothèses explicites, recalage rigide avant ARAP. Ne pas forcer une reprojection déformante. Préserver les données sources et rejeter localement.
-- Ne pas confondre cohérence projective, échelle apprise, exactitude anatomique et validation indépendante. Jamais de publication implicite ; conserver les flags de qualification à false tant que les portes ne sont pas franchies.
-- UV0 photo immuable, UV1 anatomique validé, UV2 atlas dérivé ; provenance observé/inféré/généré. Pas de fusion d'identités ou de vues non vérifiées. Ne pas copier des ressources Genesis/MHR/FLAME ou des poids sans droits.
-- UE : ML dans des workers externes, format d'échange explicite, unlit par défaut, chargement/streaming avec fences RHI, squelette initial posé fixe par défaut. Pas de promesse de qualification GPU/VR sur CPU.
-- Dépôt public : aucune photo personnelle, sortie réelle, chemin personnel, secret, poids, logs bruts, build ou environnement. Fixtures synthétiques documentées seulement.
-- Les atlas indexent les observations surfaciques, la géométrie fusionne en 3D canonique. Ne pas écraser RGB original, confondre Ngeom/Nsapiens/Ndetail/Nphys ni diluer une vue HD par une vue moins résolue. Les promotions restent soumises aux gates 9E (voir docs/9E_CLOSURE.md) et à l'état courant de ROADMAP.md.
+## 4. Invariants projet & sécurité
+- Cible unique : `AnatomyProject` (Sharp2, Human Asset Baker, physique, viewer Unreal). Un seul arbre de code ; conserver imports, CLI et contrats existants.
+- Données & provenance : RGB source immuable, UV0 photo / UV1 anatomique / UV2 atlas, statut observé/inféré/généré explicite, pas de fusion de vues/identités non vérifiées.
+- UE / qualification : ML en workers externes, pas de promesse GPU/VR sur CPU, flags de qualification à `false` tant que les gates 9E / `ROADMAP.md` ne sont pas franchies.
+- Dépôt public : zéro photo personnelle, secret, poids, sortie réelle, chemin perso ou logs bruts.
