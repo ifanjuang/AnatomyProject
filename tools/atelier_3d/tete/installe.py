@@ -93,12 +93,21 @@ def sortie_de(*argv):
     return r.stdout.strip() if not r.returncode else None
 
 
+def python_de(version):
+    """commande qui lance ce Python, ou None : « py » ne connait que ceux inscrits par leur installateur, d'où les dossiers habituels"""
+    if shutil.which('py') and sortie_de('py', f'-{version}', '-c', 'import sys;print(sys.version.split()[0])'): return ['py', f'-{version}']
+    n = 'Python' + version.replace('.', '')
+    for r in (os.environ.get('ProgramFiles'), os.environ.get('LOCALAPPDATA') and os.environ['LOCALAPPDATA'] + '/Programs/Python'):
+        if r and (Path(r) / n / 'python.exe').is_file(): return [str(Path(r) / n / 'python.exe')]
+    w = shutil.which(f'python{version}'); return [w] if w else None
+
+
 def trouve(outil, version=''):
     """ce qui est installé (texte), ou None"""
     if outil in ('git', 'ffmpeg', 'docker'): return shutil.which(outil)
     if outil == 'conda': return shutil.which('conda') or os.environ.get('CONDA_EXE')
     if outil == 'pilote': return sortie_de('nvidia-smi', '--query-gpu=name,driver_version', '--format=csv,noheader')
-    if outil == 'python': return sortie_de('py', f'-{version}', '-c', 'import sys;print(sys.version.split()[0])') if shutil.which('py') else shutil.which(f'python{version}')
+    if outil == 'python': p = python_de(version); return p and sortie_de(*p, '-c', 'import sys;print(sys.version.split()[0])')
     if outil == 'cuda':
         noms = [f'CUDA_PATH_V{version.replace(".", "_")}'] if version else ['CUDA_PATH']
         racine = next((os.environ[n] for n in noms if os.environ.get(n)), None)
@@ -247,7 +256,7 @@ def etapes(m, cle):
         v = py.parent.parent
         if v.exists() and any(v.iterdir()) and not (v / MARQUE).is_file() and not refaire: raise ValueError(f'{v.as_posix()} existe mais ne contient pas {py.name} : à vérifier à la main')
         veut = RECETTES.get(m, {}).get('python'); choisi = os.environ.get('TETE_PYTHON_BASE')
-        base = [choisi] if choisi else ['py', f'-{veut}'] if veut and shutil.which('py') else [sys.executable]
+        base = [choisi] if choisi else (python_de(veut) or ['py', f'-{veut}']) if veut else [sys.executable]
         return [[*base, '-m', 'venv', *(['--clear'] if refaire else []), str(v)]]
     R = RECETTES.get(m, {}); torch, cuda = R.get('torch', ([], '')); index = {PAQUET.fullmatch(l)[1] for l in torch}; G = {}
     for n, ligne, _ in requis(m)[0]:                     # un appel pip par jeu d'options, torch d'abord

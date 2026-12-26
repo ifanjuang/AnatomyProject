@@ -562,3 +562,9 @@ def test_notes_oubliees_quand_la_methode_est_refaite(tmp_path):
     j = tmp_path / 'controle/methodes.json'; j.write_text(json.dumps({'SHARP': {'a': {'cle': 'sharp', 'identite': .9}, 'b': {'cle': 'sharp', 'identite': .5}}}))
     assert splats_choix.notes(tmp_path) == {'sharp': {'face': .9, 'autres': .5}}
     os.utime(j, (500, 500)); assert splats_choix.notes(tmp_path) == {}
+
+
+def test_python_trouve_sans_le_lanceur_py(tmp_path, monkeypatch):
+    p = tmp_path / 'Python310/python.exe'; p.parent.mkdir(); p.write_bytes(b''); monkeypatch.setenv('ProgramFiles', str(tmp_path)); monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'x'))
+    monkeypatch.setattr(installe.shutil, 'which', lambda n: 'py' if n == 'py' else None); monkeypatch.setattr(installe, 'sortie_de', lambda *a: None)      # « py » present, mais il ne connait pas cette version
+    assert installe.python_de('3.10') == [str(p)] and installe.python_de('3.9') is None
