@@ -259,6 +259,12 @@ def essai_focale(j):
     with torch.inference_mode():
         g = predict_image(m, a, f, torch.device('cuda'))
         torch.cuda.synchronize()
+        if j.get('ply_natif'):
+            from sharp.utils.gaussians import save_ply
+            phase('Export du PLY SHARP natif')
+            save_ply(g, f, (h, l), O / 'sharp_natif.ply')
+            return {'photo': j['photo'], 'f35': mm, 'f_px': f, 'taille': [l, h], 'source': j.get('source_focale'), 'secondes': time.perf_counter() - t0}
+
         phase('Inférence terminée — export du nuage')
         P, q, s, o, col = [x.float().cpu().numpy() for x in (g.mean_vectors[0], g.quaternions[0], g.singular_values[0], g.opacities[0], cs.linearRGB2sRGB(g.colors[0]).clamp(0, 1))]
     fichier = 'apercu.splat'

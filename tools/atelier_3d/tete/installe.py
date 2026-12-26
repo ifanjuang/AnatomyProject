@@ -176,6 +176,9 @@ def commit_de(d):
 
 def dependances(m):
     """[{cle, nom, etat, action}] ; action : « Installer », « Mettre à jour », « Réinstaller » (élément géré par l'atelier) ou None"""
+    if m == 'sharp_natif':
+        L = moteurs.manque(m)
+        return [{'cle': 'main', 'nom': x, 'etat': 'à configurer dans le worker Atelier', 'action': None} for x in L] or [{'cle': 'main', 'nom': 'Worker et poids SHARP locaux', 'etat': 'présents', 'action': None}]
     nom, commit, _, d, py = dossiers(m); L = []
     ajoute = lambda cle, n, etat, action=None: L.append({'cle': cle, 'nom': n, 'etat': etat, 'action': action})
     if not d.is_dir() or not any(d.iterdir()): ajoute('depot', f'Dépôt {nom}', 'absent', 'Installer')

@@ -11,7 +11,7 @@ from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import conversion_mhc, topologie, analyse, deja, nuage_libre
-from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG
+from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG, crop_centre
 import comfy_local, photos_outils, pile, file_calcul
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -41,11 +41,16 @@ def decrit(p, role='Tête', focale='auto'):
     with Image.open(p) as im: l, h = ImageOps.exif_transpose(im).size
     try: o = optique(p)
     except Exception: o = None
-    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, **photos_outils.version(p), 'role': role, 'focale': en_mm(focale, (l, h))}
+    v = photos_outils.version(p); c = Path(v['origine']).with_suffix('.crop.json'); crop = None
+    if c.is_file():
+        try: crop = json.loads(c.read_text(encoding='utf-8'))
+        except (OSError,ValueError): pass
+    if crop and q: o = {**(o or {}), 'f35': q['f35']}
+    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'crop': crop, 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, **v, 'role': role, 'focale': en_mm(focale, (l, h))}
 
 
 def options(rg):
-    o = {k: rg.get(k, CFG.get(k, True if t is bool else '' if t is list else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
+    o = {k: rg.get(k, CFG.get(k, True if t is bool else '' if t is list else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['splats_moteur'] = 'sharp_natif' if o['splats_moteur'] == 'sharp' else o['splats_moteur']; o['splats_plus'] = ','.join('sharp_natif' if m == 'sharp' else m for m in str(o.get('splats_plus') or '').split(',')); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
 
 
 def juge_auto(R):
@@ -116,12 +121,17 @@ def generer(j):
     nom = nom_ok(j.get('nom')); L = [(une_photo(p['chemin']), p) for p in j.get('photos', [])]; tete_ = [(p, d) for p, d in L if d.get('role') in ('Tête', 'Tête + corps')]; corps = [p for p, d in L if d.get('role') in ('Corps', 'Tête + corps')]
     if not tete_: raise ValueError('il faut au moins une photo avec le rôle Tête')
     o = valide(j.get('options'))
+    if o.get('forme') == 'aucune': o.pop('mesh_plus', None)
+    else: o.update(splats_moteur='non', splats_plus='', sharp=False, splats_sapiens=False, combler=False, gnm=o.get('forme','gnm') == 'gnm')
     seul = o.get('forme') == 'aucune'
+    multiple = j.get('multiple') is True
+    if not multiple and not seul: o.update(mesh_plus='', corps=False, groom=False)
     voulus = splats_choix.demandes(o)
+    if not multiple and len(voulus) > 1: raise ValueError('Active Génération multiple pour sélectionner plusieurs moteurs.')
     if seul and not voulus: raise ValueError('Sans maillage, choisis au moins un moteur de splats.')
-    if seul and any(m in splats_choix.AVEC_MAILLAGE for m in voulus): raise ValueError('Hybride a besoin du maillage : décoche-le, ou choisis un mesh.')
+    maillage_existe = (S.SORTIE / nom / 'textures' / 'albedo.png').exists()
+    if seul and not maillage_existe and any(m in splats_choix.AVEC_MAILLAGE for m in voulus): raise ValueError('Hybride a besoin du maillage : décoche-le, ou choisis un mesh.')
     leger = seul and not splats_choix.mesh_demandes(o) and all(m in splats_seuls.SEULS for m in voulus)          # une photo suffit : ni camera, ni Sapiens2
-    if seul and (S.SORTIE / nom / 'textures' / 'albedo.png').exists(): raise ValueError(f'« {nom} » a déjà un maillage : utilise « Changer seulement les splats », ou prends un autre nom.')
     focales = {}
     for p, x in tete_:
         f = str(x.get('focale') or 'auto').strip().lower()
@@ -132,9 +142,24 @@ def generer(j):
         elif f != 'auto':
             en_pixels(f, taille_orientee(p))
         focales[p.name.lower()] = f
-    if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
+    if not seul and o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
     for m in [*voulus, *splats_choix.mesh_demandes(o)]:
         if moteurs.MOTEURS[m]['externe'] and moteurs.manque(m): raise ValueError(f"{moteurs.MOTEURS[m]['nom']} n’est pas installé")
+    if seul and maillage_existe:
+        if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est déjà en cours')
+        R = S.SORTIE / nom
+        actuel = personne(nom)
+        avant = {Path(x['chemin']).resolve(): x for x in actuel['photos'] if x['role'].startswith('Tête')}
+        if voulus != ['sharp_natif'] and (set(avant) != {p for p, _ in tete_} or any(bool(x.get('principale')) != bool(avant[p].get('principale')) for p, x in tete_)):
+            raise ValueError('Les photos ou la principale ont changé : recalcule le mesh ou crée une autre personne.')
+        changements = any(str(x.get('focale') or 'auto') != str(avant.get(p,{}).get('focale') or 'auto') for p, x in tete_)
+        if changements and any(not moteurs.MOTEURS[m]['externe'] for m in voulus):
+            raise ValueError('Les focales ont changé : seules les splats SHARP natifs peuvent être recalculés sans modifier la caméra du mesh.')
+        if 'sharp_natif' in voulus:
+            pr = next((p for p, x in tete_ if x.get('principale')), tete_[0][0])
+            o.setdefault('splats_reglages', {}).setdefault('sharp_natif', {}).update(focale=focales[pr.name.lower()], photo_source=pr.as_posix())
+        pile.abrite(R)
+        return en_fond(nom, 'splats_selection', [str(T / 'splats_selection.py'), str(R), json.dumps(o, ensure_ascii=False)]) | {'nom': nom, 'externe': True, 'moteurs': voulus}
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
     if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
     if not EXTERNE['fini']: raise ValueError(f"un moteur externe tourne ({EXTERNE['moteur']}), attends sa fin ou arrête-le")
@@ -159,7 +184,7 @@ def generer(j):
         TACHE.update(code=code, fini=True)
     threading.Thread(target=lire, daemon=True).start()
     A_ = verif.machine() + verif.reserve()
-    if leger and any(f != 'auto' for f in focales.values()): A_.append('Focale enregistrée, mais non imposée aux moteurs externes autonomes.')
+    if leger and any(m != 'sharp_natif' for m in voulus) and any(f != 'auto' for f in focales.values()): A_.append('Focale enregistrée, mais non imposée aux moteurs externes autonomes.')
     for x in A_: erreurs.note('avertissement', f'création de {nom}', x)
     return {'ok': True, 'nom': nom, 'avertissements': A_}
 
@@ -238,9 +263,38 @@ def essais_focale(nom):
     return L
 
 
+def recadrer(nom, j):
+    """Crop centré CPU, nouveau fichier PNG, focales traçables et aucun modèle lancé."""
+    import hashlib
+    if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('attends la fin du calcul')
+    p = une_photo(j['photo']); taille = taille_orientee(p)
+    mode = str(j.get('focale') or 'auto').strip().lower()
+    if mode in ('auto', 'exif'):
+        q, msg = f_exif(p)
+        if q: f = q['f_px']
+        else:
+            e = next((a['essais'][0] for a in essais_focale(nom) if a.get('photo') == p.as_posix() and a.get('mode') == mode and a.get('date',0) >= p.stat().st_mtime and a.get('essais') and a['essais'][0].get('taille') == list(taille)), None)
+            if not e: raise ValueError('Focale de départ inconnue : renseigne les mm ou teste et verrouille la focale avant le recadrage.')
+            f = float(e['f_px'])
+    else: f = en_pixels(mode, taille)
+    rect, mm = crop_centre(taille, j['fractions'], f)
+    d = PHOTOS / nom / 'crops'; d.mkdir(parents=True, exist_ok=True)
+    cle = hashlib.sha256(repr((p.as_posix(),p.stat().st_mtime_ns,rect,mode,f)).encode()).hexdigest()[:16]
+    out = d / f'{p.stem[:48]}_crop_{cle}.png'
+    meta = {'source': p.as_posix(), 'focale_source': mode, 'rectangle': list(rect), 'taille_source': list(taille), 'f_px': f, 'f35': mm}
+    tmp = out.with_suffix('.tmp.png'); photos_outils.droite(p).crop(rect).save(tmp); os.replace(tmp,out)
+    out.with_suffix('.crop.json').write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+    return decrit(out, focale=f'{mm:.6f}mm')
+
+
 def outil_photos(nom, j):
     """fond cache ou photo agrandie, images choisies dans une video, essai de focale : un calcul en fond, resultat relu par la page"""
     q = j.get('quoi'); d = PHOTOS / nom; i = time.strftime('%Y%m%d-%H%M%S') + f'-{time.time_ns() // 1000000 % 1000:03d}'; J = {'quoi': q}
+    if q == 'crop': return {'ok': True, 'fait': [recadrer(nom,j)]}
+    if q == 'crop_retour':
+        p = une_photo(j['photo']); info = decrit(p).get('crop')
+        if not info: raise ValueError('aucun recadrage')
+        return {'ok': True, 'fait': [decrit(une_photo(info['source']), focale=info['focale_source'])]}
     if q == 'variantes':
         V = [{'origine': photos_outils.version(une_photo(p['chemin']))['origine'], 'sans_fond': bool(p.get('sans_fond')), 'agrandie': str(p.get('agrandie') or '')} for p in j.get('photos') or []]; E = {x['cle']: x for x in comfy_local.etat()}
         for x in V:

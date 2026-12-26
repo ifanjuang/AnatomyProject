@@ -45,9 +45,9 @@ def test_environnement_vide_dit_non_installe(tmp_path):
 
 def test_moteurs_demandes_a_la_creation():
     d = splats_choix.demandes
-    assert d({'splats_moteur': 'avatar', 'splats_plus': 'sharp,avatar,inconnu'}) == ['avatar', 'sharp'] and d({'splats_moteur': 'non'}) == [] and d({'avatar_photo': True}) == ['avatar']
+    assert d({'splats_moteur': 'avatar', 'splats_plus': 'sharp_natif,sharp,avatar,inconnu'}) == ['avatar', 'sharp_natif'] and d({'splats_moteur': 'non'}) == [] and d({'avatar_photo': True}) == ['avatar']
     assert d({'splats_moteur': 'sapiens', 'splats_plus': 'sapiens1,match'}) == ['sapiens', 'match']      # meme fichier : un seul des deux
-    assert atelier.valide({'splats_plus': 'match,faux,sharp'})['splats_plus'] == 'sharp,match'
+    assert atelier.valide({'splats_plus': 'match,faux,sharp,sharp_natif'})['splats_plus'] == 'sharp_natif,match'
 
 
 def test_splats_sans_mesh_reconnus(tmp_path):

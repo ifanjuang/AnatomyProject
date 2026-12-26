@@ -84,7 +84,17 @@ Ces réglages expérimentaux réutilisent le worker existant. Bornes provisoires
 
 Presets : **Défaut**, **Dense, 1 point par pixel** (`pas`=1), **Calé et comblé (ancien réglage)** (`caler`=oui, `combler`=oui).
 
-### SHARP
+### SHARP natif
+
+- **Entrées** : photo principale entière (ou crop explicite), caméra scalaire.
+- **Sorties** : sharp_natif.ply, camera.json ; repère caméra natif sans calage.
+- **Durée** : non mesurée sur GPU ; une seule inférence, ni GNM ni Sapiens2.
+- **Focale de remplacement** (`focale`) : vide pour le choix caméra de la photo principale, sinon focale ou EXIF.
+- **Photo source de remplacement** (`photo_source`) : vide pour la principale ; permet de tester une nouvelle version sans reconstruire le mesh existant.
+
+Preset : **Défaut**. Réutilise le worker et les poids ML-SHARP locaux ; pas de dépôt ou environnement supplémentaire à installer.
+
+### SHARP posé sur la tête
 
 - **Entrées** : Photo principale
 - **Sorties** : tete_sharp.ply

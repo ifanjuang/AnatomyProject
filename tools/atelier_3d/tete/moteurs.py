@@ -2,7 +2,7 @@
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier, sauf celles de POSES (FaceLift, facelift_tete.py)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC; import mesures; import generations as registre_generations; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC, WORKER; import mesures; import generations as registre_generations; _sys.path.pop()
 import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading, uuid
 from pathlib import Path
 
@@ -55,7 +55,8 @@ MOTEURS = {
         nombre('rasant', 'Seuil des rideaux (cosinus ; 0 : désactivé)', 0., 0., 1.),
         entier('points_comble', 'Points de comblement', 150000, 1000, 500000)],
         {'Dense, 1 point par pixel': {'pas': 1}, 'Calé et comblé (ancien réglage)': {'caler': True, 'combler': True}}),
-    'sharp': moteur('SHARP', 'Une seule photo, très net de face, déformé de côté.', 'Photo principale', 'tete_sharp.ply', '20 s', [
+    'sharp_natif': moteur('SHARP natif', 'Nuage natif de la photo entière : ni GNM, ni Sapiens2, ni recalage. Auto = EXIF fiable, sinon hypothèse 35 mm équiv.', 'Photo principale et focale', 'sharp_natif.ply', 'non mesurée', [texte_libre('focale', 'Focale de remplacement', '', 'vide : réglage caméra de la photo principale'), texte_libre('photo_source', 'Photo source de remplacement', '', 'vide : photo principale')], externe=True),
+    'sharp': moteur('SHARP posé sur la tête', 'Une seule photo, très net de face, déformé de côté.', 'Photo principale', 'tete_sharp.ply', '20 s', [
         CALER, case('definition', 'Plus de définition : points découpés, détail de la photo', False), FORCE, nombre('marge', 'Marge autour de la tête', .25, 0., 1.)],
         {'Brut': {'caler': False}, 'Calé (ancien réglage)': {'caler': True}, 'Plus de définition': {'definition': True}}),
     'hybride': moteur('Hybride', 'Peau sur notre maillage, cheveux Sapiens2 et SHARP. Calcule aussi ces deux-là.', 'Toutes les photos, maillage et textures de la tête', 'tete_hybride.ply', '40 s', [
@@ -237,6 +238,7 @@ def valeurs(m, o=None, preset=None):
 
 def installation(m):
     """(dossier du depot, python) d'un moteur externe : reglage du poste (atelier), sinon chemins.py"""
+    if m == 'sharp_natif': return Path(__file__).parent, Path(WORKER)
     k = m.upper(); r = config()['installations'].get(m, {})
     return Path(r.get('dossier') or CH[k]), Path(r.get('python') or CH[k + '_PYTHON'])
 
@@ -293,6 +295,10 @@ def environnement_vide(py):
 
 
 def manque(m):
+    if m == 'sharp_natif':
+        k = Path(RAC + '/models/torch/hub/checkpoints/sharp_2572gikvuh.pt')
+        h = Path.home() / '.cache/torch/hub/checkpoints/sharp_2572gikvuh.pt'
+        return ([] if Path(WORKER).is_file() else ['worker SHARP absent']) + ([] if k.is_file() or h.is_file() else ['poids SHARP absents'])
     d, py = installation(m); L = [f'TETE_{m.upper()} : dossier absent ({d.as_posix()})'] if not d.is_dir() else []
     if not py.exists(): L.append(f'TETE_{m.upper()}_PYTHON : introuvable ({py.as_posix()})')
     elif environnement_vide(py): L.append(f'Environnement Python vide ({py.parent.parent.as_posix()}) : ses dépendances ne sont pas installées')
@@ -341,6 +347,9 @@ ECRIT = 'import sys,pathlib; p=pathlib.Path(sys.argv[1]); p.parent.mkdir(parents
 def commandes(m, v, entrees, sortie, tete=None):
     """[(etape, argv, dossier de travail, variables en plus)] d'un moteur externe ; entrees = dossier de photos png"""
     d, py = installation(m); P = py.as_posix(); E, S = Path(entrees).as_posix(), Path(sortie).as_posix(); b = lambda x: 'true' if x else 'false'
+    if m == 'sharp_natif':
+        if tete is None: raise ValueError('SHARP natif demande la personne et la photo principale')
+        return [('SHARP natif', [P, '-I', '-u', '-X', 'utf8', str(d / 'sharp_natif.py'), str(tete), S, v['focale'], v['photo_source']], d, {})]
     if m == 'uika':
         if not v['motion_dir']: raise ValueError('UIKA demande un dossier de mouvement (motion_dir)')
         o = {'image_input': E, 'motion_dir': Path(v['motion_dir']).as_posix(), 'output_dir': S, 'camera_path': v['camera_path'], 'render_size': v['render_size'], 'render_chunk_size': v['render_chunk_size'],
@@ -532,6 +541,7 @@ def capacites(m):
     M = MOTEURS[m]
     types = {
         'sharp': ['gs_statique'],
+        'sharp_natif': ['gs_statique'],
         'sapiens': ['gs_statique', 'segmentation'],
         'sapiens1': ['gs_statique', 'segmentation', 'gs_complement'],
         'hybride': ['gs_statique', 'provenance_points'],
