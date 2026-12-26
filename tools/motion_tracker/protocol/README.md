@@ -64,3 +64,22 @@ Pour les vibrations, consulter aussi la [revue sur la course](https://pmc.ncbi.n
 4. Placer les sections à fractions fixes de la longueur osseuse, perpendiculaires au segment. Superposer les profils observé, riggé et simulé dans la caméra. Conserver largeur et centre projetés en pixels. Réserver périmètre, aire complète et composantes U/V/N aux reconstructions identifiées comme telles avec incertitude.
 5. Conserver par source les observations et leur confiance avant fusion robuste. Limiter le poids cumulé des méthodes corrélées. Comparer chaque méthode seule puis la fusion sur une prise exclue du réglage. Publier couverture, MAE, RMSE, erreur au 95e percentile et déphasage en ms par zone et par sujet. Conserver le temps réel en plus des cycles de marche ramenés à 0–100 %.
 6. Prévoir des cartes UV1 distinctes pour le mouvement, l’erreur signée et la confiance. Afficher les zones inconnues en gris, les amplitudes sur une échelle séquentielle et les erreurs sur une échelle divergente commune. Comparer les mêmes profils en coupe à l’appui, au pic et au retour. Vérifier la réprojection sur des silhouettes synthétiques connues avant toute interprétation mécanique.
+
+## Contrôles contre les faux bons résultats
+
+**Erreur relative.** La [formule 2 de Chen](https://pmc.ncbi.nlm.nih.gov/articles/PMC11779907/#Equ2) place les barres de valeur absolue autour de la moyenne des écarts relatifs signés. Les erreurs peuvent se compenser. Pour deux déplacements expérimentaux de 10 et 10 mm et une simulation de 8 et 12 mm, cette lecture donne 0 % malgré une MAE de 2 mm. La division devient indéfinie à zéro. Garder les chiffres publiés comme références de leur protocole, sans présumer du code des auteurs. Pour une comparaison entre régions, publier d’abord MAE et RMSE dans les unités originales. Ajouter éventuellement 100 × MAE / amplitude crête à crête observée du résidu au rig seulement si l’amplitude dépasse le bruit de répétition. Signaler sinon une valeur indisponible.
+
+**Répétabilité et justesse.** Hui rapporte un coefficient de variation de 0,09 à 4,15 % sur le mannequin. C’est la répétabilité de l’appareil. Vérifier séparément le biais par rapport à la personne. Dans MULTIS, les écarts absolus relatifs de compliance rapportés en moyenne atteignent 29,7 % par site et 25,4 % pour le modèle regroupé. Commencer par un modèle commun et ne retenir la spécialisation par région que si elle améliore les gestes réservés.
+
+**Contrôles négatifs avant identification.**
+
+| Essai | Défaut recherché | Décision |
+|---|---|---|
+| Caméra mobile, proxy rigide | Mouvement artificiel après recalage | Corriger la caméra avant de modifier la matière |
+| Rotation rigide sans déformation | Confusion entre point de silhouette et point matériel | Vérifier le contour reprojeté, sans suivre son indice comme un marqueur |
+| Même pose, deux reconstructions de forme | Absorption du mouvement par la morphologie | Figer une forme par sujet et quantifier la sensibilité |
+| Segment occulté ou hors champ | Interpolation prise pour une observation | Marquer absent, publier la couverture, comparer sur support commun |
+| Repère d’appui déplacé artificiellement | Retard commun imputé à plusieurs tissus | Recalculer avec un second ensemble d’ancrages et publier l’écart |
+| Paramètres différents, projections indiscernables | Ambiguïté profondeur, masse, raideur et attaches | Conserver une plage compatible, demander une seconde vue ou une charge connue pour lever l’ambiguïté |
+
+Le premier pilote doit associer une articulation (épaule), une section déformable (abdomen), une zone d’appui (fessier) et une zone d’impact (mollet). Valider d’abord les distances projetées sans optimisation mécanique. Ajouter ensuite le mouvement simulé et tester sur des gestes distincts. Découper par prise et par sujet avant tout réglage pour éviter qu’une foulée voisine serve de validation.
