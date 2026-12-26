@@ -155,3 +155,16 @@ def test_recalcul_garde_une_version_et_la_peinture(tmp_path):
     for f in ('brute.png', 'calques.png', 'masque_0.png'): (O / f).write_bytes(b'x')
     (O / 'calques.json').write_text('{"detail": 6, "calques": [{"src": "photo"}]}'); t.effacer(tmp_path)
     assert sorted(p.name for p in O.iterdir()) == ['calques.json', 'masque_0.png'] and t.lire_calques(tmp_path)['a_refaire'] is True
+
+
+def test_post_ne_masque_pas_les_imports_image():
+    """Le depot photo et le masque de fusion partagent les imports globaux."""
+    import symtable
+    p = RACINE / 'tete/atelier.py'
+    table = symtable.symtable(p.read_text(encoding='utf-8'), str(p), 'exec')
+    handlers = [m for c in table.get_children() if c.get_type() == 'class'
+                for m in c.get_children() if m.get_name() == 'do_POST']
+    assert handlers
+    for handler in handlers:
+        for name in ('Image', 'io'):
+            assert handler.lookup(name).is_global(), name
