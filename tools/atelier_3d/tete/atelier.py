@@ -643,7 +643,7 @@ class A(S.H):
                 R = S.SORTIE / nom_ok(s[2]); f = R / 'studio/fusion_masque.png'; d = lit().get('image')
                 if not (R / 'studio').is_dir(): raise ValueError('personne inconnue')
                 if not d: f.unlink(missing_ok=True); return self.envoie(200, {'ok': True})
-                import base64, io; from PIL import Image
+                import base64
                 if not isinstance(d, str) or not d.startswith('data:image/png;base64,') or len(d) > 20_000_000: raise ValueError('image attendue')
                 with Image.open(io.BytesIO(base64.b64decode(d.split(',', 1)[1], validate=True))) as i:
                     if i.width * i.height > 40_000_000: raise ValueError('image trop grande')
