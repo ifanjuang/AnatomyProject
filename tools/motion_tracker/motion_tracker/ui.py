@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
-from . import analysis, body, engine, engines, export, external
+from . import analysis, body, cadence, engine, engines, export, external, relief
 
 COLORS = ("#ff4040", "#40ff40", "#40a0ff", "#ffe040", "#ff40ff", "#40ffff", "#ffa040", "#ffffff")
 
@@ -244,7 +244,8 @@ class Window(QMainWindow):
         self.use_tapir = QCheckBox("Suivre avec TAPIR (modèle .pt)")
         self.use_tapir.clicked.connect(self.choose_tapir)
         side.addWidget(self.use_tapir)
-        for label, slot in (("Lancer Sports2D (angles)", self.sports2d), ("Importer .mot / .trc", self.import_motion)):
+        for label, slot in (("Lancer Sports2D (angles)", self.sports2d), ("Importer .mot / .trc", self.import_motion),
+                            ("Importer la courbure (.npz)", self.import_relief)):
             side.addWidget(self.button(label, slot))
         self.track_button = self.button("Suivre", self.track)
         side.addWidget(self.track_button)
@@ -310,7 +311,7 @@ class Window(QMainWindow):
     def load(self, project):
         count, fps = engine.video_info(project.video)
         self.project, self.count, self.fps, self.result = project, count, fps, None
-        self.pose, self.external = None, []
+        self.pose, self.external, self.relief = None, [], None
         self.marks.setChecked(project.frame == "marques")
         self.fps = project.fps or fps
         if self.capture:
@@ -577,8 +578,8 @@ class Window(QMainWindow):
         tapir = self.tapir if self.use_tapir.isChecked() else None
 
         def job():
-            frames, _ = engine.load_video(part.video, first=first, last=last)
-            return engine.run(part, frames, fps, camera, pose, tapir)
+            frames, _, times = engine.load_video(part.video, first=first, last=last, with_times=True)
+            return engine.run(part, frames, fps, camera, pose, tapir, times)
 
         self.worker = Worker(job)
         self.worker.done.connect(self.tracked)
@@ -590,7 +591,11 @@ class Window(QMainWindow):
             return self.fail(error)
         self.result = result
         lost = {n: int(np.isnan(t["position"][:, 0]).sum()) for n, t in result["tracks"].items()}
-        self.info.setText(f"Images sans position : {lost}. Vérifiez à l'image, puis corrigez en recliquant.")
+        timing = cadence.report(result)
+        self.info.setText(f"{timing['images_par_s']} images/s : fréquences jusqu'à {timing['frequence_max_conseillee_Hz']} Hz conseillées. "
+                          + (f"Attention, {timing['attention']}. " if "attention" in timing else "")
+                          + f"Images sans position : {lost}. Vérifiez à l'image, puis corrigez en recliquant.")
+        self.attach_relief()
         self.refresh()
 
     def set_frame(self, checked):
@@ -646,6 +651,25 @@ class Window(QMainWindow):
         except (ValueError, OSError, IndexError) as problem:
             return self.fail(str(problem))
         self.info.setText("Ajouté à l'export : " + ", ".join(block["file"] for block in self.external))
+
+    def import_relief(self):
+        if not self.project:
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Analyse « Courbure » de l'atelier, même vidéo", "", "Données brutes (*.npz)")
+        if path:
+            try:
+                self.relief = relief.load(path)
+            except (ValueError, OSError) as problem:
+                return self.fail(str(problem))
+            self.info.setText("Courbure chargée ; elle sera lue sur chaque repère suivi.")
+            self.attach_relief()
+
+    def attach_relief(self):
+        if self.relief and self.result:
+            try:
+                relief.attach(self.result, self.relief)
+            except ValueError as problem:
+                self.fail(str(problem))
 
     def detect_pose(self):
         if not self.project:

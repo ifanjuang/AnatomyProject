@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import body
+from . import body, cadence
 
 PROJECT_SCHEMA = "gs.motion_project.v1"
 ROLES = ("reference", "point", "region")
@@ -102,8 +102,8 @@ def video_info(path):
     return count, fps
 
 
-def load_video(path, max_frames=6000, first=0, last=None):
-    """Frames [first, last) in grayscale (default: all), and the frame rate."""
+def load_video(path, max_frames=6000, first=0, last=None, with_times=False):
+    """Frames [first, last) in grayscale (default: all), the frame rate and, on request, the instant of each frame (s)."""
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise ValueError(f"Cannot open video: {path}")
@@ -111,17 +111,18 @@ def load_video(path, max_frames=6000, first=0, last=None):
     for _ in range(first):  # counted from the start: seeking is not exact with every codec
         if not capture.grab():
             break
-    frames = []
+    frames, times = [], []
     while last is None or len(frames) < last - first:
         ok, image = capture.read()
         if not ok:
             break
         frames.append(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
+        times.append(capture.get(cv2.CAP_PROP_POS_MSEC) / 1000)
         if len(frames) > max_frames:
             raise ValueError(f"Plus de {max_frames} images : choisissez un extrait plus court")
     if not frames or not fps > 0:
         raise ValueError("Video has no frames or no frame rate")
-    return frames, fps
+    return (frames, fps, np.array(times)) if with_times else (frames, fps)
 
 
 def _dark_centre(image, point, radius=6):
@@ -247,13 +248,13 @@ def _back(transforms, positions):
 
 
 def camera_motion(frames, subject_boxes):
-    """Cumulative camera transform (n, 3, 3) from features outside the subject."""
-    total, out = np.eye(3), [np.eye(3)]
+    """Cumulative camera transform (n, 3, 3) from features outside the subject, and the frames where it was lost."""
+    total, out, lost = np.eye(3), [np.eye(3)], []
     for k in range(1, len(frames)):
         mask = np.full(frames[k].shape, 255, np.uint8)
         x0, y0, x1, y1 = subject_boxes[k - 1]
         mask[max(int(y0), 0):int(y1), max(int(x0), 0):int(x1)] = 0
-        features = cv2.goodFeaturesToTrack(frames[k - 1], 400, .01, 7, mask=mask)
+        features, found = cv2.goodFeaturesToTrack(frames[k - 1], 400, .01, 7, mask=mask), False
         if features is not None and len(features) >= 12:
             moved, fb = _step(frames[k - 1], frames[k], features.reshape(-1, 2))
             keep = fb <= 1.0
@@ -261,9 +262,11 @@ def camera_motion(frames, subject_boxes):
                 matrix, _ = cv2.estimateAffinePartial2D(features.reshape(-1, 2)[keep].astype(np.float32),
                                                         moved[keep].astype(np.float32), ransacReprojThreshold=2.0)
                 if matrix is not None:
-                    total = np.vstack((matrix, (0, 0, 1))) @ total
+                    total, found = np.vstack((matrix, (0, 0, 1))) @ total, True
+        if not found:
+            lost.append(k)
         out.append(total)
-    return np.array(out)
+    return np.array(out), lost
 
 
 def subject_boxes(positions, shape, margin=.2):
@@ -300,15 +303,22 @@ def marks_frame(positions):
     return origin, down
 
 
-def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir_checkpoint=None):
+def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir_checkpoint=None, times=None):
     """Track everything in a project. Returns plain arrays in image pixels.
 
     With a pose, each marker is tracked in the frame of the closest body segment,
     so that translation, lean and distance to the camera are removed beforehand.
     With a TAPIR checkpoint, points are tracked by BootsTAPIR instead of Lucas-Kanade.
+    `times` are the instants of the frames in the file: phones often film at an uneven rate.
     """
     if frames is None:
-        frames, fps = load_video(project.video)
+        frames, fps, times = load_video(project.video, with_times=True)
+    even = True
+    if times is not None and len(times) == len(frames) > 1 and (np.diff(times) > 0).all():
+        real, even = cadence.regular(times)
+        fps = fps if even else real
+    else:
+        times = np.arange(len(frames)) / fps
     fps = project.fps or fps
     references = [t.name for t in project.tracks if t.role == "reference"]
     if project.frame == "marques" and len(references) < 3:
@@ -318,7 +328,10 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir
         raise ValueError("Track names must be unique")
     if pose is not None and len(pose["landmarks_px"]) != len(frames):
         raise ValueError("Pose and video have different lengths")
-    result = dict(fps=fps, size=[frames[0].shape[1], frames[0].shape[0]], count=len(frames), tracks={})
+    result = dict(fps=fps, size=[frames[0].shape[1], frames[0].shape[0]], count=len(frames), tracks={},
+                  file_times=np.asarray(times), repeated=cadence.repeated(frames))
+    if not even:  # slowed-down files keep their shape in time, at the real rate
+        result["times"] = (times - times[0]) * (len(times) - 1) / (times[-1] - times[0]) / fps
     if pose is not None:
         result["trunk_down"], result["perspective"] = body.trunk_axis(pose)
     cache = {}
@@ -368,7 +381,7 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir
                 boxes.append(last)
         else:
             boxes = subject_boxes([t["position"] for t in result["tracks"].values()], frames[0].shape)
-        result["camera"] = camera_motion(frames, boxes)
+        result["camera"], result["camera_lost"] = camera_motion(frames, boxes)
     else:
         result["camera"] = np.repeat(np.eye(3)[None], len(frames), axis=0)
     return result

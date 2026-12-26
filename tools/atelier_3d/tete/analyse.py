@@ -1,4 +1,4 @@
-"""Analyse de photos et de videos : masques, zones, detourage, profondeur, normales, reperes du visage. worker, -I.
+"""Analyse de photos et de videos : masques, zones, detourage, profondeur, normales, courbure, sol et camera, reperes du visage. worker, -I.
 usage : analyse.py <travail.json>
 travail.json : {"sources": [fichiers], "moteurs": [cles de MOTEURS], "mots": ["person", ...], "seuil": .5, "debut": s, "duree": s, "ips": images par seconde, "taille": px, "brut": bool, "sortie": dossier}
 Ecrit, par moteur : une image par photo ou une video .mp4 a regarder, les donnees brutes si demandees (.npz), et resume.json. Rien n'est envoye dehors ; les originaux ne sont pas modifies.
@@ -11,6 +11,7 @@ T = Path(__file__).parent; IMAGES, VIDEOS = {'.jpg', '.jpeg', '.png', '.webp', '
 # cle : (nom, ce que ca donne)
 MOTEURS = {'sam3': ('Objets par mots (SAM 3.1)', 'Un masque par objet nommé, suivi d’une image à l’autre'), 'zones': ('Zones du corps (Sapiens2 5B)', 'Peau, cheveux, lèvres, habits, membres'), 'detourage': ('Détourage fin (Sapiens2 1B)', 'La personne sans le fond, cheveux compris'),
            'profondeur': ('Profondeur (Depth Pro 2)', 'Toute la scène, en mètres estimés, et la focale'), 'relief': ('Profondeur de la personne (Sapiens2 5B)', 'Plus fine sur le visage et le corps, sans le fond'), 'normales': ('Normales (Sapiens2 5B)', 'Orientation de la surface, comme une normal map'),
+           'courbure': ('Courbure (normales Sapiens2 5B)', 'Bosses en orange, creux en bleu, plat en gris'), 'scene': ('Sol et caméra (Depth Pro 2)', 'Sol quadrillé tous les 50 cm, hauteur et mouvement de l’appareil, en mètres estimés'),
            'reperes': ('Repères du visage (MediaPipe)', '478 points par visage')}
 
 
@@ -20,7 +21,7 @@ MOTEURS.update({m: (n, 'Surface mammaire 3D estimée · vidéo entière · six r
 def etat():
     """ce que la page propose, avec ce qui manque sur ce poste"""
     import sam3_local
-    manque = {'sam3': sam3_local.absents(), 'profondeur': [] if (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir() else ['DepthPro2 absent'], 'reperes': [] if Path(CH['MP_PYTHON']).is_file() else ['MediaPipe absent']}
+    dp = [] if (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir() else ['DepthPro2 absent']; manque = {'sam3': sam3_local.absents(), 'profondeur': dp, 'scene': dp, 'reperes': [] if Path(CH['MP_PYTHON']).is_file() else ['MediaPipe absent']}
     manque.update({m: rbsm.absents(m) for m in rbsm.MODELES})
     return [{'cle': k, 'videoSeule': k in rbsm.MODELES, 'nom': n, 'texte': t, 'manque': manque.get(k, [])} for k, (n, t) in MOTEURS.items()]
 
@@ -32,7 +33,7 @@ def valide(j):
     mots = [m for m in (re.sub(r'[^\w\- ]', '', str(x)).strip()[:60] for x in (j.get('mots') or [])) if m][:12]
     if 'sam3' in M and not mots: raise ValueError('écris au moins un mot à chercher (en anglais), par exemple : person, hair')
     b = lambda k, d, a, z: min(max(float(j.get(k) if j.get(k) not in (None, '') else d), a), z)
-    return {**(rbsm.reglages(j) if set(M) & rbsm.MODELES.keys() else {}), 'moteurs': M, 'mots': mots, 'seuil': b('seuil', .5, .1, .95), 'debut': b('debut', 0, 0, 36000), 'duree': b('duree', 10, .2, 600), 'ips': b('ips', 6, .2, 60), 'taille': int(b('taille', 1536, 512, 4096)), 'brut': bool(j.get('brut'))}
+    return {**(rbsm.reglages(j) if set(M) & rbsm.MODELES.keys() else {}), 'moteurs': M, 'mots': mots, 'seuil': b('seuil', .5, .1, .95), 'debut': b('debut', 0, 0, 36000), 'duree': b('duree', 10, .2, 600), 'ips': b('ips', 6, .2, 60), 'taille': int(b('taille', 1536, 512, 4096)), 'brut': bool(j.get('brut')), 'finesse': b('finesse', 1.2, .4, 5)}
 
 
 def reduit(im, taille):
@@ -140,6 +141,33 @@ class Analyse:
         from sapiens2_modeles import charge, liberer
         m = charge(quoi); L = [f(m, im) for im in I]; del m; liberer(); return L
 
+    def profondeurs(self, A):
+        import torch, depthpro2; from depth_pro_2.model import to_normalized_tensor; from sapiens2_modeles import liberer
+        M = depthpro2.charger(); D, F = [], []
+        with torch.no_grad():
+            for a in A: r = M.infer(to_normalized_tensor(a, device=torch.device('cuda'))); D.append(r['depth'].float().cpu().numpy().reshape(a.shape[:2])); F.append(float(r['focallength_px']))
+        del M; liberer(); return D, F
+
+    def scene(self, cle, I, A, temps):
+        import cv2, scene as s
+        P = [x > .1 for x in self.alphas(cle, I)]; D, F = self.profondeurs(A); f = float(np.median(F)); Pl = [s.sol(d, f, p) for d, p in zip(D, P)]
+        S = s.camera([cv2.cvtColor(a, cv2.COLOR_RGB2GRAY) for a in A], D, f, P) if temps is not None else [(np.eye(3), np.zeros(3), 1., 0)]; commun = s.sol_commun(Pl, S); C, G, texte = s.bilan(S, float(np.median(D[0][~P[0]])) if (~P[0]).any() else 3.); T_ = []; ici = None
+        for i, a in enumerate(A):
+            if S[i] and commun:
+                n, h = commun; ici = [h + float(n @ C[i]), float(np.degrees(np.arcsin(np.clip((S[i][0] @ n)[2], -1, 1))))]; s.dessine(a, Pl[i][2] if Pl[i] else None, n, h, S[i][0], S[i][1], f)
+            v = lambda L, k: [round(float(x), k) if np.isfinite(x) else '' for x in L]; ok = bool(S[i] and commun)
+            T_.append([i, '' if temps is None else round(temps[i], 3), *(v(ici, 3) if ok else ['', '']), *(v(C[i], 4) + v(G[i], 3) + [S[i][3] if S[i] else 0] if temps is not None else [''] * 7)])
+            ecrit_mot(a, (f"{'sol' if ici[0] >= .8 else 'sol ou table ?'} a {ici[0]:.2f} m, inclinaison {ici[1]:+.0f} deg" if ok else 'sol non trouve') + ('' if temps is None else f' ; camera {100 * np.linalg.norm(C[i]):.0f} cm' if S[i] else ' ; camera perdue'), (10, 10), np.array([255., 255, 255]))
+        t0 = next((x for x in T_ if x[2] != ''), None); sol = f'appareil à {t0[2]:.2f} m du sol environ' + (' (très bas : vérifier que ce n’est pas une table)' if t0[2] < .8 else '') if t0 else 'sol non trouvé'
+        return A, sol + ('' if temps is None else f' ; {texte}'), {}, [['image', 'instant_s', 'hauteur_m', 'inclinaison_deg', 'x_m', 'y_m', 'z_m', 'panoramique_deg', 'bascule_deg', 'roulis_deg', 'points_suivis'], *T_]
+
+    def courbure(self, cle, I, A, temps):
+        import courbure as c; from sapiens2_modeles import charge, liberer, normales
+        K = [x > .5 for x in self.alphas(cle, I)]; m = charge('normales'); H, B = [], {'courbure': [], 'normales': []}
+        for im, k in zip(I, K): h, _, _, n = c.courbure(normales(m, im), k, self.J.get('finesse', 1.2)); H.append(h.astype(np.float16)); B['courbure'].append(c.petit(h)); B['normales'].append(c.petit(n))
+        del m; liberer(); lim = c.borne(H); L = [c.ligne(h) for h in H]
+        return [c.couleurs(a, h.astype(np.float32), lim) for a, h in zip(A, H)], 'orange bombé, bleu creux' + ('' if L[0][0] == '' else f' ; {L[0][0]:.0f} % nettement bombé et {L[0][1]:.0f} % nettement creux' + ('' if temps is None else ' au début')), B, [['image', 'instant_s', 'bombe_pourcent', 'creux_pourcent', 'mediane', 'centile_5', 'centile_95'], *([i, '' if temps is None else round(temps[i], 3), *x] for i, x in enumerate(L))]
+
     def fait(self, m, cle, I, temps):
         """-> (images a regarder, infos, donnees brutes {nom: tableau par image}, lignes de tableau)"""
         import cv2
@@ -167,12 +195,9 @@ class Analyse:
         if m == 'detourage':
             L = self.alphas(cle, I); return [(a * x[..., None] + np.array([38, 160, 92]) * (1 - x[..., None])).astype(np.uint8) for a, x in zip(A, L)], f'personne sur {100 * np.mean([x.mean() for x in L]):.0f} % de l’image', {'alpha': [np.uint8(np.clip(x, 0, 1) * 255) for x in L]}, None
         if m == 'profondeur':
-            import torch, depthpro2; from depth_pro_2.model import to_normalized_tensor; from sapiens2_modeles import liberer
-            M = depthpro2.charger(); D, F = [], []
-            with torch.no_grad():
-                for a in A: r = M.infer(to_normalized_tensor(a, device=torch.device('cuda'))); D.append(r['depth'].float().cpu().numpy().reshape(a.shape[:2])); F.append(float(r['focallength_px']))
-            del M; liberer(); S, p, l = couleurs_profondeur(D); f = float(np.median(F)); g = max(A[0].shape[:2])
+            D, F = self.profondeurs(A); S, p, l = couleurs_profondeur(D); f = float(np.median(F)); g = max(A[0].shape[:2])
             return S, f'de {p:.2f} à {l:.2f} m environ ; focale estimée {f / g * 36:.0f} mm en plein format', {'profondeur_m': [d.astype(np.float16) for d in D]}, None
+        if m in ('courbure', 'scene'): return getattr(self, m)(cle, I, A, temps)
         if m in ('relief', 'normales'):
             from sapiens2_modeles import points, normales
             K = [x > .5 for x in self.alphas(cle, I)]

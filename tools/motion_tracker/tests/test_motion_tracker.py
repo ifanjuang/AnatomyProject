@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from motion_tracker import analysis, body, engine, engines, export, external, selftest  # noqa: E402
+from motion_tracker import analysis, body, cadence, engine, engines, export, external, joints, relief, selftest  # noqa: E402
 
 FPS = 60.0
 
@@ -239,6 +239,132 @@ class BodyFrameTests(unittest.TestCase):
         self.assertIn("fesse_g", behind)
         self.assertLess(np.mean(behind["fesse_g"][1], axis=0)[0], 160)
         self.assertEqual(body.nearest_segment(front, 0, np.array([200, 400])), "cuisse_g")
+
+
+def bent_pose(arm, leg):
+    """A body whose left arm and left leg open by the given angles (degrees); the right side is still."""
+    out = dict(landmarks_px=[], landmarks_world_m=[])
+    for a, b in zip(np.radians(arm), np.radians(leg)):
+        p = np.zeros((33, 3))
+        p[11], p[12], p[23], p[24] = (.18, -.5, 0), (-.18, -.5, 0), (.1, 0, 0), (-.1, 0, 0)
+        trunk = np.array((-.08, .5, 0)) / np.hypot(.08, .5)
+        side = np.array((trunk[1], -trunk[0], 0))
+        p[13] = p[11] + .3 * (np.cos(a) * trunk + np.sin(a) * side)
+        p[15] = p[13] + .2 * (np.cos(a) * trunk + np.sin(a) * side)
+        p[25] = p[23] + .4 * (-np.cos(b) * trunk + np.sin(b) * side)
+        p[27] = p[25] + (0, .4, 0)
+        p[14], p[16], p[26], p[28] = p[12] + (0, .3, 0), p[12] + (0, .5, 0), p[24] + (0, .4, 0), p[24] + (0, .8, 0)
+        out["landmarks_world_m"].append(p.tolist())
+        out["landmarks_px"].append((p[:, :2] * 400 + 400).tolist())
+    return out
+
+
+class JointTests(unittest.TestCase):
+    def setUp(self):
+        self.n = 480
+        t = np.arange(self.n) / FPS
+        self.arm = 80 + 50 * np.sin(2 * np.pi * .4 * t)
+        self.leg = 140 + 30 * np.sin(2 * np.pi * .27 * t + 1)
+        self.pose = bent_pose(self.arm, self.leg)
+        delayed = np.interp(t - .1, t, self.arm)
+        bounce = 2 * np.sin(2 * np.pi * 5.5 * t)
+        noise = np.random.default_rng(0).normal(0, .5, (self.n, 2))
+        ref = np.tile((100.0, 100.0), (self.n, 1))
+        self.result = dict(fps=FPS, count=self.n, size=[800, 800], camera=np.repeat(np.eye(3)[None], self.n, 0), tracks={
+            "os": dict(role="reference", position=ref),
+            "haut": dict(role="point", position=ref + np.stack((noise[:, 0], 60 - .2 * delayed + bounce), 1)),
+            "bas": dict(role="point", position=ref + np.stack((noise[:, 0], 90 + .3 * self.leg + noise[:, 1]), 1))})
+        self.project = engine.Project("x.mp4", mm_per_px=1.0, scale_source="mesuree")
+
+    def test_angles(self):
+        found = joints.angles(self.pose, FPS)
+        np.testing.assert_allclose(found["epaule_g"][10:-10], self.arm[10:-10], atol=1.5)
+        np.testing.assert_allclose(found["hanche_g"][10:-10], self.leg[10:-10], atol=1.5)
+
+    def test_each_marker_finds_its_joint(self):
+        found = engines.analyse(self.project, self.result, ["articulations"], self.pose)["moteurs"]["articulations"]
+        top, low = found["haut"]["vertical_mm"], found["bas"]["vertical_mm"]
+        self.assertEqual((top["articulation"], low["articulation"]), ("epaule_g", "hanche_g"))
+        self.assertTrue(top["exploitable"] and low["exploitable"])
+        self.assertAlmostEqual(top["par_10_deg"], -2, delta=.2)
+        self.assertAlmostEqual(low["par_10_deg"], 3, delta=.2)
+        self.assertAlmostEqual(top["retard_ms"], 100, delta=35)
+        self.assertAlmostEqual(top["reste_p95_p5"], 4, delta=.8)  # the bounce stays out of the curve
+        self.assertFalse(found["haut"]["lateral_mm"]["exploitable"])  # noise only
+
+    def test_nothing_is_claimed_when_the_joints_are_still(self):
+        pose = bent_pose(np.full(self.n, 80.0), np.full(self.n, 140.0))
+        found = engines.analyse(self.project, self.result, ["articulations"], pose)["moteurs"]["articulations"]
+        self.assertIn("erreur", found["haut"]["vertical_mm"])
+        self.assertIn("erreur", engines.analyse(self.project, self.result, ["articulations"])["moteurs"]["articulations"])
+
+    def test_curvature_file_is_read_at_the_marker(self):
+        times = np.arange(0, 8, .2)
+        yy, xx = np.mgrid[0:200, 0:200]
+        bend = np.repeat(np.where(yy < 40, 1.0, 3.0)[None], len(times), 0)
+        angle = np.radians(np.where(yy < 40, 0, 30))
+        normals = np.repeat(np.stack((np.sin(angle), 0 * angle, -np.cos(angle)), -1)[None], len(times), 0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "c.npz"
+            np.savez(path, courbure=bend.astype(np.float16), normales=normals.astype(np.float16), instants_s=times + 2)
+            data = relief.load(path)
+            np.savez(path, alpha=bend)
+            with self.assertRaises(ValueError):
+                relief.load(path)
+        self.result["file_times"] = 2 + np.arange(self.n) / FPS  # a clip that starts two seconds in
+        relief.attach(self.result, data)
+        found = engines.analyse(self.project, self.result, ["courbure"])["moteurs"]["courbure"]
+        self.assertAlmostEqual(found["bas"]["courbure"]["mediane"], 3, delta=.01)
+        self.assertAlmostEqual(found["os"]["courbure"]["mediane"], 1, delta=.01)
+        self.assertAlmostEqual(found["bas"]["inclinaison_deg"]["mediane"], 30, delta=.1)
+        self.result["file_times"] = 50 + np.arange(self.n) / FPS
+        with self.assertRaises(ValueError):
+            relief.attach(self.result, data)
+
+
+class CadenceTests(unittest.TestCase):
+    def test_uneven_phone_video_is_put_back_on_a_regular_clock(self):
+        rng = np.random.default_rng(2)
+        full = np.arange(720) / 60
+        keep = np.r_[True, rng.random(718) > .12, True]  # dropped frames, as in real phone files
+        times = full[keep]
+        height = 20 * np.abs(np.sin(np.pi * 1.5 * full))
+        soft = analysis.oscillator(analysis.second_derivative(height / 1000, 60.0), 60.0, 5.5, .3) * 1000
+        n = len(times)
+        ref = np.stack((np.full(n, 50.0), 100 + height[keep]), 1)
+        fps, even = cadence.regular(times)
+        self.assertFalse(even)
+        result = dict(fps=fps, count=n, size=[400, 400], camera=np.repeat(np.eye(3)[None], n, 0), tracks={
+            "os": dict(role="reference", position=ref),
+            "mou": dict(role="point", position=ref + np.stack((np.zeros(n), 80 + soft[keep]), 1))})
+        project = engine.Project("x.mp4", mm_per_px=1.0)
+        without = engines.analyse(project, result, ["ballottement"])["moteurs"]["ballottement"]["mou"]
+        result["times"] = times
+        report = engines.analyse(project, result, ["ballottement"])
+        found = report["moteurs"]["ballottement"]["mou"]
+        self.assertLessEqual(abs(found["frequence_Hz"] - 5.5), .5, (found, without))
+        self.assertGreater(found["part_expliquee"], without["part_expliquee"])
+        self.assertFalse(report["cadence"]["pas_regulier"])
+        self.assertIn("irrégulière", report["cadence"]["attention"])
+
+    def test_regular_and_repeated(self):
+        self.assertEqual(cadence.regular(np.round(np.arange(90) / 29.97, 3))[1], True)
+        rng = np.random.default_rng(0)
+        moving = [rng.integers(0, 255, (80, 80)).astype(np.uint8) for _ in range(20)]
+        self.assertEqual(cadence.repeated(moving[:5] + [moving[4]] + moving[5:]), [5])
+        self.assertEqual(cadence.repeated([moving[0]] * 9), [])
+
+    def test_camera_report(self):
+        eye = np.repeat(np.eye(3)[None], 20, 0)
+        result = dict(fps=60.0, count=20, size=[400, 300], camera=eye, camera_lost=[], tracks={})
+        project = engine.Project("x.mp4")
+        ask = lambda: engines.analyse(project, result, ["camera"])["moteurs"]["camera"]["verdict"]
+        self.assertEqual(ask(), "caméra fixe")
+        result["camera"] = eye.copy()
+        result["camera"][10:, 0, 2] = 30
+        self.assertIn("mobile", ask())
+        result["camera_lost"] = [1, 2, 3, 4, 5]
+        self.assertIn("incertain", ask())
 
 
 class ClipTests(unittest.TestCase):

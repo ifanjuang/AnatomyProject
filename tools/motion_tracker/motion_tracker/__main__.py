@@ -9,12 +9,13 @@ def main():
     parser.add_argument("--out", type=Path, help="new directory: run without interface")
     parser.add_argument("--pose-model", type=Path, help="MediaPipe pose .task file (optional)")
     parser.add_argument("--fixed-camera", action="store_true", help="skip camera motion compensation")
-    parser.add_argument("--engines", nargs="+", help="ballottement rebond cycle amplitudes geometrie surface pose (default: all)")
+    parser.add_argument("--engines", nargs="+", help="ballottement rebond cycle amplitudes geometrie surface pose articulations courbure camera (default: all)")
     parser.add_argument("--auto-segments", action="store_true", help="use stable front/back ranges from the pose")
     parser.add_argument("--tapir", type=Path, help="BootsTAPIR PyTorch checkpoint: use it to track points")
     parser.add_argument("--sports2d", action="store_true", help="also run Sports2D (must be installed) on the video")
     parser.add_argument("--import-motion", nargs="+", type=Path, default=[],
                         help=".mot/.trc files from Sports2D or OpenCap to include in the export")
+    parser.add_argument("--curvature", type=Path, help=".npz of the workshop's Courbure analysis of the same video")
     parser.add_argument("--clip", help="name of one clip of the project (default: all of them, one folder each)")
     args = parser.parse_args()
     if args.out is None:
@@ -47,7 +48,7 @@ def process(args, project, clip, out):
     from .engines import analyse
     from .export import payload, write_csv, write_json
     first, last = (clip.first, clip.last) if clip else (0, None)
-    frames, fps = load_video(project.video, first=first, last=last)
+    frames, fps, times = load_video(project.video, first=first, last=last, with_times=True)
     if clip:
         project = project.part(first, last)
     fps = project.fps or fps  # real capture rate, for the pose, the segments and the analysis
@@ -60,7 +61,11 @@ def process(args, project, clip, out):
             project.mm_per_px, project.scale_source = estimated_scale(pose), "estimee"
         if args.auto_segments and not project.segments:
             project.segments = stable_segments(pose, fps)
-    result = run(project, frames, fps, compensate_camera=not args.fixed_camera, pose=pose, tapir_checkpoint=args.tapir)
+    result = run(project, frames, fps, compensate_camera=not args.fixed_camera, pose=pose, tapir_checkpoint=args.tapir,
+                 times=times)
+    if args.curvature:
+        from . import relief
+        relief.attach(result, relief.load(args.curvature))
     from . import external
     motion_files = list(args.import_motion)
     if args.sports2d:

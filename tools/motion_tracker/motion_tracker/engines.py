@@ -1,7 +1,7 @@
 """Measurement engines, chosen according to the effect being studied."""
 import numpy as np
 
-from . import analysis, body
+from . import analysis, body, cadence, joints
 
 
 def _ranges(project, result):
@@ -205,21 +205,68 @@ def posture(project, result, pose):
                 segments_stables=body.stable_segments(pose, result["fps"]))
 
 
+def articulations(project, result, pose):
+    """Displacement of each marker against the angle of the shoulders, elbows, hips and knees."""
+    return joints.coupling(project, result, pose, _ranges(project, result))
+
+
+def relief(project, result, pose):
+    """Curvature at each marker, and tilt of the surface against the reference marks."""
+    out = {}
+    for name, track in result["tracks"].items():
+        for key in ("courbure", "inclinaison_deg"):
+            if key in track:
+                values = np.concatenate([track[key][a:b] for a, b in _ranges(project, result)])
+                values = values[np.isfinite(values)]
+                if len(values):
+                    low, mid, high = np.percentile(values, (5, 50, 95))
+                    out.setdefault(name, {})[key] = dict(mediane=round(float(mid), 2), p5=round(float(low), 2),
+                                                         p95=round(float(high), 2), images=len(values))
+    if not out:
+        raise ValueError("Importez d'abord la courbure (.npz) calculée par l'atelier")
+    out["images_par_s"] = result["courbure_images_par_s"]
+    out["note"] = "Courbure : positif bombé, négatif creux, unité 1/taille de la personne. Une seule vue."
+    return out
+
+
+def camera(project, result, pose):
+    """Camera motion in the image plane: travel, rotation, zoom. Not metres."""
+    if "camera_lost" not in result:
+        raise ValueError("Cochez la compensation du mouvement de caméra")
+    matrices, (width, height) = result["camera"], result["size"]
+    centre = np.array((width / 2, height / 2))
+    travel = np.linalg.norm(matrices[:, :2, :2] @ centre + matrices[:, :2, 2] - centre, axis=1)
+    turn = np.degrees(np.arctan2(matrices[:, 1, 0], matrices[:, 0, 0]))
+    zoom = np.sqrt(np.abs(np.linalg.det(matrices[:, :2, :2])))
+    lost = len(result["camera_lost"])
+    out = dict(deplacement_max_px=round(float(travel.max()), 1), rotation_max_deg=round(float(np.abs(turn).max()), 2),
+               zoom=[round(float(zoom.min()), 3), round(float(zoom.max()), 3)], images_sans_decor=lost)
+    if lost > .1 * max(len(matrices) - 1, 1):
+        out["verdict"] = "décor trop peu visible : mouvement de caméra incertain"
+    else:
+        still = travel.max() < .005 * width and np.abs(turn).max() < .3 and np.abs(zoom - 1).max() < .005
+        out["verdict"] = "caméra fixe" if still else "caméra mobile, compensée"
+    return out
+
+
 ENGINES = {"ballottement": oscillation, "rebond": rebound, "cycle": cycles, "amplitudes": amplitudes,
-           "geometrie": geometry, "surface": surface, "pose": posture}
+           "geometrie": geometry, "surface": surface, "pose": posture,
+           "articulations": articulations, "courbure": relief, "camera": camera}
 
 
 def analyse(project, result, names=None, pose=None):
-    names = list(names or [n for n in ENGINES if n != "pose" or pose is not None])
+    names = list(names or [n for n in ENGINES if (n not in ("pose", "articulations") or pose is not None) and
+                          (n != "courbure" or "courbure_images_par_s" in result)])
     unknown = set(names) - set(ENGINES)
     if unknown:
         raise ValueError(f"Moteurs inconnus : {sorted(unknown)}")
-    out = {}
+    out, timing = {}, cadence.report(result)
+    project, result, pose = cadence.uniform(project, result, pose)
     for name in names:
         try:
             out[name] = ENGINES[name](project, result, pose)
         except ValueError as error:
             out[name] = dict(erreur=str(error))
     return dict(echelle_mm_par_px=project.mm_per_px or None, echelle=project.scale_source,
-                mouvement_corrige_par_la_pose=pose is not None, moteurs=out,
+                mouvement_corrige_par_la_pose=pose is not None, cadence=timing, moteurs=out,
                 note="Fréquence et amortissement ne dépendent pas de l'échelle ; les millimètres, si.")

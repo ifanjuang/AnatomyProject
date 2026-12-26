@@ -25,7 +25,7 @@ def payload(project, result, analysis=None, pose=None, external=None, clip=None)
         item = dict(role=track["role"], position_px=_clean(track["position"]))
         if "segment" in track:
             item["body_segment"] = track["segment"]
-        for key in ("error_px", "area_ratio"):
+        for key in ("error_px", "area_ratio", "courbure", "inclinaison_deg"):
             if key in track:
                 item[key] = _clean(track[key])
         tracks[name] = item
@@ -45,6 +45,8 @@ def payload(project, result, analysis=None, pose=None, external=None, clip=None)
                 scale=dict(mm_per_px=project.mm_per_px or None, source=project.scale_source),
                 segments=project.segments, tracks=tracks,
                 camera_cumulative=[_clean(m[:2].ravel(), 5) for m in result["camera"]])
+    if "times" in result:
+        data["times_s"] = _clean(result["times"], 4)
     if height is not None:
         data["reference_height_mm"] = _clean(height)
     if analysis is not None:
@@ -66,10 +68,13 @@ def write_csv(path, data):
     """One row per frame and track."""
     with open(path, "w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        writer.writerow(("frame", "time_s", "track", "role", "x_px", "y_px", "relative_mm", "relative_lateral_mm", "area_ratio"))
+        writer.writerow(("frame", "time_s", "track", "role", "x_px", "y_px", "relative_mm", "relative_lateral_mm", "area_ratio",
+                         "courbure", "inclinaison_deg"))
+        times = data.get("times_s") or [round(k / data["fps"], 4) for k in range(data["frames"])]
         for name, track in data["tracks"].items():
             for k in range(data["frames"]):
                 xy = track["position_px"][k] or ("", "")
-                extra = [track[key][k] if key in track else None for key in ("relative_mm", "relative_lateral_mm", "area_ratio")]
-                writer.writerow((k, round(k / data["fps"], 4), name, track["role"], *xy,
+                extra = [track[key][k] if key in track else None for key in
+                         ("relative_mm", "relative_lateral_mm", "area_ratio", "courbure", "inclinaison_deg")]
+                writer.writerow((k, times[k], name, track["role"], *xy,
                                  *("" if v is None else v for v in extra)))

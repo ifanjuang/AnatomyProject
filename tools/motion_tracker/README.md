@@ -61,6 +61,33 @@ Chaque repère est suivi dans le repère du segment le plus proche (tronc, cuiss
 | `geometrie` | Distances aux articulations et entre repères, allongement | Échelle ; pose pour les articulations |
 | `surface` | Surface apparente d'une zone | Zones ; ce n'est **pas un volume** |
 | `pose` | Inclinaison, orientation, segments stables | Pose |
+| `articulations` | Déplacement, surface et courbure de chaque repère selon l'angle des épaules, coudes, hanches et genoux | Pose ; au moins 15° de mouvement et 1,5 s |
+| `courbure` | Bombé ou creux au repère, inclinaison de la surface par rapport aux références | Fichier `.npz` de l'atelier |
+| `camera` | Déplacement, rotation et zoom de l'appareil dans l'image ; images où le décor n'a pas pu être suivi | Compensation cochée |
+
+### Cadence
+
+C'est le premier réglage qui compte. Essai de synthèse (oscillateur de 5,5 Hz, amortissement 0,30, bruit de 0,5 mm, pose d'un quart d'image, 10 tirages) :
+
+| Images/s | Fréquence trouvée | Amortissement trouvé |
+|---|---|---|
+| 24 | 5,0 Hz | 0,20 |
+| 30 | 5,25 Hz | 0,20 à 0,25 |
+| 60, 120, 240 | 5,5 Hz | 0,30 |
+
+Prévoir environ 10 images par oscillation : `frequence_max_conseillee_Hz` vaut images/s ÷ 10. 120 images/s laissent de la marge et réduisent le flou.
+
+Les téléphones filment souvent à cadence **variable**. Les instants réels sont lus dans le fichier ; si le pas est irrégulier, les mesures sont remises à pas régulier avant l'analyse. Une image manquante est interpolée, pas retrouvée. `cadence` dans l'analyse signale les trous et les images répétées. Pour un ralenti, saisir la cadence de prise de vue dans « Images/s réelles ».
+
+### Tissus et articulations
+
+`articulations` cherche, pour chaque repère, l'articulation qui explique le mieux son mouvement : variation pour 10°, retard, courbe angle → écart (utile pour les formes correctives d'un rig), et `reste_p95_p5`, ce que l'angle n'explique pas (rebond et bruit). `part_expliquee` est jugée sur des morceaux de vidéo laissés de côté ; sous 0,5, ne pas s'en servir. Si deux articulations bougent ensemble, l'outil le dit au lieu de choisir. Pour les séparer, filmer un membre à la fois, lentement, puis vite.
+
+Les angles sont estimés en 3D par la pose. Une rotation du corps devant l'appareil imite une déformation.
+
+### Courbure
+
+Dans l'atelier, Analyse, cocher « Courbure » et les données brutes sur la **même vidéo**, puis ici « Importer la courbure (.npz) » ou `--curvature`. Le recalage se fait sur les instants du fichier, y compris pour un extrait. À 5 images/s (réglage courant de l'atelier), elle suit la posture, pas le rebond.
 
 L'accélération imposée est lissée sur 33 ms. La version précédente lissait sur 0,1 s : sur signal synthétique à réceptions brèves, elle trouvait 4,75 Hz au lieu de 5,25. Le résultat de l'ancien lissage reste affiché sous `avec_lissage_0_1s` ; un écart entre les deux mesure l'incertitude. Au-dessus de 10 Hz, les essais synthétiques sous-estiment la fréquence d'environ 1 Hz et deviennent peu fiables avec un bruit de suivi d'1 mm.
 
@@ -86,7 +113,7 @@ L'interface du Baker a un onglet « Mouvement » : `pip install -e ".[ui,motion]
 
 ## Format JSON (`gs.motion_tracks.v1`)
 
-`fps`, `frames`, `scale` (valeur et origine), `segments`, `tracks.<nom>` (`role`, `position_px`, `relative_mm`, `relative_lateral_mm`, `error_px` ou `area_ratio`, `body_segment`), `camera_cumulative`, `reference_height_mm`, `analysis`, `pose` (33 points en pixels et en mètres estimés). `null` = non mesuré. Seul le nom du fichier vidéo est écrit, pas son chemin. Pour un extrait, `clip` donne nom, sujet, détail et bornes ; les images et les temps se comptent alors depuis son début. Les fichiers `external` (Sports2D, OpenCap) gardent les temps de la vidéo entière.
+`fps`, `frames`, `scale` (valeur et origine), `segments`, `tracks.<nom>` (`role`, `position_px`, `relative_mm`, `relative_lateral_mm`, `error_px` ou `area_ratio`, `courbure`, `inclinaison_deg`, `body_segment`), `camera_cumulative`, `times_s` (instants réels, si le pas est irrégulier), `reference_height_mm`, `analysis`, `pose` (33 points en pixels et en mètres estimés). `null` = non mesuré. Seul le nom du fichier vidéo est écrit, pas son chemin. Pour un extrait, `clip` donne nom, sujet, détail et bornes ; les images et les temps se comptent alors depuis son début. Les fichiers `external` (Sports2D, OpenCap) gardent les temps de la vidéo entière.
 
 ## Limites
 
