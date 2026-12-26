@@ -16,6 +16,8 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
+  actions: read
+  checks: read
 
 jobs:
   gemini-cli:
@@ -36,34 +38,54 @@ jobs:
         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
       )
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
-      - name: Checkout repository
+      - name: Checkout latest default branch
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
-      - name: Configure Git identity
+      - name: Configure Git & sync remote refs
         run: |
           git config user.name "gemini-cli[bot]"
           git config user.email "gemini-cli[bot]@users.noreply.github.com"
+          git fetch --all --prune
+          git pull --ff-only origin "${{ github.event.repository.default_branch }}"
 
       - name: Run Gemini CLI
         uses: google-github-actions/run-gemini-cli@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
-          REQUEST_BODY: ${{ github.event.comment.body || github.event.issue.body }}
+          IS_PR: ${{ github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request != null }}
+          TRIGGER_COMMENT: ${{ github.event.comment.body || '' }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
-            Tu interviens sur le dépôt GitHub ${{ github.repository }} pour l'issue ou la PR #${{ env.ISSUE_NUMBER }}.
-            Titre : "${{ env.ISSUE_TITLE }}"
-            Demande de l'utilisateur :
-            "${{ env.REQUEST_BODY }}"
+            Tu interviens sur le dépôt GitHub ${{ github.repository }} pour le fil #${{ env.ISSUE_NUMBER }} (type d'événement : ${{ env.EVENT_NAME }}, PR : ${{ env.IS_PR }}).
 
-            Consignes :
-            - Respecte les conventions du dépôt (notamment AGENTS.md s'il est présent à la racine).
-            - Si la demande implique une modification de code, crée une nouvelle branche dédiée, applique les changements, lance les tests pertinents si possible, pousse la branche et ouvre une Pull Request avec `gh pr create`.
-            - Réponds ensuite directement dans le fil avec `gh issue comment` (ou `gh pr comment`) en résumant tes actions et le lien vers la PR.
+            Étape 0 (OBLIGATOIRE avant toute autre action) : vérifie l'état le plus récent du dépôt distant :
+            - Exécute `git fetch --all --prune`, `git status` et `git log -n 10 --oneline --all --decorate`.
+            - Si IS_PR vaut true, récupère la branche à jour avec `gh pr checkout ${{ env.ISSUE_NUMBER }}` et vérifie son écart par rapport à `origin/${{ env.DEFAULT_BRANCH }}`.
+            - Si des changements récents ou des PR ouvertes (`gh pr list`) impactent la demande, tiens-en compte avant de modifier quoi que ce soit.
+
+            Étape 1 (OBLIGATOIRE) : lis l'intégralité du fil (description + tous les commentaires) avec :
+            - `gh pr view ${{ env.ISSUE_NUMBER }} --comments` si IS_PR vaut true,
+            - sinon `gh issue view ${{ env.ISSUE_NUMBER }} --comments`.
+
+            Étape 2 : traite la demande à la lumière de l'issue initiale, de tous les commentaires et de l'état à jour du dépôt.
+            - Si un commentaire déclencheur est présent ("${{ env.TRIGGER_COMMENT }}"), réponds en priorité à ce dernier commentaire.
+
+            Consignes d'exécution :
+            - Respecte les conventions du dépôt (notamment AGENTS.md à la racine).
+            - Avant tout `git push`, refais `git fetch origin` pour vérifier qu'aucun nouveau commit n'est arrivé entre-temps sur la branche cible (rebase ou signale le conflit si besoin).
+            - Pour une modification depuis une issue, crée une nouvelle branche depuis `origin/${{ env.DEFAULT_BRANCH }}`, applique les changements, lance les tests pertinents, pousse et ouvre une PR avec `gh pr create`.
+            - Pour une PR existante (`IS_PR` = true), pousse directement sur sa branche.
+            - Utilise `gh pr checks` et `gh run list` si on te demande l'avancement des checks.
+            - Ne lance `gh pr merge` QUE si l'utilisateur le demande explicitement dans son dernier message et que la branche est à jour et sans conflit.
+            - Réponds toujours dans le fil avec `gh issue comment` (ou `gh pr comment`) en résumant tes actions.
