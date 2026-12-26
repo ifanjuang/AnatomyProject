@@ -1,0 +1,113 @@
+<!doctype html><html lang="fr"><meta charset="utf-8">
+<title>Corps entier · Comparaison des trajectoires</title>
+<style>
+body{max-width:980px;margin:4vh auto;padding:0 20px;font:16px system-ui;color:#192f45;background:#f4f7fa}
+section{background:white;border:1px solid #dae3ec;border-radius:12px;padding:18px;margin:16px 0}
+h1{font-size:28px}h2{font-size:18px;margin:0 0 12px}
+button,input,select{padding:7px;max-width:100%}button{background:#193952;color:white;border:0;border-radius:5px}
+canvas{width:100%}small{color:#496177}#status{color:#974014}
+</style>
+<h1>Corps entier · Écarts au rig</h1>
+<p>Une composante signée par fichier, en pixels ou en millimètres. Les données restent dans ce navigateur.</p>
+<input type="file" id="file" accept=".csv"> <button id="demo">Exemple synthétique</button>
+<p id="status" role="status"></p>
+<section><h2>Erreur signée · observation moins simulation</h2>
+<canvas id="heat" width="940"></canvas>
+<p id="scale"></p>
+<small>Colonnes par instant acquis, gris pour les données absentes. Échelle commune à toutes les zones. Cliquer sur une ligne pour voir ses courbes.</small></section>
+<section><select id="zone" aria-label="Zone"></select>
+<p id="score"></p>
+<b style="color:#007667">● Observation − rig</b>　<b style="color:#814ca5">● Simulation − rig</b>
+<canvas id="curve" width="940" height="250"></canvas>
+<button id="save">Exporter les mesures CSV</button></section>
+<details><summary>Format CSV</summary><pre>time_s,zone,unit,observed,rig,simulated
+0,bras_G,px,23,20,22
+0.02,bras_G,px,24,20,23</pre>
+Temps croissants après tri. Un couple temps et zone unique. Noms simples sans virgule. Omettre les mesures occultées. Un fichier par axe, prise et unité. Pour une section, fournir les trois largeurs au même niveau anatomique.</details>
+<script>
+const el=id=>document.getElementById(id);
+function parse(text){
+ const lines=text.trim().split(/\r?\n/);
+ if(lines.shift()!=='time_s,zone,unit,observed,rig,simulated'||!lines.length)throw Error('En-tête ou données manquantes');
+ const groups=new Map(), times=new Set();
+ let unit,limit=0;
+ for(const line of lines){
+  const [t,z,u,a,b,c,...extra]=line.split(',');
+  if(extra.length||![t,a,b,c].every(x=>x?.trim()&&Number.isFinite(+x))||+t<0||
+    !/^[\p{L}_][\p{L}0-9_ .-]*$/u.test(z)||!['px','mm'].includes(u)||(unit&&unit!==u))throw Error('Ligne ou unité invalide');
+  unit=u;
+  if(!groups.has(z))groups.set(z,new Map());
+  const g=groups.get(z);
+  if(g.has(+t))throw Error('Doublon temps et zone');
+  g.set(+t,[a-b,c-b,a-c]);times.add(+t);limit=Math.max(limit,Math.abs(a-c));
+ }
+ return {groups,times:[...times].sort((a,b)=>a-b),unit,limit};
+}
+function stats(g){
+ const r=[...g.values()],n=r.length;
+ return [n,r.reduce((s,x)=>s+Math.abs(x[2]),0)/n,Math.sqrt(r.reduce((s,x)=>s+x[2]**2,0)/n)];
+}
+function sample(){
+ let rows=['time_s,zone,unit,observed,rig,simulated'];
+ ['Épaule','Bras','Thorax','Abdomen','Hanche','Fessier','Cuisse','Mollet'].forEach((z,i)=>{
+  for(let j=0;j<=120;j++){
+   if(i===4&&j>=30&&j<=40)continue;
+   const t=j/60,b=40*Math.sin(6*t),p=10*t-i*.4;
+   rows.push([t,z,'px',b+6*Math.sin(p),b,b+5*Math.sin(p-.09*i)].join(','));
+  }
+ });
+ return rows.join('\n');
+}
+let data;
+function show(text,label){
+ try{data=parse(text)}catch(e){el('status').textContent=e.message+' — affichage précédent conservé';return}
+ el('status').textContent=label;
+ const {groups,times,unit,limit}=data,h=el('heat'),z=el('zone');
+ h.height=groups.size*32;z.replaceChildren();
+ const ctx=h.getContext('2d'),w=780/times.length;
+ ctx.font='15px system-ui';
+ let i=0;
+ for(const [name,g] of groups){
+  z.add(new Option(name,name));ctx.fillStyle='#192f45';ctx.fillText(name,0,i*32+21,145);
+  times.forEach((t,j)=>{
+   const v=g.get(t)?.[2],f=Math.abs(v)/(limit||1);
+   ctx.fillStyle=v===undefined?'#abb5be':'hsl('+(v<0?210:12)+' 78% '+(97-55*f)+'%)';
+   ctx.fillRect(155+w*j,32*i,w+.4,29);
+  });i++;
+ }
+ el('scale').textContent='Bleu −'+limit.toFixed(2)+' · Blanc 0 · Rouge +'+limit.toFixed(2)+' '+unit;
+ draw();
+}
+function draw(){
+ const {groups,times,unit}=data,g=groups.get(el('zone').value),[n,mae,rmse]=stats(g);
+ el('score').textContent=n+' / '+times.length+' instants · Erreur absolue moyenne '+mae.toFixed(2)+' '+unit+' · RMSE '+rmse.toFixed(2)+' '+unit;
+ const ctx=el('curve').getContext('2d');
+ let max=0;for(const [a,b] of g.values())max=Math.max(max,Math.abs(a),Math.abs(b));
+ ctx.clearRect(0,0,940,250);ctx.font='14px system-ui';ctx.fillStyle='#37516b';
+ for(const k of [-1,0,1]){
+  ctx.fillText((k*max).toFixed(2)+' '+unit,0,125-94*k,84);ctx.fillRect(90,120-94*k,840,1);
+ }
+ ctx.fillText(times[0]+' s',90,242);ctx.fillText(times.at(-1)+' s',845,242,88);
+ ['#007667','#814ca5'].forEach((color,k)=>{
+  ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();let prev=false;
+  for(const t of times){
+   if(!g.has(t)){prev=false;continue}
+   const x=90+840*(t-times[0])/(times.at(-1)-times[0]||1),y=120-94*g.get(t)[k]/(max||1);
+   if(prev)ctx.lineTo(x,y);else{ctx.moveTo(x,y);ctx.lineTo(x+.5,y)}prev=true;
+  }ctx.stroke();
+ });
+}
+el('heat').onclick=e=>{el('zone').selectedIndex=Math.min(data.groups.size-1,Math.floor(e.offsetY/e.target.clientHeight*data.groups.size));draw()};
+el('zone').onchange=draw;
+el('file').onchange=async e=>{const f=e.target.files[0];if(f)show(await f.text(),f.name)};
+el('save').onclick=()=>{
+ const rows=['time_s,zone,unit,observed_minus_rig,simulated_minus_rig,error,zone_mae,zone_rmse'];
+ for(const [z,g] of data.groups){
+  const [,mae,rms]=stats(g);
+  for(const t of data.times)if(g.has(t))rows.push([t,z,data.unit,...g.get(t),mae,rms].join(','));
+ }
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));a.download='ecarts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+el('demo').onclick=()=>show(sample(),'Démonstration synthétique · amplitudes fictives, aucune mesure humaine');
+el('demo').click();
+</script></html>
