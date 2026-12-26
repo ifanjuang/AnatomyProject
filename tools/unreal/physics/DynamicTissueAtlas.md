@@ -66,3 +66,27 @@ Dans le [suivi vidéo](../../motion_tracker/README.md), synchroniser vidéo anno
 | L5 | Comparaison Newton et Chaos Flesh sur les mêmes sollicitations | Appliquer U1 à U3 et comparer courbes, directions et retards. Documenter toute approximation des contraintes non prises en charge. |
 
 Conserver par profil la version du proxy et du rig, les unités, les repères, la provenance observée, inférée ou imposée, les paramètres fixes et ajustés, les incertitudes et les prises réservées. Invalider les correspondances si le proxy change. Garder les profils et vidéos de personnes consentantes hors dépôt. Seuls des cas synthétiques documentés entrent dans les tests publics.
+
+## Commandes de mouvement et caméra pour L1
+
+- Proposer deux sources pour le rig. Rejouer les poses horodatées de la vidéo ou lancer un geste paramétrique reproductible (élévation du bras, rotation du thorax, déplacement latéral du bassin, flexion puis arrêt). Régler amplitude, durée, accélération, côté et temps de retour au repos. Conserver le même geste pour chaque variante de matériau.
+- Synchroniser lecture, pause, pas image, ralenti et boucle sur les trois vues. Le ralenti change la lecture uniquement. Pour une boucle, restaurer le même état initial, vitesses comprises.
+- **Caméra vidéo**. Appliquer la projection estimée à chaque instant, distorsion comprise si nécessaire. Pour un zoom comparatif, recadrer les trois vues avec la même fenêtre. En cas de perte du suivi, signaler les images invalides et suspendre les mesures concernées.
+- **Suivi de zone**. Cibler un repère du rig ou une région du proxy entraîné par le rig avant simulation. Afficher aussi une vue entière. Suivre directement le tissu oscillant masquerait une partie du déplacement. Garder la caméra libre orbitale pour l’inspection 3D.
+- Vérifier sur une trajectoire synthétique que zoom, suivi, ralenti et orbite laissent les scores identiques dans les coordonnées originales. Tester un panoramique sur un sujet immobile puis une occultation.
+
+## Cartes candidates pour Chaos Flesh, lot L5
+
+D’après la [revue du plan physique, section 8](TissuePhysicsPlan.md), le niveau de preuve varie selon la propriété. Une texture UV1 est ici un support d’édition. Échantillonner sur le proxy, prolonger en profondeur puis transférer vers la collection Flesh. Versionner le transfert avec la topologie. Aucun import direct de texture dans le solveur n’est présumé.
+
+| Carte éditée | Cible envisagée | Vérification nécessaire |
+|---|---|---|
+| Masse volumique | Masse par particule documentée, Density exposé par défaut | Intégrer la densité sur les volumes de repos et répartir la masse aux nœuds. Vérifier masse totale et unités après remaillage. |
+| Amortissement | Amortissement par particule documenté, VertexDamping | Comparer la décroissance après lâcher. |
+| Raideur | VertexStiffness | Vérifier le transfert local par compression à charge égale. |
+| Incompressibilité | VertexIncompressibility | Mesurer le changement de volume à compression imposée. |
+| Gonflement | VertexInflation | Vérifier la réponse au repos et le sens de variation. |
+| Attaches | Sélections et contraintes du rig | Tester séparément les points imposés et la souplesse éventuelle. |
+| Glissement, fibres, friction locale, raideur directionnelle | Extension à étudier | Conserver ces cartes dans le profil et signaler toute propriété ignorée par l’export. |
+
+Pour chaque propriété, relire les valeurs après import, puis simuler deux régions symétriques avec une carte uniforme, un contraste gauche/droite et le contraste inversé. Garder toutes les autres entrées fixes. Le contraste mesuré doit changer de côté et dépasser la variabilité numérique du témoin uniforme. Vérifier ensuite une rampe continue. Distinguer une valeur enregistrée d’une valeur effectivement utilisée par le solveur. Garder les contrôles de résolution temporelle globaux.
