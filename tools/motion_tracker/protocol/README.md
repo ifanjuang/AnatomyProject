@@ -1,5 +1,7 @@
 # Corps entier — comparer la vidéo, le rig et la simulation
 
+Voir les [valeurs, conditions et calculs par site](VALEURS.md) et le [registre des protocoles](conditions.csv).
+
 Extension de [l’atlas dynamique](../../unreal/physics/DynamicTissueAtlas.md). Deux fichiers complémentaires sont disponibles. [references.csv](references.csv) rassemble des statistiques publiées. [compare.html](compare.html) est un prototype hors ligne pour trajectoires individuelles déjà synchronisées. Les deux formats ont des usages distincts. Aucune vidéo personnelle, aucun poids ni extrait de PDF dans le dépôt.
 
 ## Essayer la comparaison
@@ -41,7 +43,7 @@ Chaque ligne indique région, site, condition, grandeur, valeur, unité, type de
 | [MULTIS, 95 dossiers complets](https://pmc.ncbi.nlm.nih.gov/articles/PMC10121013/) | Tableau 1, bras UA, avant-bras LA, cuisse UL, jambe LL, antérieur A ou postérieur P. Extraire les deux coefficients du même site. Pour une surface de sonde A en mm² et les épaisseurs muscle et graisse en mm, estimation simplifiée à effets fixes k = A / (coefMuscle × hMuscle + coefFat × hFat) en N/mm. Les erreurs types sont séparées. La peau est omise dans ce modèle. |
 | [Abdomen, 10 sujets](https://pmc.ncbi.nlm.nih.gov/articles/PMC11157078/) | R1 à R6 selon tableau 2. Au repos, pente initiale jusqu’à 45 % de l’enfoncement maximal puis pente finale. Pour R1, le rapport final/initial vaut 0,56 / 0,34 ≈ 1,65. La pente active est ajustée sur la partie linéaire. Ce sont des pentes force–déplacement propres au montage. |
 | [Sous l’ischion, 10 sujets, résumé consulté](https://doi.org/10.1016/j.clinbiomech.2010.01.019) | IRM assise en charge, lat et ant indiquent direction et angle en degrés. Réduction = 100 × (1 − épaisseur chargée / épaisseur sans charge). Les deux inclinaisons antérieures sont regroupées pour la graisse dans le résumé, 42 % commun. La diminution locale d’épaisseur n’implique aucune perte équivalente de volume. |
-| [Vaste latéral, 20 hommes](https://pmc.ncbi.nlm.nih.gov/articles/PMC12092359/) | Course en descente, comparaison avec compression sur une seule cuisse. Vibrations accélérométriques réduites en amplitude et fréquence. Ne pas transposer les pourcentages au déplacement vidéo. |
+| [Vaste latéral, 20 hommes dont 16 analysés en accélérométrie](https://pmc.ncbi.nlm.nih.gov/articles/PMC12092359/) | Course en descente, comparaison avec compression sur une seule cuisse. Vibrations accélérométriques réduites en amplitude et fréquence. Ne pas transposer les pourcentages au déplacement vidéo. |
 
 Pour les vibrations, consulter aussi la [revue sur la course](https://pmc.ncbi.nlm.nih.gov/articles/PMC9588116/) et [l’étude sur les impacts inattendus](https://pmc.ncbi.nlm.nih.gov/articles/PMC6339545/). Conserver le signal brut. Analyser séparément fréquence dominante et décroissance par axe. Un filtre à 6 Hz utilisé pour la commande du thorax supprimerait des vibrations plus rapides. Tester la bande passante du suivi et le décalage temporel sur signaux connus avant de dériver vitesse ou accélération.
 
