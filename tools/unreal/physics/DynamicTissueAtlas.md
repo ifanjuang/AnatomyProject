@@ -158,3 +158,5 @@ Pour un sujet donné, sélectionner **Gaussian Splats ou MetaHuman** par session
 En mode affine local, appliquer `Σ’ = F Σ Fᵀ` avec F du repos à la pose simulée dans le repère du splat. Sur la surface, préciser le transport de l’épaisseur normale. Refuser les associations ambiguës entre compartiments. Préserver les données sources. Une texture animée ou un déplacement visuel GPU ne suffit pas pour piloter les splats sans accès à la déformation correspondante.
 
 Pour isoler les défauts de rendu, rejouer successivement le même cache physique dans chaque sortie avec la même caméra. Tester repos, rotation rigide, compression et relâchement. Vérifier les trajectoires des repères communs, le résidu nul sans dynamique, les coutures et les changements de niveau de détail. Chronométrer séparément simulation, transfert et rendu. Mesurer J sur le volume commun. Si la forme MetaHuman change, recalculer le transfert et revalider le profil avant comparaison.
+
+Voir le [protocole corps entier, les références chiffrées et le comparateur de trajectoires](../../motion_tracker/protocol/README.md).
