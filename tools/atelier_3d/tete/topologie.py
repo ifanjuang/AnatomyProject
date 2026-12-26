@@ -106,13 +106,15 @@ def surface(e, s):
     np.savez(s, V=V, N=N, F=F, L=B.argmax(1), C=(Q / np.maximum(q_, 1e-6)[:, None]).clip(0, 255).astype(np.uint8))
 
 
-def garde_paupieres(X, Y, globes, pres=.019, loin=.032):
-    """autour de chaque globe, Y garde la forme de X, seulement deplacee avec la peau voisine : un nuage est flou sur les cils et le blanc de l'oeil, il tordait l'ouverture"""
+def garde_paupieres(X, Y, globes, pres=.019, loin=.032, ensemble=False):
+    """autour de chaque globe, Y garde la forme de X, seulement deplacee avec la peau voisine : un nuage est flou sur les cils et le blanc de l'oeil, il tordait l'ouverture.
+    ensemble : les deux yeux avancent et montent du meme pas, un nuage deforme d'un seul cote n'en recule plus un"""
     Y = Y.copy(); g = np.zeros(len(X), bool); g[np.concatenate(globes)] = True
-    for q in globes:
-        c = X[q].mean(0); d = np.linalg.norm(X - c, axis=1); a = (d > pres) & (d < loin) & ~g
-        if not a.any(): continue
-        t = np.median(Y[a] - X[a], 0); w = np.clip((loin - d) / (loin - pres), 0, 1); w = w * w * (3 - 2 * w); w[g] = 0; w[q] = 1; Y = Y * (1 - w[:, None]) + (X + t) * w[:, None]
+    D_ = [np.linalg.norm(X - X[q].mean(0), axis=1) for q in globes]; A = [(d > pres) & (d < loin) & ~g for d in D_]; P = [np.median(Y[a] - X[a], 0) if a.any() else None for a in A]
+    if ensemble and len(P) == 2 and all(t is not None for t in P): e = (P[0][0] - P[1][0]) / 2; m = (P[0] + P[1]) / 2; P = [np.r_[e, m[1:]], np.r_[-e, m[1:]]]
+    for q, d, t in zip(globes, D_, P):
+        if t is None: continue
+        w = np.clip((loin - d) / (loin - pres), 0, 1); w = w * w * (3 - 2 * w); w[g] = 0; w[q] = 1; Y = Y * (1 - w[:, None]) + (X + t) * w[:, None]
     return Y
 
 
@@ -142,7 +144,7 @@ def crane(X, F, zones, s, paupieres=True, proportions=True):
         a = (40, 30, 20, 12, 8, 6)[min(it // 2, 5)]; Y = splu((a * L2 + sparse.diags(w + w2 + .004)).tocsc()).solve(a * (L2 @ X) + w[:, None] * c1 + w2[:, None] * c2 + .004 * X)
     oe = zones('eye_region')
     for k in ('left_eyeball', 'right_eyeball'): q = zones(k); v = oe[~yeux[oe]]; v = v[np.linalg.norm(X[v] - X[q].mean(0), axis=1) < .022]; Y[q] = X[q] + np.median(Y[v] - X[v], 0)      # un globe reste rond
-    if paupieres: Y = garde_paupieres(X, Y, [zones('left_eyeball'), zones('right_eyeball')]); Y = garde_paupieres(X, Y, [zones('lips')], .026, .042)      # les levres : meme raison
+    if paupieres: Y = garde_paupieres(X, Y, [zones('left_eyeball'), zones('right_eyeball')], ensemble=proportions); Y = garde_paupieres(X, Y, [zones('lips')], .026, .042)      # les levres : meme raison
     dd, i = pe.query(Y); k = dd < .012; return Y, {'crane_mm': round(float(np.median(dd[k & ~yeux]) * 1000), 2), 'part_cheveux': round(float((L == 0).mean()), 2)}
 
 

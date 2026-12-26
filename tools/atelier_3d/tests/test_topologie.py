@@ -67,6 +67,11 @@ def test_un_nuage_aplati_n_ecrase_plus_le_crane():
     e = lambda o: np.linalg.norm(M.crane(X, F, z.__getitem__, s, True, o)[0] - X, axis=1)[z['scalp']]; assert e(True).max() < .0045 and e(False).max() > .008
 
 
+def test_un_nuage_deforme_d_un_cote_ne_recule_pas_un_seul_oeil():
+    X, _ = boule(.08, 60); g = [np.nonzero(np.linalg.norm(X - np.array([k * .03, .02, .07]), axis=1) < .012)[0] for k in (1, -1)]; assert min(map(len, g)) > 5
+    Y = X.copy(); Y[X[:, 0] > 0] += [.001, .002, -.006]; e = lambda o: np.ptp([(M.garde_paupieres(X, Y, g, ensemble=o)[q] - X[q]).mean(0)[2] for q in g]); assert e(False) > .005 and e(True) < 1e-9
+
+
 def test_les_meches_suivent_le_crane_converti():
     import racines_cheveux as RC
     A, F = boule(); B = A * [.85, .9, .8]; idx = lambda k: np.nonzero(A[:, 1] > .02)[0] if k == 'scalp' else np.zeros(0, int); r = np.random.RandomState(0); u = r.normal(size=(300, 3)); u[:, 1] = np.abs(u[:, 1]) + 1; u /= np.linalg.norm(u, axis=1, keepdims=True); t = np.linspace(0, 1, 40)[None, :, None]; P = u[:, None] * (.1 + .02 * t) + [0, -.05, 0] * t; P = np.r_[P, P[:1] * 0 + [0, -.1, 0] + t * [0, -.05, 0]]
