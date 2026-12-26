@@ -1,0 +1,44 @@
+name: Motion tracker (Windows)
+
+on:
+  pull_request:
+    paths:
+      - "tools/motion_tracker/**"
+      - "tools/sapiens_physics_baker/sphysics/ui.py"
+      - ".github/workflows/motion-tracker.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tools/motion_tracker/**"
+      - "tools/sapiens_physics_baker/sphysics/ui.py"
+      - ".github/workflows/motion-tracker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  motion-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and self-test through the user's launcher (Windows PowerShell)
+        shell: powershell
+        run: .\tools\motion_tracker\run_generator_windows.ps1 -Check
+      - name: Unit tests
+        shell: pwsh
+        working-directory: tools/motion_tracker
+        run: '& "$env:LOCALAPPDATA\AnatomyProject\motion-venv\Scripts\python.exe" -m unittest discover -s tests -v'
+      - name: Build the generator window with its motion tab
+        shell: pwsh
+        working-directory: tools/sapiens_physics_baker
+        run: >
+          & "$env:LOCALAPPDATA\AnatomyProject\motion-venv\Scripts\python.exe" -c
+          "import mediapipe; from PySide6.QtWidgets import QApplication; app = QApplication([]);
+          from sphysics.ui import HumanAssetBakerWindow as W; w = W();
+          assert type(w.tabs.widget(1)).__name__ == 'Window', 'motion tab not loaded'; print('generator ok')"

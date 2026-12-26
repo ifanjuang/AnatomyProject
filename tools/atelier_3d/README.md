@@ -257,3 +257,33 @@ Limites : essayé avec une tête GNM de substitution pour les mesures ci-dessus 
 - **Eau** : film, gouttes et coulures, à l'écran seulement. `eau.png` est dessinée au premier affichage par `eau.py` ; `eau.py gouttes.png coulures.png` la refait d'après deux images répétables.
 - **Corps GNM ou Anny** : la tête est posée au repos, comme dans le studio. Un corps raccordé avant cette correction décale les cils et les larmes d'environ 2 mm : refaire le corps.
 - Une installation copiée hors du dépôt a besoin de `tools/head_body` à côté du dossier qui contient `tete`.
+
+### Analyse vidéo — iRBSM et Local iRBSM
+
+Dans le générateur, ouvrir **Analyse**, ajouter une vidéo et choisir un ou deux modèles.
+Chaque calcul utilise la vidéo entière (30 vues par défaut), indépendamment des réglages
+des analyses image par image. Une fenêtre sur le poste de calcul demande six repères
+dans cet ordre — fourchette sternale, nombril, mamelons gauche puis droit, processus
+coracoïdes gauche puis droit (côtés de la personne filmée). Valider avec Entrée.
+Les deux modèles partagent la préparation VGGSfM et le nuage aligné. Le global utilise
+les quatre premiers repères en CSV. Chaque résultat est un maillage PLY téléchargeable
+sans intégration automatique à la tête. Une copie annotée de la vue de référence
+est conservée avec les résultats pour vérifier les six repères manuels.
+
+La grille 3D propose 128³, 256³ (défaut), 384³ et 512³. Les grandes grilles demandent
+plus de mémoire. Local iRBSM propose aussi Metrical (0 pour une échelle estimée,
+ou distance mesurée entre les mamelons en mm) et Colorize (couleurs par sommet
+dans le PLY à partir des vues vidéo). Ces deux options sont désactivées par défaut.
+
+Installer séparément le code et les poids selon les instructions des auteurs (code MIT).
+Configurer avant de lancer Atelier avec des chemins absolus.
+
+- [local-irbsm](https://github.com/mweiherer/local-irbsm) pour les deux méthodes.
+  Définir TETE_LIRBSM (dépôt) et TETE_LIRBSM_PYTHON (exécutable).
+  Installer VGGSfM selon la section Surface Reconstruction From Video, avec Conda
+  dans le PATH et son environnement vggsfm_tmp. Pour liRBSM prévoir checkpoints/lirbsm_576.pth.
+- [irbsm](https://github.com/mweiherer/irbsm) pour le modèle global.
+  Définir TETE_IRBSM et TETE_IRBSM_PYTHON et prévoir checkpoints/irbsm_256.pth.
+
+Les contrôles de présence ne vérifient ni les paquets des environnements externes
+ni la mémoire CUDA. Précharger les poids VGGSfM avant un usage hors ligne.

@@ -268,6 +268,8 @@ def analyser(nom, j):
     if not L: raise ValueError('choisis une photo ou une vidéo')
     for p in L:
         if p.suffix.lower() not in analyse.IMAGES | analyse.VIDEOS or not p.is_file(): raise ValueError(f'fichier introuvable : {p.name}')
+    if any(m in analyse.rbsm.MODELES for m in v['moteurs']) and any(p.suffix.lower() not in analyse.VIDEOS for p in L):
+        raise ValueError('iRBSM demande une vidéo')
     absent = [x['nom'] + ' : ' + ' ; '.join(x['manque']) for x in analyse.etat() if x['cle'] in v['moteurs'] and x['manque']]
     if absent: raise ValueError('Pas disponible sur ce poste. ' + ' ; '.join(absent))
     O = ANALYSES / nom / time.strftime('%Y%m%d-%H%M%S'); O.mkdir(parents=True, exist_ok=True); f = O / 'travail.json'; f.write_text(json.dumps({**v, 'sources': [p.as_posix() for p in L], 'sortie': O.as_posix()}, ensure_ascii=False, indent=1), encoding='utf-8')

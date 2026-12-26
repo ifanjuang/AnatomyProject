@@ -3,7 +3,7 @@ usage : analyse.py <travail.json>
 travail.json : {"sources": [fichiers], "moteurs": [cles de MOTEURS], "mots": ["person", ...], "seuil": .5, "debut": s, "duree": s, "ips": images par seconde, "taille": px, "brut": bool, "sortie": dossier}
 Ecrit, par moteur : une image par photo ou une video .mp4 a regarder, les donnees brutes si demandees (.npz), et resume.json. Rien n'est envoye dehors ; les originaux ne sont pas modifies.
 Une video est vue image par image : seuls les masques sont suivis (place et taille d'une image a la suivante)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, RAC; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import rbsm; from chemins import CH, RAC; _sys.path.pop()
 import csv, json, os, re, subprocess, sys, time
 from pathlib import Path
 import numpy as np
@@ -14,11 +14,15 @@ MOTEURS = {'sam3': ('Objets par mots (SAM 3.1)', 'Un masque par objet nommé, su
            'reperes': ('Repères du visage (MediaPipe)', '478 points par visage')}
 
 
+MOTEURS.update({m: (n, 'Surface mammaire 3D estimée · vidéo entière · six repères manuels') for m, (n, _, _) in rbsm.MODELES.items()})
+
+
 def etat():
     """ce que la page propose, avec ce qui manque sur ce poste"""
     import sam3_local
     manque = {'sam3': sam3_local.absents(), 'profondeur': [] if (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir() else ['DepthPro2 absent'], 'reperes': [] if Path(CH['MP_PYTHON']).is_file() else ['MediaPipe absent']}
-    return [{'cle': k, 'nom': n, 'texte': t, 'manque': manque.get(k, [])} for k, (n, t) in MOTEURS.items()]
+    manque.update({m: rbsm.absents(m) for m in rbsm.MODELES})
+    return [{'cle': k, 'videoSeule': k in rbsm.MODELES, 'nom': n, 'texte': t, 'manque': manque.get(k, [])} for k, (n, t) in MOTEURS.items()]
 
 
 def valide(j):
@@ -28,7 +32,7 @@ def valide(j):
     mots = [m for m in (re.sub(r'[^\w\- ]', '', str(x)).strip()[:60] for x in (j.get('mots') or [])) if m][:12]
     if 'sam3' in M and not mots: raise ValueError('écris au moins un mot à chercher (en anglais), par exemple : person, hair')
     b = lambda k, d, a, z: min(max(float(j.get(k) if j.get(k) not in (None, '') else d), a), z)
-    return {'moteurs': M, 'mots': mots, 'seuil': b('seuil', .5, .1, .95), 'debut': b('debut', 0, 0, 36000), 'duree': b('duree', 10, .2, 600), 'ips': b('ips', 6, .2, 60), 'taille': int(b('taille', 1536, 512, 4096)), 'brut': bool(j.get('brut'))}
+    return {**(rbsm.reglages(j) if set(M) & rbsm.MODELES.keys() else {}), 'moteurs': M, 'mots': mots, 'seuil': b('seuil', .5, .1, .95), 'debut': b('debut', 0, 0, 36000), 'duree': b('duree', 10, .2, 600), 'ips': b('ips', 6, .2, 60), 'taille': int(b('taille', 1536, 512, 4096)), 'brut': bool(j.get('brut'))}
 
 
 def reduit(im, taille):
@@ -189,12 +193,16 @@ class Analyse:
     def source(self, i, f):
         from PIL import Image, ImageOps
         J = self.J; vid = f.suffix.lower() in VIDEOS; nom = re.sub(r'[^\w\-]', '_', f.stem)[:50] + f'_{i}'
+        modeles = [m for m in J['moteurs'] if m in rbsm.MODELES]
+        autres = [m for m in J['moteurs'] if m not in rbsm.MODELES]
+        if modeles and not vid: raise ValueError('iRBSM demande une vidéo')
+        if not autres: return rbsm.analyse_video(f, modeles, self.O, nom, J)
         if vid: L = lit_video(f, J['debut'], J['duree'], J['ips'], J['taille']); temps, I = [t for t, _ in L], [x for _, x in L]; ips = max((len(temps) - 1) / (temps[-1] - temps[0]), .2) if len(temps) > 1 else J['ips']
         else:
             with Image.open(f) as im: I = [reduit(ImageOps.exif_transpose(im).convert('RGB'), J['taille'])]
             temps, ips = None, 0
         dit(f"{f.name} : {len(I)} image(s), {I[0].width} x {I[0].height}"); S = []
-        for m in J['moteurs']:
+        for m in autres:
             t0 = time.time(); dit(f'{MOTEURS[m][0]}, {f.name}')
             try: V, info, brut, lignes = self.fait(m, nom, I, temps)
             except Exception as e:                                        # un moteur en echec n'arrete pas les autres
@@ -208,7 +216,9 @@ class Analyse:
                 s['donnees'].append(f'{nom}_{m}.csv')
             if J['brut'] and brut: np.savez_compressed(self.O / f'{nom}_{m}.npz', **{k: np.stack(x) for k, x in brut.items()}, **({'instants_s': np.array(temps)} if temps else {})); s['donnees'].append(f'{nom}_{m}.npz')
             S.append(s); dit(f"  {info} ({s['secondes']} s)")
-        self.alpha.clear(); return S
+        self.alpha.clear()
+        if modeles: S.extend(rbsm.analyse_video(f, modeles, self.O, nom, J))
+        return S
 
 
 def dit(x): print(x, flush=True)

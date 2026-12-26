@@ -8,6 +8,7 @@ dependencies = []
 [project.optional-dependencies]
 ui = ["PySide6>=6.8,<7"]
 build = ["PyInstaller>=6.10,<7"]
+motion = ["numpy==2.2.6", "opencv-contrib-python==4.12.0.88"]
 
 [project.scripts]
 sphysics-bake = "sphysics.cli:main"

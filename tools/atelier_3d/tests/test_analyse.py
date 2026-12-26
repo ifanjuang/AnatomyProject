@@ -110,3 +110,65 @@ def test_masque_compte_une_seule_fois():
 def test_sorties_mesh_en_plus():
     assert atelier.valide({'mesh_plus': 'pshuman,faux,faceanything'})['mesh_plus'] == 'faceanything,pshuman' and splats_choix.mesh_demandes({}) == []
     assert not set(splats_choix.MESH_PLUS) & set(splats_choix.A_LA_CREATION) and all(m['parametres'] for m in splats_choix.mesh_plus())
+
+
+def test_rbsm_video_partagee(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "sortie"
+    tmp_path.mkdir()
+    rbsm = analyse.rbsm
+    appels = []
+    def simule(m, script, *args):
+        appels.append(script)
+        if script.endswith('pick_2d_landmarks.py'):
+            from PIL import Image
+            args[0].mkdir()
+            Image.new('RGB', (240, 240)).save(args[0] / '01.png')
+            np.savetxt(args[0].parent / '01_landmarks.txt', np.arange(12).reshape(6, 2)*16, delimiter=',')
+        if script.endswith('align_and_prune.py'):
+            nuage(args[0] / 'aligned_landmarks_3d.ply', np.arange(18).reshape(6, 3))
+        if script == 'reconstruct.py':
+            assert args[args.index('--voxel_resolution') + 1] == 384
+            points = args[args.index('--landmarks') + 1]
+            if m == 'irbsm':
+                assert '--metrical' not in args
+                np.testing.assert_equal(np.loadtxt(points, delimiter=','), np.arange(12).reshape(4, 3))
+                raise RuntimeError('échec global')
+            assert points.name == 'aligned_landmarks_3d.ply'
+            assert '--metrical' in args and args[args.index('--nipple_to_nipple_dist') + 1] == 180
+            (args[args.index('--output_dir') + 1] / 'scaled_aligned_landmarks_3d.ply.ply').touch()
+            (args[args.index('--output_dir') + 1] / 'reconstruction.ply').touch()
+        if script.endswith('colorize_mesh.py'):
+            assert (args[0] / 'scaled_aligned_landmarks_3d.ply').exists()
+            (args[0] / 'reconstruction.ply').write_text(
+                'ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n'
+                'property uchar red\nproperty uchar green\nproperty uchar blue\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0 255 0 0\n1 0 0 0 255 0\n0 1 0 0 0 255\n3 0 1 2\n')
+    monkeypatch.setattr(rbsm, 'execute', simule)
+    a = analyse.Analyse(analyse.valide({'moteurs': ['irbsm', 'lirbsm'], 'resolutionRbsm': 384, 'metrique': True, 'distanceMm': 180, 'colorise': True}), tmp_path)
+    with pytest.raises(ValueError, match='vidéo'): a.source(0, Path('photo.jpg'))
+    global_, local = a.source(0, Path('test.mp4'))
+    assert appels.count('video_to_3d/run_sfm.py') == 1
+    assert 'échec global' in global_['erreur']
+    assert local.get('maillage') and (tmp_path / local['donnees'][0]).is_file(), local
+    assert '180 mm' in local['info'] and 'colorisé' in local['info']
+    from PIL import Image
+    with Image.open(tmp_path / local['reperes']) as image:
+        assert image.getpixel((32, 48)) == (255, 205, 56)
+    assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_rbsm_annulation(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "sortie"
+    tmp_path.mkdir()
+    monkeypatch.setattr(analyse.rbsm, 'execute', lambda *args: None)
+    a = analyse.Analyse(analyse.valide({'moteurs': ['lirbsm']}), tmp_path)
+    assert 'annulée' in a.source(0, Path('test.mp4'))[0]['erreur']
+    assert not list(tmp_path.iterdir())
+
+
+def test_reglages_rbsm():
+    j = {'moteurs': ['lirbsm'], 'metrique': True}
+    assert analyse.valide(j)['resolutionRbsm'] == 256
+    assert analyse.valide(j)['distanceMm'] == 0
+    with pytest.raises(ValueError): analyse.valide(dict(j, resolutionRbsm=4096))
+    with pytest.raises(ValueError): analyse.valide(dict(j, distanceMm=-1))
+    assert not analyse.valide(dict(j, moteurs=['irbsm']))['metrique']
