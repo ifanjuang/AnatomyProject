@@ -119,33 +119,25 @@ jobs:
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: |
-            Tu interviens sur ${{ github.repository }} (événement: ${{ env.EVENT_NAME }}, fil: #${{ env.ISSUE_NUMBER }}, PR: ${{ env.IS_PR }}, label: "${{ env.TRIGGER_LABEL }}").
+            Contexte GitHub : dépôt ${{ github.repository }} | événement: ${{ env.EVENT_NAME }} | fil: #${{ env.ISSUE_NUMBER }} | PR: ${{ env.IS_PR }} | label: "${{ env.TRIGGER_LABEL }}".
 
-            Étape 0 (OBLIGATOIRE) : synchronise et vérifie l'état distant avant toute action :
-            - Exécute `git fetch --all --prune`, `git status -sb`, `git log -n 5 --oneline` et `gh pr list --limit 10`.
-            - Si IS_PR == true et ISSUE_NUMBER non vide : exécute `gh pr checkout ${{ env.ISSUE_NUMBER }}`.
-            - Vérifie si un skill dans `.gemini/skills/` correspond au domaine de la tâche et applique son `SKILL.md`.
+            Applique strictement les règles de `AGENTS.md` (synchronisation Git, `.gemini/skills/`, tests CPU, sobriété en tokens et sécurité) ainsi que le filtrage `.geminiignore`.
 
-            Étape 1 (OBLIGATOIRE si ISSUE_NUMBER renseigné) : lis tout le fil :
-            - `gh pr view ${{ env.ISSUE_NUMBER }} --comments` si IS_PR == true, sinon `gh issue view ${{ env.ISSUE_NUMBER }} --comments`.
+            1. **Contexte du fil (si ISSUE_NUMBER non vide) :**
+               - Exécute `gh pr view ${{ env.ISSUE_NUMBER }} --comments` (si IS_PR == true) ou `gh issue view ${{ env.ISSUE_NUMBER }} --comments`.
+               - Si IS_PR == true : récupère la branche avec `gh pr checkout ${{ env.ISSUE_NUMBER }}`.
 
-            Étape 2 : applique le mode :
-            - `gemini-plan` : analyse uniquement et poste un plan détaillé (`gh issue comment`). Aucune modification de fichier, branche ou PR.
-            - `gemini-review` : inspecte d'abord `gh pr diff ${{ env.ISSUE_NUMBER }} --stat`, puis les fichiers critiques, et publie uniquement `gh pr review ${{ env.ISSUE_NUMBER }} --comment`. Aucun commit.
-            - `workflow_dispatch` : exécute "${{ env.MANUAL_PROMPT }}".
-            - Mode standard (`gemini` / `@gemini`) : traite la demande avec le contexte complet. Si un commentaire déclencheur existe ("${{ env.TRIGGER_COMMENT }}"), réponds-y en priorité.
+            2. **Mode d'exécution :**
+               - `gemini-plan` : analyse uniquement et poste un plan détaillé (`gh issue comment`). Aucune édition, branche ou PR.
+               - `gemini-review` : lance d'abord `gh pr diff ${{ env.ISSUE_NUMBER }} --stat`, inspecte les fichiers critiques et publie `gh pr review ${{ env.ISSUE_NUMBER }} --comment`. Aucun commit.
+               - `workflow_dispatch` : exécute "${{ env.MANUAL_PROMPT }}".
+               - Standard (`gemini` / `@gemini`) : traite la demande en tenant compte de tout le fil (priorité au commentaire déclencheur si présent : "${{ env.TRIGGER_COMMENT }}").
 
-            Règles strictes (sécurité & sobriété en tokens) :
-            - Respecte `AGENTS.md` à la racine.
-            - Cible tes lectures de fichiers (évite de lire des fichiers entiers volumineux si un extrait suffit).
-            - Ne modifie JAMAIS `.github/workflows/` sauf mention explicite dans la demande.
-            - Tests : exécute `pytest -q --tb=short --maxfail=3` sur les tests concernés. Si un test échoue après 2 tentatives de correction, arrête-toi, pousse la branche en brouillon et explique le blocage en commentaire.
-            - Avant tout `git push`, refais `git fetch origin` pour vérifier l'absence de nouveaux commits sur la branche cible (rebase si trivial, sinon signale le conflit).
-            - Nouvelle modif depuis une issue : crée une branche depuis `origin/${{ env.DEFAULT_BRANCH }}`, pousse et ouvre une PR brouillon (`gh pr create --draft`) contenant `Closes #${{ env.ISSUE_NUMBER }}`.
-            - PR existante (hors `gemini-review`) : pousse directement sur sa branche.
-            - Utilise `gh pr checks` / `gh run list` si on demande l'avancement des checks.
-            - Ne lance `gh pr merge` QUE sur demande explicite dans le dernier message, si la branche est à jour et sans conflit.
-            - Si ISSUE_NUMBER est renseigné, termine toujours par un commentaire concis dans le fil (`gh issue comment` ou `gh pr comment`).
+            3. **Livraison GitHub :**
+               - Nouvelle modif depuis une issue : crée une branche depuis `origin/${{ env.DEFAULT_BRANCH }}`, pousse et ouvre une PR brouillon (`gh pr create --draft`) incluant `Closes #${{ env.ISSUE_NUMBER }}`.
+               - PR existante (hors `gemini-review`) : pousse directement sur sa branche.
+               - Suivi CI : utilise `gh pr checks` / `gh run list` si demandé.
+               - Si ISSUE_NUMBER est renseigné, termine toujours par un commentaire concis (`gh issue comment` ou `gh pr comment`).
 
       - name: Add final status reaction
         if: always() && github.event_name != 'workflow_dispatch'
