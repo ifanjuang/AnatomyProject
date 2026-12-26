@@ -47,6 +47,61 @@ Séparer trois effets par des essais indépendants.
 2. **Attaches.** Au repos, construire un repère orthonormé R avec normale et deux tangentes anatomiques. Pour le déplacement relatif au support profond animé, proposer une raideur `K = R diag(k1, k2, kn) Rᵀ` et un amortissement positif analogue. Transporter le repère avec la rotation locale. Séparer compression de contact et traction des attaches. Tester des sollicitations normales et tangentielles indépendantes.
 3. **Anisotropie du matériau.** Introduire une direction préférentielle de fibre seulement si le cas isotrope avec attaches directionnelles échoue de façon reproductible. Mélanger les projecteurs `a aᵀ` dans un repère commun pour rendre les axes a et −a équivalents. Si la direction est ambiguë, conserver l’isotropie. Vérifier la capacité du solveur avant export. Une activation musculaire dépendante de la pose constitue une hypothèse supplémentaire à isoler.
 
+## Traction, compression et glissement par couche
+
+Deux questions distinctes guident le choix des paramètres. À charge identique, la réponse change-t-elle quand on tourne la direction de l’effort (anisotropie) ? Sur un même axe, évolue-t-elle différemment en allongement et en raccourcissement (asymétrie traction–compression) ? Tester ces effets séparément des attaches et des contacts.
+
+Définir au repos U le long d’une direction anatomique, V dans le plan tangent perpendiculairement à U et N suivant la normale extérieure. Ces axes matériels sont indépendants du dépliage UV. Mesurer le glissement **relatif au support profond animé**, dans le repère transporté. Une translation rigide du sujet ne doit consommer aucune marge de glissement.
+
+### Cartes d’édition envisagées
+
+Les colonnes proposent un rangement RGBA par couche. Les valeurs sont des paramètres d’entrée pour le générateur. Chaque export doit préciser les unités, la conversion, le domaine de validité et les champs ignorés. Conserver orientation, provenance et confiance à part.
+
+| Carte | R | G | B | A |
+|---|---|---|---|---|
+| Traction | Module U | Module V | Module N | Seuil de raidissement |
+| Compression | Module U | Module V | Module N | Seuil de raidissement |
+| Cisaillement et volume | Module UV | Module UN | Module VN | Module volumique |
+| Limites de déformation | Allongement U | Allongement V | Allongement N | Raccourcissement normal |
+| Courses relatives | Glissement U | Glissement V | Décollement normal | Enfoncement |
+| Anatomie | Épaisseur de peau | Épaisseur graisseuse | Épaisseur de muscle | Distance au support rigide |
+
+Utiliser les Pa pour les modules, des fractions de longueur initiale pour les déformations et des mètres pour les courses et épaisseurs (affichage en mm). Séparer les limites de course des raideurs d’attache. Pour une membrane cutanée, traiter les efforts dans le plan et déléguer la réponse normale au contact et aux couches sous-jacentes.
+
+Commencer par une matrice hyperélastique quasi incompressible et un amortissement commun. Garder densité et module volumique scalaires. Ajouter des fibres se tendant progressivement en traction si les essais directionnels le justifient. Une résistance en compression peut aussi venir du confinement contre le support profond. Pour les interfaces, distinguer adhérence, glissement et séparation. Modéliser l’activation musculaire séparément. N’ouvrir des coefficients directionnels de dissipation que si les décroissances mesurées le justifient.
+
+Les canaux ne sont pas tous indépendants. Dériver les efforts d’une énergie cohérente, vérifier la continuité au changement de signe, la stabilité et une dissipation non négative. Prévoir des courbes par matériau avec pente initiale, seuil et raidissement progressif. Une pénalité souple peut dépasser sa course cible. Si une butée stricte est nécessaire, utiliser une contrainte explicite et publier son dépassement maximal.
+
+### Volume et profondeur disponible
+
+Pour une colonne de couches d’épaisseurs de repos hᵢ et de raccourcissements admissibles cᵢ, prendre comme estimation initiale de course normale `Σ hᵢ cᵢ`. Ne compter chaque couche qu’une fois. Revoir cette estimation avec la distance au support, la surface du contact, la posture et les attaches. Une pression locale peut chasser du tissu sur les côtés sans perte notable de volume. L’épaisseur de graisse seule ne détermine donc ni la course ni la force.
+
+Calculer la carte dynamique `VolumeRatio` par tétraèdre avec `J = det(F) = V_actuel / V_repos` en volumes orientés. Le produit des trois étirements principaux donne J pour une déformation sans inversion. Les longueurs des axes U, V, N déformés ne suffisent plus en présence de cisaillement. Refuser toute inversion ou dégénérescence (J ≤ 0). Suivre les extrêmes, la distribution locale et le rapport global pondéré par les volumes initiaux. Une moyenne proche de 1 peut masquer deux erreurs locales opposées.
+
+Cas analytique synthétique à volume constant, avec deux directions transversales libres équivalentes. Pour un facteur axial λ, chacune s’étire de `1 / √λ`.
+
+| Chargement | Facteur axial | Facteur transversal par axe | J théorique |
+|---|---:|---:|---:|
+| Compression de 30 % | 0,70 | 1,1952 | 1 |
+| Repos | 1,00 | 1,0000 | 1 |
+| Traction de 20 % | 1,20 | 0,9129 | 1 |
+
+Sur le sujet, une attache peut bloquer un côté et déplacer le renflement ailleurs. Mesurer la section et le profil de surface en plus de J. Pour une méthode limitée à la surface, mesurer le volume global seulement si l’enveloppe est fermée et orientée. Indiquer J interne comme indisponible.
+
+### Banc synthétique avant calibration individuelle
+
+1. Comprimer puis relâcher à 5, 10, 20 et 30 % de l’épaisseur sur des volumes synthétiques de profondeurs différentes. Comparer force, renflement latéral, J et retour au repos. Répéter avec un flanc bloqué.
+2. Étirer selon U puis V, inverser les axes de fibres à géométrie fixe et suivre l’amincissement. Comparer les courbes force–déplacement en charge et décharge.
+3. Déplacer le contact dans huit directions tangentielles, à plusieurs précharges normales. Séparer déplacement de surface, glissement à l’interface et cisaillement interne.
+4. Imposer la même accélération articulaire à un témoin fortement attaché puis à un volume mobile. Balayer les fréquences et mesurer amplitude, phase et décroissance. Un doigt peut suivre presque immédiatement son os tandis qu’un volume mammaire oscille par rapport au thorax. Laisser le déphasage émerger de la masse, des attaches, de la raideur et de la dissipation. Contrôler le retard de capture et de filtrage avant tout ajustement.
+5. Répéter à pas de temps et maillage affinés selon N3 et N4. Afficher séparément traction, compression, cisaillement, proximité des limites et J sur la même chronologie.
+
+### Comparaison optionnelle avec MallangPhysics
+
+Comparer Newton, Chaos Flesh et [MallangPhysics](https://github.com/wjsekrud/MallangPhysics) séparément à mouvement, géométrie de référence et contact identiques. Le plugin MIT annonce UE 5.6 à 5.8 sous Windows. Vérifier compilation sous UE 5.9, coût GPU en VR et transfert aux splats avant toute adoption. Aucune dépendance ajoutée.
+
+Selon les guides [Baking](https://wjsekrud.github.io/MallangPhysics/Baking) et [Softbody Component](https://wjsekrud.github.io/MallangPhysics/Softbody-Component), tester Depth, Jiggle, Skin Tension, Max Displacement et Volume Preservation. Vérifier si le renflement compense effectivement le volume enfoncé. Une limite globale de déplacement ne valide pas les courses directionnelles. Si une combinaison est retenue, désactiver les contributions d’inertie redondantes et comparer à chaque moteur seul.
+
 ## Mesurer oscillation et propagation
 
 Dans le [suivi vidéo](../../motion_tracker/README.md), synchroniser vidéo annotée, simulation reprojetée et carte des écarts. Afficher les courbes observées et simulées par repère, la visibilité, les poids et les axes locaux. Séparer les coordonnées 2D mesurées des trajectoires 3D prédites. Rapporter les écarts en pixels sans calibration et réserver les distances 3D mesurées aux prises où la profondeur est vérifiable.
