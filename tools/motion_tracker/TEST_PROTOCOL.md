@@ -43,7 +43,7 @@ Le premier repère de référence est l'origine ; l'axe vertical va de lui au mi
 ## 3. Tournage
 
 - Téléphone ou caméra **sur pied**, fixe, à hauteur de la zone, à 2 ou 3 m, zoom léger.
-- 1080p, **60 images/s minimum** pour la poitrine (recherche jusqu'à 15 Hz), **120 minimum et de préférence 240** pour ventre et membres (jusqu'à 30 Hz). Le mode ralenti est utilisable si l'on saisit ensuite la cadence de prise de vue dans « Images/s réelles ». Noter la cadence réglée.
+- 1080p, **60 images/s minimum** pour la poitrine (recherche jusqu'à 15 Hz), **120 minimum et de préférence 240** pour ventre et membres (jusqu'à 30 Hz). Le mode ralenti est utilisable si l'on saisit ensuite la cadence de prise de vue dans « Corriger la cadence du ralenti… ». Noter la cadence réglée.
 - Lumière forte et diffuse, fond texturé et immobile.
 - Une règle ou un mètre visible, **dans le plan du corps**.
 - Le sujet reste de face (ou de dos), **sans tourner**.
@@ -69,7 +69,7 @@ Cadrer **serré sur la zone** (1 m environ, 120 à 240 images/s) : les déplacem
 | Mollet | profil | `malleole`, `genou_externe` | `mollet` |
 | Bras pendant | profil | `acromion`, `coude` | `triceps` |
 
-Pour la cuisse, le mollet et le bras, laisser « Repère sur les 3 références » décoché. La pose n'est pas nécessaire sur un cadrage serré. Nommer `cuisse_relache1`, `cuisse_contracte1`, etc.
+Pour la cuisse, le mollet et le bras, laisser « Orienter les axes avec 3 références » décoché. La pose n'est pas nécessaire sur un cadrage serré. Nommer `cuisse_relache1`, `cuisse_contracte1`, etc.
 
 ### Prise D : tissus selon les articulations
 
@@ -77,13 +77,13 @@ Un seul membre à la fois, le reste immobile, sans tourner le corps. Lever puis 
 
 ## 4. Dans le générateur
 
-1. « Ouvrir une vidéo ». Vérifier la cadence affichée ; si elle diffère de la cadence filmée, « Images/s réelles ».
+1. « Ouvrir une vidéo ». Vérifier la cadence affichée ; si elle diffère de la cadence filmée, « Corriger la cadence du ralenti… ».
 2. « Détecter la pose ».
 3. Choisir `reference`, cocher « Marque sombre », créer les trois références **dans l'ordre**, cliquer chacune sur la même image.
 4. Choisir `point`, créer les points étudiés.
-5. Cocher « Repère sur les 3 références ».
-6. « Définir l'échelle » sur la règle, origine `mesuree`.
-7. « Segments stables », ou début et fin de segment à la main.
+5. Cocher « Orienter les axes avec 3 références ».
+6. « Mesurer avec une règle… » sur la règle, origine `mesuree`.
+7. « Détecter et remplacer les segments », ou début et fin de segment à la main.
 8. « Suivre ». **Contrôler à la lecture** que chaque croix reste sur sa marque ; recliquer là où elle glisse ; relancer.
 9. Vérifier dans le résultat `frequence_max_recherchee_Hz` (15 à 60 images/s, 30 à partir de 120). Cocher `ballottement`, `rebond`, `cycle`, `amplitudes`, `geometrie`, puis « Analyser ».
 10. « Enregistrer le projet » et « Exporter JSON + CSV ».

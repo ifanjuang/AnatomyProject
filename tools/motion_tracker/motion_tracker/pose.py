@@ -44,12 +44,14 @@ def estimated_scale(pose):
     """mm per pixel from the model's trunk length (shoulders to hips); an estimate."""
     ratios = []
     for pixels, world in zip(pose["landmarks_px"], pose["landmarks_world_m"]):
-        if pixels is None:
+        if pixels is None or world is None:
             continue
         p, w = np.array(pixels), np.array(world)
         trunk_px = np.linalg.norm((p[11] + p[12] - p[23] - p[24]) / 2)
         if trunk_px > 1:
-            ratios.append(1000 * np.linalg.norm((w[11] + w[12] - w[23] - w[24]) / 2) / trunk_px)
+            ratio = 1000 * np.linalg.norm((w[11] + w[12] - w[23] - w[24]) / 2) / trunk_px
+            if np.isfinite(ratio) and ratio > 0:
+                ratios.append(ratio)
     if not ratios:
-        raise ValueError("Aucune pose détectée")
+        raise ValueError("Échelle inconnue. Cadrez épaules et hanches ou utilisez une règle.")
     return float(np.median(ratios))

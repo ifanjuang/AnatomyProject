@@ -226,6 +226,13 @@ class BodyFrameTests(unittest.TestCase):
         self.assertLess(np.nanmax(np.linalg.norm(result["tracks"]["p"]["position"] - expected, axis=1)), 2.0)
         self.assertEqual(result["tracks"]["p"]["segment"], "tronc")
 
+    def test_pose_gap(self):
+        pose = synthetic_pose(np.zeros((60, 2)))
+        pose["landmarks_world_m"][29] = None
+        self.assertEqual(body.stable_segments(pose, 60), [[0, 60]])
+        pose["landmarks_world_m"][25:35] = [None] * 10
+        self.assertEqual(body.stable_segments(pose, 60), [])
+
     def test_orientation_suggestions_and_segments(self):
         still = np.zeros((90, 2))
         front, back = synthetic_pose(still), synthetic_pose(still, -1.0)
@@ -511,6 +518,83 @@ class ClipTests(unittest.TestCase):
         self.assertEqual([r["remarque"] for r in stopped], ["non lancé"] * 2)
 
     @unittest.skipUnless(importlib.util.find_spec("PySide6"), "PySide6 absent")
+    def test_guided_menu(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication, QPushButton
+        from motion_tracker.ui import Window
+        app = QApplication.instance() or QApplication([])
+        window = Window()
+        self.addCleanup(window.close)
+        project = engine.Project(str(self.video))
+        window.load(project)
+        self.addCleanup(window.capture.release)
+        messages = []
+        window.fail = messages.append
+        window.show()
+        window.resize(1150, 800)
+        window.clip_subject.setText("s03")
+        window.add_clip()
+        window.add_clip()
+        self.assertEqual([c.name for c in project.clips], ["s03", "s03 (2)"])
+        window.clip_name.setText("Course rapide · été 2")
+        window.add_clip()
+        self.assertEqual(project.clips[-1].subject, "s03")
+        self.assertFalse({"Début ici", "Fin ici"} & {b.text() for b in window.findChildren(QPushButton)})
+        window.apply_fps(240)
+        self.assertIn("240.00", window.measurements.text())
+        window.reset_fps.click()
+        self.assertEqual(project.fps, 0)
+        self.assertIn("auto", window.measurements.text())
+        window.panel.setCurrentIndex(1)
+        pose = synthetic_pose(np.zeros((240, 2)))
+        for row in pose["landmarks_world_m"]:
+            row[11][1] = row[12][1] = -.4
+        window.pose = pose
+        window.auto_segments()
+        self.assertEqual(project.segments, [[0, 240]])
+        window.segment_view.setCurrentText("Dos")
+        window.auto_segments()
+        self.assertEqual(project.segments, [[0, 240]])
+        window.set_range(20, 100)
+        window.mark_start()
+        window.report.setPlainText("ancien rapport")
+        window.clear_segments()
+        self.assertEqual(project.segments, [[0, 20], [100, 240]])
+        self.assertFalse(window.report.toPlainText())
+        window.set_range(0, 240)
+        window.segment_list.setCurrentRow(0)
+        window.remove_segment()
+        self.assertEqual(project.segments, [[100, 240]])
+        window.mark_start()
+        window.clear_segments()
+        self.assertIsNone(window.segment_start)
+        self.assertEqual(project.segments, [])
+        window.series.setCurrentText("Bras gauche")
+        window.auto_frame = 0
+        window.posed(pose, "")
+        self.assertEqual(project.scale_source, "estimee")
+        self.assertAlmostEqual(project.mm_per_px, 2)
+        self.assertEqual([t.name for t in project.tracks], ["epaule_g", "bras_g"])
+        window.tracks.setCurrentRow(1)
+        window.on_click(132, 144, False)
+        window.auto_place()
+        self.assertEqual(project.tracks[1].seeds[0], [132, 144])
+        window.track_name.setText("Ma marque 3")
+        window.add_track()
+        window.on_click(99, 99, False)
+        self.assertEqual(project.tracks[-1].seeds[0], [99, 99])
+        window.layers["pose"].click()
+        app.processEvents()
+        self.assertTrue(any(len(o[2]) > 2 for o in window.view.overlay))
+        project.mm_per_px, project.scale_source = 3, "mesuree"
+        window.posed(pose, "")
+        self.assertEqual(project.mm_per_px, 3)
+        window.marks.click()
+        window.track()
+        self.assertIn("trois références", messages.pop())
+        self.assertFalse(messages)
+
+    @unittest.skipUnless(importlib.util.find_spec("PySide6"), "PySide6 absent")
     def test_window_clips(self):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         from PySide6.QtWidgets import QApplication
@@ -538,6 +622,13 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(window.result["count"], 120)
         window.slider.setValue(150)
         self.assertEqual(window.plot.cursor, 60)
+        window.layers["trail"].click()
+        window.layers["delta"].click()
+        self.assertTrue(any("Δx" in item[0] for item in window.view.overlay))
+        self.assertTrue(any(len(item[2]) > 1 for item in window.view.overlay))
+        for box in window.layers.values():
+            box.setChecked(False)
+        self.assertEqual(window.view.overlay, [])
         self.assertEqual(window.report_data()["moteurs"].keys(), {"ballottement", "rebond"})
         window.slider.setValue(209)
         window.advance()
