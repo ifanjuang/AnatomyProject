@@ -15,12 +15,26 @@ Le modèle de pose n'est pas dans le dépôt : télécharger [pose_landmarker_he
 
 ## Utilisation
 
-1. Ouvrir la vidéo, puis (conseillé) détecter la pose.
+1. Ouvrir la vidéo, choisir un extrait si besoin (voir ci-dessous), puis (conseillé) détecter la pose.
 2. Poser les repères : au moins un de type `reference`, puis des `point` ou des `region` (cliquer les coins, « Fermer la zone »). « Proposer les repères ici » en place d'approximatifs selon la pose, de face ou de dos : **à vérifier un par un**.
 3. Cocher « Marque sombre » pour un grain de beauté, un tatouage ou une pastille.
 4. « Suivre », puis contrôler à l'image. Recliquer un point sur une autre image le corrige ; clic droit supprime un placement. Un point perdu reste vide, il n'est pas deviné.
 5. Définir l'échelle (deux clics sur une règle), et les segments à analyser.
 6. Choisir les moteurs, analyser, exporter.
+
+### Extraits
+
+Une vidéo peut contenir plusieurs extraits. Sous l'image, glisser les deux poignées blanches (début et fin), ou se placer sur une image et cliquer « Début ici » ou « Fin ici ». Remplir le **nom** (obligatoire), le **sujet** et le **détail**, puis « Ajouter l'extrait ».
+
+- Sujet : un **nom de code** (`S01`), jamais le vrai nom. Lettres, chiffres, tirets ; pas d'espace. La table de correspondance reste hors de l'outil et du dépôt.
+- Pose, suivi, analyse et export ne portent que sur l'extrait en cours. Chaque extrait demande ses propres repères : au moins un placement de chacun dans l'extrait.
+- Changer les bornes efface le suivi et la pose déjà calculés, pas les placements.
+- La limite de 6000 images vaut par extrait : une vidéo plus longue s'ouvre, il suffit d'en choisir une partie.
+- « Enregistrer le projet » garde les extraits. Dans le projet, `last` est exclu.
+
+Les **segments** servent ensuite à n'analyser que certains moments à l'intérieur de l'extrait.
+
+En ligne de commande, un projet avec extraits produit un dossier par extrait ; `--clip "Nom"` n'en traite qu'un.
 
 En ligne de commande :
 
@@ -72,7 +86,7 @@ L'interface du Baker a un onglet « Mouvement » : `pip install -e ".[ui,motion]
 
 ## Format JSON (`gs.motion_tracks.v1`)
 
-`fps`, `frames`, `scale` (valeur et origine), `segments`, `tracks.<nom>` (`role`, `position_px`, `relative_mm`, `relative_lateral_mm`, `error_px` ou `area_ratio`, `body_segment`), `camera_cumulative`, `reference_height_mm`, `analysis`, `pose` (33 points en pixels et en mètres estimés). `null` = non mesuré. Seul le nom du fichier vidéo est écrit, pas son chemin.
+`fps`, `frames`, `scale` (valeur et origine), `segments`, `tracks.<nom>` (`role`, `position_px`, `relative_mm`, `relative_lateral_mm`, `error_px` ou `area_ratio`, `body_segment`), `camera_cumulative`, `reference_height_mm`, `analysis`, `pose` (33 points en pixels et en mètres estimés). `null` = non mesuré. Seul le nom du fichier vidéo est écrit, pas son chemin. Pour un extrait, `clip` donne nom, sujet, détail et bornes ; les images et les temps se comptent alors depuis son début. Les fichiers `external` (Sports2D, OpenCap) gardent les temps de la vidéo entière.
 
 ## Limites
 

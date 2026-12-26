@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QScrollArea,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QScrollArea,
                                QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
@@ -85,6 +85,54 @@ class Plot(QWidget):
         painter.drawLine(QPointF(self.cursor * step, 0), QPointF(self.cursor * step, self.height()))
 
 
+class RangeBar(QWidget):
+    """The whole video as a bar, with a handle at the start and one at the end of the clip."""
+    moved = Signal(int, int, int)  # first, last (excluded), frame to show
+
+    def __init__(self):
+        super().__init__()
+        self.count, self.first, self.last, self.held = 1, 0, 1, None
+        self.setMinimumHeight(30)
+        self.setToolTip("Glissez les deux poignées : début et fin de l'extrait")
+
+    def set(self, count, first, last):
+        self.count, self.first, self.last = max(count, 1), first, last
+        self.update()
+
+    def _x(self, frame):
+        return 8 + frame / self.count * (self.width() - 16)
+
+    def paintEvent(self, _):
+        painter = QPainter(self)
+        a, b = self._x(self.first), self._x(self.last)
+        painter.fillRect(QRectF(8, 11, self.width() - 16, 8), QColor("#505050"))
+        painter.fillRect(QRectF(a, 11, b - a, 8), QColor("#40a0ff"))
+        for x in (a, b):
+            painter.fillRect(QRectF(x - 5, 3, 10, 24), QColor("#ffffff"))
+            painter.setPen(QPen(QColor("#202020"), 1))
+            painter.drawRect(QRectF(x - 5, 3, 10, 24))
+
+    def mousePressEvent(self, event):
+        x = event.position().x()
+        a, b = abs(x - self._x(self.first)), abs(x - self._x(self.last))
+        self.held = "first" if a < b or (a == b and x < self._x(self.first)) else "last"
+        self.mouseMoveEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.held is None:
+            return
+        frame = round((event.position().x() - 8) / max(self.width() - 16, 1) * self.count)
+        if self.held == "first":
+            self.first = min(max(frame, 0), self.last - 1)
+        else:
+            self.last = max(min(frame, self.count), self.first + 1)
+        self.update()
+        self.moved.emit(self.first, self.last, self.first if self.held == "first" else self.last - 1)
+
+    def mouseReleaseEvent(self, _):
+        self.held = None
+
+
 class Trajectory(QWidget):
     """Path of the selected marker: lateral (right) against vertical (down), same scale."""
 
@@ -132,7 +180,8 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Suivi de mouvement — AnatomyProject")
-        self.project, self.frames, self.fps, self.result = None, [], 0.0, None
+        self.project, self.count, self.fps, self.result = None, 0, 0.0, None
+        self.first, self.last = 0, 0  # the part of the video being worked on
         self.capture, self.pending, self.scale_clicks, self.segment_start = None, [], None, None
         self.pose = None
         self.external, self.tapir = [], None
@@ -140,6 +189,16 @@ class Window(QMainWindow):
         self.view.clicked.connect(self.on_click)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.valueChanged.connect(self.show_frame)
+        self.bar, self.range_text = RangeBar(), QLabel()
+        self.bar.moved.connect(self.move_range)
+        self.clips = QListWidget()
+        self.clips.setMaximumHeight(110)
+        self.clips.itemClicked.connect(lambda _: self.open_clip())
+        self.clip_name, self.clip_subject, self.clip_detail = QLineEdit(), QLineEdit(), QLineEdit()
+        self.clip_name.setPlaceholderText("Nom de l'extrait (obligatoire)")
+        self.clip_subject.setPlaceholderText("Sujet : nom de code, ex. S01")
+        self.clip_subject.setToolTip("Un code, jamais le vrai nom de la personne")
+        self.clip_detail.setPlaceholderText("Détail (geste, tenue, prise…)")
         self.tracks = QListWidget()
         self.tracks.currentRowChanged.connect(lambda _: self.refresh())
         self.role = QComboBox()
@@ -157,6 +216,15 @@ class Window(QMainWindow):
         for label, slot in (("Ouvrir une vidéo", self.open_video), ("Ouvrir un projet", self.open_project),
                             ("Enregistrer le projet", self.save_project)):
             side.addWidget(self.button(label, slot))
+        side.addWidget(QLabel("Extraits de la vidéo"))
+        side.addWidget(self.clips)
+        for widget in (self.clip_name, self.clip_subject, self.clip_detail):
+            side.addWidget(widget)
+        for label, slot in (("Début ici", self.start_here), ("Fin ici", self.end_here),
+                            ("Ajouter l'extrait", self.add_clip), ("Modifier l'extrait choisi", self.change_clip),
+                            ("Supprimer l'extrait", self.remove_clip), ("Toute la vidéo", self.whole_video)):
+            side.addWidget(self.button(label, slot))
+        side.addWidget(QLabel("Repères"))
         side.addWidget(self.role)
         side.addWidget(self.dark)
         for label, slot in (("Ajouter un repère", self.add_track), ("Supprimer", self.remove_track),
@@ -195,6 +263,8 @@ class Window(QMainWindow):
         main = QVBoxLayout()
         main.addWidget(self.view, 5)
         main.addWidget(self.slider)
+        main.addWidget(self.bar)
+        main.addWidget(self.range_text)
         curves = QHBoxLayout()
         curves.addWidget(self.plot, 3)
         curves.addWidget(self.trajectory, 1)
@@ -238,17 +308,23 @@ class Window(QMainWindow):
         return self.project.tracks[row] if self.project and 0 <= row < len(self.project.tracks) else None
 
     def load(self, project):
-        frames, fps = engine.load_video(project.video)
-        self.project, self.frames, self.fps, self.result = project, frames, fps, None
+        count, fps = engine.video_info(project.video)
+        self.project, self.count, self.fps, self.result = project, count, fps, None
         self.pose, self.external = None, []
         self.marks.setChecked(project.frame == "marques")
         self.fps = project.fps or fps
+        if self.capture:
+            self.capture.release()
         self.capture = cv2.VideoCapture(project.video)
-        self.slider.setMaximum(len(frames) - 1)
+        self.slider.setMaximum(count - 1)
         self.slider.setValue(0)
+        for box in (self.clip_name, self.clip_subject, self.clip_detail):
+            box.clear()
         self.fill_list()
+        self.fill_clips()
+        self.set_range(0, count)
         self.show_frame(0)
-        self.info.setText(f"{len(frames)} images, {self.fps:.2f} images/s. Ajoutez un repère de référence.")
+        self.info.setText(f"{count} images, {self.fps:.2f} images/s. Choisissez un extrait si besoin, puis ajoutez un repère de référence.")
 
     def open_video(self):
         path, _ = QFileDialog.getOpenFileName(self, "Vidéo", "", "Vidéos (*.mp4 *.mov *.avi *.mkv)")
@@ -272,6 +348,93 @@ class Window(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Projet", "projet.json", "Projet (*.json)")
         if path:
             self.project.save(path)
+
+    def set_range(self, first, last):
+        """Work on [first, last) only; what was computed on another range is dropped."""
+        if (first, last) != (self.first, self.last):
+            self.result = self.pose = None
+        self.first, self.last = first, last
+        self.bar.set(self.count, first, last)
+        self.range_text.setText(f"De {first / self.fps:.2f} s à {last / self.fps:.2f} s, soit "
+                                f"{(last - first) / self.fps:.2f} s ({last - first} images)")
+
+    def move_range(self, first, last, shown):
+        if self.project:
+            self.set_range(first, last)
+            self.slider.setValue(shown)
+            self.refresh()
+
+    def start_here(self):
+        k = self.slider.value()
+        self.move_range(k, self.last if self.last > k else self.count, k)
+
+    def end_here(self):
+        k = self.slider.value()
+        self.move_range(self.first if self.first <= k else 0, k + 1, k)
+
+    def whole_video(self):
+        if self.project:
+            self.clips.setCurrentRow(-1)
+            self.move_range(0, self.count, self.slider.value())
+
+    def chosen_clip(self):
+        row = self.clips.currentRow()
+        return row if self.project and 0 <= row < len(self.project.clips) else None
+
+    def active_clip(self):
+        """The saved clip whose range is being worked on, or None."""
+        row = self.chosen_clip()
+        clip = None if row is None else self.project.clips[row]
+        return clip if clip and (clip.first, clip.last) == (self.first, self.last) else None
+
+    def fill_clips(self, row=-1):
+        self.clips.clear()
+        for c in self.project.clips:
+            self.clips.addItem(f"{c.name}{' [' + c.subject + ']' if c.subject else ''} — "
+                               f"{c.first / self.fps:.1f} à {c.last / self.fps:.1f} s")
+            self.clips.item(self.clips.count() - 1).setToolTip(c.detail)
+        self.clips.setCurrentRow(row)
+
+    def open_clip(self):
+        row = self.chosen_clip()
+        if row is not None:
+            clip = self.project.clips[row]
+            if clip.last > self.count:
+                return self.fail(f"{clip.name} dépasse la fin de la vidéo.")
+            for box, text in zip((self.clip_name, self.clip_subject, self.clip_detail), (clip.name, clip.subject, clip.detail)):
+                box.setText(text)
+            self.move_range(clip.first, clip.last, clip.first)
+
+    def read_clip(self, row=None):
+        clip = engine.Clip(self.clip_name.text(), self.first, self.last, self.clip_subject.text(), self.clip_detail.text())
+        if clip.name in [c.name for i, c in enumerate(self.project.clips) if i != row]:
+            raise ValueError("Un autre extrait porte déjà ce nom")
+        return clip
+
+    def add_clip(self):
+        if self.project:
+            try:
+                self.project.clips.append(self.read_clip())
+            except ValueError as error:
+                return self.fail(str(error))
+            self.fill_clips(len(self.project.clips) - 1)
+            self.info.setText("Extrait ajouté. « Enregistrer le projet » le garde sur le disque.")
+
+    def change_clip(self):
+        row = self.chosen_clip()
+        if row is None:
+            return self.fail("Choisissez d'abord un extrait dans la liste.")
+        try:
+            self.project.clips[row] = self.read_clip(row)
+        except ValueError as error:
+            return self.fail(str(error))
+        self.fill_clips(row)
+
+    def remove_clip(self):
+        row = self.chosen_clip()
+        if row is not None:
+            del self.project.clips[row]
+            self.fill_clips()
 
     def fill_list(self):
         row = self.tracks.currentRow()
@@ -362,7 +525,10 @@ class Window(QMainWindow):
             return
         self.capture.set(cv2.CAP_PROP_POS_FRAMES, k)
         ok, image = self.capture.read()
-        rgb = np.ascontiguousarray(image[:, :, ::-1]) if ok else cv2.cvtColor(self.frames[k], cv2.COLOR_GRAY2RGB)
+        if not ok:
+            self.info.setText(f"Image {k} illisible.")
+            return
+        rgb = np.ascontiguousarray(image[:, :, ::-1])
         self.view.image = QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888).copy()
         self.pending = []
         self.refresh()
@@ -371,11 +537,12 @@ class Window(QMainWindow):
         if not self.project:
             return
         k, overlay = self.slider.value(), []
+        here = k - self.first if self.result and self.first <= k < self.first + self.result["count"] else None
         for i, track in enumerate(self.project.tracks):
             color = COLORS[i % len(COLORS)]
-            tracked = self.result and self.result["tracks"].get(track.name)
-            if tracked and np.isfinite(tracked["position"][k]).all():
-                overlay.append((track.name, color, [tracked["position"][k]], False))
+            tracked = self.result["tracks"].get(track.name) if here is not None else None
+            if tracked and np.isfinite(tracked["position"][here]).all():
+                overlay.append((track.name, color, [tracked["position"][here]], False))
             elif k in track.seeds:
                 seed = track.seeds[k]
                 overlay.append((track.name, color, seed if track.role == "region" else [seed], True))
@@ -383,8 +550,9 @@ class Window(QMainWindow):
             overlay.append(("zone", "#ffffff", self.pending, False))
         self.view.overlay = overlay
         self.view.update()
-        self.plot.values, self.plot.cursor = None, k
-        self.trajectory.points, self.trajectory.cursor = None, k
+        cursor = min(max(k - self.first, 0), self.result["count"] - 1) if self.result else 0
+        self.plot.values, self.plot.cursor = None, cursor
+        self.trajectory.points, self.trajectory.cursor = None, cursor
         track = self.current()
         if self.result and track and self.project.mm_per_px > 0:
             try:
@@ -400,9 +568,19 @@ class Window(QMainWindow):
     def track(self):
         if not self.project or not self.project.tracks:
             return
+        try:
+            part = self.project.part(self.first, self.last)
+        except ValueError as error:
+            return self.fail(str(error))
         self.info.setText("Suivi en cours…")
-        self.worker = Worker(engine.run, self.project, self.frames, self.fps, self.camera.isChecked(), self.pose,
-                             self.tapir if self.use_tapir.isChecked() else None)
+        first, last, fps, pose, camera = self.first, self.last, self.fps, self.pose, self.camera.isChecked()
+        tapir = self.tapir if self.use_tapir.isChecked() else None
+
+        def job():
+            frames, _ = engine.load_video(part.video, first=first, last=last)
+            return engine.run(part, frames, fps, camera, pose, tapir)
+
+        self.worker = Worker(job)
         self.worker.done.connect(self.tracked)
         self.start(self.worker)
 
@@ -428,6 +606,8 @@ class Window(QMainWindow):
         if ok:
             self.fps = self.project.fps = value
             self.pose, self.result = None, None
+            self.set_range(self.first, self.last)
+            self.fill_clips(self.clips.currentRow())
             self.info.setText(f"{value:.2f} images/s. Relancez la pose et le suivi.")
             self.refresh()
 
@@ -477,7 +657,7 @@ class Window(QMainWindow):
             return
         from .pose import detect
         self.info.setText("Détection de la pose…")
-        self.worker = Worker(detect, self.project.video, model, self.fps)
+        self.worker = Worker(detect, self.project.video, model, self.fps, self.first, self.last)
         self.worker.done.connect(self.posed)
         self.start(self.worker)
 
@@ -493,14 +673,16 @@ class Window(QMainWindow):
             except ValueError as problem:
                 return self.fail(str(problem))
         found = sum(p is not None for p in pose["landmarks_px"])
-        self.info.setText(f"Pose sur {found}/{len(self.frames)} images. Relancez le suivi.")
+        self.info.setText(f"Pose sur {found}/{len(pose['landmarks_px'])} images. Relancez le suivi.")
         self.refresh()
 
     def suggest(self):
         if self.pose is None:
             return self.fail("Détectez d'abord la pose.")
+        if not self.first <= self.slider.value() < self.last:
+            return self.fail("Placez-vous sur une image de l'extrait.")
         try:
-            proposed = body.suggest(self.pose, self.slider.value())
+            proposed = body.suggest(self.pose, self.slider.value() - self.first)
         except ValueError as error:
             return self.fail(str(error))
         frame, known = self.slider.value(), {t.name: t for t in self.project.tracks}
@@ -515,12 +697,14 @@ class Window(QMainWindow):
     def auto_segments(self):
         if self.pose is None:
             return self.fail("Détectez d'abord la pose.")
-        self.project.segments = body.stable_segments(self.pose, self.fps)
+        kept = [s for s in self.project.segments if s[1] <= self.first or s[0] >= self.last]
+        found = [[a + self.first, b + self.first] for a, b in body.stable_segments(self.pose, self.fps)]
+        self.project.segments = sorted(kept + found)
         self.info.setText(f"Segments face ou dos : {self.project.segments}")
 
     def report_data(self):
         chosen = [n for n, box in self.engine_boxes.items() if box.isChecked()]
-        return engines.analyse(self.project, self.result, chosen or None, self.pose)
+        return engines.analyse(self.project.part(self.first, self.last), self.result, chosen or None, self.pose)
 
     def analyse(self):
         if not self.result:
@@ -530,10 +714,15 @@ class Window(QMainWindow):
     def export(self):
         if not self.result:
             return self.fail("Lancez d'abord le suivi.")
-        path, _ = QFileDialog.getSaveFileName(self, "Export", "tracks.json", "JSON (*.json)")
+        clip = self.active_clip()
+        name = "_".join(engine.file_name(t) for t in (clip.subject, clip.name) if t) if clip else "tracks"
+        path, _ = QFileDialog.getSaveFileName(self, "Export", name + ".json", "JSON (*.json)")
         if not path:
             return
-        data = export.payload(self.project, self.result, self.report_data(), self.pose, self.external)
+        if clip is None and (self.first, self.last) != (0, self.count):
+            clip = engine.Clip("sans nom", self.first, self.last)
+        data = export.payload(self.project.part(self.first, self.last), self.result, self.report_data(), self.pose,
+                              self.external, clip)
         export.write_json(path, data)
         export.write_csv(Path(path).with_suffix(".csv"), data)
         self.info.setText(f"Exporté : {Path(path).name} et {Path(path).with_suffix('.csv').name}")
@@ -548,11 +737,12 @@ class Window(QMainWindow):
     def play(self):
         if self.timer.isActive():
             self.timer.stop()
-        elif self.frames:
+        elif self.project:
             self.timer.start(int(1000 / self.fps))
 
     def advance(self):
-        self.slider.setValue((self.slider.value() + 1) % len(self.frames))
+        k = self.slider.value() + 1
+        self.slider.setValue(k if self.first <= k < self.last else self.first)
 
 
 def launch(project=None):

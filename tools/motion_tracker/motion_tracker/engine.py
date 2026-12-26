@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+import re
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import cv2
@@ -24,6 +25,25 @@ class Track:
 
 
 @dataclass
+class Clip:
+    """A named part of the video: [first, last) frames, and who and what it shows."""
+    name: str
+    first: int
+    last: int
+    subject: str = ""  # code name, never a real one
+    detail: str = ""
+
+    def __post_init__(self):
+        self.name, self.subject, self.detail = self.name.strip(), self.subject.strip(), self.detail.strip()
+        if not self.name:
+            raise ValueError("Donnez un nom à l'extrait")
+        if not 0 <= self.first < self.last:
+            raise ValueError("La fin de l'extrait doit suivre son début")
+        if not re.fullmatch(r"[\w-]{0,40}", self.subject):
+            raise ValueError("Sujet : un nom de code sans espace (lettres, chiffres, tirets), par exemple S01")
+
+
+@dataclass
 class Project:
     video: str
     tracks: list = field(default_factory=list)
@@ -32,6 +52,7 @@ class Project:
     scale_source: str = "absente"  # "mesuree", "estimee" or "absente"
     frame: str = "pose"  # axes: "pose" (or image), or "marques" built from three reference marks
     fps: float = 0.0  # real capture rate when the file says otherwise; 0 keeps the file's
+    clips: list = field(default_factory=list)
 
     def save(self, path):
         data = dict(asdict(self), schema=PROJECT_SCHEMA)
@@ -44,7 +65,10 @@ class Project:
             raise ValueError("Unsupported project schema")
         data["tracks"] = [Track(**{**t, "seeds": {int(k): v for k, v in t["seeds"].items()}})
                           for t in data["tracks"]]
+        data["clips"] = [Clip(**c) for c in data.get("clips", [])]
         project = cls(**data)
+        if len({c.name for c in project.clips}) != len(project.clips):
+            raise ValueError("Deux extraits portent le même nom")
         for track in project.tracks:
             if track.role not in ROLES:
                 raise ValueError(f"Unknown role: {track.role}")
@@ -52,21 +76,49 @@ class Project:
             raise ValueError(f"Unknown frame: {project.frame}")
         return project
 
+    def part(self, first, last):
+        """The same project limited to [first, last), with frame numbers starting at 0."""
+        tracks = [replace(t, seeds={k - first: v for k, v in t.seeds.items() if first <= k < last}) for t in self.tracks]
+        missing = [t.name for t in tracks if not t.seeds]
+        if missing:
+            raise ValueError("Repères à placer dans cet extrait : " + ", ".join(missing))
+        segments = [[max(a, first) - first, min(b, last) - first] for a, b in self.segments if a < last and b > first]
+        return replace(self, tracks=tracks, segments=segments, clips=[])
 
-def load_video(path, max_frames=6000):
-    """All frames in grayscale, and the frame rate."""
+
+def file_name(text):
+    return re.sub(r"[^\w-]+", "_", text)[:60]
+
+
+def video_info(path):
+    """Number of frames announced by the file, and frame rate, without decoding it."""
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        raise ValueError(f"Cannot open video: {path}")
+    count, fps = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), float(capture.get(cv2.CAP_PROP_FPS))
+    capture.release()
+    if count <= 0 or not fps > 0:
+        raise ValueError("Video has no frames or no frame rate")
+    return count, fps
+
+
+def load_video(path, max_frames=6000, first=0, last=None):
+    """Frames [first, last) in grayscale (default: all), and the frame rate."""
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise ValueError(f"Cannot open video: {path}")
     fps = float(capture.get(cv2.CAP_PROP_FPS))
+    for _ in range(first):  # counted from the start: seeking is not exact with every codec
+        if not capture.grab():
+            break
     frames = []
-    while True:
+    while last is None or len(frames) < last - first:
         ok, image = capture.read()
         if not ok:
             break
         frames.append(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY))
         if len(frames) > max_frames:
-            raise ValueError(f"Video longer than {max_frames} frames: cut it first")
+            raise ValueError(f"Plus de {max_frames} images : choisissez un extrait plus court")
     if not frames or not fps > 0:
         raise ValueError("Video has no frames or no frame rate")
     return frames, fps

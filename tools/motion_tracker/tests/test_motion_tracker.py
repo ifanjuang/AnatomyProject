@@ -1,4 +1,7 @@
+import importlib.util
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -236,6 +239,121 @@ class BodyFrameTests(unittest.TestCase):
         self.assertIn("fesse_g", behind)
         self.assertLess(np.mean(behind["fesse_g"][1], axis=0)[0], 160)
         self.assertEqual(body.nearest_segment(front, 0, np.array([200, 400])), "cuisse_g")
+
+
+class ClipTests(unittest.TestCase):
+    """A clip is tracked exactly like a video cut to the same frames."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.video = Path(cls.folder.name) / "essai.avi"
+        cls.marks = selftest.synthetic_video(cls.video, 240)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def project(self):
+        frames, _ = engine.load_video(self.video)
+        whole = engine.Project(str(self.video), [
+            engine.Track(n, "point" if n == "mou" else "reference", {0: list(p)}, True) for n, p in self.marks.items()],
+            segments=[[10, 200]], mm_per_px=1.0, scale_source="mesuree", frame="marques")
+        found = engine.run(whole, frames, FPS)["tracks"]
+        for track in whole.tracks:
+            track.seeds[100] = found[track.name]["position"][100].tolist()
+        whole.clips = [engine.Clip("Saut 1", 90, 210, "S01", "prise A"), engine.Clip("Repos", 0, 60)]
+        return whole, found
+
+    def test_range_is_read_exactly(self):
+        frames, _ = engine.load_video(self.video)
+        part, fps = engine.load_video(self.video, max_frames=60, first=90, last=150)
+        self.assertEqual((len(part), fps), (60, FPS))
+        np.testing.assert_array_equal(part[0], frames[90])
+        np.testing.assert_array_equal(part[-1], frames[149])
+        self.assertEqual(engine.video_info(self.video), (240, FPS))
+        with self.assertRaises(ValueError):
+            engine.load_video(self.video, first=500, last=510)
+
+    def test_clip_gives_the_same_positions_as_the_whole_video(self):
+        project, whole = self.project()
+        part = project.part(90, 210)
+        self.assertEqual((part.segments, part.tracks[0].seeds.keys()), ([[0, 110]], {10}))
+        self.assertEqual(sorted(project.tracks[0].seeds), [0, 100])
+        frames, _ = engine.load_video(self.video, first=90, last=210)
+        cut = engine.run(part, frames, FPS)
+        for name, track in cut["tracks"].items():
+            np.testing.assert_allclose(track["position"], whole[name]["position"][90:210], atol=.5)  # marks are re-centred at the new start
+        with self.assertRaisesRegex(ValueError, "mou"):
+            project.part(200, 240)
+
+    def test_clips_are_checked_and_saved(self):
+        for wrong in (dict(name=" "), dict(first=5, last=5), dict(subject="Prenom Nom"), dict(first=-1)):
+            with self.assertRaises(ValueError):
+                engine.Clip(**{**dict(name="a", first=0, last=9), **wrong})
+        project, _ = self.project()
+        path = Path(self.folder.name) / "projet.json"
+        project.save(path)
+        self.assertEqual(engine.Project.load(path), project)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["clips"]  # projects saved before clips existed
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(engine.Project.load(path).clips, [])
+        data["clips"] = [dict(name="a", first=0, last=9)] * 2
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            engine.Project.load(path)
+
+    def test_command_line_exports_every_clip(self):
+        project, _ = self.project()
+        project.clips.append(engine.Clip("Sans repère", 220, 240))
+        path, out = Path(self.folder.name) / "p.json", Path(self.folder.name) / "sortie"
+        project.save(path)
+        done = subprocess.run([sys.executable, "-m", "motion_tracker", "--project", str(path), "--out", str(out),
+                               "--engines", "rebond"], cwd=Path(__file__).resolve().parents[1], capture_output=True)
+        self.assertEqual(done.returncode, 1, done.stderr)  # the third clip has no mark and is reported
+        data = json.loads((out / "01_Saut_1" / "tracks.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["clip"], dict(name="Saut 1", first=90, last=210, subject="S01", detail="prise A",
+                                            start_s=1.5, end_s=3.5))
+        self.assertEqual((data["frames"], len(data["tracks"]["mou"]["position_px"])), (120, 120))
+        self.assertTrue((out / "02_Repos" / "tracks.csv").is_file())
+
+    @unittest.skipUnless(importlib.util.find_spec("PySide6"), "PySide6 absent")
+    def test_window_clips(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        from motion_tracker.ui import Window
+        app, window, said = QApplication.instance() or QApplication([]), Window(), []
+        window.fail = said.append
+        project, _ = self.project()
+        project.clips = []
+        window.load(project)
+        self.addCleanup(window.capture.release)
+        window.move_range(90, 210, 90)
+        window.add_clip()
+        self.assertEqual((len(said), project.clips), (1, []))  # a name is required
+        window.clip_name.setText("Saut")
+        window.clip_subject.setText("S01")
+        window.clip_detail.setText("prise A")
+        window.add_clip()
+        self.assertEqual(project.clips, [engine.Clip("Saut", 90, 210, "S01", "prise A")])
+        window.track()
+        window.worker.wait()
+        app.processEvents()
+        self.assertEqual(window.result["count"], 120)
+        window.slider.setValue(150)
+        self.assertEqual(window.plot.cursor, 60)
+        self.assertEqual(window.report_data()["moteurs"].keys(), {"ballottement", "rebond"})
+        window.slider.setValue(209)
+        window.advance()
+        self.assertEqual(window.slider.value(), 90)
+        window.whole_video()
+        self.assertEqual((window.first, window.last, window.result), (0, 240, None))
+        window.clips.setCurrentRow(0)
+        window.open_clip()
+        self.assertEqual((window.first, window.last, window.active_clip().name), (90, 210, "Saut"))
+        window.remove_clip()
+        self.assertEqual((said[1:], project.clips), ([], []))
 
 
 if __name__ == "__main__":

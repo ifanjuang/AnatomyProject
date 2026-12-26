@@ -1,6 +1,7 @@
 """JSON and CSV exports. Video paths are reduced to their file name."""
 import csv
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +18,8 @@ def _clean(values, digits=3):
     return [_clean(row, digits) if np.isfinite(row).all() else None for row in values]
 
 
-def payload(project, result, analysis=None, pose=None, external=None):
+def payload(project, result, analysis=None, pose=None, external=None, clip=None):
+    """With a clip, every frame number counts from its first frame."""
     tracks = {}
     for name, track in result["tracks"].items():
         item = dict(role=track["role"], position_px=_clean(track["position"]))
@@ -49,6 +51,8 @@ def payload(project, result, analysis=None, pose=None, external=None):
         data["analysis"] = analysis
     if pose is not None:
         data["pose"] = pose
+    if clip is not None:
+        data["clip"] = dict(asdict(clip), start_s=round(clip.first / result["fps"], 4), end_s=round(clip.last / result["fps"], 4))
     if external:
         data["external"] = external
     return data

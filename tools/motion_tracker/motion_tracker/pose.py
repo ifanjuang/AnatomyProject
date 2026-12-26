@@ -5,8 +5,8 @@ import cv2
 import numpy as np
 
 
-def detect(video, model_path, fps):
-    """33 landmarks per frame: image pixels and estimated metric coordinates."""
+def detect(video, model_path, fps, first=0, last=None):
+    """33 landmarks per frame: image pixels and estimated metric coordinates; [first, last) only."""
     import mediapipe as mp
     from mediapipe.tasks import python as tasks
     from mediapipe.tasks.python import vision
@@ -17,8 +17,11 @@ def detect(video, model_path, fps):
     landmarker = vision.PoseLandmarker.create_from_options(options)
     capture = cv2.VideoCapture(str(video))
     image_points, world = [], []
+    for _ in range(first):
+        if not capture.grab():
+            break
     k = 0
-    while True:
+    while last is None or k < last - first:
         ok, frame = capture.read()
         if not ok:
             break
