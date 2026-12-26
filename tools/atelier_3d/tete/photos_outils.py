@@ -231,7 +231,7 @@ def essai_focale(j):
     def phase(s): print(f'Focale · {s} ({time.perf_counter() - t0:.1f} s)', flush=True)
     phase('Lecture de la photo entière')
     im = droite(decor_flou(j['photo'])); l, h = im.size
-    a = np.asarray(im); estime = None
+    a = np.array(im, copy=True); estime = None  # tampon writable/contigu pour torch.from_numpy
     F = [float(x) for x in j.get('focales') or []]
     if len(F) > 1 or any(not 8 <= x <= 2000 for x in F): raise ValueError('une seule focale valide par essai (8 à 2000 mm)')
     if not F and (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir():
