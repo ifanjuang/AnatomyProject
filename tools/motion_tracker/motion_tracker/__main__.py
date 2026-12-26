@@ -27,6 +27,7 @@ def main():
     project = Project.load(args.project)
     args.out.mkdir(parents=True, exist_ok=False)
     frames, fps = load_video(project.video)
+    fps = project.fps or fps  # real capture rate, for the pose, the segments and the analysis
     pose = None
     if args.pose_model:
         from .body import stable_segments

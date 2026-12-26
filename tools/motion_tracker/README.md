@@ -34,7 +34,7 @@ Cocher « Repère sur les 3 références » (projet : `"frame": "marques"`). La 
 
 ## Avec la pose
 
-Chaque repère est suivi dans le repère du segment le plus proche (tronc, cuisses, bras) : déplacement, inclinaison et distance à la caméra sont retirés avant le suivi. La position relative est projetée sur l'axe du tronc.
+Chaque repère est suivi dans le repère du segment le plus proche (tronc, cuisses, bras) : déplacement, inclinaison et distance à la caméra sont retirés avant le suivi. La position relative et le mouvement de la référence (dont `reference_height_mm`) sont projetés sur le même axe du tronc.
 
 ## Moteurs
 

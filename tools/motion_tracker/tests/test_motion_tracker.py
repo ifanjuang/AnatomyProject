@@ -69,6 +69,28 @@ class MotionTrackerTests(unittest.TestCase):
         self.assertEqual(analysis.frequencies(60)[-1], 15.0)
         self.assertEqual(analysis.frequencies(240)[-1], 30.0)
 
+    def test_constant_signal_gives_a_json_safe_report(self):
+        t = np.arange(600) / 60
+        height = 50 * np.sin(2 * np.pi * 2 * t)
+        for segments in ([(0, 600)], [(0, 300), (300, 600)]):
+            report = analysis.fit(height, np.zeros(600), 60, segments)
+            json.dumps(report, allow_nan=False)
+            self.assertFalse(report["exploitable"])
+
+    def test_reference_height_follows_a_tilted_body_axis(self):
+        n, angle = 120, np.radians(30)
+        down = np.array((np.sin(angle), np.cos(angle)))
+        travel = 40 * np.sin(2 * np.pi * np.arange(n) / 60)  # pixels, along the body
+        centre = np.array((300.0, 200.0)) + travel[:, None] * down
+        result = dict(origin=centre, marks_down=np.tile(down, (n, 1)), camera=np.tile(np.eye(3), (n, 1, 1)),
+                      tracks=dict(r=dict(role="reference", position=centre),
+                                  p=dict(role="point", position=centre + 10 * down)))
+        moved, relative = analysis.relative_motion(result, 1.0)
+        np.testing.assert_allclose(moved - moved[0], travel, atol=1e-6)
+        np.testing.assert_allclose(relative["p"], 10, atol=1e-6)
+        sideways = analysis.relative_motion(result, 1.0, "lateral")[0]
+        np.testing.assert_allclose(sideways - sideways[0], 0, atol=1e-6)
+
     def test_lost_point_is_not_guessed(self):
         frames, _ = synthetic(60)
         frames[30:] = [np.full_like(frames[0], 128)] * 30

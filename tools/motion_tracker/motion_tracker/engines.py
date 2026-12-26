@@ -94,7 +94,7 @@ def cycles(project, result, pose):
         out["points"][name] = dict(
             cycles=len(stack), amplitude_moyenne_mm=round(float(np.ptp(mean)), 1),
             erreur_type_mm=round(float(np.median(stack.std(axis=0)) / np.sqrt(len(stack))), 1),
-            repetabilite_pairs_impairs=round(float(np.corrcoef(stack[::2].mean(0), stack[1::2].mean(0))[0, 1]), 2),
+            repetabilite_pairs_impairs=analysis._correlation(stack[::2].mean(0), stack[1::2].mean(0)),
             courbe_mm=[round(float(v), 2) for v in mean])
     return out
 
