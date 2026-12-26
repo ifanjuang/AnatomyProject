@@ -904,7 +904,7 @@ const exporte = essaie(async () => {
   if (St().quellePeau() === 'calques') await ecritCalques();
   avis('Export en cours…'); if (choixExp === 'MetaHuman') { const r = await poste('/api/metahuman/' + url(qui), { expression: { ...St().poids() } }); if (!r.ok) throw Error(r.sortie); liens(r.fichiers); return avis('Export prêt.'); }
   const c = EXPORTS[choixExp][1], e = c.e || 1; if (!c.f.length) throw Error('Coche au moins un format.');
-  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, echelle: (St().echelleCorrection?.() || [1,1,1]).map(x => x*e), peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), matieres: St().matieres(), poils: St().poils(), corps_peau: { peau: St().corps().peau, ...St().corps().gains }, splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
+  const r = await poste('/api/export/' + url(qui), { formats: c.f, unite: c.u, ...(St().exportCorrection?.(e) || {echelle:[e,e,e]}), peau: St().quellePeau(), maps: ['normal', 'roughness', 'specular', 'sss'].filter(k => St().maps(k)), teint: St().teint(), matieres: St().matieres(), poils: St().poils(), corps_peau: { peau: St().corps().peau, ...St().corps().gains }, splats: splat, expression: Object.fromEntries(Object.entries(St().poids()).filter(([, w]) => w)) });
   if (!r.ok) throw Error(r.sortie); liens(await api('/api/fichiers/' + url(qui))); avis('Export prêt.');
 });
 // --- cheveux : les reglages s'appliquent tout de suite dans l'apercu, puis sont enregistres et refont le fichier Unreal
@@ -1050,7 +1050,7 @@ function echellesCorrection() {
     const a = St().echelleCorrection(); a[k] = n;
     aff.mode = 'seul'; aff.div = null; St().echelleCorrection(echelleLiee ? [n,n,n] : a); scene();
   };
-  return '<h2>Échelle de la tête</h2><p class="s">Axes locaux, pivot sur le milieu du visage (entre les yeux et la bouche). Le centre reste fixe ; toutes les couches suivent, sans recalcul. L’échelle figure dans l’export standard.</p>'
+  return '<h2>Échelle de la tête</h2><p class="s">Axes locaux, pivot au centre du crâne, sur le plan médian de la tête. Le centre reste fixe ; toutes les couches suivent, sans recalcul. L’échelle figure dans l’export standard.</p>'
     + caseA('Lier X, Y et Z', echelleLiee, x => { echelleLiee = x; panneau(); })
     + ['X · largeur','Y · hauteur','Z · profondeur'].map((l,k) => ctl(`<div class="o"><label for="#ID">${l}</label><input id="#ID" type="number" min="0.5" max="1.5" step="0.01" value="${v[k].toFixed(3)}"></div>`,e => e.onchange = () => { const n = Number(e.value); if (Number.isFinite(n)) applique(k,Math.max(.5,Math.min(1.5,n))); panneau(); })).join('')
     + bouton('Réinitialiser X, Y, Z', () => { aff.mode = 'seul'; aff.div = null; St().echelleCorrection([1,1,1]); panneau(); scene(); });

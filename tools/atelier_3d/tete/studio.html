@@ -154,15 +154,29 @@ async function peauCorps(o) {
   calculeRaccord(); return { ...corpsP, corps: true, unie: !!u, gains: corpsG };
 }
 let matVoulue = null;                        // matieres enregistrees, pas encore posees : une ecriture entre-temps ne doit pas les effacer
-function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau: peauVoulue ?? peau, teint: teint.regle(), poils: poils.regle(), corps: corpsP, matieres: matVoulue ?? matieres.lire(), t: [tete.scale.toArray(), [tete.rotation.x, tete.rotation.y, tete.rotation.z], tete.position.toArray()] })); } catch {} }
+function garder() { if (donnees) try { localStorage.setItem(cle(), JSON.stringify({ poids: Object.fromEntries(Object.entries(poids).filter(([, w]) => w)), peau: peauVoulue ?? peau, teint: teint.regle(), poils: poils.regle(), corps: corpsP, matieres: matVoulue ?? matieres.lire(), t: transformationSauvee() })); } catch {} }
 function reprendre() { try { return JSON.parse(localStorage.getItem(cle())) || {}; } catch { return {}; } }
+function transformationSauvee() {
+  const x = vueActive && sauve ? sauve : {s:tete.scale,p:tete.position,q:tete.quaternion};
+  const r = new THREE.Euler().setFromQuaternion(x.q,'ZYX');
+  return [x.s.toArray(),[r.x,r.y,r.z],x.p.toArray()];
+}
+function pivotCorrection() { return new THREE.Vector3(...(donnees?.pivot_correction || [0,0,0])); }
 function echelleCorrection(v) {
   if (v !== undefined) {
     if (!Array.isArray(v) || v.length !== 3 || v.some(x => !Number.isFinite(x) || x < .5 || x > 1.5)) throw Error('Échelle hors limites (0,5 à 1,5)');
     if (vueActive) { $('vue').value = ''; choisirVue(''); }
-    tete.scale.fromArray(v); versChamps();
+    // T' = T + R (S - S') C : le centre crânien C reste exactement au même endroit.
+    const C = pivotCorrection(), s = new THREE.Vector3(...v);
+    tete.position.add(C.multiply(tete.scale.clone().sub(s)).applyQuaternion(tete.quaternion));
+    tete.scale.copy(s); versChamps();
   }
-  return (vueActive && sauve ? sauve.s : tete.scale).toArray();
+  return transformationSauvee()[0];
+}
+function exportCorrection(facteur=1) {
+  const [s,r,p] = transformationSauvee(), q=new THREE.Quaternion().setFromEuler(new THREE.Euler(...r,'ZYX'));
+  const v=s.map(x=>x*facteur), t = new THREE.Vector3(...p).add(pivotCorrection().multiply(new THREE.Vector3(...s).sub(new THREE.Vector3(...v))).applyQuaternion(q));
+  return {echelle:v,rotation_deg:r.map(THREE.MathUtils.radToDeg),translation_m:t.toArray()};
 }
 const FORMATS = ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'];
 const canvas = $('c'), cadre = $('cadre'), zone = $('zone'), img = $('photo');
@@ -661,7 +675,7 @@ async function texDe(cle, url) {        // texture d'une methode, chargee une fo
 let ouvreEnCours = null; const ouvreCalques = () => ouvreEnCours ||= ouvreCalques1().finally(() => ouvreEnCours = null);      // une seule ouverture a la fois : deux en meme temps se vidaient l'une l'autre
 async function ouvreCalques1() { if (!calq.ouvert()) { const e = donnees.maps.calques, S = [await texDe('albedo')]; for (const c of new Set((e?.calques || []).map(c => c.src))) { const t = await texDe(c); if (t && c !== 'albedo') S.push(t); } await calq.ouvrir(S, e); } gTete().userData.modes.pbr.userData.orig.choix.calques = { tex: calq.texture() }; peau = 'calques'; peauVoulue = null; appliqueMaps(); garder(); }
 const fus = faireFusion({ THREE, SplatMesh, PackedSplats, tete, camera, canvas: renderer.domElement, orbit, couches: () => couches });
-window.studio = { echelleCorrection, fusion: fus, surLoupe: f => apresLoupe = f, division: o => { const a = division.actif(); division.regle(o); if (a && !o) rendu(); }, eclairage: regleEclairage, zones: zon, vignettePeau, comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids, posePoids: p => { for (const k in poids) poids[k] = 0; Object.assign(poids, p); if (expr) montrerPoids(); },
+window.studio = { echelleCorrection, exportCorrection, fusion: fus, surLoupe: f => apresLoupe = f, division: o => { const a = division.actif(); division.regle(o); if (a && !o) rendu(); }, eclairage: regleEclairage, zones: zon, vignettePeau, comparer: comp, surForme: f => apresForme = f, calques: calq, texDe, ouvreCalques, capture: () => { dessine(); return renderer.domElement.toDataURL('image/png'); }, camera, orbit, tete, couches: () => couches, soleil, donnees: () => donnees, pret: () => pret, expr: () => expr, poids: () => poids, posePoids: p => { for (const k in poids) poids[k] = 0; Object.assign(poids, p); if (expr) montrerPoids(); },
   accord: v => { accord.actif = v; accord.t = 0; accorder(); }, lumiere: () => LUM.lumOn.value, gainAccord: () => accord.gain && accord.gain.map(Math.exp),
   cheveux: { regle: regleCheveux, reglages: () => cheveux.u && cheveux.r },
   peau: async (v, info) => { let g; couches['maillage']?.traverse(o => { g ||= o.userData.modes?.pbr?.userData.orig; }); if (info?.url && g) { g.choix[v] = { ...info, tex: g.choix[v]?.url === info.url && g.choix[v].tex || await chargeTex(info.url, true) }; if (!g.choix[v].tex) throw Error('texture illisible'); } peau = v; peauVoulue = null; appliqueMaps(); garder(); }, echec: () => echec, maillagePret: () => !!gTete(), quellePeau: () => peau, peauVoulue: () => peauVoulue, maps: (k, v) => { const e = [...document.querySelectorAll('.mp')].find(x => x.value === k); if (e && v !== undefined) { e.checked = v; appliqueMaps(); } return !!e?.checked && !e.disabled; }, matiere: o => { Object.assign(matiere, o); appliqueMaps(); }, ambiance, poils: o => { const r = poils.regle(o); if (o) garder(); return r; }, aPoils: () => poils.present(), matieres: o => o ? poseMatieres(o) : matieres.lire(), matieresDefaut: matieres.DEFAUT, peauCorps, corps: () => ({ ...corpsP, present: !!mailleCorps(), unie: !!donnees?.couches.some(c => c.textures), gains: corpsG }), teint: o => { const r = teint.regle(o); if (o) garder(); return r; }, cadrage: () => vueActive && { url: vueActive.url, photo: vueActive.photo, l: cadre.style.width, h: cadre.style.height, css: { width: img.style.width, height: img.style.height, left: img.style.left, top: img.style.top } }, redimensionner };   // acces pour les controles automatiques

@@ -166,6 +166,10 @@ def tete(nom):
             w_, h_ = int(round(2 * K[0, 2] + 1)), int(round(2 * K[1, 2] + 1))
         vues.append({'vue': v, 'photo': ph.name if ph else None, 'url': f'/api/photo/{nom}/{v}' if ph else None, 'principale': v == pr,
                      'K': K.tolist(), 'taille': [w_, h_], 'centre': [float(K[0, 0] * o0[0] / o0[2] + K[0, 2]), float(K[1, 1] * o0[1] / o0[2] + K[1, 2])], 'position': pos.tolist(), 'axes': ax.tolist()})
+    # Centre du volume crânien dans le repère anatomique commun ; x=0 verrouille le plan sagittal.
+    Xref = np.load(camr)['Xc'].astype(float); oc,Qc = repere(Xref)
+    ids = np.unique(np.concatenate([np.asarray(MK[k],int) for k in ('scalp','face') if k in MK])) if any(k in MK for k in ('scalp','face')) else np.arange(len(Xref))
+    pmin,pmax = np.percentile((Xref[ids]-oc)@Qc,[1,99],axis=0); pivot = (pmin+pmax)/2; pivot[0]=0
     tr = {'echelle': rg.get('echelle', [1, 1, 1]), 'rotation_deg': rg.get('rotation_deg', [0, 0, 0]), 'translation_m': rg.get('translation_m', [0, 0, 0]),
           'unite': rg.get('unite', 'm'), 'formats': rg.get('export') or ['glb']}
     maps = {}
@@ -201,7 +205,7 @@ def tete(nom):
             info += f', {f.stat().st_size / 1e6:.1f} Mo'
             fs.append({'nom': f.name, 'info': info, 'image': f.suffix.lower() in ('.png', '.jpg', '.jpeg'), 'url': f'/tetes/{nom}/{d.name}/{f.name}'})
         if fs: liste.append({'groupe': grp, 'fichiers': fs})
-    return {'poils': {**json.loads(pj.read_text()), 'url': f'/tetes/{nom}/studio/poils.bin?{int(pj.stat().st_mtime)}'} if pj.exists() else None, 'corps': json.loads((R / 'corps' / 'corps.json').read_text()) if (R / 'corps' / 'corps.json').exists() else None, 'nom': nom, 'couches': couches, 'expressions': expr, 'maps': maps, 'lumieres': lumieres, 'regards': reg_, 'liste_maps': liste, 'sapiens': sapiens, 'vues': vues, 'transformation': tr,
+    return {'poils': {**json.loads(pj.read_text()), 'url': f'/tetes/{nom}/studio/poils.bin?{int(pj.stat().st_mtime)}'} if pj.exists() else None, 'corps': json.loads((R / 'corps' / 'corps.json').read_text()) if (R / 'corps' / 'corps.json').exists() else None, 'nom': nom, 'couches': couches, 'expressions': expr, 'maps': maps, 'lumieres': lumieres, 'regards': reg_, 'liste_maps': liste, 'sapiens': sapiens, 'vues': vues, 'transformation': tr, 'pivot_correction': pivot.tolist(),
             'note': '' if any(v['url'] for v in vues) else "chemins des photos inconnus pour cette tete (refaire la tete une fois pour les enregistrer)"}
 
 
