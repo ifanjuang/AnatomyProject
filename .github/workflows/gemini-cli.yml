@@ -132,7 +132,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GEMINI_PAT || secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GEMINI_PAT || secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: "true"
-          GEMINI_MODEL: "gemini-2.5-flash"
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           EVENT_NAME: ${{ github.event_name }}
           TRIGGER_LABEL: ${{ github.event.label.name || '' }}
@@ -142,6 +141,7 @@ jobs:
           MANUAL_PROMPT: ${{ inputs.prompt || '' }}
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: gemini-3.5-flash-lite
           prompt: |
             Contexte GitHub : dépôt ${{ github.repository }} | événement: ${{ env.EVENT_NAME }} | fil: #${{ env.ISSUE_NUMBER }} | PR: ${{ env.IS_PR }} | label: "${{ env.TRIGGER_LABEL }}".
 
