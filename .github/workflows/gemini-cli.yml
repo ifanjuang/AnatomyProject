@@ -64,7 +64,7 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
           COMMENT_ID: ${{ github.event.comment.id || '' }}
         run: |
-          if [ "$EVENT_NAME" = "issues" ] \vert{}\vert{} [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "issues" ] || [ "$EVENT_NAME" = "pull_request" ]; then
             gh api "repos/${{ github.repository }}/issues/${ISSUE_NUMBER}/reactions" -f content=eyes >/dev/null
           elif [ "$EVENT_NAME" = "issue_comment" ]; then
             gh api "repos/${{ github.repository }}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes >/dev/null
@@ -157,7 +157,7 @@ jobs:
           COMMENT_ID: ${{ github.event.comment.id || '' }}
           REACTION: ${{ steps.gemini.outcome == 'success' && 'rocket' || 'confused' }}
         run: |
-          if [ "$EVENT_NAME" = "issues" ] \vert{}\vert{} [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "issues" ] || [ "$EVENT_NAME" = "pull_request" ]; then
             gh api "repos/${{ github.repository }}/issues/${ISSUE_NUMBER}/reactions" -f content="${REACTION}" >/dev/null
           elif [ "$EVENT_NAME" = "issue_comment" ]; then
             gh api "repos/${{ github.repository }}/issues/comments/${COMMENT_ID}/reactions" -f content="${REACTION}" >/dev/null
@@ -185,4 +185,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GEMINI_PAT || secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
-          ISSUE_NUMBER: ${{ github.event
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          TRIGGER_LABEL: ${{ github.event.label.name }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            gh pr edit "${ISSUE_NUMBER}" --remove-label "${TRIGGER_LABEL}" || true
+          else
+            gh issue edit "${ISSUE_NUMBER}" --remove-label "${TRIGGER_LABEL}" || true
+          fi
