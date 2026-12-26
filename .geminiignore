@@ -1,0 +1,13 @@
+# Historique volumineux et anciens résultats de tests/benchmarks
+generation/sharp2/docs/history/
+
+# Gros registres JSON de provenance (~122 Ko et ~87 Ko)
+dependencies/imported-components.json
+dependencies/sharp2-import-provenance.json
+
+# Documentation amont et actifs binaires/3D
+docs/upstream/
+*.ply
+*.bin
+*.png
+*.jpg
