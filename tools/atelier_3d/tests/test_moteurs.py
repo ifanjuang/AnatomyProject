@@ -204,7 +204,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     (R / 'reglages.json').write_text(json.dumps({'vues': {v: str(tmp_path / f'{v}.jpg') for v in 'ab'}}))
     faux = types.SimpleNamespace(chemin_photo=lambda rg, v, nom='': Path(rg['vues'][v]))   # le serveur du studio charge FLAME
     monkeypatch.setitem(sys.modules, 'studio_serveur', faux)
-    for m, n in (('facelift', 1), ('cap4d', 2)):
+    for m, n in (('sharp_natif', 0), ('facelift', 1), ('cap4d', 2)):
         actif = R / 'splats/externe' / m / 'sortie'
         actif.mkdir(parents=True)
         temoin = actif / 'precedent.ply'; temoin.write_bytes(b'precedent')
@@ -216,7 +216,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['sharp_natif', 'uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
@@ -402,8 +402,9 @@ def test_poids_attendus(tmp_path, monkeypatch):
 def test_dependances(tmp_path, monkeypatch):
     import installe, sys
     d = tmp_path / 'depot'; py = d / 'venv/bin/python'; monkeypatch.setattr(moteurs, 'installation', lambda m: (d, py))
-    assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'multivues'}
+    assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'multivues', 'sharp_natif'}
     assert len({c for _, c, _ in installe.DEPOTS.values()}) == len(installe.DEPOTS) and all(len(c) == 40 for _, c, _ in installe.DEPOTS.values())
+    assert not any(x['action'] for x in installe.dependances('sharp_natif'))
     D = [x for x in installe.dependances('uika') if not x['cle'].startswith('outil:')]; assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
     assert installe.etapes('uika', 'depot')[0][1] == 'clone'
     d.mkdir(); (d / 'requirements.txt').write_text('numpy==0.0.1\n# c\n-e .\ngit+https://exemple/x\nabsent-paquet>=1  # c\n', encoding='utf-8')
