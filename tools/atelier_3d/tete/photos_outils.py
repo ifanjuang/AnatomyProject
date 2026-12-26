@@ -5,7 +5,7 @@ import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspat
 import json, math, os, subprocess, sys, time
 from pathlib import Path
 import numpy as np
-T = Path(__file__).parent; DIAG = 43.27; FOCALES = (24, 35, 50, 85, 135)
+T = Path(__file__).parent; DIAG = 43.27
 
 
 # --- versions d'une photo
@@ -187,7 +187,7 @@ def video(j):
 def nom_image(d, f, t): return Path(d) / 'images' / f'{Path(f).stem}_{t:07.2f}s.jpg'.replace(' ', '_')
 
 
-# --- essai de focale : SHARP a plusieurs focales, tourne sur le cote
+# --- essai de focale : SHARP a une seule focale, tourne sur le cote
 def en_px(mm, l, h): return mm / DIAG * math.hypot(l, h)
 
 
@@ -197,13 +197,17 @@ def essai_focale(j):
     O = Path(j['sortie']); O.mkdir(parents=True, exist_ok=True); im = droite(decor_flou(j['photo'])); l, h = im.size; w = grand(visages([im])[0])
     if w is None: raise ValueError('aucun visage trouvé sur cette photo')
     a = np.asarray(im); estime = None
-    if (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir():
+    F = [float(x) for x in j.get('focales') or []]
+    if len(F) > 1 or any(not 8 <= x <= 2000 for x in F): raise ValueError('une seule focale valide par essai (8 à 2000 mm)')
+    if not F and (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir():
         import depthpro2; from depth_pro_2.model import to_normalized_tensor
         M = depthpro2.charger()
         with torch.no_grad(): e_ = droite(version(j['photo'])['origine']); estime = float(M.infer(to_normalized_tensor(np.asarray(e_), device=torch.device('cuda')))['focallength_px']) / math.hypot(*e_.size) * DIAG      # avec le decor : sans lui l'estimation est moins sure
         del M; gc.collect(); torch.cuda.empty_cache(); print(f'Depth Pro 2 : {estime:.0f} mm en plein format', flush=True)
     if not (estime and 12 < estime < 400): estime = None
-    F = sorted({min(max(round(float(x)), 10), 600) for x in [*(j.get('focales') or ([estime * k for k in (.7, 1, 1.4, 2, 2.8)] if estime else FOCALES)), *([estime] if estime else [])]})[:8]
+    if not F:
+        if estime is None: raise ValueError('focale automatique indisponible : renseignez une focale ou utilisez EXIF')
+        F = [round(estime)]
     import gsplat_env; from gsplat import rasterization
     from sharp.models import PredictorParams, create_predictor; from sharp.cli.predict import predict_image; from sharp.utils import color_space as cs
     k = Path(RAC + '/models/torch/hub/checkpoints/sharp_2572gikvuh.pt'); k = k if k.exists() else Path.home() / '.cache/torch/hub/checkpoints/sharp_2572gikvuh.pt'

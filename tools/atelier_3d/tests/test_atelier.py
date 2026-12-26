@@ -168,3 +168,15 @@ def test_post_ne_masque_pas_les_imports_image():
     for handler in handlers:
         for name in ('Image', 'io'):
             assert handler.lookup(name).is_global(), name
+
+
+def test_essai_focale_unique():
+    """Le navigateur transmet la focale et le worker ne lance plus de balayage."""
+    js = (RACINE / 'tete/atelier.js').read_text(encoding='utf-8')
+    assert "photo: p.chemin, focale: p.focale || 'auto'" in js
+    for nom in ('atelier.py', 'photos_outils.py'):
+        code = (RACINE / 'tete' / nom).read_text(encoding='utf-8')
+        assert 'len(F) > 1' in code
+    code = (RACINE / 'tete/photos_outils.py').read_text(encoding='utf-8')
+    assert 'if not F and (Path(RAC)' in code
+    assert 'F = [round(estime)]' in code and 'FOCALES' not in code

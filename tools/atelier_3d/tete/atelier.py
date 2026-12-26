@@ -247,9 +247,18 @@ def outil_photos(nom, j):
         J['tous'] = [x['fichier'] for x in V]
     elif q == 'video': J |= {'video': video_ok(nom, j.get('fichier')).as_posix(), 'nombre': min(max(int(j.get('nombre') or 5), 1), 12), 'sortie': d.as_posix()}
     elif q == 'focale':
+        p = une_photo(j.get('photo')); mode = str(j.get('focale') or 'auto').strip().lower()
         F = [float(x) for x in j.get('focales') or []]
+        if len(F) > 1: raise ValueError('une seule focale par essai')
+        if mode == 'exif':
+            info, msg = f_exif(p)
+            if info is None: raise ValueError(msg)
+            F = [info['f35']]
+        elif mode != 'auto':
+            with Image.open(p) as im: taille = ImageOps.exif_transpose(im).size
+            F = [en_pixels(mode, taille) * 43.27 / __import__('math').hypot(*taille)]
         if any(not 8 <= x <= 2000 for x in F): raise ValueError('focale hors limites (8 à 2000 mm)')
-        J |= {'photo': une_photo(j.get('photo')).as_posix(), 'focales': F, 'sortie': (d / 'focales' / i).as_posix()}
+        J |= {'photo': p.as_posix(), 'focales': F, 'sortie': (d / 'focales' / i).as_posix()}
     else: raise ValueError('outil inconnu')
     t = d / 'travail'; t.mkdir(parents=True, exist_ok=True); J['resultat'] = ((Path(J['sortie']) / 'essai.json') if q == 'focale' else t / f'{i}.fait.json').as_posix(); f = t / f'{i}.json'; f.write_text(json.dumps(J, ensure_ascii=False), encoding='utf-8')
     try: return en_fond('_photos', 'photos', [str(T / 'photos_outils.py'), str(f)]) | {'id': i}
