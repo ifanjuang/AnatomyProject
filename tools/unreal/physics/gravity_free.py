@@ -3,7 +3,7 @@
 Static equilibrium is solved directly (Newton-Raphson on linear tetrahedra,
 stable neo-Hookean, NumPy only), then the rest nodes are corrected by the error
 with the observed shape (Sellier's fixed point). One pose cannot give stiffness;
-a second pose (lying on the back) is used to choose it. Synthetic chest only.
+a second pose (lying on the back) is used to choose it. Synthetic volumes only. Optional third orientation for held-out evaluation.
 """
 import argparse
 import json
@@ -143,10 +143,19 @@ def smooth_error(points, rms_mm, rng, wavelength=.08):
     return field * (rms_mm / 1000 / norm)
 
 
-def run(out, young=10000.0, noise_mm=0.0, seed=1):
+def run(out, young=10000.0, noise_mm=0.0, seed=1, *, shape="chest", margin_mm=None, candidates_pa=None):
+    if not np.isfinite(young) or young <= 0 or not np.isfinite(noise_mm) or noise_mm < 0:
+        raise ValueError("Invalid stiffness or noise")
+    if margin_mm is not None and (not np.isfinite(margin_mm) or margin_mm < 0):
+        raise ValueError("Expected a finite nonnegative comparison margin in mm")
+    if candidates_pa is None:
+        candidates_pa = [young * factor for factor in (0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0)]
+    if (not len(candidates_pa) or len(set(candidates_pa)) != len(candidates_pa)
+            or any(not np.isfinite(x) or x <= 0 for x in candidates_pa)):
+        raise ValueError("Expected distinct positive finite candidates in Pa")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
-    rest, tets, pinned, grid = mesh("chest", SHAPES["chest"][1])
+    rest, tets, pinned, grid = mesh(shape, SHAPES[shape][1])
     surface = np.unique(grid[:, :, -1])
     rng = np.random.default_rng(seed)
 
@@ -158,11 +167,16 @@ def run(out, young=10000.0, noise_mm=0.0, seed=1):
     report = dict(schema="gs.gravity_free.v1", status="synthetic_only", young_true_pa=young,
                   noise_mm=noise_mm, standing_vs_rest_mm=rmse_mm(standing[surface], rest[surface]),
                   trials=[])
-    for factor in (0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0):
-        trial = dict(young_pa=young * factor)
+    candidates = {}
+    report.update(shape=shape, seed=seed)
+    for modulus in candidates_pa:
+        trial = dict(young_pa=modulus)
         try:
-            found, history = unload(standing, tets, pinned, young * factor)
-            predicted = settle(found, tets, pinned, young * factor, SUPINE)
+            found, history = unload(standing, tets, pinned, modulus)
+            if history[-1] >= .01:
+                raise RuntimeError("Unloading did not converge")
+            predicted = settle(found, tets, pinned, modulus, SUPINE)
+            candidates[trial["young_pa"]] = found
             trial.update(standing_residual_mm=history[-1], rounds=len(history),
                          rest_error_mm=rmse_mm(found[surface], rest[surface]),
                          supine_error_mm=rmse_mm(predicted[surface], supine[surface]))
@@ -172,6 +186,24 @@ def run(out, young=10000.0, noise_mm=0.0, seed=1):
         print(json.dumps(trial), flush=True)
     solved = [t for t in report["trials"] if "failure" not in t]
     report["chosen_young_pa"] = min(solved, key=lambda t: t["supine_error_mm"])["young_pa"] if solved else None
+    if margin_mm is not None:
+        # Freeze the candidate set before generating the third scan.
+        cutoff = min((t["supine_error_mm"] for t in solved), default=0.0) + margin_mm
+        plausible = [t["young_pa"] for t in solved if t["supine_error_mm"] <= cutoff]
+        check = dict(margin_mm=margin_mm, compatible_pa=plausible,
+                     selection="none" if not plausible else "unique" if len(plausible) == 1 else "ambiguous",
+                     gravity_m_s2=[9.81, 0.0, 0.0], predictions=[])
+        report["holdout"] = check
+        if plausible:
+            target = scan(check["gravity_m_s2"])
+            for modulus in plausible:
+                item = dict(young_pa=modulus)
+                try:
+                    test = settle(candidates[modulus], tets, pinned, modulus, check["gravity_m_s2"])
+                    item["surface_rmse_mm"] = rmse_mm(test[surface], target[surface])
+                except (ValueError, RuntimeError) as error:
+                    item["failure"] = str(error)
+                check["predictions"].append(item)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
@@ -182,5 +214,10 @@ if __name__ == "__main__":
     parser.add_argument("--young", type=float, default=10000.0, help="true stiffness in Pa")
     parser.add_argument("--noise-mm", type=float, default=0.0)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--shape", choices=sorted(SHAPES), default="chest")
+    parser.add_argument("--margin-mm", type=float, help="retain near ties in pose 2 and evaluate on pose 3")
+    parser.add_argument("--candidates-pa", type=float, nargs="+", help="fixed grid independent of synthetic truth")
     args = parser.parse_args()
-    print(json.dumps(run(args.out, args.young, args.noise_mm, args.seed)["chosen_young_pa"]))
+    result = run(args.out, args.young, args.noise_mm, args.seed,
+                 shape=args.shape, margin_mm=args.margin_mm, candidates_pa=args.candidates_pa)
+    print(json.dumps(result.get("holdout", result["chosen_young_pa"])))

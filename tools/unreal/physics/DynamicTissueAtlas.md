@@ -6,6 +6,8 @@ Proposition pour les lots L1 à L5 du [plan physique](TissuePhysicsPlan.md). Auc
 
 ## Du premier cliché au profil du sujet
 
+Voir le [pilote de calibration gravitationnelle](GravityFree.md) pour les hypothèses de fermeté, les essais sur trois orientations et les limites de la forme seule.
+
 1. Initialiser forme, caméra et rig sur la première image fiable. Affiner une seule morphologie sur plusieurs vues du même sujet avec des poses distinctes. Conserver les horodatages, la gravité et les incertitudes de caméra. Une pose photographiée sous gravité est déjà chargée. Tester la récupération du repos avec N1 et N2 avant de réappliquer le poids.
 2. Projeter les probabilités des segments et les repères visibles sur le proxy en pose de référence. Pondérer par visibilité, angle et cohérence temporelle. Rejeter les contacts ambigus, les vêtements mobiles et les points occultés. Garder les zones inconnues. UV1 permet de retrouver les observations sur la surface, même aux coutures. Conserver UV0 et les images originales.
 3. Transférer les repères de l’atlas générique par correspondance anatomique puis recalculer sur ce sujet les distances, normales, aires, volumes et largeurs des transitions. Partir des [cartes du proxy](TissueMaps.md). La distance au segment osseux est un indice géométrique. Les épaisseurs internes, trajets de fibres et insertions restent hypothétiques sans observations complémentaires.
