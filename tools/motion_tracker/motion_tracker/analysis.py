@@ -2,6 +2,7 @@
 import numpy as np
 
 DAMPINGS = np.arange(.05, 1.001, .05)
+STILL = 1e-6  # mm or m/s^2: below this a signal carries no information
 
 
 def max_frequency(fps):
@@ -77,11 +78,33 @@ def oscillator(acceleration, fps, frequency, damping, substeps=8):
     return out
 
 
+def _travel(centre, camera, unit, perspective, column):
+    """Reference displacement along a (possibly turning) axis, camera motion removed.
+
+    Summed step by step, so that a rotating axis does not turn the distance to the
+    image origin into motion. With the image vertical it is the plain coordinate.
+    """
+    scale = np.broadcast_to(np.asarray(perspective, dtype=np.float64), len(centre))
+    travel, last = np.full(len(centre), np.nan), None
+    for k in np.flatnonzero(np.isfinite(centre[:, 0]) & np.isfinite(unit[:, 0]) & np.isfinite(scale)):
+        point = np.linalg.solve(camera[k], np.r_[centre[k], 1])[:2]
+        direction = np.linalg.solve(camera[k][:2, :2], unit[k])
+        direction = direction / np.linalg.norm(direction)
+        if last is None:
+            travel[k] = point[column]
+        else:
+            mean = direction + last[1]
+            travel[k] = travel[last[3]] + np.dot(point - last[0], mean / np.linalg.norm(mean)) * (scale[k] + last[2]) / 2
+        last = (point, direction, scale[k], k)
+    return travel
+
+
 def relative_motion(result, mm_per_px, axis="vertical"):
     """Position of each track relative to the reference, and reference position (mm).
 
-    "vertical" is image-down, "lateral" image-right. When the run used a pose, the
-    relative part is taken along and across the trunk instead.
+    "vertical" is image-down, "lateral" image-right. With a pose or a three-mark
+    frame, both the relative part and the reference motion are taken along and
+    across the body axis, so that they can be compared.
     """
     references = [t for t in result["tracks"].values() if t["role"] == "reference"]
     if not references:
@@ -91,16 +114,13 @@ def relative_motion(result, mm_per_px, axis="vertical"):
     stack = np.stack([t["position"] for t in references])
     # NaN as soon as one reference is lost
     centre = result["origin"] if "marks_down" in result else stack.mean(axis=0)
-    camera = result["camera"]
     column = 1 if axis == "vertical" else 0
-    moved = np.full(len(centre), np.nan)
-    for k in np.flatnonzero(np.isfinite(centre[:, 0])):
-        moved[k] = np.linalg.solve(camera[k], np.r_[centre[k], 1])[column] * mm_per_px
     down = result.get("marks_down", result.get("trunk_down"))
     if down is None:
         down = np.tile((0.0, 1.0), (len(centre), 1))
     perspective = result.get("perspective", 1.0)
     unit = down if axis == "vertical" else np.stack((down[:, 1], -down[:, 0]), axis=1)
+    moved = _travel(centre, result["camera"], unit, perspective, column) * mm_per_px
     relative = {name: np.sum((t["position"] - centre) * unit, axis=1) * perspective * mm_per_px
                 for name, t in result["tracks"].items() if t["role"] != "reference"}
     return moved, relative
@@ -136,6 +156,13 @@ def _best(parts, fps, warm):
     return float(searched[i]), float(DAMPINGS[j]), grid
 
 
+def _correlation(a, b):
+    """Rounded correlation, or None when one of the signals is constant."""
+    if np.std(a) < STILL or np.std(b) < STILL:
+        return None
+    return round(float(np.corrcoef(a, b)[0, 1]), 2)
+
+
 def fit(height, values, fps, ranges):
     """Fit one track; with two or more segments, also judge on each held-out one."""
     warm = int(.33 * fps)
@@ -143,6 +170,8 @@ def fit(height, values, fps, ranges):
     if not parts:
         return dict(exploitable=False, reason="aucun segment continu assez long")
     measured = np.concatenate([m[warm:] for _, m in parts])
+    if np.std(measured) < STILL:
+        return dict(exploitable=False, reason="signal constant sur cet axe", segments=len(parts), images=len(measured))
     acceleration = np.concatenate([a[warm:] for a, _ in parts])
     # strength of the excitation: judged on a 0.1 s window so that tracking noise does not count
     smoothed = _segments(height, values, fps, ranges, warm, window=.1)
@@ -156,7 +185,7 @@ def fit(height, values, fps, ranges):
     report = dict(segments=len(parts), images=len(measured),
                   amplitude_p95_p5_mm=round(float(np.percentile(measured, 95) - np.percentile(measured, 5)), 1),
                   acceleration_p95_m_s2=round(float(np.percentile(np.abs(strength), 95)), 1),
-                  correlation_acceleration=round(float(np.corrcoef(acceleration, measured)[0, 1]), 2),
+                  correlation_acceleration=_correlation(acceleration, measured),
                   frequence_Hz=frequency, amortissement=round(damping, 2),
                   plage_frequence_Hz=[float(searched[near.any(1)].min()), float(searched[near.any(1)].max())],
                   plage_amortissement=[round(float(DAMPINGS[near.any(0)].min()), 2),
@@ -167,7 +196,8 @@ def fit(height, values, fps, ranges):
         held = []
         for h, test in enumerate(parts):
             f, z, _ = _best(parts[:h] + parts[h + 1:], fps, warm)
-            held.append(round(1 - float(_errors([test], fps, f, z, warm)) / float(np.var(test[1][warm:])), 2))
+            spread = float(np.var(test[1][warm:]))
+            held.append(round(1 - float(_errors([test], fps, f, z, warm)) / spread, 2) if spread > STILL ** 2 else None)
         report["part_expliquee_segment_reserve"] = held
     reasons = []
     if report["acceleration_p95_m_s2"] < 3:

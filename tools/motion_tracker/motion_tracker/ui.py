@@ -202,7 +202,7 @@ class Window(QMainWindow):
         main.addWidget(self.report, 1)
         layout = QHBoxLayout()
         layout.addLayout(main, 4)
-        panel = QWidget()
+        panel = self.panel = QWidget()
         panel.setLayout(side)
         scroll = QScrollArea()
         scroll.setWidget(panel)
@@ -213,6 +213,17 @@ class Window(QMainWindow):
         central = QWidget()
         central.setLayout(layout)
         self.setCentralWidget(central)
+
+    def start(self, worker):
+        """Run a background job; the project cannot change until it has finished."""
+        self.panel.setEnabled(False)
+        self.view.setEnabled(False)
+        worker.done.connect(self.release)
+        worker.start()
+
+    def release(self, *_):
+        self.panel.setEnabled(True)
+        self.view.setEnabled(True)
 
     def button(self, label, slot):
         button = QPushButton(label)
@@ -389,15 +400,13 @@ class Window(QMainWindow):
     def track(self):
         if not self.project or not self.project.tracks:
             return
-        self.track_button.setEnabled(False)
         self.info.setText("Suivi en cours…")
         self.worker = Worker(engine.run, self.project, self.frames, self.fps, self.camera.isChecked(), self.pose,
                              self.tapir if self.use_tapir.isChecked() else None)
         self.worker.done.connect(self.tracked)
-        self.worker.start()
+        self.start(self.worker)
 
     def tracked(self, result, error):
-        self.track_button.setEnabled(True)
         if error:
             self.info.setText("")
             return self.fail(error)
@@ -438,7 +447,7 @@ class Window(QMainWindow):
         self.info.setText("Sports2D en cours…")
         self.sports_worker = Worker(external.run_sports2d, self.project.video, folder)
         self.sports_worker.done.connect(self.sports_done)
-        self.sports_worker.start()
+        self.start(self.sports_worker)
 
     def sports_done(self, files, error):
         if error:
@@ -470,7 +479,7 @@ class Window(QMainWindow):
         self.info.setText("Détection de la pose…")
         self.worker = Worker(detect, self.project.video, model, self.fps)
         self.worker.done.connect(self.posed)
-        self.worker.start()
+        self.start(self.worker)
 
     def posed(self, pose, error):
         if error:
