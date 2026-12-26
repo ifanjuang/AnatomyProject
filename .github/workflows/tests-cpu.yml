@@ -1,10 +1,27 @@
 name: Tests CPU
+
 on:
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - '.gemini/**'
+      - '.geminiignore'
+      - '.github/workflows/gemini-cli.yml'
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '.gemini/**'
+      - '.geminiignore'
+      - '.github/workflows/gemini-cli.yml'
+
+concurrency:
+  group: tests-cpu-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
+
 jobs:
   tests-cpu:
     runs-on: ubuntu-latest
