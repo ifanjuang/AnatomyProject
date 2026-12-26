@@ -1,0 +1,556 @@
+"""PySide6 interface: place points, track, check, correct, analyse, export."""
+import json
+import os
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QScrollArea,
+                               QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
+                               QVBoxLayout, QWidget)
+
+from . import analysis, body, engine, engines, export, external
+
+COLORS = ("#ff4040", "#40ff40", "#40a0ff", "#ffe040", "#ff40ff", "#40ffff", "#ffa040", "#ffffff")
+
+
+class VideoView(QWidget):
+    clicked = Signal(float, float, bool)  # image x, y, right button
+
+    def __init__(self):
+        super().__init__()
+        self.image, self.overlay = None, []
+        self.setMinimumSize(480, 480)
+
+    def _fit(self):
+        scale = min(self.width() / self.image.width(), self.height() / self.image.height())
+        return scale, (self.width() - scale * self.image.width()) / 2, (self.height() - scale * self.image.height()) / 2
+
+    def paintEvent(self, _):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#202020"))
+        if self.image is None:
+            return
+        scale, ox, oy = self._fit()
+        painter.drawImage(QRectF(ox, oy, scale * self.image.width(), scale * self.image.height()), self.image)
+        to_view = lambda p: QPointF(ox + scale * p[0], oy + scale * p[1])
+        for name, color, points, closed in self.overlay:
+            painter.setPen(QPen(QColor(color), 2))
+            view = [to_view(p) for p in points]
+            if len(view) == 1:
+                painter.drawLine(view[0] + QPointF(-7, 0), view[0] + QPointF(7, 0))
+                painter.drawLine(view[0] + QPointF(0, -7), view[0] + QPointF(0, 7))
+            elif closed:
+                painter.drawPolygon(QPolygonF(view))
+            else:
+                painter.drawPolyline(QPolygonF(view))
+            painter.drawText(view[0] + QPointF(8, -6), name)
+
+    def mousePressEvent(self, event):
+        if self.image is None:
+            return
+        scale, ox, oy = self._fit()
+        x, y = (event.position().x() - ox) / scale, (event.position().y() - oy) / scale
+        if 0 <= x < self.image.width() and 0 <= y < self.image.height():
+            self.clicked.emit(x, y, event.button() == Qt.RightButton)
+
+
+class Plot(QWidget):
+    """Relative vertical motion of the selected track (mm)."""
+
+    def __init__(self):
+        super().__init__()
+        self.values, self.cursor = None, 0
+        self.setMinimumHeight(140)
+
+    def paintEvent(self, _):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#181818"))
+        if self.values is None or not np.isfinite(self.values).any():
+            return
+        low, high = np.nanmin(self.values), np.nanmax(self.values)
+        span = max(high - low, 1e-6)
+        step = self.width() / max(len(self.values) - 1, 1)
+        painter.setPen(QPen(QColor("#40a0ff"), 1))
+        for k in range(1, len(self.values)):
+            a, b = self.values[k - 1], self.values[k]
+            if np.isfinite(a) and np.isfinite(b):
+                painter.drawLine(QPointF((k - 1) * step, (a - low) / span * (self.height() - 20) + 10),
+                                 QPointF(k * step, (b - low) / span * (self.height() - 20) + 10))
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(6, 14, f"{low:.1f} à {high:.1f} mm (bas = positif)")
+        painter.drawLine(QPointF(self.cursor * step, 0), QPointF(self.cursor * step, self.height()))
+
+
+class Trajectory(QWidget):
+    """Path of the selected marker: lateral (right) against vertical (down), same scale."""
+
+    def __init__(self):
+        super().__init__()
+        self.points, self.cursor = None, 0
+        self.setMinimumSize(180, 140)
+
+    def paintEvent(self, _):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#181818"))
+        if self.points is None:
+            return
+        good = np.isfinite(self.points).all(axis=1)
+        if not good.any():
+            return
+        low, high = self.points[good].min(axis=0), self.points[good].max(axis=0)
+        scale = (min(self.width(), self.height()) - 30) / max(*(high - low), 1e-6)
+        view = np.array((self.width() / 2, self.height() / 2)) + (self.points - (low + high) / 2) * scale
+        painter.setPen(QPen(QColor("#40ff40"), 1))
+        for k in range(1, len(view)):
+            if good[k] and good[k - 1]:
+                painter.drawLine(QPointF(*view[k - 1]), QPointF(*view[k]))
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(6, 14, f"latéral {high[0] - low[0]:.0f} × vertical {high[1] - low[1]:.0f} mm")
+        if good[self.cursor]:
+            painter.drawEllipse(QPointF(*view[self.cursor]), 3, 3)
+
+
+class Worker(QThread):
+    done = Signal(object, str)
+
+    def __init__(self, function, *arguments):
+        super().__init__()
+        self.function, self.arguments = function, arguments
+
+    def run(self):
+        try:
+            self.done.emit(self.function(*self.arguments), "")
+        except Exception as error:  # shown to the user, never hidden
+            self.done.emit(None, f"{type(error).__name__}: {error}")
+
+
+class Window(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Suivi de mouvement — AnatomyProject")
+        self.project, self.frames, self.fps, self.result = None, [], 0.0, None
+        self.capture, self.pending, self.scale_clicks, self.segment_start = None, [], None, None
+        self.pose = None
+        self.external, self.tapir = [], None
+        self.view, self.plot, self.trajectory = VideoView(), Plot(), Trajectory()
+        self.view.clicked.connect(self.on_click)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.valueChanged.connect(self.show_frame)
+        self.tracks = QListWidget()
+        self.tracks.currentRowChanged.connect(lambda _: self.refresh())
+        self.role = QComboBox()
+        self.role.addItems(["point", "reference", "region"])
+        self.dark = QCheckBox("Marque sombre (grain, tatouage, pastille)")
+        self.camera = QCheckBox("Compenser la caméra")
+        self.camera.setChecked(True)
+        self.info = QLabel("Ouvrez une vidéo.")
+        self.info.setWordWrap(True)
+        self.report = QPlainTextEdit()
+        self.report.setReadOnly(True)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.advance)
+        side = QVBoxLayout()
+        for label, slot in (("Ouvrir une vidéo", self.open_video), ("Ouvrir un projet", self.open_project),
+                            ("Enregistrer le projet", self.save_project)):
+            side.addWidget(self.button(label, slot))
+        side.addWidget(self.role)
+        side.addWidget(self.dark)
+        for label, slot in (("Ajouter un repère", self.add_track), ("Supprimer", self.remove_track),
+                            ("Fermer la zone", self.close_region), ("Définir l'échelle", self.start_scale),
+                            ("Début de segment", self.mark_start), ("Fin de segment", self.mark_end),
+                            ("Effacer les segments", self.clear_segments)):
+            side.addWidget(self.button(label, slot))
+        side.addWidget(self.tracks)
+        side.addWidget(self.camera)
+        self.marks = QCheckBox("Repère sur les 3 références")
+        self.marks.clicked.connect(self.set_frame)
+        side.addWidget(self.marks)
+        side.addWidget(self.button("Images/s réelles", self.set_fps))
+        for label, slot in (("Détecter la pose (modèle .task)", self.detect_pose),
+                            ("Proposer les repères ici", self.suggest), ("Segments stables (pose)", self.auto_segments)):
+            side.addWidget(self.button(label, slot))
+        self.use_tapir = QCheckBox("Suivre avec TAPIR (modèle .pt)")
+        self.use_tapir.clicked.connect(self.choose_tapir)
+        side.addWidget(self.use_tapir)
+        for label, slot in (("Lancer Sports2D (angles)", self.sports2d), ("Importer .mot / .trc", self.import_motion)):
+            side.addWidget(self.button(label, slot))
+        self.track_button = self.button("Suivre", self.track)
+        side.addWidget(self.track_button)
+        side.addWidget(QLabel("Moteurs d'analyse"))
+        self.engine_boxes = {}
+        for name, function in engines.ENGINES.items():
+            box = QCheckBox(name)
+            box.setToolTip(function.__doc__.strip())
+            box.setChecked(name in ("ballottement", "rebond"))
+            self.engine_boxes[name] = box
+            side.addWidget(box)
+        for label, slot in (("Analyser", self.analyse), ("Exporter JSON + CSV", self.export),
+                            ("Exporter l'image (Baker)", self.export_frame), ("Lecture / pause", self.play)):
+            side.addWidget(self.button(label, slot))
+        side.addWidget(self.info)
+        main = QVBoxLayout()
+        main.addWidget(self.view, 5)
+        main.addWidget(self.slider)
+        curves = QHBoxLayout()
+        curves.addWidget(self.plot, 3)
+        curves.addWidget(self.trajectory, 1)
+        main.addLayout(curves, 1)
+        main.addWidget(self.report, 1)
+        layout = QHBoxLayout()
+        layout.addLayout(main, 4)
+        panel = QWidget()
+        panel.setLayout(side)
+        scroll = QScrollArea()
+        scroll.setWidget(panel)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(panel.sizeHint().width() + scroll.verticalScrollBar().sizeHint().width() + 4)
+        layout.addWidget(scroll, 1)
+        central = QWidget()
+        central.setLayout(layout)
+        self.setCentralWidget(central)
+
+    def button(self, label, slot):
+        button = QPushButton(label)
+        button.clicked.connect(slot)
+        return button
+
+    def fail(self, message):
+        QMessageBox.warning(self, "Suivi de mouvement", message)
+
+    def current(self):
+        row = self.tracks.currentRow()
+        return self.project.tracks[row] if self.project and 0 <= row < len(self.project.tracks) else None
+
+    def load(self, project):
+        frames, fps = engine.load_video(project.video)
+        self.project, self.frames, self.fps, self.result = project, frames, fps, None
+        self.pose, self.external = None, []
+        self.marks.setChecked(project.frame == "marques")
+        self.fps = project.fps or fps
+        self.capture = cv2.VideoCapture(project.video)
+        self.slider.setMaximum(len(frames) - 1)
+        self.slider.setValue(0)
+        self.fill_list()
+        self.show_frame(0)
+        self.info.setText(f"{len(frames)} images, {self.fps:.2f} images/s. Ajoutez un repère de référence.")
+
+    def open_video(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Vidéo", "", "Vidéos (*.mp4 *.mov *.avi *.mkv)")
+        if path:
+            try:
+                self.load(engine.Project(path))
+            except ValueError as error:
+                self.fail(str(error))
+
+    def open_project(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Projet", "", "Projet (*.json)")
+        if path:
+            try:
+                self.load(engine.Project.load(path))
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                self.fail(str(error))
+
+    def save_project(self):
+        if not self.project:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Projet", "projet.json", "Projet (*.json)")
+        if path:
+            self.project.save(path)
+
+    def fill_list(self):
+        row = self.tracks.currentRow()
+        self.tracks.clear()
+        for track in self.project.tracks:
+            self.tracks.addItem(f"{track.name} [{track.role}] — {len(track.seeds)} placement(s)")
+        self.tracks.setCurrentRow(max(0, min(row, self.tracks.count() - 1)))
+
+    def add_track(self):
+        if not self.project:
+            return
+        name, ok = QInputDialog.getText(self, "Repère", "Nom (nombril, fesse_g, thorax…)")
+        name = name.strip()
+        if ok and name and name not in [t.name for t in self.project.tracks]:
+            self.project.tracks.append(engine.Track(name, self.role.currentText(), {}, self.dark.isChecked()))
+            self.fill_list()
+            self.tracks.setCurrentRow(len(self.project.tracks) - 1)
+            self.info.setText("Zone : cliquez ses coins puis « Fermer la zone »." if self.role.currentText() == "region"
+                              else "Cliquez le point sur l'image. Recliquez sur une autre image pour corriger.")
+
+    def remove_track(self):
+        if self.current():
+            del self.project.tracks[self.tracks.currentRow()]
+            self.result = None
+            self.fill_list()
+            self.refresh()
+
+    def on_click(self, x, y, right):
+        if self.scale_clicks is not None:
+            self.scale_clicks.append((x, y))
+            if len(self.scale_clicks) == 2:
+                self.finish_scale()
+            return
+        track = self.current()
+        if not track:
+            return
+        frame = self.slider.value()
+        if right:
+            track.seeds.pop(frame, None)
+        elif track.role == "region":
+            self.pending.append([x, y])
+        else:
+            track.seeds[frame] = [x, y]
+        self.result = None
+        self.fill_list()
+        self.refresh()
+
+    def close_region(self):
+        track = self.current()
+        if track and track.role == "region" and len(self.pending) >= 3:
+            track.seeds = {self.slider.value(): self.pending}
+            self.pending = []
+            self.fill_list()
+            self.refresh()
+
+    def start_scale(self):
+        if self.project:
+            self.scale_clicks = []
+            self.info.setText("Cliquez les deux extrémités d'une longueur connue (règle).")
+
+    def finish_scale(self):
+        a, b = np.array(self.scale_clicks)
+        self.scale_clicks = None
+        length, ok = QInputDialog.getDouble(self, "Échelle", "Longueur réelle (mm)", 500, 1, 10000, 1)
+        if not ok or np.linalg.norm(b - a) < 2:
+            return
+        source, ok = QInputDialog.getItem(self, "Échelle", "Origine de cette longueur", ["mesuree", "estimee"], 0, False)
+        if ok:
+            self.project.mm_per_px, self.project.scale_source = float(length / np.linalg.norm(b - a)), source
+            self.info.setText(f"Échelle : {self.project.mm_per_px:.3f} mm/px ({source}).")
+
+    def mark_start(self):
+        self.segment_start = self.slider.value()
+
+    def mark_end(self):
+        if self.project and self.segment_start is not None and self.slider.value() > self.segment_start:
+            self.project.segments.append([self.segment_start, self.slider.value() + 1])
+            self.segment_start = None
+            self.info.setText(f"Segments analysés : {self.project.segments}")
+
+    def clear_segments(self):
+        if self.project:
+            self.project.segments = []
+            self.info.setText("Toute la vidéo sera analysée.")
+
+    def show_frame(self, k):
+        if not self.capture:
+            return
+        self.capture.set(cv2.CAP_PROP_POS_FRAMES, k)
+        ok, image = self.capture.read()
+        rgb = np.ascontiguousarray(image[:, :, ::-1]) if ok else cv2.cvtColor(self.frames[k], cv2.COLOR_GRAY2RGB)
+        self.view.image = QImage(rgb.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], QImage.Format_RGB888).copy()
+        self.pending = []
+        self.refresh()
+
+    def refresh(self):
+        if not self.project:
+            return
+        k, overlay = self.slider.value(), []
+        for i, track in enumerate(self.project.tracks):
+            color = COLORS[i % len(COLORS)]
+            tracked = self.result and self.result["tracks"].get(track.name)
+            if tracked and np.isfinite(tracked["position"][k]).all():
+                overlay.append((track.name, color, [tracked["position"][k]], False))
+            elif k in track.seeds:
+                seed = track.seeds[k]
+                overlay.append((track.name, color, seed if track.role == "region" else [seed], True))
+        if self.pending:
+            overlay.append(("zone", "#ffffff", self.pending, False))
+        self.view.overlay = overlay
+        self.view.update()
+        self.plot.values, self.plot.cursor = None, k
+        self.trajectory.points, self.trajectory.cursor = None, k
+        track = self.current()
+        if self.result and track and self.project.mm_per_px > 0:
+            try:
+                self.plot.values = analysis.relative_motion(self.result, self.project.mm_per_px)[1].get(track.name)
+                if self.plot.values is not None:
+                    lateral = analysis.relative_motion(self.result, self.project.mm_per_px, "lateral")[1][track.name]
+                    self.trajectory.points = np.stack((lateral, self.plot.values), axis=1)
+            except ValueError:
+                pass
+        self.plot.update()
+        self.trajectory.update()
+
+    def track(self):
+        if not self.project or not self.project.tracks:
+            return
+        self.track_button.setEnabled(False)
+        self.info.setText("Suivi en cours…")
+        self.worker = Worker(engine.run, self.project, self.frames, self.fps, self.camera.isChecked(), self.pose,
+                             self.tapir if self.use_tapir.isChecked() else None)
+        self.worker.done.connect(self.tracked)
+        self.worker.start()
+
+    def tracked(self, result, error):
+        self.track_button.setEnabled(True)
+        if error:
+            self.info.setText("")
+            return self.fail(error)
+        self.result = result
+        lost = {n: int(np.isnan(t["position"][:, 0]).sum()) for n, t in result["tracks"].items()}
+        self.info.setText(f"Images sans position : {lost}. Vérifiez à l'image, puis corrigez en recliquant.")
+        self.refresh()
+
+    def set_frame(self, checked):
+        if self.project:
+            self.project.frame, self.result = "marques" if checked else "pose", None
+            self.refresh()
+
+    def set_fps(self):
+        if not self.project:
+            return
+        value, ok = QInputDialog.getDouble(self, "Cadence", "Images par seconde à la prise de vue",
+                                           self.fps, 1, 1000, 3)
+        if ok:
+            self.fps = self.project.fps = value
+            self.pose, self.result = None, None
+            self.info.setText(f"{value:.2f} images/s. Relancez la pose et le suivi.")
+            self.refresh()
+
+    def choose_tapir(self, checked):
+        if not checked:
+            return
+        self.tapir, _ = QFileDialog.getOpenFileName(self, "Modèle BootsTAPIR (PyTorch)", "", "Modèle (*.pt)")
+        if not self.tapir:
+            self.use_tapir.setChecked(False)
+
+    def sports2d(self):
+        if not self.project:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Dossier des résultats Sports2D (hors du dépôt)")
+        if not folder:
+            return
+        self.info.setText("Sports2D en cours…")
+        self.sports_worker = Worker(external.run_sports2d, self.project.video, folder)
+        self.sports_worker.done.connect(self.sports_done)
+        self.sports_worker.start()
+
+    def sports_done(self, files, error):
+        if error:
+            self.info.setText("")
+            return self.fail(error)
+        self.add_motion(files)
+
+    def import_motion(self):
+        files, _ = QFileDialog.getOpenFileNames(self, "Sports2D ou OpenCap", "", "Mouvement (*.mot *.trc *.sto)")
+        if files:
+            self.add_motion(files)
+
+    def add_motion(self, files):
+        try:
+            self.external += external.load(files)
+        except (ValueError, OSError, IndexError) as problem:
+            return self.fail(str(problem))
+        self.info.setText("Ajouté à l'export : " + ", ".join(block["file"] for block in self.external))
+
+    def detect_pose(self):
+        if not self.project:
+            return
+        model = os.environ.get("MOTION_POSE_MODEL", "")
+        if not Path(model).is_file():
+            model, _ = QFileDialog.getOpenFileName(self, "Modèle de pose MediaPipe", "", "Modèle (*.task)")
+        if not model:
+            return
+        from .pose import detect
+        self.info.setText("Détection de la pose…")
+        self.worker = Worker(detect, self.project.video, model, self.fps)
+        self.worker.done.connect(self.posed)
+        self.worker.start()
+
+    def posed(self, pose, error):
+        if error:
+            self.info.setText("")
+            return self.fail(error)
+        self.pose, self.result = pose, None
+        if not self.project.mm_per_px > 0:
+            from .pose import estimated_scale
+            try:
+                self.project.mm_per_px, self.project.scale_source = estimated_scale(pose), "estimee"
+            except ValueError as problem:
+                return self.fail(str(problem))
+        found = sum(p is not None for p in pose["landmarks_px"])
+        self.info.setText(f"Pose sur {found}/{len(self.frames)} images. Relancez le suivi.")
+        self.refresh()
+
+    def suggest(self):
+        if self.pose is None:
+            return self.fail("Détectez d'abord la pose.")
+        try:
+            proposed = body.suggest(self.pose, self.slider.value())
+        except ValueError as error:
+            return self.fail(str(error))
+        frame, known = self.slider.value(), {t.name: t for t in self.project.tracks}
+        for name, (role, place) in proposed.items():
+            if name not in known:
+                self.project.tracks.append(engine.Track(name, role, {frame: place}))
+        self.result = None
+        self.fill_list()
+        self.refresh()
+        self.info.setText("Repères approximatifs : vérifiez chacun et recliquez ceux qui sont mal placés.")
+
+    def auto_segments(self):
+        if self.pose is None:
+            return self.fail("Détectez d'abord la pose.")
+        self.project.segments = body.stable_segments(self.pose, self.fps)
+        self.info.setText(f"Segments face ou dos : {self.project.segments}")
+
+    def report_data(self):
+        chosen = [n for n, box in self.engine_boxes.items() if box.isChecked()]
+        return engines.analyse(self.project, self.result, chosen or None, self.pose)
+
+    def analyse(self):
+        if not self.result:
+            return self.fail("Lancez d'abord le suivi.")
+        self.report.setPlainText(json.dumps(self.report_data(), indent=2, ensure_ascii=False))
+
+    def export(self):
+        if not self.result:
+            return self.fail("Lancez d'abord le suivi.")
+        path, _ = QFileDialog.getSaveFileName(self, "Export", "tracks.json", "JSON (*.json)")
+        if not path:
+            return
+        data = export.payload(self.project, self.result, self.report_data(), self.pose, self.external)
+        export.write_json(path, data)
+        export.write_csv(Path(path).with_suffix(".csv"), data)
+        self.info.setText(f"Exporté : {Path(path).name} et {Path(path).with_suffix('.csv').name}")
+
+    def export_frame(self):
+        if not self.capture:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Image", f"image_{self.slider.value():05d}.png", "PNG (*.png)")
+        if path:
+            self.view.image.save(path)
+
+    def play(self):
+        if self.timer.isActive():
+            self.timer.stop()
+        elif self.frames:
+            self.timer.start(int(1000 / self.fps))
+
+    def advance(self):
+        self.slider.setValue((self.slider.value() + 1) % len(self.frames))
+
+
+def launch(project=None):
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    window = Window()
+    if project:
+        window.load(engine.Project.load(project))
+    window.resize(1200, 900)
+    window.show()
+    return app.exec()

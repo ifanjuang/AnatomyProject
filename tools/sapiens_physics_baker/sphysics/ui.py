@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QProcess, QSettings, QUrl
+from PySide6.QtCore import QProcess, QSettings, QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -159,6 +160,22 @@ class DiagnosticsDialog(QDialog):
         self.text.setPlainText("\n".join(lines))
 
 
+def motion_section() -> QWidget:
+    """The motion tracker (tools/motion_tracker) as a tab; a notice if it cannot load."""
+    folder = Path(__file__).resolve().parents[2] / "motion_tracker"
+    if folder.is_dir() and str(folder) not in sys.path:
+        sys.path.append(str(folder))
+    try:
+        from motion_tracker.ui import Window
+    except ImportError as error:
+        notice = QLabel(f"Section Mouvement indisponible : {error}\nInstallez : pip install -e \".[ui,motion]\"")
+        notice.setAlignment(Qt.AlignCenter)
+        return notice
+    section = Window()
+    section.setWindowFlags(Qt.Widget)
+    return section
+
+
 class HumanAssetBakerWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -180,7 +197,10 @@ class HumanAssetBakerWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         central = QWidget(self)
-        self.setCentralWidget(central)
+        self.tabs = QTabWidget(self)
+        self.tabs.addTab(central, "Assets")
+        self.tabs.addTab(motion_section(), "Mouvement")
+        self.setCentralWidget(self.tabs)
         root = QVBoxLayout(central)
 
         config_group = QGroupBox("Configuration", self)
