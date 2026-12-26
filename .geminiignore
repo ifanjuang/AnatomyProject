@@ -1,13 +1,34 @@
 # Historique volumineux et anciens résultats de tests/benchmarks
 generation/sharp2/docs/history/
+test-results/
+playwright-report/
+.pytest_cache/
+**/__pycache__/
 
-# Gros registres JSON de provenance (~122 Ko et ~87 Ko)
+# Gros registres JSON de provenance
 dependencies/imported-components.json
 dependencies/sharp2-import-provenance.json
+**/provenance/
 
-# Documentation amont et actifs binaires/3D
+# Documentation amont et actifs binaires / 3D / poids
 docs/upstream/
 *.ply
 *.bin
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.uasset
+*.pak
+*.onnx
+*.safetensors
+*.pt
+*.pth
 *.png
 *.jpg
+*.jpeg
+*.webp
+*.mp4
+*.mov
+*.zip
+*.tar.gz
