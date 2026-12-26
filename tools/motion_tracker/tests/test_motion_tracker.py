@@ -517,6 +517,9 @@ class ClipTests(unittest.TestCase):
         from motion_tracker.ui import Window
         app, window, said = QApplication.instance() or QApplication([]), Window(), []
         window.fail = said.append
+        from motion_tracker import ui
+        self.assertEqual(window.use_tapir.isEnabled(), not ui.missing("TAPIR"))
+        self.assertEqual(window.sports_button.isEnabled(), not ui.missing("Sports2D"))
         project, _ = self.project()
         project.clips = []
         window.load(project)

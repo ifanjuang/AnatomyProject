@@ -13,8 +13,8 @@ But : vérifier que l'outil s'installe et que **deux prises identiques donnent l
 Prérequis : Windows 64 bits, Python 3.11 à 3.13 dans le PATH, Git.
 
 ```
-git fetch origin claude/sweet-gauss-9mdipl
-git checkout claude/sweet-gauss-9mdipl
+git checkout main
+git pull --ff-only
 cd tools\motion_tracker
 powershell -ExecutionPolicy Bypass -File .\run_generator_windows.ps1 -Check
 ```
@@ -47,7 +47,8 @@ Le premier repère de référence est l'origine ; l'axe vertical va de lui au mi
 - Lumière forte et diffuse, fond texturé et immobile.
 - Une règle ou un mètre visible, **dans le plan du corps**.
 - Le sujet reste de face (ou de dos), **sans tourner**.
-- Clips de **2 000 images maximum** (environ 4 Go de mémoire) : 30 s à 60 images/s, 16 s à 120, 8 s à 240.
+- Extraits de **2 000 images maximum** (une vidéo plus longue se découpe dans l'outil) : 30 s à 60 images/s, 16 s à 120, 8 s à 240. Essai en 1080p avec la pose : 1 200 images en moins de 2 minutes et 3,7 Go de mémoire.
+- Dans l'outil, choisir « Caméra fixe (sur pied) » ; il signale un appareil qui a bougé.
 
 | Prise | Mouvement | Répétitions |
 |---|---|---|
@@ -69,6 +70,10 @@ Cadrer **serré sur la zone** (1 m environ, 120 à 240 images/s) : les déplacem
 | Bras pendant | profil | `acromion`, `coude` | `triceps` |
 
 Pour la cuisse, le mollet et le bras, laisser « Repère sur les 3 références » décoché. La pose n'est pas nécessaire sur un cadrage serré. Nommer `cuisse_relache1`, `cuisse_contracte1`, etc.
+
+### Prise D : tissus selon les articulations
+
+Un seul membre à la fois, le reste immobile, sans tourner le corps. Lever puis baisser un bras (ou une jambe) sur toute l'amplitude confortable : 5 fois lentement (4 s par aller-retour), 2 s de pause, 5 fois vite. Garder le corps entier dans l'image pour la pose. Moteur : `articulations`.
 
 ## 4. Dans le générateur
 

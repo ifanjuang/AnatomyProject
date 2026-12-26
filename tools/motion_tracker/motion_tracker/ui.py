@@ -1,7 +1,9 @@
 """PySide6 interface: place points, track, check, correct, analyse, export."""
 import copy
+import importlib.util
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -164,6 +166,13 @@ class Trajectory(QWidget):
             painter.drawEllipse(QPointF(*view[self.cursor]), 3, 3)
 
 
+def missing(tool):
+    """What an optional tool still needs: it must not look usable before."""
+    if tool == "Sports2D":  # a program of its own, often in another environment
+        return [] if shutil.which("sports2d") else ["sports2d"]
+    return [m for m in ("torch", "tapnet") if importlib.util.find_spec(m) is None]
+
+
 class Worker(QThread):
     done = Signal(object, str)
 
@@ -261,7 +270,15 @@ class Window(QMainWindow):
         self.use_tapir = QCheckBox("Suivre avec TAPIR (modèle .pt)")
         self.use_tapir.clicked.connect(self.choose_tapir)
         side.addWidget(self.use_tapir)
-        for label, slot in (("Lancer Sports2D (angles)", self.sports2d), ("Importer .mot / .trc", self.import_motion),
+        self.sports_button = self.button("Lancer Sports2D (angles)", self.sports2d)
+        side.addWidget(self.sports_button)
+        for widget, tool in ((self.use_tapir, "TAPIR"), (self.sports_button, "Sports2D")):
+            absent = missing(tool)
+            if absent:
+                widget.setEnabled(False)
+                widget.setText(f"{tool} : pas installé")
+                widget.setToolTip("Manque : " + ", ".join(absent) + " (voir README.md)")
+        for label, slot in (("Importer .mot / .trc", self.import_motion),
                             ("Importer la courbure (.npz)", self.import_relief)):
             side.addWidget(self.button(label, slot))
         self.track_button = self.button("Suivre", self.track)
