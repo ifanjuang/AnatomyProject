@@ -179,4 +179,39 @@ def test_essai_focale_unique():
         assert 'len(F) > 1' in code
     code = (RACINE / 'tete/photos_outils.py').read_text(encoding='utf-8')
     assert 'if not F and (Path(RAC)' in code
-    assert 'F = [round(estime)]' in code and 'FOCALES' not in code
+    assert 'F = [estime]' in code and 'FOCALES' not in code
+    fn = next(x for x in ast.parse(code).body if isinstance(x, ast.FunctionDef) and x.name == 'essai_focale')
+    assert sum(isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == 'predict_image' for x in ast.walk(fn)) == 1
+    assert 'rasterization' not in ast.unparse(fn) and 'visages(' not in ast.unparse(fn)
+    assert 'apercu.splat' in ast.unparse(fn)
+
+
+def test_apercu_splat_camera_native(tmp_path):
+    import numpy as np
+    # Charge uniquement le formateur sans les dépendances des workers.
+    code = ast.parse((RACINE / 'tete/photos_outils.py').read_text(encoding='utf-8'))
+    f = next(x for x in code.body if isinstance(x, ast.FunctionDef) and x.name == 'ecrit_apercu_splat')
+    ns = {'np': np}
+    exec(compile(ast.Module(body=[f], type_ignores=[]), '<apercu>', 'exec'), ns)
+    P = np.array([[1., 2., 3.], [4., 5., 6.], [0., 0., -1.]])
+    Q = np.tile([1., 0., 0., 0.], (3,1))
+    S = np.ones_like(P) * .01
+    O = np.array([.5, 1., 1.])
+    C = np.tile([1., .5, 0.], (3,1))
+    p = tmp_path / 'apercu.splat'
+    n, z = ns['ecrit_apercu_splat'](p, P, Q, S, O, C)
+    assert (n, z, p.stat().st_size) == (2, 4.5, 64)
+    r = np.fromfile(p, dtype=[('p','<f4',3),('s','<f4',3),('c','u1',4),('q','u1',4)])
+    np.testing.assert_array_equal(r['p'], P[[1,0]])
+    np.testing.assert_allclose(r['s'], S[[1,0]])
+    assert tuple(r['c'][0]) == (255,127,0,255)
+    assert tuple(r['q'][0]) == (255,128,128,128)
+
+
+def test_focale_mm_equivalente():
+    import math
+    f = _outil('focale_exif')
+    assert math.isclose(f.en_pixels('45mm*2', (6000,4000)), f.en_pixels('90mm', (6000,4000)))
+    assert math.isclose(f.en_pixels('90mm', (3000,2000)), f.en_pixels('90mm', (6000,4000))/2)
+    assert f.en_pixels('300mm', (6000,4000)) != f.en_pixels('300', (6000,4000))
+

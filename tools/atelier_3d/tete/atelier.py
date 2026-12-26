@@ -11,7 +11,7 @@ from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import conversion_mhc, topologie, analyse, deja, nuage_libre
-from focale_exif import focale as f_exif, optique, en_pixels, en_mm
+from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG
 import comfy_local, photos_outils, pile, file_calcul
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -89,7 +89,7 @@ def personne(nom):
     corps = {Path(c).resolve() for c in rg.get('photos_corps') or []}
     for v in rg.get('vues') or {}:
         c = S.chemin_photo(rg, v, nom)
-        if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v})
+        if c: c = c.resolve(); vus.add(c); ph.append({**decrit(c, 'Tête + corps' if c in corps else 'Tête', fx.get(c.name.lower(), 'auto')), 'principale': v == pr, 'vue': v, 'focale_calculee_px': (rg.get('focales_px') or {}).get(c.name)})
     ph += [decrit(c, 'Corps') for c in corps if c not in vus and c.is_file()]
     return {'nom': nom, 'seul': rg.get('forme') == 'aucune', 'photos': ph, 'options': options(rg), 'corps': (R / 'corps' / 'corps.glb').exists(), 'anny_pret': anny_corps.pret(), 'conversion': lit_conversion(R), 'conversion_prete': (R / 'conversion' / 'personne_anny.glb').exists(), 'topologie': decrit_topologie(R), 'mhc': {'dossier': str(conversion_mhc.dossier()), 'gabarits': [f.name for f in conversion_mhc.fichiers()]}, 'cheveux': (R / 'cheveux' / 'meches.glb').exists(), 'splats': any((R / 'splats').glob('*.splat')) if (R / 'splats').exists() else False,
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
@@ -122,6 +122,16 @@ def generer(j):
     if seul and any(m in splats_choix.AVEC_MAILLAGE for m in voulus): raise ValueError('Hybride a besoin du maillage : décoche-le, ou choisis un mesh.')
     leger = seul and not splats_choix.mesh_demandes(o) and all(m in splats_seuls.SEULS for m in voulus)          # une photo suffit : ni camera, ni Sapiens2
     if seul and (S.SORTIE / nom / 'textures' / 'albedo.png').exists(): raise ValueError(f'« {nom} » a déjà un maillage : utilise « Changer seulement les splats », ou prends un autre nom.')
+    focales = {}
+    for p, x in tete_:
+        f = str(x.get('focale') or 'auto').strip().lower()
+        if p.name.lower() in focales: raise ValueError(f'photos de tête de même nom : {p.name} ; renomme-les avant de calculer')
+        if f == 'exif':
+            info, msg = f_exif(p)
+            if info is None: raise ValueError(f'{p.name} : {msg}')
+        elif f != 'auto':
+            en_pixels(f, taille_orientee(p))
+        focales[p.name.lower()] = f
     if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
     for m in [*voulus, *splats_choix.mesh_demandes(o)]:
         if moteurs.MOTEURS[m]['externe'] and moteurs.manque(m): raise ValueError(f"{moteurs.MOTEURS[m]['nom']} n’est pas installé")
@@ -131,21 +141,15 @@ def generer(j):
     pile.abrite(S.SORTIE / nom)
     if (S.SORTIE / nom / 'reglages.json').exists():                       # jamais de recalcul sans pouvoir revenir en arriere
         with VC: versions.garder(S.SORTIE / nom, 'Avant le recalcul', True, j.get('etat'), j.get('image'))
-    d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps(o, indent=1, ensure_ascii=False), encoding='utf-8')
+    d = PHOTOS / nom; d.mkdir(parents=True, exist_ok=True); cf = d / 'config_atelier.json'; cf.write_text(json.dumps({**o, 'focales': focales}, indent=1, ensure_ascii=False), encoding='utf-8')
     (d / 'photos.json').write_text(json.dumps([{'chemin': p.as_posix(), **{k: x.get(k) for k in ('role', 'principale', 'focale')}} for p, x in L], ensure_ascii=False, indent=1), encoding='utf-8')      # retrouvees apres un arret
     pr = next((p for p, x in tete_ if x.get('principale')), None)
     cmd = [S.W, '-I', '-u', str(T / ('splats_seuls.py' if leger else 'tete.py')), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
     if pr: cmd += ['--principale', pr.name]
-    for p, x in [] if leger else tete_:
-        f = str(x.get('focale', 'auto')).strip().lower()
-        if f in ('', 'auto'): continue
-        if f != 'exif':
-            with Image.open(p) as im: en_pixels(f, im.size)               # valeur incomprise ou absurde : refusee avant de lancer
-        cmd += ['--focale', f'{p.name}={f}']
     if o.get('corps') and not seul:
         for p in corps: cmd += ['--photo-corps', str(p)]
     with VT:
-        if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
+        if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est déjà en cours')
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, cwd=str(T.parent), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         TACHE.update(p=p, nom=nom, lignes=[], fini=False, code=None, debut=time.time(), arret=False)
     def lire():
@@ -155,6 +159,7 @@ def generer(j):
         TACHE.update(code=code, fini=True)
     threading.Thread(target=lire, daemon=True).start()
     A_ = verif.machine() + verif.reserve()
+    if leger and any(f != 'auto' for f in focales.values()): A_.append('Focale enregistrée, mais non imposée aux moteurs externes autonomes.')
     for x in A_: erreurs.note('avertissement', f'création de {nom}', x)
     return {'ok': True, 'nom': nom, 'avertissements': A_}
 
@@ -256,9 +261,14 @@ def outil_photos(nom, j):
             F = [info['f35']]
         elif mode != 'auto':
             with Image.open(p) as im: taille = ImageOps.exif_transpose(im).size
-            F = [en_pixels(mode, taille) * 43.27 / __import__('math').hypot(*taille)]
+            F = [en_pixels(mode, taille) * DIAG / __import__('math').hypot(*taille)]
         if any(not 8 <= x <= 2000 for x in F): raise ValueError('focale hors limites (8 à 2000 mm)')
-        J |= {'photo': p.as_posix(), 'focales': F, 'sortie': (d / 'focales' / i).as_posix()}
+        J |= {'photo': p.as_posix(), 'focales': F, 'mode': mode, 'sortie': (d / 'focales' / i).as_posix()}
+        if F:
+            J['signature'] = photos_outils.signature_focale(p, F[0])
+            for ancien in essais_focale(nom):
+                if ancien.get('signature') == J['signature'] and ancien.get('mode') == mode and len(ancien.get('essais', [])) == 1 and all(e.get('fichier') == 'apercu.splat' and (d / 'focales' / ancien['id'] / e['fichier']).is_file() for e in ancien['essais']):
+                    return {'ok': True, 'fait': [], 'cache': True}
     else: raise ValueError('outil inconnu')
     t = d / 'travail'; t.mkdir(parents=True, exist_ok=True); J['resultat'] = ((Path(J['sortie']) / 'essai.json') if q == 'focale' else t / f'{i}.fait.json').as_posix(); f = t / f'{i}.json'; f.write_text(json.dumps(J, ensure_ascii=False), encoding='utf-8')
     try: return en_fond('_photos', 'photos', [str(T / 'photos_outils.py'), str(f)]) | {'id': i}
@@ -412,7 +422,7 @@ class A(S.H):
             if u.path == '/favicon.ico': return self.envoie(200, b'', 'image/x-icon')           # demandée par tous les navigateurs : pas une erreur
             if u.path == '/': return self.envoie(200, (T / 'atelier.html').read_bytes(), S.TYPES['.html'])
             if u.path == '/apercu_rig.html': return self.envoie(200, (T / 'apercu_rig.html').read_bytes(), S.TYPES['.html'])
-            if u.path in ('/atelier.js', '/atelier.css'): return self.envoie(200, (T / u.path[1:]).read_bytes(), S.TYPES[Path(u.path).suffix])
+            if u.path in ('/atelier.js', '/atelier.css', '/focale_viewer.html'): return self.envoie(200, (T / u.path[1:]).read_bytes(), S.TYPES[Path(u.path).suffix])
             if s == ['api', 'coiffures']: f = coiffure.VIG / 'index.json'; return self.envoie(200, {'liste': json.loads(f.read_text()) if f.exists() else [], 'defaut': coiffure.DEFAUT})
             if s[0] == 'coiffures' and len(s) == 2 and re.fullmatch(r'\d+\.jpg', s[1]): return self.envoie(200, (coiffure.VIG / s[1]).read_bytes(), 'image/jpeg')
             if s[0] == 'iris' and len(s) == 2 and re.fullmatch(r'[0-7]\.jpg', s[1]): return self.envoie(200, (T / 'iris_refs' / s[1]).read_bytes(), 'image/jpeg')
@@ -446,6 +456,8 @@ class A(S.H):
             if s[:2] == ['api', 'image_video'] and len(s) == 4:                # apercu quand le navigateur ne sait pas lire la video
                 v = video_ok(s[2], s[3]); t = max(0., float(q.get('t', ['0'])[0])); im = photos_outils.decode(v, [t], 900)[0][1]; b = io.BytesIO(); im.save(b, 'JPEG', quality=84); return self.envoie(200, b.getvalue(), 'image/jpeg')
             if s[:2] == ['api', 'duree_video'] and len(s) == 4: return self.envoie(200, {'duree': photos_outils.duree(video_ok(s[2], s[3]))})
+            if s[0] == 'focales' and len(s) == 4 and s[3] == 'apercu.splat' and re.fullmatch(r'[\d-]{10,30}', s[2]):
+                p = S.dans(PHOTOS / nom_ok(s[1]) / 'focales', '/'.join(s[2:])); return self.fichier(p) if p else self.envoie(404, {'erreur': 'introuvable'})
             if s[0] == 'focales' and len(s) == 4 and s[3].endswith('.jpg'):
                 p = S.dans(PHOTOS / nom_ok(s[1]) / 'focales', '/'.join(s[2:])); return self.envoie(200, p.read_bytes(), 'image/jpeg') if p else self.envoie(404, {'erreur': 'introuvable'})
             if s[:2] == ['api', 'photos_outil'] and len(s) == 4: return self.envoie(200, outil_resultat(nom_ok(s[2]), s[3]))
