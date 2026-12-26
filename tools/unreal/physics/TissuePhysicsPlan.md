@@ -2,7 +2,7 @@
 
 Statut : **proposition documentaire**, 26 décembre 2026. Aucun résultat humain qualifié, aucun paramètre validé, aucune activation de `.sphys`. Expérimentation interne, sans usage commercial.
 
-Ce document complète, sans les remplacer, le plan anatomie et biomécanique et les tolérances de la [PR #50](https://github.com/ifanjuang/AnatomyProject/pull/50) (non fusionnée), la [feuille de route Chaos Flesh](../../sapiens_physics_baker/docs/CHAOS_FLESH_ROADMAP.md), le [pilote Flesh](FleshAnatomyPilot.md) et [Newton pour UE](NewtonUE.md). Il ajoute la mesure du mouvement sur vidéo et le calage.
+Ce document complète, sans les remplacer, le plan anatomie et biomécanique et les tolérances de la [PR #50](https://github.com/ifanjuang/AnatomyProject/pull/50) (fusionnée dans `main` le 26 décembre 2026), la [feuille de route Chaos Flesh](../../sapiens_physics_baker/docs/CHAOS_FLESH_ROADMAP.md), le [pilote Flesh](FleshAnatomyPilot.md) et [Newton pour UE](NewtonUE.md). Il ajoute la mesure du mouvement sur vidéo et le calage.
 
 Mots utilisés : **constaté** (vérifié dans le dépôt ou par un essai), **source** (lu dans une publication), **proposé** (réglage de départ à éprouver), **hypothèse** (non vérifié).
 
