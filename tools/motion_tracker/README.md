@@ -17,16 +17,15 @@ Le modèle de pose n'est pas dans le dépôt : télécharger [pose_landmarker_he
 
 ## Utilisation
 
-1. Ouvrir la vidéo, choisir un extrait si besoin (voir ci-dessous), puis (conseillé) détecter la pose.
-2. Poser les repères : au moins un de type `reference`, puis des `point` ou des `region` (cliquer les coins, « Fermer la zone »). « Proposer les repères ici » en place d'approximatifs selon la pose, de face ou de dos : **à vérifier un par un**.
-3. Cocher « Marque sombre » pour un grain de beauté, un tatouage ou une pastille.
-4. « Suivre », puis contrôler à l'image. Recliquer un point sur une autre image le corrige ; clic droit supprime un placement. Un point perdu reste vide, il n'est pas deviné.
-5. Définir l'échelle (deux clics sur une règle), et les segments à analyser.
-6. Choisir les moteurs, analyser, exporter.
+1. Dans **Vidéo**, ouvrir le fichier et glisser les deux poignées sous le lecteur pour choisir un extrait. Vérifier la cadence affichée.
+2. Dans **Repères**, choisir une série et cliquer sur **Détecter et placer la série**. Les positions proposées à partir du squelette sont approximatives. Vérifier chaque point. On peut aussi nommer et placer ses propres références, points et zones. Une référence suffit pour mesurer un déplacement relatif.
+3. Vérifier l’échelle estimée par la pose. Pour la calibrer, cliquer sur **Mesurer avec une règle…** puis sur deux graduations dans le plan du mouvement.
+4. Cliquer sur **Suivre**. Afficher au choix noms, repères, traces, déplacements et squelette. Recliquer pour corriger un point puis relancer le suivi.
+5. Dans **Analyse**, choisir les segments si nécessaire, les moteurs, puis analyser et exporter.
 
 ### Extraits
 
-Une vidéo peut contenir plusieurs extraits. Sous l'image, glisser les deux poignées blanches (début et fin), ou se placer sur une image et cliquer « Début ici » ou « Fin ici ». Remplir le **nom** (obligatoire), le **sujet** et le **détail**, puis « Ajouter l'extrait ».
+Le nom accepte espaces et accents. Si seul le code sujet est rempli, les extraits prennent automatiquement des noms distincts comme `s03`, `s03 (2)`.
 
 - Sujet : un **nom de code** (`S01`), jamais le vrai nom. Lettres, chiffres, tirets ; pas d'espace. La table de correspondance reste hors de l'outil et du dépôt.
 - Pose, suivi, analyse et export ne portent que sur l'extrait en cours. Chaque extrait demande ses propres repères : au moins un placement de chacun dans l'extrait.
@@ -44,7 +43,9 @@ Une vidéo peut contenir plusieurs extraits. Sous l'image, glisser les deux poig
 
 « Lancer la file » traite les tests l'un après l'autre : un dossier par test et `comparaison.csv` (une ligne par repère : fréquence, amortissement, amplitude, articulation, remarques). Un test en échec est noté et n'arrête pas les autres. Un même extrait n'est lu qu'une fois s'il est testé plusieurs fois de suite. La file n'est pas gardée à la fermeture. En ligne de commande : `--project a.json b.json --out <nouveau_dossier>`.
 
-Les **segments** servent ensuite à n'analyser que certains moments à l'intérieur de l'extrait.
+Les **segments** servent ensuite à n'analyser que certains moments à l'intérieur de l'extrait. Après détection de pose, choisir la vue et cliquer sur **Détecter et remplacer les segments**. La détection utilise les axes des épaules et des hanches, exige 0,8 s de même orientation et tolère les interruptions brèves (jusqu’à 0,1 s). Elle ne détecte pas les répétitions d’un exercice. Si aucune plage ne convient, les anciennes sont conservées.
+
+Sélectionner une ligne pour aller au début du segment et le supprimer individuellement. Effacer tous les segments de l’extrait rétablit l’analyse de l’extrait entier. Les portions extérieures sont conservées. Relancer l’analyse et enregistrer le projet. Les suggestions de pose restent indicatives.
 
 En ligne de commande, un projet avec extraits produit un dossier par extrait ; `--clip "Nom"` n'en traite qu'un.
 
@@ -56,7 +57,7 @@ python -m motion_tracker --project projet.json --out <nouveau_dossier> --pose-mo
 
 ## Repère sur trois marques
 
-Cocher « Repère sur les 3 références » (projet : `"frame": "marques"`). La première référence est l'origine, l'axe vertical va vers le milieu des deux suivantes (orienté vers le bas de l'image). Les axes ne dépendent plus de la pose. Une rotation hors du plan de l'image n'est pas corrigée.
+Cocher « Orienter les axes avec 3 références » (projet : `"frame": "marques"`). La première référence est l'origine, l'axe vertical va vers le milieu des deux suivantes (orienté vers le bas de l'image). Les axes ne dépendent plus de la pose. Une rotation hors du plan de l'image n'est pas corrigée.
 
 ## Avec la pose
 
@@ -89,7 +90,7 @@ C'est le premier réglage qui compte. Essai de synthèse (oscillateur de 5,5 Hz,
 
 Prévoir environ 10 images par oscillation : `frequence_max_conseillee_Hz` vaut images/s ÷ 10. 120 images/s laissent de la marge et réduisent le flou.
 
-Les téléphones filment souvent à cadence **variable**. Les instants réels sont lus dans le fichier ; si le pas est irrégulier, les mesures sont remises à pas régulier avant l'analyse. Une image manquante est interpolée, pas retrouvée. `cadence` dans l'analyse signale les trous et les images répétées. Pour un ralenti, saisir la cadence de prise de vue dans « Images/s réelles ».
+Les téléphones filment souvent à cadence **variable**. Les instants réels sont lus dans le fichier ; si le pas est irrégulier, les mesures sont remises à pas régulier avant l'analyse. Une image manquante est interpolée, pas retrouvée. `cadence` dans l'analyse signale les trous et les images répétées. Pour un ralenti, saisir la cadence de prise de vue dans « Corriger la cadence du ralenti… ».
 
 ### Caméra fixe ou non
 
@@ -112,6 +113,8 @@ Dans l'atelier, Analyse, cocher « Courbure » et les données brutes sur la **m
 L'accélération imposée est lissée sur 33 ms. La version précédente lissait sur 0,1 s : sur signal synthétique à réceptions brèves, elle trouvait 4,75 Hz au lieu de 5,25. Le résultat de l'ancien lissage reste affiché sous `avec_lissage_0_1s` ; un écart entre les deux mesure l'incertitude. Au-dessus de 10 Hz, les essais synthétiques sous-estiment la fréquence d'environ 1 Hz et deviennent peu fiables avec un bruit de suivi d'1 mm.
 
 ## TAPIR (suivi alternatif)
+
+Sous Windows, lancer une première fois `run_generator_windows.ps1`, fermer le générateur puis exécuter `.\install_tapir_windows.ps1` depuis ce dossier. Le script installe les dépendances dans le Python du générateur et vérifie le modèle téléchargé. Relancer le générateur et cocher TAPIR dans Analyse avant de suivre les points.
 
 BootsTAPIR ([google-deepmind/tapnet](https://github.com/google-deepmind/tapnet), Apache-2.0, poids compris). Non inclus :
 

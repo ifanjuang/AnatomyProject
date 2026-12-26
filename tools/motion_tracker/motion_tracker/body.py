@@ -93,6 +93,15 @@ def orientation(pose):
     """"face", "dos", "profil" or None per frame, from the hips in estimated 3D."""
     world = landmarks(pose, "landmarks_world_m", 3)
     hips = world[:, 23] - world[:, 24]
+    # Combine the two transverse axes. A collapsed hip estimate alone is unreliable.
+    shoulders = world[:, 11] - world[:, 12]
+    for axis in (hips, shoulders):
+        length = np.linalg.norm(axis[:, [0, 2]], axis=1)
+        valid = np.isfinite(length) & (length > .01)
+        axis[valid] /= length[valid, None]
+        axis[~valid] = 0
+    hips += shoulders
+    hips[np.linalg.norm(hips[:, [0, 2]], axis=1) < .5] = np.nan
     yaw = np.abs(np.degrees(np.arctan2(hips[:, 2], hips[:, 0])))
     return [None if not np.isfinite(y) else "face" if y < 35 else "dos" if y > 145 else "profil" for y in yaw]
 
@@ -100,6 +109,16 @@ def orientation(pose):
 def stable_segments(pose, fps, views=("face", "dos"), seconds=.8):
     """[first, last) ranges where the orientation stays the same."""
     seen, out, first = orientation(pose), [], 0
+    # Bridge only brief interruptions bounded by the same view. No landmark synthesis.
+    gap = int(.10 * fps)
+    for k in range(1, len(seen)):
+        previous = seen[k - 1]
+        if previous in views and seen[k] in (None, "profil"):
+            end = k
+            while end < len(seen) and end - k < gap and seen[end] in (None, "profil"):
+                end += 1
+            if end < len(seen) and seen[end] == previous:
+                seen[k:end] = [previous] * (end - k)
     for k in range(1, len(seen) + 1):
         if k == len(seen) or seen[k] != seen[first]:
             if seen[first] in views and k - first >= seconds * fps:
@@ -147,3 +166,33 @@ def suggest(pose, frame):
         else:
             out[name] = (role, place(*spec).tolist())
     return out
+
+
+SERIES = {
+    "Selon la vue (face ou dos)": (),
+    "Poitrine · face": ("thorax", "sein_g", "sein_d"),
+    "Ventre · face": ("thorax", "nombril", "ventre"),
+    "Bassin et fessiers · dos": ("lombes", "fesse_g", "fesse_d", "hanche_g", "hanche_d"),
+    "Cuisses": ("cuisse_g", "cuisse_d"),
+}
+LIMBS = {"Bras gauche": (11, 13), "Bras droit": (12, 14),
+         "Mollet gauche": (25, 27), "Mollet droit": (26, 28)}
+
+
+def suggest_series(pose, frame, series):
+    if series in LIMBS:
+        a, b = LIMBS[series]
+        start, end = landmarks(pose)[frame, [a, b]]
+        if not np.isfinite([start, end]).all() or np.linalg.norm(end - start) < 2:
+            raise ValueError("Membre non visible. Choisissez une autre image ou placez les points à la main.")
+        side = "g" if a % 2 else "d"
+        ref, point = ("epaule", "bras") if a < 20 else ("genou", "mollet")
+        return {f"{ref}_{side}": ("reference", start.tolist()),
+                f"{point}_{side}": ("point", ((start + end) / 2).tolist())}
+    proposed = suggest(pose, frame)
+    wanted = SERIES[series]
+    if not wanted:
+        return proposed
+    if not all(name in proposed for name in wanted):
+        raise ValueError("La pose ne correspond pas à cette série. Vérifiez la vue de face ou de dos.")
+    return {k: v for k, v in proposed.items() if k in wanted or v[0] == "reference"}

@@ -202,7 +202,8 @@ def posture(project, result, pose):
     seen = body.orientation(pose)
     return dict(inclinaison_image_deg_p5_p95=[round(float(np.percentile(lean, q)), 1) for q in (5, 95)],
                 part_des_vues={v: round(seen.count(v) / len(seen), 2) for v in ("face", "dos", "profil")},
-                segments_stables=body.stable_segments(pose, result["fps"]))
+                segments_analyse=project.segments,
+                suggestions_face_dos=body.stable_segments(pose, result["fps"]))
 
 
 def articulations(project, result, pose):
