@@ -26,6 +26,8 @@ _D = {
     'FLAME_ZIPS': (RAC + '/FLAME/zips'),
     'FLAME_ASSETS': (RAC + '/Face3D/RealDenseFace/weights/flame/flame_assets.npz'),
     'P3D_TRAVAIL': (RAC + '/Face3D/p3d_work'),
+    'IRBSM': RAC + '/irbsm', 'IRBSM_PYTHON': RAC + '/irbsm/venv/Scripts/python.exe',
+    'LIRBSM': RAC + '/local-irbsm', 'LIRBSM_PYTHON': RAC + '/local-irbsm/venv/Scripts/python.exe',
     'P3D_PYTHON': (RAC + '/Face3D/venv-p3d/Scripts/python.exe'),
     'WORKER_PYTHON': (RAC + '/AnatomyProject-9F/generation/sharp2/.sharp2-worker/Scripts/python.exe'),
     'MP_PYTHON': (RAC + '/Face3D/venv-mp/Scripts/python.exe'),
