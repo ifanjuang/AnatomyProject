@@ -22,6 +22,9 @@
 
 La progression de développement peut se chevaucher, mais aucune fusion géométrique ou publication anatomique ne contourne une porte de qualification. Les noms historiques sont conservés comme références, non comme dossiers de versions. Aucune implémentation 9F n'est activée par cette révision documentaire.
 
+## Anatomie et biomécanique (proposition, 25 décembre 2026)
+[Plan documentaire](docs/research/BIOMECHANICS_ANATOMY_PLAN.md) rattaché à 9G et 9M : détail anatomique ANAT-1 à 3, simulation S0 à S7, étapes BIO-1 à BIO-8, première étape proposée le découpage du torse. Aucune activation ni qualification nouvelle.
+
 ## Atelier 3D et viewer UE5
 
 L’Atelier suit le parcours Photos → Résultat → Export. Le premier jalon desktop UE5 est la comparaison photo/3D avec caméra appariée, modes A/B et rendu Unlit de référence. La simulation Newton est étudiée pour le rejeu hors ligne d’un proxy déformable. [Interface de l’Atelier](docs/ATELIER_3D_UI.md) · [Intégration Newton](tools/unreal/physics/NewtonUE.md)
