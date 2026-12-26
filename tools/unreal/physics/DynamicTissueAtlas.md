@@ -145,3 +145,16 @@ D’après la [revue du plan physique, section 8](TissuePhysicsPlan.md), le nive
 | Glissement, fibres, friction locale, raideur directionnelle | Extension à étudier | Conserver ces cartes dans le profil et signaler toute propriété ignorée par l’export. |
 
 Pour chaque propriété, relire les valeurs après import, puis simuler deux régions symétriques avec une carte uniforme, un contraste gauche/droite et le contraste inversé. Garder toutes les autres entrées fixes. Le contraste mesuré doit changer de côté et dépasser la variabilité numérique du témoin uniforme. Vérifier ensuite une rampe continue. Distinguer une valeur enregistrée d’une valeur effectivement utilisée par le solveur. Garder les contrôles de résolution temporelle globaux.
+
+## Deux sorties au choix pour un même profil physique
+
+Pour un sujet donné, sélectionner **Gaussian Splats ou MetaHuman** par session. Le proxy anatomique, le volume, les cartes, le mouvement du rig et les contacts constituent le socle commun. La masse dépend du volume de repos et de la densité physique. Changer la densité visuelle des splats ou le niveau de détail du maillage doit laisser la trajectoire simulée inchangée.
+
+| Sortie | Transfert proposé | Risque à contrôler |
+|---|---|---|
+| MetaHuman | Recaler pose de référence, échelle et squelette du corps. Transférer sur le maillage animé le déplacement résiduel entre simulation et pose sans physique, exprimé dans le même repère. | Double application du skinning, correctifs de pose, raccord cou–tête et correspondances par niveau de détail. Vérifier la morphologie du corps séparément de la tête. |
+| Gaussian Splats | Associer les splats au volume ou à la surface selon les références [BindingCompiler](BindingCompiler.md) et [SurfaceBridge](SurfaceBridge.md). Transporter centres et covariances. | Correspondances ambiguës près des plis, trous, étirement des splats, coût GPU et transitions de [niveau de détail](DeformationAwareLOD.md). |
+
+En mode affine local, appliquer `Σ’ = F Σ Fᵀ` avec F du repos à la pose simulée dans le repère du splat. Sur la surface, préciser le transport de l’épaisseur normale. Refuser les associations ambiguës entre compartiments. Préserver les données sources. Une texture animée ou un déplacement visuel GPU ne suffit pas pour piloter les splats sans accès à la déformation correspondante.
+
+Pour isoler les défauts de rendu, rejouer successivement le même cache physique dans chaque sortie avec la même caméra. Tester repos, rotation rigide, compression et relâchement. Vérifier les trajectoires des repères communs, le résidu nul sans dynamique, les coutures et les changements de niveau de détail. Chronométrer séparément simulation, transfert et rendu. Mesurer J sur le volume commun. Si la forme MetaHuman change, recalculer le transfert et revalider le profil avant comparaison.
