@@ -45,6 +45,8 @@ def payload(project, result, analysis=None, pose=None, external=None, clip=None)
                 scale=dict(mm_per_px=project.mm_per_px or None, source=project.scale_source),
                 segments=project.segments, tracks=tracks,
                 camera_cumulative=[_clean(m[:2].ravel(), 5) for m in result["camera"]])
+    if "camera_check" in result:
+        data["camera_check"] = result["camera_check"]
     if "times" in result:
         data["times_s"] = _clean(result["times"], 4)
     if height is not None:

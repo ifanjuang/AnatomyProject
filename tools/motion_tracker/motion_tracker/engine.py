@@ -13,6 +13,7 @@ from . import body, cadence
 
 PROJECT_SCHEMA = "gs.motion_project.v1"
 ROLES = ("reference", "point", "region")
+CAMERAS = ("auto", "fixe", "mobile")
 LK = dict(winSize=(31, 31), maxLevel=3)
 
 
@@ -53,6 +54,7 @@ class Project:
     frame: str = "pose"  # axes: "pose" (or image), or "marques" built from three reference marks
     fps: float = 0.0  # real capture rate when the file says otherwise; 0 keeps the file's
     clips: list = field(default_factory=list)
+    camera: str = "auto"  # "fixe" (tripod), "mobile" (hand-held), or "auto": looked for in the background
 
     def save(self, path):
         data = dict(asdict(self), schema=PROJECT_SCHEMA)
@@ -74,6 +76,8 @@ class Project:
                 raise ValueError(f"Unknown role: {track.role}")
         if project.frame not in ("pose", "marques"):
             raise ValueError(f"Unknown frame: {project.frame}")
+        if project.camera not in CAMERAS:
+            raise ValueError(f"Unknown camera: {project.camera}")
         return project
 
     def part(self, first, last):
@@ -269,6 +273,35 @@ def camera_motion(frames, subject_boxes):
     return np.array(out), lost
 
 
+def camera_check(frames, boxes, samples=20):
+    """Does the background move? Frames spread over the video, each compared directly with the first.
+
+    Nothing accumulates, so tracking noise does not look like a slow drift.
+    """
+    height, width = frames[0].shape
+    corners = np.array(((0, 0), (width, 0), (0, height), (width, height)), float)
+    moved, unseen = 0.0, 0
+    chosen = np.unique(np.linspace(1, len(frames) - 1, min(samples, max(len(frames) - 1, 1))).astype(int)) if len(frames) > 1 else []
+    for k in chosen:
+        mask = np.full((height, width), 255, np.uint8)
+        for x0, y0, x1, y1 in (boxes[0], boxes[k]):
+            mask[max(int(y0), 0):max(int(y1), 0), max(int(x0), 0):max(int(x1), 0)] = 0
+        features, matrix = cv2.goodFeaturesToTrack(frames[0], 400, .01, 7, mask=mask), None
+        if features is not None and len(features) >= 12:
+            there, fb = _step(frames[0], frames[k], features.reshape(-1, 2))
+            keep = fb <= 1.0
+            if keep.sum() >= max(12, .3 * len(keep)):
+                matrix, _ = cv2.estimateAffinePartial2D(features.reshape(-1, 2)[keep].astype(np.float32),
+                                                        there[keep].astype(np.float32), ransacReprojThreshold=2.0)
+        if matrix is None:
+            unseen += 1
+        else:
+            moved = max(moved, float(np.linalg.norm(corners @ matrix[:, :2].T + matrix[:, 2] - corners, axis=1).max()))
+    seen = len(chosen) - unseen
+    return dict(deplacement_max_px=round(moved, 2), images_comparees=len(chosen), images_sans_decor=unseen,
+                fixe=None if seen < max(1, .5 * len(chosen)) else bool(unseen == 0 and moved <= max(1.0, .001 * width)))
+
+
 def subject_boxes(positions, shape, margin=.2):
     """Full-height column around the tracked points: the legs and head of a standing
     person are not background. The previous column is kept when all points are lost."""
@@ -303,12 +336,13 @@ def marks_frame(positions):
     return origin, down
 
 
-def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir_checkpoint=None, times=None):
+def run(project, frames=None, fps=None, compensate_camera=None, pose=None, tapir_checkpoint=None, times=None):
     """Track everything in a project. Returns plain arrays in image pixels.
 
     With a pose, each marker is tracked in the frame of the closest body segment,
     so that translation, lean and distance to the camera are removed beforehand.
     With a TAPIR checkpoint, points are tracked by BootsTAPIR instead of Lucas-Kanade.
+    `compensate_camera` overrides the project's camera: True for "mobile", False for "fixe".
     `times` are the instants of the frames in the file: phones often film at an uneven rate.
     """
     if frames is None:
@@ -369,7 +403,9 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir
     if project.frame == "marques":
         result["origin"], result["marks_down"] = marks_frame(
             [result["tracks"][n]["position"] for n in references[:3]])
-    if compensate_camera and result["tracks"]:
+    mode = project.camera if compensate_camera is None else "mobile" if compensate_camera else "fixe"
+    result["camera"] = np.repeat(np.eye(3)[None], len(frames), axis=0)
+    if result["tracks"]:
         if pose is not None:
             found = body.landmarks(pose)
             boxes, last = [], (0, 0, 0, 0)
@@ -381,7 +417,9 @@ def run(project, frames=None, fps=None, compensate_camera=True, pose=None, tapir
                 boxes.append(last)
         else:
             boxes = subject_boxes([t["position"] for t in result["tracks"].values()], frames[0].shape)
-        result["camera"], result["camera_lost"] = camera_motion(frames, boxes)
-    else:
-        result["camera"] = np.repeat(np.eye(3)[None], len(frames), axis=0)
+        check = camera_check(frames, boxes)
+        result["camera_check"] = dict(check, choix=mode)
+        # an unseen background proves nothing: "auto" then compensates as well as it can
+        if mode == "mobile" or (mode == "auto" and not check["fixe"]):
+            result["camera"], result["camera_lost"] = camera_motion(frames, boxes)
     return result

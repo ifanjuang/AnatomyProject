@@ -7,11 +7,16 @@ def nuage(D, f):
     h, w = D.shape; v, u = np.mgrid[:h, :w]; return np.dstack([(u - (w - 1) / 2) / f * D, (v - (h - 1) / 2) / f * D, D])
 
 
-def sol(D, f, personne, essais=400, tol=.02):
-    """plan (n vers le haut, hauteur de la camera au-dessus) et masque du sol, ou None. L'appareil est suppose tenu a peu pres droit (45 degres au plus)"""
+def corps(D, f, personne, pas=5):
+    """quelques points de la personne, pour savoir jusqu'ou elle descend"""
+    X = nuage(D, f)[::pas, ::pas]; return X[personne[::pas, ::pas] & np.isfinite(D[::pas, ::pas]) & (D[::pas, ::pas] > .1)].astype(np.float64)
+
+
+def sol(D, f, personne, essais=400, tol=.02, autres=None):
+    """autres : points de la personne vus sur d'autres images. plan (n vers le haut, hauteur de la camera au-dessus) et masque du sol, ou None. L'appareil est suppose tenu a peu pres droit (45 degres au plus)"""
     p = max(1, max(D.shape) // 220); d = D[::p, ::p].astype(np.float64); X = nuage(D, f)[::p, ::p].astype(np.float64); libre = ~personne[::p, ::p] & np.isfinite(d) & (d > .1) & (d < 60)
     n = np.cross(np.gradient(X, axis=1), np.gradient(X, axis=0)); n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-12); n *= np.where(n[..., 1:2] > 0, -1, 1)
-    c = libre & (n[..., 1] < -.7) & (X[..., 1] / X[..., 2] > -.2); P, Q, Nq = X[libre], X[c], n[c]; C = X[personne[::p, ::p] & np.isfinite(d) & (d > .1)]
+    c = libre & (n[..., 1] < -.7) & (X[..., 1] / X[..., 2] > -.2); P, Q, Nq = X[libre], X[c], n[c]; C = X[personne[::p, ::p] & np.isfinite(d) & (d > .1)] if autres is None else autres
     if len(Q) < .006 * d.size: return None
     # rien de notable sous un vrai sol : sous une table il y a la piece, ou les jambes de la personne
     dessous = lambda m, o: (P @ m - o @ m < -3 * tol * P[:, 2]).mean() >= .05 or (len(C) >= 20 and (C @ m - o @ m < -.1 - 2 * tol * C[:, 2]).mean() >= .04)
@@ -25,6 +30,16 @@ def sol(D, f, personne, essais=400, tol=.02):
         o = Q[bon].mean(0); m = np.linalg.svd(Q[bon] - o, full_matrices=False)[2][2]; m = -m if m[1] > 0 else m; bon = np.abs((Q - o) @ m) < tol * Q[:, 2]
     if m[1] > -.7 or -o @ m < .05 or dessous(m, o): return None
     return m, float(-o @ m), (np.abs(nuage(D, f) @ m - o @ m) < 1.5 * tol * D) & ~personne
+
+
+def fixe(D, f, personnes):
+    """camera sur pied : toutes les images voient le meme decor. -> (cameras, plans) ; la mediane des profondeurs efface le bruit et la personne qui passe"""
+    K = [~p & np.isfinite(d) & (d > .1) for d, p in zip(D, personnes)]; E = []
+    for d, k in zip(D, K): c = k & K[0]; E.append(float(np.median(D[0][c] / d[c])) if c.sum() > .02 * c.size else 1.)
+    with np.errstate(all='ignore'):
+        import warnings; warnings.simplefilter('ignore', RuntimeWarning); M = np.nanmedian(np.stack([np.where(k, d * e, np.nan) for d, k, e in zip(D, K, E)]), 0)
+    cache = ~np.isfinite(M); M = np.where(cache, D[0], M).astype(np.float32); C = [corps(d * e, f, p) for d, e, p in zip(D, E, personnes)]; P = sol(M, f, cache, autres=np.concatenate(C))
+    return [(np.eye(3), np.zeros(3), e, 0) for e in E], [None if P is None else (P[0], P[1] / e, P[2] & ~p) for e, p in zip(E, personnes)]
 
 
 def points(gris, personne):

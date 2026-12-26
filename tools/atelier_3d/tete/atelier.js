@@ -911,7 +911,7 @@ function moteursCreation() {
     + (per && !per.seul ? bouton('Changer seulement les splats<small>sans recalculer la tête</small>', () => { etape = 1; history.replaceState(null, '', `#${url(qui)}/2`); objet('splats'); }) : '');
 }
 // --- analyse : masques, profondeur, normales... de photos ou de videos, sans creer de tete
-const ana = { finesse: 1.2, resolutionRbsm: 256, metrique: false, distanceMm: 0, colorise: false, moteurs: ['sam3'], mots: 'person, face, hair', source: 'photos', debut: 0, duree: 5, ips: 6, taille: 1536, brut: false }; let anaListe = [], anaFaites = { faites: [], videos: [] }, anaDe = '';
+const ana = { finesse: 1.2, camera: 'auto', resolutionRbsm: 256, metrique: false, distanceMm: 0, colorise: false, moteurs: ['sam3'], mots: 'person, face, hair', source: 'photos', debut: 0, duree: 5, ips: 6, taille: 1536, brut: false }; let anaListe = [], anaFaites = { faites: [], videos: [] }, anaDe = '';
 const nomAna = () => nom.trim().replace(/[^\w\-]/g, '-') || 'libre';
 const litAnalyses = essaie(async () => { const n = nomAna(); if (!anaListe.length) anaListe = await api('/api/analyses'); const r = await api('/api/analyses/' + url(n)); if (n !== nomAna()) return; anaFaites = r; anaDe = n; if (etape === 0) { panneau(); scene(); } });
 const videoAna = () => anaFaites.videos.find(v => v.chemin === ana.source);
@@ -933,6 +933,7 @@ function analysePanneau() {
       '<h3>Local iRBSM</h3>' + caseA('Échelle métrique (Metrical)', ana.metrique, v => { ana.metrique = v; panneau(); })
       + (ana.metrique ? nb_('Distance entre les mamelons (mm, 0 = estimation)', 'distanceMm', 0, 1000, .1) : '')
       + caseA('Coloriser le maillage (Colorize)', ana.colorise, v => ana.colorise = v) : '')
+    + (ana.moteurs.includes('scene') ? liste('Caméra', [['auto', 'Automatique'], ['fixe', 'Fixe (sur pied)'], ['mobile', 'En mouvement (à la main)']], ana.camera, v => ana.camera = v) : '')
     + (ana.moteurs.includes('courbure') ? liste('Taille des détails de courbure', [['0.6', 'Fins (plis, rides)'], ['1.2', 'Moyens'], ['3', 'Larges (formes)']], String(ana.finesse), v => ana.finesse = +v) : '')
     + (ana.moteurs.includes('sam3') ? ctl(`<p class="s" style="margin:8px 0 4px">Objets à chercher, en anglais, séparés par des virgules</p><input type="text" id="#ID" value="${E(ana.mots)}" aria-label="Objets à chercher">`, e => e.oninput = () => ana.mots = e.value) : '')
     + plus(liste('Taille de travail', [['1024', '1024 px'], ['1536', '1536 px'], ['2048', '2048 px'], ['4096', '4096 px']], String(ana.taille), v => ana.taille = +v) + caseA('Garder les données brutes (.npz)', ana.brut, v => ana.brut = v))

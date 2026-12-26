@@ -33,7 +33,7 @@ def valide(j):
     mots = [m for m in (re.sub(r'[^\w\- ]', '', str(x)).strip()[:60] for x in (j.get('mots') or [])) if m][:12]
     if 'sam3' in M and not mots: raise ValueError('écris au moins un mot à chercher (en anglais), par exemple : person, hair')
     b = lambda k, d, a, z: min(max(float(j.get(k) if j.get(k) not in (None, '') else d), a), z)
-    return {**(rbsm.reglages(j) if set(M) & rbsm.MODELES.keys() else {}), 'moteurs': M, 'mots': mots, 'seuil': b('seuil', .5, .1, .95), 'debut': b('debut', 0, 0, 36000), 'duree': b('duree', 10, .2, 600), 'ips': b('ips', 6, .2, 60), 'taille': int(b('taille', 1536, 512, 4096)), 'brut': bool(j.get('brut')), 'finesse': b('finesse', 1.2, .4, 5)}
+    return {**(rbsm.reglages(j) if set(M) & rbsm.MODELES.keys() else {}), 'moteurs': M, 'mots': mots, 'seuil': b('seuil', .5, .1, .95), 'debut': b('debut', 0, 0, 36000), 'duree': b('duree', 10, .2, 600), 'ips': b('ips', 6, .2, 60), 'taille': int(b('taille', 1536, 512, 4096)), 'brut': bool(j.get('brut')), 'finesse': b('finesse', 1.2, .4, 5), 'camera': j.get('camera') if j.get('camera') in ('auto', 'fixe', 'mobile') else 'auto'}
 
 
 def reduit(im, taille):
@@ -151,7 +151,11 @@ class Analyse:
     def scene(self, cle, I, A, temps):
         import cv2, scene as s
         P = [x > .1 for x in self.alphas(cle, I)]; D, F = self.profondeurs(A); f = float(np.median(F)); Pl = [s.sol(d, f, p) for d, p in zip(D, P)]
-        S = s.camera([cv2.cvtColor(a, cv2.COLOR_RGB2GRAY) for a in A], D, f, P) if temps is not None else [(np.eye(3), np.zeros(3), 1., 0)]; commun = s.sol_commun(Pl, S); C, G, texte = s.bilan(S, float(np.median(D[0][~P[0]])) if (~P[0]).any() else 3.); T_ = []; ici = None
+        S = s.camera([cv2.cvtColor(a, cv2.COLOR_RGB2GRAY) for a in A], D, f, P) if temps is not None else [(np.eye(3), np.zeros(3), 1., 0)]; C, G, texte = s.bilan(S, float(np.median(D[0][~P[0]])) if (~P[0]).any() else 3.); T_ = []; ici = None
+        choix = self.J.get('camera', 'auto') if temps is not None else 'mobile'
+        if choix == 'fixe' or (choix == 'auto' and texte.startswith('caméra fixe') and all(S)):
+            alerte = '' if texte.startswith('caméra fixe') else f' ; ATTENTION, le décor semble bouger ({texte})'; S, Pl = s.fixe(D, f, P); C, G, _ = s.bilan(S, 3.); texte = ('caméra déclarée fixe' if choix == 'fixe' else 'caméra fixe') + alerte
+        commun = s.sol_commun(Pl, S)
         for i, a in enumerate(A):
             if S[i] and commun:
                 n, h = commun; ici = [h + float(n @ C[i]), float(np.degrees(np.arcsin(np.clip((S[i][0] @ n)[2], -1, 1))))]; s.dessine(a, Pl[i][2] if Pl[i] else None, n, h, S[i][0], S[i][1], f)

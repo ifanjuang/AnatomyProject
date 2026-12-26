@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from motion_tracker import analysis, body, cadence, engine, engines, export, external, joints, relief, selftest  # noqa: E402
+from motion_tracker import analysis, batch, body, cadence, engine, engines, export, external, joints, relief, selftest  # noqa: E402
 
 FPS = 60.0
 
@@ -354,6 +354,39 @@ class CadenceTests(unittest.TestCase):
         self.assertEqual(cadence.repeated(moving[:5] + [moving[4]] + moving[5:]), [5])
         self.assertEqual(cadence.repeated([moving[0]] * 9), [])
 
+    def test_camera_choice(self):
+        import cv2
+        rng = np.random.default_rng(4)
+        wide = cv2.GaussianBlur(rng.integers(0, 255, (340, 700)).astype(np.float32), (0, 0), 2)
+        wide = np.clip((wide - wide.mean()) * 4 + 128, 0, 255)
+
+        def film(shift):
+            out = []
+            for k in range(60):
+                image = cv2.warpAffine(wide, np.float32([[1, 0, -40 - shift * k], [0, 1, -20]]), (500, 300))
+                x = 250 + 20 * np.sin(k / 5)  # the subject moves, whatever the camera does
+                cv2.circle(image, (int(x), 150), 30, 255, -1)
+                cv2.circle(image, (int(x), 150), 5, 0, -1)
+                out.append(np.clip(image + rng.normal(0, 2, image.shape), 0, 255).astype(np.uint8))
+            return out
+
+        def ask(frames, mode):
+            project = engine.Project("x.mp4", [engine.Track("p", "point", {0: [250, 150]}, True)], camera=mode)
+            result = engine.run(project, frames, FPS)
+            return result, engines.analyse(project, result, ["camera"])["moteurs"]["camera"]["verdict"]
+
+        still, moving = film(0), film(.5)
+        result, said = ask(still, "auto")
+        self.assertTrue((result["camera"] == np.eye(3)).all(), result["camera_check"])
+        self.assertIn("fixe", said)
+        result, said = ask(moving, "auto")
+        self.assertAlmostEqual(result["camera"][-1][0, 2], -29.5, delta=1.5)
+        self.assertIn("mobile", said)
+        self.assertIn("bien le cas", ask(still, "fixe")[1])
+        result, said = ask(moving, "fixe")
+        self.assertTrue((result["camera"] == np.eye(3)).all())  # the user decides, but is told
+        self.assertIn("MAIS", said)
+
     def test_camera_report(self):
         eye = np.repeat(np.eye(3)[None], 20, 0)
         result = dict(fps=60.0, count=20, size=[400, 300], camera=eye, camera_lost=[], tracks={})
@@ -444,6 +477,39 @@ class ClipTests(unittest.TestCase):
         self.assertEqual((data["frames"], len(data["tracks"]["mou"]["position_px"])), (120, 120))
         self.assertTrue((out / "02_Repos" / "tracks.csv").is_file())
 
+    def test_queue_compares_settings_and_survives_a_failure(self):
+        project, _ = self.project()
+        jump = project.clips[0]
+        tests = [batch.Test(project, jump, ["ballottement", "rebond"]),
+                 batch.Test(project, jump, ["ballottement"], camera="fixe"),
+                 batch.Test(engine.Project("absente.avi", project.tracks)), batch.Test(project, project.clips[1], ["rebond"])]
+        said, out = [], Path(self.folder.name) / "file"
+        out.mkdir()
+        read = []
+        load = engine.load_video
+        engine.load_video = lambda *a, **k: read.append(a) or load(*a, **k)
+        try:
+            lines, failed = batch.run_all(tests, out, lambda i, state: said.append((i, state.split(" :")[0])))
+        finally:
+            engine.load_video = load
+        self.assertEqual((failed, len(read)), (1, 3))  # the two settings of one clip share its frames
+        self.assertEqual(said[-4:], [(2, "en cours"), (2, "échec"), (3, "en cours"), (3, "terminé")])
+        first, second = lines[0], lines[1]
+        self.assertAlmostEqual(first["frequence_Hz"], 4.5, delta=.5)
+        self.assertNotEqual(first["reglages"], second["reglages"])
+        still = dict(role="point", position_px=[[0, 0]])
+        weak = dict(tracks=dict(mou=still), analysis=dict(cadence=dict(images_par_s=60), moteurs=dict(
+            ballottement=dict(mou=dict(exploitable=False, frequence_Hz=10.0, amortissement=1.0, reason="trop faible")))))
+        self.assertNotIn("frequence_Hz", batch.rows(1, tests[0], weak)[0])
+        self.assertIn("Cannot open", lines[2]["remarque"])
+        import csv
+        with open(out / "comparaison.csv", encoding="utf-8-sig", newline="") as stream:
+            table = list(csv.DictReader(stream))
+        self.assertEqual([r["test"] for r in table], ["1", "2", "3", "4"])
+        self.assertEqual(project.segments, [[10, 200]])
+        stopped = batch.run_all(tests[:2], Path(tempfile.mkdtemp(dir=self.folder.name)), stopped=lambda: True)[0]
+        self.assertEqual([r["remarque"] for r in stopped], ["non lancé"] * 2)
+
     @unittest.skipUnless(importlib.util.find_spec("PySide6"), "PySide6 absent")
     def test_window_clips(self):
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -478,8 +544,31 @@ class ClipTests(unittest.TestCase):
         window.clips.setCurrentRow(0)
         window.open_clip()
         self.assertEqual((window.first, window.last, window.active_clip().name), (90, 210, "Saut"))
-        window.remove_clip()
-        self.assertEqual((said[1:], project.clips), ([], []))
+        window.queue_current()
+        window.camera.setCurrentIndex(1)
+        window.queue_current()  # same clip, another setting
+        window.load(engine.Project(str(self.video), project.tracks[:1]))  # the queue outlives a change of video
+        window.queue_current()
+        self.addCleanup(window.capture.release)
+        self.assertEqual([t.camera for t in window.queue], ["auto", "fixe", "auto"])  # each video has its own choice
+        self.assertEqual([t.name for t in window.queue], ["Saut", "Saut", "essai"])
+        window.unqueue()  # nothing chosen: nothing removed
+        with tempfile.TemporaryDirectory() as folder:
+            window.run_queue(folder)
+            self.assertFalse(window.panel.isEnabled())
+            window.worker.wait()
+            app.processEvents()
+            self.assertTrue((window.queue_folder / "comparaison.csv").is_file())
+            self.assertEqual(len(list(window.queue_folder.glob("*/tracks.json"))), 3)
+        self.assertTrue(window.panel.isEnabled())
+        self.assertIn("[terminé]", window.queue_list.item(2).text())
+        self.assertIn("Saut", window.report.toPlainText())
+        window.project.tracks.clear()
+        window.queue_current()
+        self.assertEqual((len(window.queue), len(said)), (3, 2))  # no mark: refused at once
+        window.queue_list.setCurrentRow(0)
+        window.unqueue()
+        self.assertEqual(len(window.queue), 2)
 
 
 if __name__ == "__main__":

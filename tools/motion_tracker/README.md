@@ -34,6 +34,16 @@ Une vidéo peut contenir plusieurs extraits. Sous l'image, glisser les deux poig
 - La limite de 6000 images vaut par extrait : une vidéo plus longue s'ouvre, il suffit d'en choisir une partie.
 - « Enregistrer le projet » garde les extraits. Dans le projet, `last` est exclu.
 
+### Plusieurs tests à la suite
+
+« Ajouter à la file » retient l'extrait affiché avec les réglages cochés (moteurs, caméra, TAPIR, pose, courbure). On peut :
+
+- ajouter plusieurs fois **le même extrait** avec d'autres réglages, pour les comparer ;
+- « Ajouter tous les extraits » de la vidéo ;
+- ouvrir une **autre vidéo** et continuer à remplir la même file, ou « Ajouter d'autres projets » déjà enregistrés.
+
+« Lancer la file » traite les tests l'un après l'autre : un dossier par test et `comparaison.csv` (une ligne par repère : fréquence, amortissement, amplitude, articulation, remarques). Un test en échec est noté et n'arrête pas les autres. Un même extrait n'est lu qu'une fois s'il est testé plusieurs fois de suite. La file n'est pas gardée à la fermeture. En ligne de commande : `--project a.json b.json --out <nouveau_dossier>`.
+
 Les **segments** servent ensuite à n'analyser que certains moments à l'intérieur de l'extrait.
 
 En ligne de commande, un projet avec extraits produit un dossier par extrait ; `--clip "Nom"` n'en traite qu'un.
@@ -65,7 +75,7 @@ Chaque repère est suivi dans le repère du segment le plus proche (tronc, cuiss
 | `pose` | Inclinaison, orientation, segments stables | Pose |
 | `articulations` | Déplacement, surface et courbure de chaque repère selon l'angle des épaules, coudes, hanches et genoux | Pose ; au moins 15° de mouvement et 1,5 s |
 | `courbure` | Bombé ou creux au repère, inclinaison de la surface par rapport aux références | Fichier `.npz` de l'atelier |
-| `camera` | Déplacement, rotation et zoom de l'appareil dans l'image ; images où le décor n'a pas pu être suivi | Compensation cochée |
+| `camera` | Déplacement, rotation et zoom de l'appareil dans l'image ; images où le décor n'a pas pu être suivi | Au moins un repère suivi |
 
 ### Cadence
 
@@ -80,6 +90,14 @@ C'est le premier réglage qui compte. Essai de synthèse (oscillateur de 5,5 Hz,
 Prévoir environ 10 images par oscillation : `frequence_max_conseillee_Hz` vaut images/s ÷ 10. 120 images/s laissent de la marge et réduisent le flou.
 
 Les téléphones filment souvent à cadence **variable**. Les instants réels sont lus dans le fichier ; si le pas est irrégulier, les mesures sont remises à pas régulier avant l'analyse. Une image manquante est interpolée, pas retrouvée. `cadence` dans l'analyse signale les trous et les images répétées. Pour un ralenti, saisir la cadence de prise de vue dans « Images/s réelles ».
+
+### Caméra fixe ou non
+
+- **Automatique** (par défaut) : une vingtaine d'images sont comparées à la première, sans la personne. Si le décor ne bouge pas (1 pixel, ou 0,1 % de la largeur), rien n'est compensé ; sinon le mouvement est retiré.
+- **Fixe** : rien n'est compensé. À choisir sur pied : le bruit de suivi du décor n'entre plus dans les mesures. Si le décor bouge quand même, le moteur `camera` et le tableau le disent.
+- **En mouvement** : toujours compensée.
+
+Le choix est gardé dans le projet (`camera`). En ligne de commande : `--camera auto|fixe|mobile`.
 
 ### Tissus et articulations
 

@@ -1,7 +1,9 @@
 """PySide6 interface: place points, track, check, correct, analyse, export."""
+import copy
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import cv2
@@ -12,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
-from . import analysis, body, cadence, engine, engines, export, external, relief
+from . import analysis, batch, body, cadence, engine, engines, export, external, relief
 
 COLORS = ("#ff4040", "#40ff40", "#40a0ff", "#ffe040", "#ff40ff", "#40ffff", "#ffa040", "#ffffff")
 
@@ -176,6 +178,14 @@ class Worker(QThread):
             self.done.emit(None, f"{type(error).__name__}: {error}")
 
 
+class QueueWorker(Worker):
+    progress = Signal(int, str)
+
+    def __init__(self, tests, out):
+        super().__init__(lambda: batch.run_all(tests, out, self.progress.emit, lambda: self.stop))
+        self.stop = False
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -185,6 +195,8 @@ class Window(QMainWindow):
         self.capture, self.pending, self.scale_clicks, self.segment_start = None, [], None, None
         self.pose = None
         self.external, self.tapir = [], None
+        self.pose_model, self.relief_path = "", ""
+        self.queue = []  # tests waiting, on any video
         self.view, self.plot, self.trajectory = VideoView(), Plot(), Trajectory()
         self.view.clicked.connect(self.on_click)
         self.slider = QSlider(Qt.Horizontal)
@@ -204,8 +216,13 @@ class Window(QMainWindow):
         self.role = QComboBox()
         self.role.addItems(["point", "reference", "region"])
         self.dark = QCheckBox("Marque sombre (grain, tatouage, pastille)")
-        self.camera = QCheckBox("Compenser la caméra")
-        self.camera.setChecked(True)
+        self.camera = QComboBox()
+        for label, value in (("Caméra : automatique", "auto"), ("Caméra fixe (sur pied)", "fixe"),
+                             ("Caméra en mouvement (à la main)", "mobile")):
+            self.camera.addItem(label, value)
+        self.camera.setToolTip("Fixe : rien n'est compensé, le bruit du décor n'entre pas dans les mesures.\n"
+                               "Automatique : cherche dans le décor si l'appareil a bougé.")
+        self.camera.currentIndexChanged.connect(self.set_camera)
         self.info = QLabel("Ouvrez une vidéo.")
         self.info.setWordWrap(True)
         self.report = QPlainTextEdit()
@@ -260,12 +277,23 @@ class Window(QMainWindow):
         for label, slot in (("Analyser", self.analyse), ("Exporter JSON + CSV", self.export),
                             ("Exporter l'image (Baker)", self.export_frame), ("Lecture / pause", self.play)):
             side.addWidget(self.button(label, slot))
+        side.addWidget(QLabel("File de tests (même vidéo ou non)"))
+        self.queue_list = QListWidget()
+        self.queue_list.setMaximumHeight(130)
+        side.addWidget(self.queue_list)
+        for label, slot in (("Ajouter à la file", self.queue_current), ("Ajouter tous les extraits", self.queue_clips),
+                            ("Ajouter d'autres projets", self.queue_projects), ("Retirer de la file", self.unqueue),
+                            ("Lancer la file", self.run_queue)):
+            side.addWidget(self.button(label, slot))
         side.addWidget(self.info)
         main = QVBoxLayout()
         main.addWidget(self.view, 5)
         main.addWidget(self.slider)
         main.addWidget(self.bar)
         main.addWidget(self.range_text)
+        self.stop_button = self.button("Arrêter la file après ce test", self.stop_queue)
+        self.stop_button.hide()
+        main.addWidget(self.stop_button)
         curves = QHBoxLayout()
         curves.addWidget(self.plot, 3)
         curves.addWidget(self.trajectory, 1)
@@ -312,7 +340,9 @@ class Window(QMainWindow):
         count, fps = engine.video_info(project.video)
         self.project, self.count, self.fps, self.result = project, count, fps, None
         self.pose, self.external, self.relief = None, [], None
+        self.pose_model = self.relief_path = ""
         self.marks.setChecked(project.frame == "marques")
+        self.camera.setCurrentIndex(self.camera.findData(project.camera))
         self.fps = project.fps or fps
         if self.capture:
             self.capture.release()
@@ -574,7 +604,7 @@ class Window(QMainWindow):
         except ValueError as error:
             return self.fail(str(error))
         self.info.setText("Suivi en cours…")
-        first, last, fps, pose, camera = self.first, self.last, self.fps, self.pose, self.camera.isChecked()
+        first, last, fps, pose, camera = self.first, self.last, self.fps, self.pose, None
         tapir = self.tapir if self.use_tapir.isChecked() else None
 
         def job():
@@ -594,6 +624,7 @@ class Window(QMainWindow):
         timing = cadence.report(result)
         self.info.setText(f"{timing['images_par_s']} images/s : fréquences jusqu'à {timing['frequence_max_conseillee_Hz']} Hz conseillées. "
                           + (f"Attention, {timing['attention']}. " if "attention" in timing else "")
+                          + engines.camera(self.project, result, None)["verdict"].capitalize() + ". "
                           + f"Images sans position : {lost}. Vérifiez à l'image, puis corrigez en recliquant.")
         self.attach_relief()
         self.refresh()
@@ -601,6 +632,11 @@ class Window(QMainWindow):
     def set_frame(self, checked):
         if self.project:
             self.project.frame, self.result = "marques" if checked else "pose", None
+            self.refresh()
+
+    def set_camera(self):
+        if self.project and self.project.camera != self.camera.currentData():
+            self.project.camera, self.result = self.camera.currentData(), None
             self.refresh()
 
     def set_fps(self):
@@ -658,7 +694,7 @@ class Window(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Analyse « Courbure » de l'atelier, même vidéo", "", "Données brutes (*.npz)")
         if path:
             try:
-                self.relief = relief.load(path)
+                self.relief, self.relief_path = relief.load(path), path
             except (ValueError, OSError) as problem:
                 return self.fail(str(problem))
             self.info.setText("Courbure chargée ; elle sera lue sur chaque repère suivi.")
@@ -680,6 +716,7 @@ class Window(QMainWindow):
         if not model:
             return
         from .pose import detect
+        self.pose_model = model
         self.info.setText("Détection de la pose…")
         self.worker = Worker(detect, self.project.video, model, self.fps, self.first, self.last)
         self.worker.done.connect(self.posed)
@@ -726,8 +763,102 @@ class Window(QMainWindow):
         self.project.segments = sorted(kept + found)
         self.info.setText(f"Segments face ou dos : {self.project.segments}")
 
+    def chosen_engines(self):
+        return [n for n, box in self.engine_boxes.items() if box.isChecked()]
+
+    def settings(self):
+        """What is ticked now, for a queued test."""
+        return dict(engines=self.chosen_engines() or None, camera=self.camera.currentData(),
+                    tapir=(self.tapir or "") if self.use_tapir.isChecked() else "")
+
+    def enqueue(self, tests):
+        """Add ready tests; those whose marks are missing are refused now rather than during the run."""
+        refused = []
+        for test in tests:
+            try:
+                first, last = (test.clip.first, test.clip.last) if test.clip else (0, engine.video_info(test.project.video)[0])
+                if not test.project.tracks:
+                    raise ValueError("aucun repère")
+                test.project.part(first, last)
+            except ValueError as error:
+                refused.append(f"{test.name} : {error}")
+                continue
+            self.queue.append(test)
+            self.queue_list.addItem(test.label())
+            self.queue_list.item(len(self.queue) - 1).setToolTip(test.label())
+        if refused:
+            self.fail("Pas ajouté à la file :\n" + "\n".join(refused))
+        self.info.setText(f"{len(self.queue)} test(s) dans la file.")
+
+    def here(self):
+        """Settings that only make sense for the video on screen."""
+        return dict(self.settings(), pose_model=self.pose_model if self.pose else "",
+                    curvature=self.relief_path if self.relief else "", external=list(self.external))
+
+    def queue_current(self):
+        if self.project:
+            clip = self.active_clip()
+            if clip is None and (self.first, self.last) != (0, self.count):
+                clip = engine.Clip(self.clip_name.text().strip() or f"images {self.first} à {self.last - 1}", self.first, self.last)
+            self.enqueue([batch.Test(copy.deepcopy(self.project), copy.deepcopy(clip), **self.here())])
+
+    def queue_clips(self):
+        if self.project:
+            if not self.project.clips:
+                return self.fail("Cette vidéo n'a pas encore d'extrait.")
+            self.enqueue(batch.tests_of(copy.deepcopy(self.project), **dict(self.here(), pose_model=self.pose_model)))
+
+    def queue_projects(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "Projets à ajouter", "", "Projet (*.json)")
+        for path in paths:
+            try:
+                self.enqueue(batch.tests_of(engine.Project.load(path), **dict(self.settings(), camera=""), pose_model=self.pose_model))
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                self.fail(f"{Path(path).name} : {error}")
+
+    def unqueue(self):
+        row = self.queue_list.currentRow()
+        if 0 <= row < len(self.queue):
+            del self.queue[row]
+            self.queue_list.takeItem(row)
+
+    def run_queue(self, folder=None):
+        if not self.queue:
+            return self.fail("La file est vide.")
+        folder = folder or QFileDialog.getExistingDirectory(self, "Dossier des résultats (hors du dépôt)")
+        if not folder:
+            return
+        self.queue_folder = Path(folder) / time.strftime("tests_%Y%m%d_%H%M%S")
+        try:
+            self.queue_folder.mkdir()
+        except OSError as error:
+            return self.fail(str(error))
+        self.worker = QueueWorker(list(self.queue), self.queue_folder)
+        self.worker.progress.connect(self.queue_progress)
+        self.worker.done.connect(self.queue_done)
+        self.stop_button.show()
+        self.start(self.worker)
+
+    def queue_progress(self, i, state):
+        self.queue_list.item(i).setText(f"[{state}] {self.queue[i].label()}")
+        self.stop_button.setText(f"Test {i + 1} sur {len(self.queue)} : {state}. Arrêter la file après ce test")
+
+    def stop_queue(self):
+        self.worker.stop = True
+        self.stop_button.setText("Arrêt demandé : le test en cours se termine")
+
+    def queue_done(self, answer, error):
+        self.stop_button.hide()
+        if error:
+            return self.fail(error)
+        lines, failed = answer
+        shown = ("test", "extrait", "repere", "frequence_Hz", "amortissement", "amplitude_mm", "articulation", "mm_pour_10_deg", "remarque")
+        self.report.setPlainText("\n".join(["\t".join(shown)] + [
+            "\t".join("" if line.get(k) is None else str(line[k]) for k in shown) for line in lines]))
+        self.info.setText(f"File terminée, {failed} échec(s). Tableau : {self.queue_folder.name}/comparaison.csv")
+
     def report_data(self):
-        chosen = [n for n, box in self.engine_boxes.items() if box.isChecked()]
+        chosen = self.chosen_engines()
         return engines.analyse(self.project.part(self.first, self.last), self.result, chosen or None, self.pose)
 
     def analyse(self):

@@ -231,8 +231,17 @@ def relief(project, result, pose):
 
 def camera(project, result, pose):
     """Camera motion in the image plane: travel, rotation, zoom. Not metres."""
+    check = result.get("camera_check")
     if "camera_lost" not in result:
-        raise ValueError("Cochez la compensation du mouvement de caméra")
+        if check is None:
+            raise ValueError("Aucun repère suivi")
+        verdict = {"fixe": "caméra déclarée fixe", "auto": "caméra fixe, rien à compenser"}[check["choix"]]
+        if check["fixe"] is None:
+            verdict += " ; décor trop peu visible pour le vérifier"
+        elif check["choix"] == "fixe":
+            verdict += ", et c'est bien le cas" if check["fixe"] else (
+                f", MAIS le décor bouge de {check['deplacement_max_px']:.0f} px : choisir « automatique » ou « en mouvement »")
+        return dict(check, verdict=verdict)
     matrices, (width, height) = result["camera"], result["size"]
     centre = np.array((width / 2, height / 2))
     travel = np.linalg.norm(matrices[:, :2, :2] @ centre + matrices[:, :2, 2] - centre, axis=1)
@@ -246,6 +255,8 @@ def camera(project, result, pose):
     else:
         still = travel.max() < .005 * width and np.abs(turn).max() < .3 and np.abs(zoom - 1).max() < .005
         out["verdict"] = "caméra fixe" if still else "caméra mobile, compensée"
+    if check:
+        out["choix"] = check["choix"]
     return out
 
 

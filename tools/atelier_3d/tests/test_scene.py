@@ -57,3 +57,14 @@ def test_camera_fixe_malgre_la_personne():
 
 def test_camera_perdue_est_dite():
     G, D, M = film(lambda i: ((.01 * i, 0, 0), 0.)); G[8] = np.zeros_like(G[8]); S = scene.camera(G, D, F, M); assert S[8] is None and 'perdue' in scene.bilan(S, 3.)[2]
+
+
+def test_camera_fixe_cumule_les_images():
+    """le bruit et l'echelle changent a chaque image, la personne cache tour a tour le sol"""
+    r = np.random.default_rng(5); G, D, M = film(lambda i: ((0, 0, 0), 0.), echelle=lambda i: 1 + .05 * np.sin(i)); D = [d * r.normal(1, .02, d.shape).astype(np.float32) for d in D]
+    S, P = scene.fixe(D, F, M); n, h = scene.sol_commun(P, S); assert abs(h - 1.5) < .04 and abs(np.degrees(np.arcsin(n[2])) + 12) < 1 and not (P[3][2] & M[3]).any()
+
+
+def test_camera_fixe_corps_plus_bas_sur_une_autre_image():
+    v, u = np.mgrid[:H, :W]; D = np.minimum(np.where(v > 119.5, .6 * F / np.maximum(v - 119.5, .1), 9.), 4.).astype(np.float32); M = np.zeros((H, W), bool); E = D.copy(); N = M.copy(); N[40:235, 100:150] = True; E[N] = 2.5
+    assert scene.sol(D, F, M) is not None and scene.fixe([D, D, E], F, [M, M, N])[1] == [None] * 3
