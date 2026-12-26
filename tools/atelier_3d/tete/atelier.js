@@ -485,14 +485,24 @@ const lisFocale = v => { const m = /^([\d.]+)mm(?:\*([\d.]+))?$/.exec(v || ''); 
 function regleFocale(p, quoi, v) {
   const o = p.optique || {}, a = lisFocale(p.focale) || (o.mm && o.facteur ? { mm: o.mm, k: o.facteur } : { mm: o.f35 || 50, k: 1 });
   if (quoi === 'mode') { p.focale = v === 'mm' ? `${a.mm}mm*${a.k}` : v; return; }
-  if (quoi === 'mm') { const x = parseFloat(String(v).replace(',', '.')); if (x > 0) a.mm = x; } else a.k = +v;
+  if (quoi === 'mm') { const x = Number(String(v).replace(',', '.')); if (Number.isFinite(x) && x > 0) a.mm = x; } else a.k = +v;
   p.focale = `${a.mm}mm*${a.k}`;
 }
 function champFocale(p, i, fige) {
   const o = p.optique || {}, a = lisFocale(p.focale), lu = o.f35 ? (o.mm && Math.abs(o.mm - o.f35) > .6 ? `${nb(o.mm)} mm, soit ${nb(o.f35)} mm en plein format` : `${nb(o.f35)} mm en plein format`) : o.mm ? `${nb(o.mm)} mm, capteur inconnu` : 'absente du fichier', K = a && !CAPTEURS.some(c => c[0] === a.k) ? [[a.k, `Capteur × ${nb(a.k)}`], ...CAPTEURS] : CAPTEURS;
   return `<small>Focale lue : ${lu}${o.f35 && !p.exif ? '<br>Image recadrée ou réduite : la focale lue ne s’applique pas telle quelle' : ''}</small>
     <select data-i="${i}" data-f="mode" aria-label="Focale" ${fige}>${[['auto', 'Focale estimée'], ...(p.exif || p.focale === 'exif' ? [['exif', `Focale de la photo (${nb(o.f35)} mm)`]] : []), ['mm', 'Focale saisie en mm']].map(([k, t]) => `<option value="${k}" ${k === (a ? 'mm' : p.focale) ? 'selected' : ''}>${t}</option>`).join('')}</select>`
-    + (a ? `<div class="ligne"><input type="text" inputmode="decimal" data-i="${i}" data-f="mm" value="${nb(a.mm)}" aria-label="Focale en mm" title="Focale en mm, comme sur l’objectif" ${fige}><select data-i="${i}" data-f="k" aria-label="Capteur" ${fige}>${K.map(([k, t]) => `<option value="${k}" ${k === a.k ? 'selected' : ''}>${t}</option>`).join('')}</select></div><small>= <b>${nb(a.mm * a.k)} mm</b> en plein format</small>` : '');
+    + (a ? `<div class="ligne"><input type="text" inputmode="decimal" data-i="${i}" data-f="mm" value="${nb(a.mm)}" aria-label="Focale en mm" title="Focale en mm, comme sur l’objectif" ${fige}><select data-i="${i}" data-f="k" aria-label="Capteur" ${fige}>${K.map(([k, t]) => `<option value="${k}" ${k === a.k ? 'selected' : ''}>${t}</option>`).join('')}</select></div><small>= <b>${nb(a.mm * a.k)} mm</b> en plein format</small>` : '')
+    + (Number.isFinite(p.focale_calculee_px) ? `<small>Dernière caméra RDF : ${nb(p.focale_calculee_px * 43.27 / Math.hypot(...p.taille))} mm équiv. · ${nb(p.focale_calculee_px)} px (dernier calcul, pas la saisie actuelle)</small>` : '');
+}
+function focalesGeneration() {
+  const L = ph.map((p,i) => [p,i]).filter(([p]) => p.role.startsWith('Tête'));
+  if (!L.length) return '';
+  const off = !tache.fini || outil ? 'disabled' : '';
+  return '<h2>Caméras et focales</h2><p class="s">Réglage par photo. En mode automatique, la génération utilise RealDenseFace ; l’essai SHARP utilise Depth Pro 2. Verrouille les mm pour comparer une même hypothèse. Les moteurs externes autonomes et Pixel3DMM peuvent utiliser leur propre caméra.</p>' + L.map(([p,i]) => ctl(`<div id="#ID" class="regs"><b>${E(p.nom)}</b>${champFocale(p,i,off)}<button data-test ${off}>Tester la focale dans Photos</button></div>`, e => {
+    e.querySelectorAll('[data-f]').forEach(c => c.onchange = () => { regleFocale(p,c.dataset.f,c.value); panneau(); if (!q('grille').hidden) grille(); });
+    e.querySelector('[data-test]').onclick = () => { va(0); testeFocale(p); };
+  })).join('');
 }
 function grille() {
   const g = q('grille'), fige = !tache.fini && tache.nom === nom ? 'disabled' : '';
@@ -501,10 +511,11 @@ function grille() {
     <label class="cf"><input type="checkbox" data-i="${i}" data-v="fond" ${p.sans_fond ? 'checked' : ''} ${fige || outil ? 'disabled' : ''}>Cacher l’arrière-plan</label>
     ${agrandisseurs.some(a => !a.manque.length) || p.agrandie ? `<select data-i="${i}" data-v="agrandie" aria-label="Agrandissement" ${fige || outil ? 'disabled' : ''}><option value="">Taille d’origine</option>${agrandisseurs.map(a => `<option value="${a.cle}" ${a.cle === p.agrandie ? 'selected' : ''} ${a.manque.length ? 'disabled' : ''}>Agrandie × 2, ${E(a.nom)}</option>`).join('')}</select>` : ''}
     <select data-i="${i}" data-k="role" aria-label="Rôle" ${fige}>${['Tête', 'Corps', 'Tête + corps', 'Contrôle'].map(x => `<option ${x === p.role ? 'selected' : ''}>${x}</option>`).join('')}</select>
-    ${champFocale(p, i, fige)}
+    ${champFocale(p, i, fige || (outil ? 'disabled' : ''))}
     <div class="ligne"><button data-i="${i}" data-b="foc" ${fige || outil ? 'disabled' : ''}>Tester la focale</button></div>
     <div class="ligne"><button data-i="${i}" data-b="pr" class="${p.principale ? 'on' : ''}" ${fige}>Principale</button><button data-i="${i}" data-b="x" ${fige}>Retirer</button></div></div>`).join('') + '</div>' + essaisFocale() + videosVues() + dejaVu() + analyseResultats(); videosBranche(g);
   g.querySelectorAll('[data-v]').forEach(e => e.onchange = () => versionne([ph[e.dataset.i]], e.dataset.v === 'fond' ? { sans_fond: e.checked } : { agrandie: e.value }));
+  g.querySelectorAll('[data-foc-open]').forEach(e => e.onclick = () => { focaleVue = focaleVue === e.dataset.focOpen ? '' : e.dataset.focOpen; grille(); });
   g.querySelectorAll('[data-mm]').forEach(e => e.onclick = () => { const p = ph.find(p => p.chemin === e.dataset.p); if (!p) return; p.focale = `${e.dataset.mm}mm*1`; avis(`Focale de ${p.nom} : ${e.dataset.mm} mm en plein format.`); panneau(); grille(); });
   g.querySelectorAll('[data-k]').forEach(e => e.onchange = () => { ph[e.dataset.i][e.dataset.k] = e.value; panneau(); });
   g.querySelectorAll('[data-f]').forEach(e => e.onchange = () => { regleFocale(ph[e.dataset.i], e.dataset.f, e.value); panneau(); grille(); });
@@ -519,7 +530,7 @@ async function faitOutil(titre, corps) {
   try {
     let r = await poste('/api/photos_outil/' + url(n), corps);
     if (r.id) { externe = { fini: false, nom: '_photos', moteur: titre, secondes: 0, lignes: [] };
-      for (;;) { await attends(700); const e = await api('/api/moteur'); if (e.nom !== '_photos' || e.fini) { externe = e; break; } avis(`${titre} : ${e.lignes.filter(Boolean).pop() || 'démarrage'} (${e.secondes} s)`); }
+      let phase = ''; for (;;) { await attends(700); const e = await api('/api/moteur'); if (e.nom !== '_photos' || e.fini) { externe = e; break; } phase = e.lignes.filter(l => l.startsWith('Focale ·')).pop() || phase; avis(`${titre} : ${titre === 'Essai de focale' ? (phase || 'démarrage') : (e.lignes.filter(Boolean).pop() || 'démarrage')} (${e.secondes} s écoulées)`); }
       r = await api(`/api/photos_outil/${url(n)}/${r.id}`); if (!r.ok) throw Error(titre + ' : ' + r.texte); }
     return r.fait;
   } finally { outil = null; panneau(); if (q('grille').hidden === false) grille(); }
@@ -529,11 +540,22 @@ const versionne = essaie(async (P, v) => {          // autre version des memes p
   P.forEach((p, i) => { const f = F[i]; Object.assign(p, { chemin: f.chemin, nom: f.nom, taille: f.taille, exif: f.exif, exif_note: f.exif_note, optique: f.optique, sans_fond: f.sans_fond, agrandie: f.agrandie }); if (p.focale === 'exif' && !f.exif) p.focale = 'auto'; });
   avis(v.sans_fond ? 'Arrière-plan caché : c’est cette version qui servira.' : v.agrandie ? 'Photo agrandie : le détail ajouté est deviné.' : 'Version d’origine remise.'); panneau(); grille();
 });
-const testeFocale = essaie(async p => { await faitOutil('Essai de focale', { quoi: 'focale', photo: p.chemin, focale: p.focale || 'auto' }); await litAnalyses(); avis('Essai de la focale prêt sous les photos.'); grille(); q('grille').querySelector('.foc')?.scrollIntoView({ block: 'start' }); });
+let focaleVue = '';
+const testeFocale = essaie(async p => {
+  const n = nomAna(), photo = p.chemin, mode = p.focale || 'auto';
+  await faitOutil('Essai de focale', { quoi: 'focale', photo: p.chemin, focale: p.focale || 'auto' });
+  if (nomAna() !== n && n !== 'libre') return;
+  await litAnalyses();
+  if (!ph.some(x => x.chemin === photo && (x.focale || 'auto') === mode)) return;
+  focaleVue = photo; avis('Nuage SHARP prêt.'); grille(); q('grille').querySelector('.foc')?.scrollIntoView({ block: 'start' });
+});
 function essaisFocale() {
-  const L = anaDe === nomAna() ? (anaFaites.focales || []).filter((x, i, A) => ph.some(p => p.chemin === x.photo) && A.findIndex(y => y.photo === x.photo) === i) : []; if (!L.length) return '';
-  return L.map(x => { const p = ph.find(p => p.chemin === x.photo); return `<h2 class="foc">Essai de focale : ${E(x.nom)}</h2><p class="s" style="margin:0 14px 8px">La même photo passée dans SHARP. De face rien ne change ; de côté, un nez trop long veut dire une focale trop longue, un visage plat une focale trop courte. Garde le profil le plus naturel.${x.estimee ? ` Depth Pro 2 estime ${x.estimee} mm.` : ''}</p><div class="gr large">`
-    + x.essais.map(e => `<div class="${p.focale === e.mm + 'mm*1' ? 'pr' : ''}"><img src="/focales/${url(nomAna())}/${x.id}/${url(e.fichier)}" alt="Face, trois quarts et profil à ${e.mm} mm" loading="lazy"><p>${e.mm} mm${e.estimee ? ', estimée' : ''}</p><div class="ligne"><button data-mm="${e.mm}" data-p="${E(p.chemin)}">Prendre ${e.mm} mm</button></div></div>`).join('') + '</div>'; }).join('');
+  const L = anaDe === nomAna() ? (anaFaites.focales || []).filter(x => ph.some(p => p.chemin === x.photo && (p.focale || 'auto') === x.mode) && x.essais?.length === 1 && x.essais[0].fichier === 'apercu.splat') : [];
+  return L.filter((x,i) => L.findIndex(y => y.photo === x.photo) === i).map(x => {
+    const p = ph.find(p => p.chemin === x.photo), e = x.essais[0], ouvert = focaleVue === x.photo;
+    const u = '/focale_viewer.html?' + new URLSearchParams({nom:nomAna(), id:x.id, f:e.f_px, w:e.taille[0], h:e.taille[1], z:e.pivot_z});
+    return `<h2 class="foc">Essai SHARP : ${E(x.nom)}</h2><p class="s" style="margin:0 14px 8px">${nb(e.mm)} mm équiv. plein format · ${nb(e.f_px)} px · ${E(e.taille.join(' × '))}${e.estimee ? ' · estimée par Depth Pro 2 (la génération auto utilise RealDenseFace)' : ''}<br>Nuage natif, sans recadrage ni recalage sur le mesh. La vue libre ne valide pas à elle seule la focale.</p><div style="margin:0 14px 12px"><button data-foc-open="${E(x.photo)}">${ouvert ? 'Fermer le nuage' : 'Afficher le nuage 3D'}</button> <a href="${E(u)}" target="_blank" rel="noopener">Ouvrir en grand</a>${ouvert ? `<iframe title="Gaussian Splat SHARP" src="${E(u)}" style="width:100%;height:420px;border:0;margin-top:8px"></iframe>` : ''}<div class="ligne"><button data-mm="${e.mm}" data-p="${E(p.chemin)}" ${outil ? 'disabled' : ''}>Verrouiller ${nb(e.mm)} mm équiv.</button></div></div>`;
+  }).join('');
 }
 const tVideo = {};
 function videosVues() {
@@ -903,6 +925,7 @@ function moteursCreation() {
   const mesh = genre !== 'splats', splat_ = genre !== 'mesh';
   const MP = String(opt.mesh_plus || '').split(',').filter(Boolean), plusMesh = m => caseA(`<b>${E(m.nom)}</b><small>${E(m.texte)}${m.pret ? '' : ' À installer.'}</small>`, MP.includes(m.cle), v => { opt.mesh_plus = (v ? [...MP, m.cle] : MP.filter(x => x !== m.cle)).join(','); panneau(); }, !m.pret && !MP.includes(m.cle)) + (MP.includes(m.cle) ? reglagesCreation(m) : '');
   return '<h1>Générer</h1><p class="s">Que veux-tu fabriquer ?</p><div class="seg niv" role="group" aria-label="Sortie">' + [['splats', 'Splats', !!per && !per.seul], ['mesh', 'Mesh'], ['deux', 'Les deux']].map(([k, t, off]) => bouton(t, () => versGenre(k), k === genre ? 'on' : '', off)).join('') + '</div>'
+    + focalesGeneration()
     + (mesh ? '<h2>Mesh : visage</h2>' + radio('mesh', base, String(opt.forme), forme) + '<h2>Mesh : corps</h2>' + radio('corps', corps, opt.corps ? String(opt.corps_moteur || 'sam3d') : '', k => { opt.corps = !!k; if (k) opt.corps_moteur = k; panneau(); }) + '<h2>Finition</h2>' + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); }) + O('groom', 'Cheveux en mèches')
     + `<details ${MP.length || moteursMesh.some(m => m.cle === reglageOuvert) ? 'open' : ''}><summary>Autres sorties de forme</summary><p class="s">Calculées à part, à télécharger : elles ne remplacent pas le mesh de la tête.</p><div class="gs">` + moteursMesh.map(plusMesh).join('') + '</div></details>' : '')
     + (SEUL() ? '<p class="s">Sans mesh, ni textures, ni cheveux : 1 à 2 min avec FaceLift, environ 4 min avec les autres, puis le temps de chaque moteur en plus.</p>' : '')

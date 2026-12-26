@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Essai de focale — SHARP</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#222;color:#eee;font:14px system-ui;height:100dvh;display:flex;flex-direction:column}#zone{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;display:block;touch-action:none}header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px;background:#303030}button{background:#444;color:#fff;border:1px solid #666;padding:6px 10px;border-radius:4px;cursor:pointer}#etat{padding:0 6px}
+</style>
+<script type="importmap">{"imports":{"three":"/web3d/three/build/three.module.js","three/addons/":"/web3d/three/examples/jsm/","@sparkjsdev/spark":"/web3d/spark/dist/spark.module.js"}}</script>
+</head><body><header><button id="source">Vue photo</button><button id="profil">Profil</button><span id="etat" role="status">Chargement du nuage…</span></header>
+<div id="zone"><canvas id="c" aria-label="Nuage interactif SHARP"></canvas></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
+const $ = id => document.getElementById(id);
+try {
+  const params = new URLSearchParams(location.search);
+  const nom = params.get('nom'), id = params.get('id'), f = Number(params.get('f')), h = Number(params.get('h')), w = Number(params.get('w')), z = Number(params.get('z'));
+  if (!nom || !/^[\d-]{10,30}$/.test(id || '') || ![f,h,w,z].every(v => Number.isFinite(v) && v > 0)) throw Error('Paramètres de caméra invalides.');
+  const renderer = new THREE.WebGLRenderer({canvas:$('c'), antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0x222222); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene(); scene.add(new SparkRenderer({renderer}));
+  const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2*Math.atan(h/(2*f))), 1, Math.max(z*.0001, .00001), Math.max(z*100, 100));
+  const controls = new OrbitControls(camera, $('c')); controls.enableDamping = true;
+  const splat = new SplatMesh({url:'/focales/'+encodeURIComponent(nom)+'/'+id+'/apercu.splat'});
+  splat.rotation.x = Math.PI; scene.add(splat);
+  const source = () => { controls.target.set(0,0,-z); camera.position.set(0,0,0); controls.update(); };
+  $('source').onclick = source;
+  $('profil').onclick = () => { controls.target.set(0,0,-z); camera.position.set(z,0,-z); controls.update(); };
+  function resize(){const W=$('zone').clientWidth,H=$('zone').clientHeight;if(!W||!H)return;renderer.setSize(W,H,false);camera.aspect=W/H;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/camera.aspect)/(2*f)));camera.updateProjectionMatrix();}
+  new ResizeObserver(resize).observe($('zone')); resize(); source();
+  renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+  await splat.initialized;
+  $('etat').textContent='Glisser pour tourner · molette pour zoomer';
+  addEventListener('pagehide',()=>{renderer.setAnimationLoop(null);controls.dispose();splat.dispose();renderer.dispose();},{once:true});
+} catch(e) { $('etat').textContent='Impossible d’afficher le nuage : '+e.message; }
+</script></body></html>

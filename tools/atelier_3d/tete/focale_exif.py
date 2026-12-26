@@ -36,6 +36,11 @@ def en_pixels(v, taille):
     return f35 / DIAG * math.hypot(*taille)
 
 
+def taille_orientee(photo):
+    with Image.open(photo) as im:
+        return ImageOps.exif_transpose(im).size
+
+
 def en_mm(v, taille):
     """ancienne saisie en pixels -> mm plein format, pour la page ; le reste est rendu tel quel"""
     v = str(v).strip().lower()
@@ -60,3 +65,4 @@ if __name__ == '__main__':
         f = Path(v['dossier']) / 'focale.json'
         if q: f.write_text(json.dumps(q), encoding='utf-8')
         elif f.exists(): f.unlink()
+

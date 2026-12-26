@@ -191,41 +191,82 @@ def nom_image(d, f, t): return Path(d) / 'images' / f'{Path(f).stem}_{t:07.2f}s.
 def en_px(mm, l, h): return mm / DIAG * math.hypot(l, h)
 
 
+def signature_focale(photo, mm):
+    # Le résultat reste local. Invalider si l'image, le décor, le worker ou les poids changent.
+    import hashlib
+    k = Path(RAC + '/models/torch/hub/checkpoints/sharp_2572gikvuh.pt')
+    if not k.exists(): k = Path.home() / '.cache/torch/hub/checkpoints/sharp_2572gikvuh.pt'
+    def sig(p):
+        p = Path(p)
+        if not p.is_file(): return None
+        st = p.stat()
+        return [p.as_posix(), st.st_size, st.st_mtime_ns]
+    return hashlib.sha256(json.dumps([float(mm), sig(photo), sig(decor_flou(photo)), sig(k), sig(__file__), sig(T / 'focale_exif.py')]).encode()).hexdigest()
+
+
+def ecrit_apercu_splat(fichier, P, q, s, o, col):
+    """Format SPLAT 32 octets, comme export_tete.py. Coordonnées caméra natives, sans crop ni recalage."""
+    o = o.reshape(-1)
+    bon = (np.isfinite(P).all(1) & np.isfinite(q).all(1) & np.isfinite(s).all(1)
+           & np.isfinite(o) & np.isfinite(col).all(1) & (s > 0).all(1) & (P[:, 2] > 0)
+           & (np.linalg.norm(q, axis=1) > 1e-8) & (o > 0))
+    P, q, s, o, col = (x[bon] for x in (P, q, s, o, col))
+    if not len(P): raise ValueError('SHARP : aucun splat valide')
+    q = q / np.linalg.norm(q, axis=1, keepdims=True)
+    order = np.argsort(-(s.prod(1) * o))
+    rgba = np.clip(np.c_[col, o] * 255, 0, 255).astype(np.uint8)
+    qb = np.clip(q * 128 + 128, 0, 255).astype(np.uint8)
+    rec = np.empty(len(P), [('p', '<f4', 3), ('s', '<f4', 3), ('c', 'u1', 4), ('q', 'u1', 4)])
+    rec['p'], rec['s'], rec['c'], rec['q'] = P[order], s[order], rgba[order], qb[order]
+    rec.tofile(fichier)
+    # Pivot indicatif pour l'orbite, pas une mesure ni une modification de la géométrie.
+    return len(P), float(np.median(P[:, 2]))
+
+
 def essai_focale(j):
     import torch, gc
-    from PIL import Image, ImageDraw, ImageFont
-    O = Path(j['sortie']); O.mkdir(parents=True, exist_ok=True); im = droite(decor_flou(j['photo'])); l, h = im.size; w = grand(visages([im])[0])
-    if w is None: raise ValueError('aucun visage trouvé sur cette photo')
+    from PIL import Image
+    O = Path(j['sortie']); O.mkdir(parents=True, exist_ok=True)
+    t0 = time.perf_counter()
+    def phase(s): print(f'Focale · {s} ({time.perf_counter() - t0:.1f} s)', flush=True)
+    phase('Lecture de la photo entière')
+    im = droite(decor_flou(j['photo'])); l, h = im.size
     a = np.asarray(im); estime = None
     F = [float(x) for x in j.get('focales') or []]
     if len(F) > 1 or any(not 8 <= x <= 2000 for x in F): raise ValueError('une seule focale valide par essai (8 à 2000 mm)')
     if not F and (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir():
         import depthpro2; from depth_pro_2.model import to_normalized_tensor
+        phase('Estimation Depth Pro 2 — mode automatique')
         M = depthpro2.charger()
-        with torch.no_grad(): e_ = droite(version(j['photo'])['origine']); estime = float(M.infer(to_normalized_tensor(np.asarray(e_), device=torch.device('cuda')))['focallength_px']) / math.hypot(*e_.size) * DIAG      # avec le decor : sans lui l'estimation est moins sure
-        del M; gc.collect(); torch.cuda.empty_cache(); print(f'Depth Pro 2 : {estime:.0f} mm en plein format', flush=True)
+        with torch.no_grad():
+            e_ = droite(version(j['photo'])['origine'])
+            r = min(1., depthpro2.GRAND / max(e_.size))
+            e_ = e_.resize(tuple(round(x*r) for x in e_.size), Image.LANCZOS)
+            estime = float(M.infer(to_normalized_tensor(np.asarray(e_), device=torch.device('cuda')))['focallength_px']) / math.hypot(*e_.size) * DIAG
+        del M; gc.collect(); torch.cuda.empty_cache()
     if not (estime and 12 < estime < 400): estime = None
     if not F:
         if estime is None: raise ValueError('focale automatique indisponible : renseignez une focale ou utilisez EXIF')
-        F = [round(estime)]
-    import gsplat_env; from gsplat import rasterization
-    from sharp.models import PredictorParams, create_predictor; from sharp.cli.predict import predict_image; from sharp.utils import color_space as cs
+        F = [estime]
+    from sharp.models import PredictorParams, create_predictor
+    from sharp.cli.predict import predict_image
+    from sharp.utils import color_space as cs
     k = Path(RAC + '/models/torch/hub/checkpoints/sharp_2572gikvuh.pt'); k = k if k.exists() else Path.home() / '.cache/torch/hub/checkpoints/sharp_2572gikvuh.pt'
-    m = create_predictor(PredictorParams()); m.load_state_dict(torch.load(k, weights_only=True)); m.eval().cuda(); R_ = []; c2 = (w[:, :2].min(0) + w[:, :2].max(0)) / 2; lf = np.ptp(w[:, 0]); hf = np.ptp(w[:, 1]); n = 480
-    from facelift_tete import YEUX, BOUCHE
-    for mm in F:
-        f = en_px(mm, l, h)
-        with torch.inference_mode():
-            g = predict_image(m, a, f, torch.device('cuda')); P, q, s, o = g.mean_vectors[0], g.quaternions[0], g.singular_values[0], g.opacities[0].reshape(-1); col = cs.linearRGB2sRGB(g.colors[0]).clamp(0, 1)
-            u = P[:, :2] / P[:, 2:] * f + torch.tensor([l / 2, h / 2]).cuda(); d = (u - torch.tensor(c2).float().cuda()) / torch.tensor([lf, hf]).float().cuda()
-            v = (d.abs() < .35).all(1) & (o > .3); z = P[v, 2].median(); e = z * lf / f; t = (d[:, 0].abs() < 1.3) & (d[:, 1] > -1.05) & (d[:, 1] < 1.) & ((P[:, 2] - z).abs() < 1.6 * e * max(1, mm / 50))      # la tete ; e : largeur du visage
-            C = torch.tensor([(c2[0] - l / 2) / f * z, (c2[1] - h / 2) / f * z, z + .45 * e]).cuda().float(); D_ = float(30 * e); V = []
-            for tour in (0, 45, 80):
-                r = math.radians(tour); Q = torch.tensor([[math.cos(r), 0, math.sin(r)], [0, 1, 0], [-math.sin(r), 0, math.cos(r)]]).cuda().float(); E = torch.eye(4).cuda(); E[:3, :3] = Q; E[:3, 3] = torch.tensor([0, 0, D_]).cuda() - Q @ C
-                fk = n * .36 * D_ / float(e); K = torch.tensor([[fk, 0, n / 2], [0, fk, n / 2], [0, 0, 1]]).cuda().float()
-                V.append((rasterization(P[t], q[t], s[t], o[t], col[t], E[None], K[None], n, n, packed=False, backgrounds=torch.full((1, 3), .13).cuda())[0][0].clamp(0, 1) * 255).byte().cpu().numpy())
-        p = O / f'focale_{mm}.jpg'; Image.fromarray(np.concatenate(V, 1)).save(p, quality=93); R_.append({'mm': mm, 'fichier': p.name, 'estimee': estime is not None and mm == round(estime)}); print(f'SHARP a {mm} mm', flush=True)
-    return {'photo': j['photo'], 'nom': Path(j['photo']).name, 'estimee': round(estime) if estime else None, 'essais': R_, 'date': time.time()}
+    phase('Chargement du modèle SHARP')
+    m = create_predictor(PredictorParams()); m.load_state_dict(torch.load(k, weights_only=True)); m.eval().cuda()
+    mm = F[0]; f = en_px(mm, l, h)
+    phase(f'Inférence SHARP unique : {mm:.2f} mm eq. / {f:.1f} px')
+    with torch.inference_mode():
+        g = predict_image(m, a, f, torch.device('cuda'))
+        torch.cuda.synchronize()
+        phase('Inférence terminée — export du nuage')
+        P, q, s, o, col = [x.float().cpu().numpy() for x in (g.mean_vectors[0], g.quaternions[0], g.singular_values[0], g.opacities[0], cs.linearRGB2sRGB(g.colors[0]).clamp(0, 1))]
+    fichier = 'apercu.splat'
+    n, z = ecrit_apercu_splat(O / fichier, P, q, s, o, col)
+    phase(f'Nuage interactif prêt : {n:,} splats')
+    return {'photo': j['photo'], 'nom': Path(j['photo']).name, 'estimee': estime, 'mode': j.get('mode', 'auto'),
+            'signature': j.get('signature'), 'essais': [{'mm': mm, 'f_px': f, 'taille': [l, h], 'fichier': fichier, 'estimee': estime is not None, 'nombre': n, 'pivot_z': z}],
+            'date': time.time(), 'secondes': time.perf_counter() - t0}
 
 
 if __name__ == '__main__':

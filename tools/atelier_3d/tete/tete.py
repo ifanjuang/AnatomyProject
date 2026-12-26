@@ -181,10 +181,12 @@ def focale_voulue(n):
     if v in ('', 'auto', 'none'): return None, 'estimee'
     if v == 'exif':
         sys.path.insert(0, str(T)); from focale_exif import focale as f_exif
-        q, msg = f_exif(views[n]); return (None, f'EXIF inutilisable ({msg}), estimee') if not q else (round(q['f_px'], 1), q['source'])
-    sys.path.insert(0, str(T)); from focale_exif import en_pixels; from PIL import Image
+        q, msg = f_exif(views[n])
+        if not q: sys.exit(f'EXIF inutilisable pour {views[n].name} : {msg}')
+        return q['f_px'], q['source']
+    sys.path.insert(0, str(T)); from focale_exif import en_pixels, taille_orientee
     try:
-        with Image.open(views[n]) as im: return round(en_pixels(v, im.size), 1), f'saisie {v}'
+        return en_pixels(v, taille_orientee(views[n])), f'saisie {v}'
     except ValueError as e: sys.exit(str(e))
 FOC = {}
 for n in list(views):
@@ -653,7 +655,7 @@ if C.get('export'):
     rg = dict(formats=C['export'], **{k: C[k] for k in ('echelle', 'rotation_deg', 'translation_m', 'unite') if C.get(k) is not None})
     rc, o_ = run([W, '-I', T / 'export_tete.py', R, who, camr, json.dumps(rg)], check=False)
     say('export : ' + ((o_.strip().splitlines() or ['?'])[-1] if not rc else 'impossible (details : travail/journal.txt)'))
-(R / 'reglages.json').write_text(json.dumps({**C, 'photos': [views_orig[n].name for n in views], 'vues': {n: views_orig[n].as_posix() for n in views}, 'focales_px': {views[n].name: float(__import__('numpy').load(RAW / n / 'cam.npz')['K'][0, 0]) for n in views}}, indent=2, ensure_ascii=False), encoding='utf-8')
+(R / 'reglages.json').write_text(json.dumps({**C, 'photos': [views_orig[n].name for n in views], 'vues': {n: views_orig[n].as_posix() for n in views}, 'focales_px': {views_orig[n].name: float(__import__('numpy').load(RAW / n / 'cam.npz')['K'][0, 0]) for n in views}}, indent=2, ensure_ascii=False), encoding='utf-8')
 if P3D and C.get('groom', True):                                  # cheveux en meches (SAFE-Hair) : couche du studio et Groom Alembic pour Unreal
     say('cheveux en meches (SAFE-Hair)'); rc, o_ = run([W, '-I', '-W', 'ignore', '-X', 'utf8', T / 'groom.py', R], check=False); say('  ' + (o_.strip().splitlines() or ['?'])[-1][:300] if not rc else '  cheveux en meches impossibles, je continue sans : ' + (o_.strip().splitlines() or ['?'])[-1][:300])
 else: [(R / 'cheveux' / f_).unlink(missing_ok=True) for f_ in ('meches.glb', 'cheveux.abc', 'meches.npz', 'meches.json')]      # d'anciens cheveux n'iraient plus avec une tete refaite
