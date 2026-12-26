@@ -1,5 +1,7 @@
 # Physique des tissus mous : recherches, données, réglages et méthodes
 
+Voir le [plan de personnalisation des zones et du mouvement](DynamicTissueAtlas.md) pour les extensions des lots L1 à L5.
+
 Statut : **proposition documentaire**, 26 décembre 2026. Aucun résultat humain qualifié, aucun paramètre validé, aucune activation de `.sphys`. Expérimentation interne, sans usage commercial.
 
 Ce document complète, sans les remplacer, le plan anatomie et biomécanique et les tolérances de la [PR #50](https://github.com/ifanjuang/AnatomyProject/pull/50) (fusionnée dans `main` le 26 décembre 2026), la [feuille de route Chaos Flesh](../../sapiens_physics_baker/docs/CHAOS_FLESH_ROADMAP.md), le [pilote Flesh](FleshAnatomyPilot.md) et [Newton pour UE](NewtonUE.md). Il ajoute la mesure du mouvement sur vidéo et le calage.
