@@ -2,6 +2,8 @@
 
 **Test sur PC, pas à pas : [TEST_PROTOCOL.md](TEST_PROTOCOL.md).**
 
+[Protocole proposé pour les mesures vidéo 3D du corps entier](VIDEO_3D.md)
+
 Suit des points et des zones sur une vidéo, et mesure leur mouvement par rapport à un repère (thorax, lombes). Moteur sans interface, interface PySide6, export JSON et CSV.
 
 ## Installation et lancement (Windows, Python 3.11 ou plus)
