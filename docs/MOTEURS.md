@@ -216,6 +216,7 @@ Presets : **Défaut**.
 | SAFE-Hair | [SAFE-Hair/Code](https://github.com/SAFE-Hair/Code) | poids non commerciaux (données d’entraînement) | `TETE_SAFEHAIR` (sous-dossier `SAFE-Hair/`), `_PYTHON` ; gabarit `assets/usc_template.npz` à construire |
 | LHM++ | [aigc3d/LHM-plusplus](https://github.com/aigc3d/LHM-plusplus) | Apache 2.0 | `TETE_LHMPP`, `_PYTHON` |
 | PSHuman | [pengHTYX/PSHuman](https://github.com/pengHTYX/PSHuman) | voir `LICENSE.txt` du dépôt | `TETE_PSHUMAN`, `_PYTHON` |
+| GaussianAvatar | [aipixel/GaussianAvatar](https://github.com/aipixel/GaussianAvatar) | voir `LICENSE` ; SMPL à part | `TETE_GSAVATAR`, `_PYTHON` ; fichiers à déposer soi-même, voir sa fiche |
 | GTAvatar | [KelianB/GTAvatar](https://github.com/KelianB/GTAvatar) | Apache 2.0 ; FLAME et rasteriseur gaussien non commerciaux | `TETE_GTAVATAR`, `_PYTHON` |
 | PERSONA | [mks0601/PERSONA_RELEASE](https://github.com/mks0601/PERSONA_RELEASE) | non indiquée | `TETE_PERSONA`, `_PYTHON` |
 | Disco4D | [disco-4d/Disco4D](https://github.com/disco-4d/Disco4D) | S-Lab License annoncée, fichier non trouvé | `TETE_DISCO4D`, `_PYTHON` |
@@ -560,6 +561,32 @@ Presets : **Défaut**, **14B** (`modele`=14b), **Toutes les vues en ancres** (`a
 
 Presets : **Défaut**, **Aperçu** (`images`=120, `iterations`=7000).
 
+### GaussianAvatar
+
+- **Entrées** : Dossier d’une vidéo préparée : images/, masks/, cameras.npz et poses SMPL (poses_optimized.npz)
+- **Sorties** : corps.ply (splats, pose neutre) et images dans d’autres poses
+- **Durée** : non mesurée sur une vraie vidéo
+
+Corps entier depuis une seule vidéo (à ne pas confondre avec GaussianAvatars, qui fait la tête). Code des auteurs de février 2024. **Essayé ici avec un corps et une vidéo de synthèse seulement** : la chaîne va jusqu’au bout sous Windows, la qualité sur une vraie personne n’est pas connue.
+
+À déposer dans `assets/` du dépôt :
+
+- `assets.zip` (16,5 Mo, lien Google Drive de leur page), à extraire ;
+- `smpl_files/smpl/SMPL_NEUTRAL.pkl`, SMPL 1.1.0, compte gratuit sur [smpl.is.tue.mpg.de](https://smpl.is.tue.mpg.de).
+
+La vidéo doit déjà être préparée, au format d’InstantAvatar : l’atelier n’extrait pas encore les poses SMPL. Une seule caméra est attendue ; si elle bouge, donner les poses dans le repère de la caméra. `gsavatar_lance.py` enchaîne leurs scripts sans modifier leur dépôt, et refait en calcul simple leur carte des positions, qui demandait une fenêtre OpenGL.
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Dossier de la vidéo préparée (`donnees`) | vide | chemin ; obligatoire |
+| Modèle SMPL (`genre`) | neutral | neutral / female / male |
+| Tours d’entraînement (`epoques`) | 200 | 1 à 1000 |
+| Images par pas (`lot`) | 2 | 1 à 8 |
+| Apparence selon la pose (`apparence`) | non | oui / non |
+| Images dans d’autres poses (`images_test`) | 60 | 1 à 480 |
+
+Presets : **Défaut**, **Aperçu** (`epoques`=40, `images_test`=10).
+
 ### GTAvatar
 
 Installer selon le dépôt (`setup_env.sh`, FLAME 2020 à la main, `setup_assets.sh`) ; 5 Go de GPU annoncés. La vidéo se prétraite hors de l’atelier. Sorties : `atelier/checkpoints/`, `atelier/render/`. Aucun export de maillage n’est documenté.
@@ -623,7 +650,7 @@ Presets : **Défaut**, **Aperçu** (`iterations`=20000, `images_test`=20).
 
 ## 4. Réglages dans l’atelier
 
-Chaque moteur est rangé à son étape : *Visage* (RealDenseFace, Face Anything, UVFaceFusion, VGGTFace), *Cheveux* (SAFE-Hair), *Corps* (LHM++, PSHuman, UP2You, SIPP 2.0, ETCH-X), *Splats* (les autres, plus l’orbite, ArtiFixer et le multi-vues). Sous chaque moteur :
+Chaque moteur est rangé à son étape : *Visage* (RealDenseFace, Face Anything, UVFaceFusion, VGGTFace), *Cheveux* (SAFE-Hair), *Corps* (LHM++, PSHuman, UP2You, SIPP 2.0, ETCH-X, GaussianAvatar), *Splats* (les autres, plus l’orbite, ArtiFixer et le multi-vues). Sous chaque moteur :
 
 - **Installation** : dossier et python, enregistrés dans `<ATELIER_RACINE>/moteurs_local.json` (hors du dépôt) ; vide revient à `chemins.py` ;
 - les réglages sont **gardés par personne** dès qu’on les change (`<tête>/splats/moteurs.json`) ;

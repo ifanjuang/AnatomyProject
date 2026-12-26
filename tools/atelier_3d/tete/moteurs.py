@@ -140,6 +140,11 @@ MOTEURS = {
     'etchx': moteur('ETCH-X', 'Retrouve le corps SMPL-X sous les vêtements, à partir d’un maillage ou d’un scan habillé.', 'Maillage habillé à l’échelle du mètre (scan, ou sortie d’un autre moteur remise à l’échelle)', 'corps SMPL-X recalé', 'non mesurée', [
         chemin('maillage', 'Maillage habillé (.obj, .ply)', '', 'obligatoire'), choix('variante', 'Données d’entraînement', ('4d-dress', 'cape', 'cloth3d_amass'), '4d-dress'), case('mains', 'Ajuster aussi les mains', False),
         chemin('python2', 'Python du second environnement', '', 'obligatoire (étape de recalage)')], externe=True, categorie='corps'),
+    'gsavatar': moteur('GaussianAvatar', 'Corps entier animable en splats, depuis une seule vidéo (entraînement). À ne pas confondre avec GaussianAvatars, pour la tête.', 'Dossier d’une vidéo préparée : images/, masks/, cameras.npz et poses SMPL (poses_optimized.npz)',
+                        'corps.ply (splats, pose neutre) et images dans d’autres poses', 'non mesurée sur une vraie vidéo', [
+        chemin('donnees', 'Dossier de la vidéo préparée', '', 'obligatoire'), choix('genre', 'Modèle SMPL', ('neutral', 'female', 'male'), 'neutral'), entier('epoques', 'Tours d’entraînement', 200, 1, 1000),
+        entier('lot', 'Images par pas', 2, 1, 8), case('apparence', 'Apparence selon la pose (seconde étape)', False, 'plis et ombres qui changent avec la pose ; environ deux fois plus long'),
+        entier('images_test', 'Images dans d’autres poses', 60, 1, 480)], {'Aperçu': {'epoques': 40, 'images_test': 10}}, externe=True, categorie='corps'),
     'gtavatar': moteur('GTAvatar', 'Tête animable à textures (albedo, normales) depuis une vidéo. Linux ou WSL2.', 'Vidéo monoculaire déjà prétraitée (MonoFaceCompute ou HRAvatar), pas une photo',
                         'avatar entraîné (.pt) et rendus (couleur, albedo, rugosité, spéculaire, normales)', '1 à 3 h annoncées par les auteurs', [
         chemin('donnees', 'Dossier de données prétraitées', '', 'obligatoire'), choix('type', 'Prétraitement utilisé', ('MonoFace', 'HRAvatar'), 'MonoFace'),
@@ -308,6 +313,7 @@ POIDS = {
     'realdense': [(None, 'weights/realdenseface/{modele}.pth')],
     'up2you': [(None, 'pretrained_models'), (None, 'human_models')],
     'webavatar': [(None, 'smpl_model/smplx/SMPLX_NEUTRAL.npz')],
+    'gsavatar': [(None, f) for f in ('assets/template_mesh_smpl_uv.obj', 'assets/smpl_faces.npy', 'assets/lbs_map_smpl_512.npy', 'assets/uv_masks/uv_mask512_with_faceid_smpl.npy', 'assets/smpl_files/smpl/SMPL_{GENRE}.pkl')],      # a deposer : voir gsavatar_lance.py
 }
 
 
@@ -321,7 +327,7 @@ def poids(m, v):
     """[{fichier, present}] ; un dossier vide compte comme absent"""
     d = installation(m)[0]; L = []
     for cle, defaut in POIDS.get(m, []):
-        p = poids_faceanything(d) if m == 'faceanything' and not v.get(cle) else d / ((cle and v.get(cle)) or defaut.format(**v))
+        p = poids_faceanything(d) if m == 'faceanything' and not v.get(cle) else d / ((cle and v.get(cle)) or defaut.format(**v, GENRE=str(v.get('genre', '')).upper()))
         L.append({'fichier': p.as_posix(), 'present': p.is_file() or (p.is_dir() and any(p.iterdir()))})
     return L
 
@@ -391,6 +397,10 @@ def commandes(m, v, entrees, sortie, tete=None):
         o = ['--variant', v['variante'], '--input', Path(v['maillage']).as_posix(), '--output', f'{S}/etape1']
         return [('tension', [P, 'infer_stage1.py', *o], d, {}),
                 ('recalage', [python_sur(v['python2']), 'infer_stage2.py', '--variant', v['variante'], '--input', f'{S}/etape1/vis', '--output', f'{S}/etape2', *(['--hand'] if v['mains'] else [])], d, {})]
+    if m == 'gsavatar':
+        if not v['donnees']: raise ValueError('GaussianAvatar : indiquer le dossier de la vidéo préparée')
+        return [('gsavatar', [P, (Path(__file__).parent / 'gsavatar_lance.py').as_posix(), d.as_posix(), Path(v['donnees']).as_posix(), S, '--genre', v['genre'], '--epoques', str(v['epoques']), '--lot', str(v['lot']),
+                              '--images', str(v['images_test']), *(['--apparence'] if v['apparence'] else [])], d, {'TORCH_HOME': str(d.parent / 'cache')})]
     if m == 'gtavatar':
         if not v['donnees']: raise ValueError('GTAvatar : indiquer le dossier de la vidéo prétraitée (MonoFaceCompute ou HRAvatar)')
         yml = f'{S}/donnees.yaml'; contenu = f'train_dirs: [{json.dumps(Path(v["donnees"]).as_posix())}]\ndataset_type: {v["type"]}\ntest_set_num: {v["test"]}\nsource_fps: {v["ips"]}\n'
@@ -542,6 +552,7 @@ def capacites(m):
         'up2you': ['maillage', 'normales', 'images'],
         'sipp': ['modele_opensim', 'tissus'],
         'etchx': ['modele_smplx'],
+        'gsavatar': ['modele_avatar', 'gs_corps', 'images_animees'],
         'gtavatar': ['modele_avatar', 'images_animees', 'cartes'],
         'persona': ['modele_avatar', 'images_animees', 'nuage_points'],
         'disco4d': ['gs_corps', 'maillage'],

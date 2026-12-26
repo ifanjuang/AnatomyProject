@@ -143,6 +143,27 @@ def test_corps_up2you_sipp_etchx(tmp_path):
     assert C('etchx', {'maillage': 'a.obj', 'python2': 'C:/v/python.exe', 'mains': True})[1][1][-1] == '--hand'
 
 
+def test_gaussianavatar_prepare_une_video(tmp_path):
+    import gsavatar_lance as G, pickle
+    v = moteurs.valeurs('gsavatar', {'donnees': 'v', 'genre': 'female', 'apparence': True}); c = moteurs.commandes('gsavatar', v, 'e', 's')[0][1]; assert c[1].endswith('gsavatar_lance.py') and c[-1] == '--apparence' and c[c.index('--genre') + 1] == 'female'
+    assert [Path(x['fichier']).name for x in moteurs.poids('gsavatar', v)] == [Path(f).name for f in (*G.FICHIERS, G.modele('female'))] and len(G.absents(tmp_path, 'neutral')) == 5
+    with pytest.raises(ValueError): moteurs.commandes('gsavatar', moteurs.valeurs('gsavatar'), 'e', 's')
+    a, b = G.parts(30); assert not set(a) & set(b) and len(a) == 24 and len(b) == 3
+    uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1.]]); F = np.array([[0, 1, 2], [0, 2, 3]]); f, B = G.carte_uv(uv, F, 16); P = G.positions(np.c_[uv, uv[:, :1]], F, (f, B))
+    assert (f >= 0).all() and np.allclose(P[0, 0], [.5 / 16, 1 - .5 / 16, .5 / 16], atol=1e-6)      # ligne 0 en haut
+    D = tmp_path / 'v'; [(D / k).mkdir(parents=True) for k in ('images', 'masks')]; n = 12; bon = dict(betas=np.zeros((1, 10)), global_orient=np.zeros((n, 3)), body_pose=np.zeros((n, 69)), transl=np.zeros((n, 3)))
+    for i in range(n): (D / f'images/{i:03d}.png').write_bytes(b''); (D / f'masks/{i:03d}.png').write_bytes(b'')
+    np.savez(D / 'cameras.npz', intrinsic=np.eye(3), extrinsic=np.eye(4)); np.savez(D / 'poses_optimized.npz', **bon); assert G.lit_donnees(D)[5].shape == (n, 72)
+    for faux in ({'transl': np.zeros((n - 1, 3))}, {'body_pose': np.zeros((n, 63))}, {'transl': np.full((n, 3), np.nan)}):
+        np.savez(D / 'poses_optimized.npz', **{**bon, **faux})
+        with pytest.raises(SystemExit): G.lit_donnees(D)
+    (D / 'masks/003.png').unlink()
+    with pytest.raises(SystemExit, match='masque'): G.lit_donnees(D)
+    G.ecrit_ply(tmp_path / 'c.ply', np.zeros((5, 3)), np.ones((5, 3)) * .5, np.ones((5, 3)) * .01); import nuage_libre; assert nuage_libre.en_splats(tmp_path / 'c.ply') and nuage_libre.SORTIES['gsavatar'][0] == 'corps'
+    with open(tmp_path / 'mal.pkl', 'wb') as h: pickle.dump(os.system, h)
+    with pytest.raises(pickle.UnpicklingError): G.sans_chumpy(tmp_path / 'mal.pkl', tmp_path / 'x.pkl')
+
+
 def test_sipp_reste_sur_ce_poste(tmp_path):
     assert sipp_client.local('http://127.0.0.1:8080/') == 'http://127.0.0.1:8080'
     for u in ('http://exemple.fr:8080', 'https://127.0.0.1', 'file:///etc/passwd', 'http://127.0.0.1.exemple.fr'):
@@ -191,7 +212,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['uika', 'facelift', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 

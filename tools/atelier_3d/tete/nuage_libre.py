@@ -6,7 +6,7 @@ import numpy as np
 
 # moteurs dont la sortie contient des gaussiennes : ce qu'elles montrent, et si le moteur donne aussi un maillage (il reste alors des deux cotes)
 SORTIES = {'uika': ('tete', False), 'facelift': ('tete', False), 'cap4d': ('tete', False), 'lam': ('tete', False), 'iga': ('tete', False), 'gagavatar': ('tete', False), 'gtavatar': ('tete', False),
-           'lhmpp': ('corps', False), 'disco4d': ('corps', True), 'persona': ('corps', False), 'webavatar': ('corps', False), 'multivues': ('scene', False)}
+           'lhmpp': ('corps', False), 'disco4d': ('corps', True), 'persona': ('corps', False), 'gsavatar': ('corps', False), 'webavatar': ('corps', False), 'multivues': ('scene', False)}
 CHAMPS = {'x', 'y', 'z', 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3', 'f_dc_0', 'f_dc_1', 'f_dc_2'}
 STATURE, TETE, SOMMET = 1.70, .30, .14                                  # m ; SOMMET : haut du crane au-dessus de l'origine des tetes de l'atelier
 

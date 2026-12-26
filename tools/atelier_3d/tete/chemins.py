@@ -38,6 +38,7 @@ _D = {
     'SAM3': (RAC + '/models/sam3/sam3.1_multiplex_fp16.safetensors'), 'CLIP_VOCAB': (RAC + '/models/clip_vocab'),
     # moteurs de tete externes (moteurs.py) : un depot et un python chacun, installes a part
     'UIKA': (RAC + '/UIKA'), 'UIKA_PYTHON': (RAC + '/UIKA/venv/Scripts/python.exe'),
+    'GSAVATAR': (RAC + '/GaussianAvatar/code'), 'GSAVATAR_PYTHON': (RAC + '/GaussianAvatar/venv/Scripts/python.exe'),
     'FACELIFT': (RAC + '/FaceLift'), 'FACELIFT_PYTHON': (RAC + '/FaceLift/venv/Scripts/python.exe'),
     'CAP4D': (RAC + '/cap4d'), 'CAP4D_PYTHON': (RAC + '/cap4d/venv/Scripts/python.exe'),
     'PIXEL3DMM': (RAC + '/pixel3dmm'), 'BASH': 'bash',

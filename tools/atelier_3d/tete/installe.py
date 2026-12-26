@@ -19,6 +19,7 @@ DEPOTS = {
     'realdense': ('LinzhouLi/RealDenseFace', 'a95f913d5a4ecd6057e4f50842398554cce2656e', False),
     'up2you': ('zcai0612/UP2You', '626ed9fb63edc095ad63336c4e8887d83069c9ab', False),
     'etchx': ('XiaobenLi00/ETCH-X', '3765f6f6e5bd9c8688598e323d3972714f6403ee', False),
+    'gsavatar': ('aipixel/GaussianAvatar', '76cfa88ab52304dac05b08a79c2937f077e7d2fc', False),
     'vggtface': ('grignarder/vggtface', 'ef3c7119bbf22acfed7ea9407107d09ea94668fa', False),
     'lam': ('aigc3d/LAM', '339573649dd93df4cba8093a964e85a80d1b61f3', False),
     'iga': ('RaymondJiangkw/InstantGaussianAvatar', 'be107e579f0434cc7f88f9abbaeab36ba99a2cb6', False),
@@ -45,6 +46,11 @@ RECETTES = {
                              'scikit-learn==1.3.2', 'einops==0.8.0', 'jaxtyping==0.2.19', 'pytorch-msssim==1.0.0', 'easydict==1.13', 'pyyaml==6.0.2', 'wandb==0.19.1', 'termcolor==2.4.0', 'plyfile==1.0.3',
                              'tqdm', 'gradio==5.49.1', 'videoio==0.3.0', 'ffmpeg-python==0.2.0'],
                  'notes': ['poids (10 Go) : téléchargés par FaceLift au premier lancement, dans son dossier']},
+    'gsavatar': {'python': '3.10', 'torch': (['torch==2.4.0', 'torchvision==0.19.0'], 'cu124'),
+                 'sources': [('diff-gaussian-rasterization', 'https://github.com/graphdeco-inria/diff-gaussian-rasterization@59f5f77e3ddbac3ed9db93ec2cfe99ed6c5d121d')],
+                 'paquets': ['numpy==1.26.4', 'scipy==1.15.3', 'opencv-python==4.10.0.84', 'Pillow==10.4.0', 'lpips==0.1.4', 'trimesh', 'tqdm', 'wheel==0.45.1'],
+                 'notes': ['à déposer soi-même : assets.zip (16,5 Mo, lien Google Drive de leur page), à extraire dans assets/ du dépôt',
+                           'à déposer soi-même : SMPL_NEUTRAL.pkl (SMPL 1.1.0, compte gratuit sur https://smpl.is.tue.mpg.de, licence à accepter), dans assets/smpl_files/smpl/']},
     'webavatar': {'python': '3.10', 'torch': (['torch==2.4.1', 'torchvision==0.19.1'], 'cu121'),
                   'notes': ['le reste des paquets est décrit par leur pyproject.toml : « pip install uv » puis « uv sync » dans le dépôt', 'compiler PointInterpolant (AnimatableGaussians) et le placer dans script/']},
     'lam': {'python': '3.10', 'torch': (['torch==2.3.0', 'torchvision==0.18.0', 'torchaudio==2.3.0', 'xformers==0.0.26.post1'], 'cu118'),
@@ -78,7 +84,7 @@ WINGET = {'git': 'Git.Git', 'ffmpeg': 'Gyan.FFmpeg', 'python': 'Python.Python.3.
           'cuda': 'Nvidia.CUDA', 'msvc': 'Microsoft.VisualStudio.2022.BuildTools', 'docker': 'Docker.DockerDesktop'}
 # moteur : ce que sa recette ou son dépôt demande en plus de git et du pilote NVIDIA
 BESOINS = {'facelift': {'python': '3.10', 'cuda': '12.4', 'msvc': '', 'ffmpeg': ''}, 'lam': {'python': '3.10', 'cuda': '11.8', 'msvc': ''}, 'gagavatar': {'conda': '', 'cuda': '', 'msvc': ''},
-           'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}, 'webavatar': {'linux': '', 'python': '3.10', 'cuda': '12.1'}}
+           'gsavatar': {'python': '3.10', 'cuda': '12.4', 'msvc': ''}, 'sipp': {'docker': ''}, 'gtavatar': {'linux': ''}, 'persona': {'linux': ''}, 'disco4d': {'linux': ''}, 'webavatar': {'linux': '', 'python': '3.10', 'cuda': '12.1'}}
 
 
 def sortie_de(*argv):
