@@ -83,9 +83,10 @@ def appliquer(P, C, r, lum):
     return Q, couleurs(K, t, r, lum), LARGEUR_CM * r['epaisseur'] / 100 * np.maximum(bezier(r['courbes']['epaisseur'], t), .02)[None] * np.ones((n, 1))
 
 
-def exporte(R):
+def exporte(R, O=None):
+    """cheveux.abc a cote de meches.npz : ceux de la tete, ou ceux recales sur une tete convertie (O)"""
     import ogawa
-    O = Path(R) / 'cheveux'; d = np.load(O / 'meches.npz'); C = d['couleurs'].astype(np.float64); lum = float(np.median(C.reshape(-1, 3), 0) @ [.2126, .7152, .0722]); P, K, l = appliquer(d['points'].astype(np.float64), C, lire(R)['reglages'], lum)
+    O = Path(O or Path(R) / 'cheveux'); d = np.load(O / 'meches.npz'); C = d['couleurs'].astype(np.float64); lum = float(np.median(C.reshape(-1, 3), 0) @ [.2126, .7152, .0722]); P, K, l = appliquer(d['points'].astype(np.float64), C, lire(R)['reglages'], lum)
     tmp = O / 'cheveux.abc.tmp'; ogawa.ecrire(tmp, P[..., [0, 2, 1]] * 100, d['guides'], d['uv'], l, np.clip(K, 0, 1)); tmp.replace(O / 'cheveux.abc')
 
 

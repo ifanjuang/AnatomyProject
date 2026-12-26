@@ -124,6 +124,8 @@ Correctifs, les mêmes pour MHR et MetaHuman, cochés d'office (« Fixes ») :
 | `cou` | bord du cou net et arrondi |
 | `regard` | depuis des splats : les deux yeux regardent droit devant, au lieu de diverger |
 | `cote` | grandes marques sombres vues d'un seul côté (ombre du nez, mèche), prises de l'autre côté. À décocher pour une grande tache de naissance |
+| `implantation` | cheveux en mèches : les racines suivent le crâne converti et se posent sur la peau ; les mèches ne traversent plus la tête. Sans elle, ce sont les mèches de la tête d'origine |
+| `proportions` | depuis des splats : la place des cheveux n'est prise que sur le cuir chevelu, 3 mm au plus. Sans elle, un nuage aplati rapetisse le crâne et décale les yeux |
 
 Depuis des splats, la forme garde l'expression de la photo : le tour des yeux, la cornée, les cils et les sourcils sont refaits sur elle (`coin`, `paupiere`, `larme`, `cornee`, `cils`, `sourcils`, en `.glb`). Les cheveux en mèches restent ceux de la tête au repos.
 

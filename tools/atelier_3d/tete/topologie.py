@@ -1,18 +1,18 @@
 """Tete en topologie MHR (Meta, LOD0) ou MetaHuman (gabarit FBX de l'utilisateur), avec ses textures dans l'UV de cette topologie. worker (gsplat) et venv de Pixel3DMM (Open3D). -I.
 usage : topologie.py <dossier tete> <mhr|metahuman> <dossier sortie> [options json] [nuage.ply]
-options : {"photos": true, "agrandir": true, "grain": 0.6, "relief": 0.5, "miroir": true, "front": true, "racines": true, "pores": true, "levres": true, "taches": true, "visage": true, "sss": true, "naturel": true, "traits": true, "ombres": true, "teintes": true, "paupieres": true, "larmes": true, "cils": true, "cou": true, "regard": true, "cote": true}
+options : {"photos": true, "agrandir": true, "grain": 0.6, "relief": 0.5, "miroir": true, "front": true, "racines": true, "pores": true, "levres": true, "taches": true, "visage": true, "sss": true, "naturel": true, "traits": true, "ombres": true, "teintes": true, "paupieres": true, "larmes": true, "cils": true, "cou": true, "regard": true, "cote": true, "implantation": true, "proportions": true}
 Sans nuage : le crane est la tete en mesh de la personne, deja sans cheveux.
 Avec nuage : les cheveux sont reperes sur 28 vues (Sapiens2), separes, et le crane est la tete de la personne ajustee a la peau visible du nuage ; sous les cheveux il est devine.
 1. crane ; 2. le MHR est cale par les reperes du visage et ses formes, puis colle a la surface sans casser son maillage ; le MetaHuman est pose par conversion_mhc ; 3. chaque point du nouvel UV retrouve son point sur le crane :
 les textures du moteur (albedo, relief, rugosite, reflets) passent d'un UV a l'autre, les photos sont projetees ; 4. ce qu'aucune photo ne montre vient du miroir, puis d'une couleur etalee.
-Sortie : <topologie>.glb et .obj, albedo.png, base.png (photos, avec leur lumiere), normal.png, displacement.png (16 bits, gris moyen = 0, +/- 0,5 mm), roughness.png, glossiness.png, specular.png, clearcoat.png, direction.png (sens des poils), maillage.npz, infos.json ; cheveux.glb avec un nuage.
+Sortie : <topologie>.glb et .obj, albedo.png, base.png (photos, avec leur lumiere), normal.png, displacement.png (16 bits, gris moyen = 0, +/- 0,5 mm), roughness.png, glossiness.png, specular.png, clearcoat.png, direction.png (sens des poils), maillage.npz, infos.json ; cheveux.glb avec un nuage ; meches.glb, meches.npz et cheveux.abc si la personne a des cheveux en meches (racines_cheveux.py).
 MetaHuman : l'UV de la tete en entier. MHR : les images sont le quart « tete » de l'atlas : u_atlas = u_image * QUART, idem v (origine en haut)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins; from chemins import CH, RAC
 import json, math, relief_peau, struct, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 T = Path(__file__).parent; QUART = .5625; COTE = 4608; TOPO = 'mhr'; NOMS = {'mhr': 'MHR', 'metahuman': 'MetaHuman'}; MHR = Path(RAC) / 'MHR/extract'
-OPT = {'photos': True, 'agrandir': True, 'grain': .6, 'relief': .5, 'miroir': True, 'front': True, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'traits': True, 'ombres': True, 'teintes': True, 'paupieres': True, 'larmes': True, 'cils': True, 'cou': True, 'regard': True, 'cote': True}      # les neuf derniers : correctifs, communs aux deux topologies
+OPT = {'photos': True, 'agrandir': True, 'grain': .6, 'relief': .5, 'miroir': True, 'front': True, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'traits': True, 'ombres': True, 'teintes': True, 'paupieres': True, 'larmes': True, 'cils': True, 'cou': True, 'regard': True, 'cote': True, 'implantation': True, 'proportions': True}      # les onze derniers : correctifs, communs aux deux topologies
 PEAU = [3, 24, 25, 26, 27, 28]                                             # classes Sapiens2 : visage et cou, levres, dents, langue
 
 
@@ -40,7 +40,7 @@ CARTES = ('albedo', 'base', 'normal', 'displacement', 'roughness', 'glossiness',
 
 def fichiers(D, t):
     """fichiers d'un resultat, par role ; vide s'il n'est pas complet"""
-    D = Path(D); F = {k: D / n for k, n in (('mesh', f'{t}.glb'), ('obj', f'{t}.obj'), ('infos', 'infos.json'), ('maillage', 'maillage.npz'), *((k, f'{k}.png') for k in CARTES), ('cheveux', 'cheveux.glb'), ('yeux', 'yeux.glb'), *((k, f'{k}.glb') for k in BORDS))}
+    D = Path(D); F = {k: D / n for k, n in (('mesh', f'{t}.glb'), ('obj', f'{t}.obj'), ('infos', 'infos.json'), ('maillage', 'maillage.npz'), *((k, f'{k}.png') for k in CARTES), ('cheveux', 'cheveux.glb'), ('meches', 'meches.glb'), ('yeux', 'yeux.glb'), *((k, f'{k}.glb') for k in BORDS))}
     return {k: p for k, p in F.items() if p.is_file()} if F['mesh'].is_file() and F['infos'].is_file() else {}
 
 
@@ -126,15 +126,19 @@ def regard_droit(X, repos, zones):
     return X
 
 
-def crane(X, F, zones, s, paupieres=True):
-    """la tete X (FLAME) suit la peau visible ; sous les cheveux elle reste lisse et garde au moins 5 mm de cheveux au-dessus d'elle"""
+def crane(X, F, zones, s, paupieres=True, proportions=True):
+    """la tete X (FLAME) suit la peau visible ; sous les cheveux elle reste lisse et garde des cheveux au-dessus d'elle.
+    proportions : cette place est prise sur le cuir chevelu seul, 3 mm au plus depuis la tete des photos ; sinon un nuage aplati enfonce le crane tour apres tour, et le visage et les yeux glissent avec lui"""
     from scipy import sparse; from scipy.sparse.linalg import splu; from scipy.spatial import cKDTree
     V, N, L = s['V'], s['N'], s['L']; n = len(X); yeux = np.zeros(n, bool); yeux[np.r_[zones('left_eyeball'), zones('right_eyeball')]] = True; lev = np.zeros(n, bool); lev[zones('lips')] = True; Vp, Np, Vc, Nc = V[L == 1], N[L == 1], V[L == 0], N[L == 0]
     if len(Vp) < 2000: raise ValueError('trop peu de peau visible sur ce nuage')
-    pe = cKDTree(Vp); ch = cKDTree(Vc) if len(Vc) > 500 else None; L2 = laplacien(n, F); Y = X.copy()
+    pe = cKDTree(Vp); ch = cKDTree(Vc) if len(Vc) > 500 else None; L2 = laplacien(n, F); Y = X.copy(); cuir = np.zeros(n, bool); cuir[zones('scalp')] = True; cuir[zones('face')] = False
     for it in range(14):
-        n_ = normales(Y, F); dd, i = pe.query(Y); ok = (dd < (.012 if it < 5 else .007)) & ((n_ * Np[i]).sum(1) > .6) & ~yeux; w = np.where(ok, 1., 0); w[lev & ok] = .3; c1 = Y + ((Vp[i] - Y) * Np[i]).sum(1, keepdims=True) * Np[i]; w2, c2 = np.zeros(n), Y
+        n_ = normales(Y, F); dd, i = pe.query(Y); ok = (dd < (.012 if it < 5 else .007)) & ((n_ * Np[i]).sum(1) > .6) & ~yeux; w = np.where(ok, 1., 0); w[lev & ok] = .3
+        if proportions: w = w * np.clip((n_[:, 2] - .15) / .35, 0, 1)      # tempes, oreilles et cotes, vus de biais : le bord du nuage y est flou et s'ecarte, la tete des photos est plus sure
+        c1 = Y + ((Vp[i] - Y) * Np[i]).sum(1, keepdims=True) * Np[i]; w2, c2 = np.zeros(n), Y
         if ch is not None: h, j = ch.query(Y); p = ((Vc[j] - Y) * Nc[j]).sum(1); w2 = np.where((h < .05) & ~ok & ~yeux & ((n_ * Nc[j]).sum(1) > .3) & (p < .005) & (Y[:, 1] > -.02), .6, 0); c2 = Y - np.clip(.005 - p, 0, .01)[:, None] * Nc[j]
+        if ch is not None and proportions: h, j = ch.query(X); p = ((Vc[j] - X) * n_).sum(1); w2 = np.where(cuir & ~ok, .3, 0); c2 = X - np.where(h < .05, np.clip(.005 - p, 0, .003), 0)[:, None] * n_
         a = (40, 30, 20, 12, 8, 6)[min(it // 2, 5)]; Y = splu((a * L2 + sparse.diags(w + w2 + .004)).tocsc()).solve(a * (L2 @ X) + w[:, None] * c1 + w2[:, None] * c2 + .004 * X)
     oe = zones('eye_region')
     for k in ('left_eyeball', 'right_eyeball'): q = zones(k); v = oe[~yeux[oe]]; v = v[np.linalg.norm(X[v] - X[q].mean(0), axis=1) < .022]; Y[q] = X[q] + np.median(Y[v] - X[v], 0)      # un globe reste rond
@@ -499,18 +503,28 @@ def vues_photo(R, raw, principale, agrandir, tmp):
     return [(a, np.asarray(b, np.uint8), c, d) for a, b, c, d in L], inf, (np.median(poil, 0).tolist() if poil else None)
 
 
+def implante(R, D, *tete):
+    """meches de la personne, racines posees sur la tete convertie ; sans R, retire celles d'une conversion precedente"""
+    [(D / k).unlink(missing_ok=True) for k in ('meches.glb', 'meches.npz', 'cheveux.abc')]
+    if R is None or not (R / 'cheveux/meches.npz').is_file(): return {}
+    import coiffure; from meches3d import glb; from racines_cheveux import recale; print('implantation des cheveux', flush=True); d = np.load(R / 'cheveux/meches.npz'); A, X, F, V, f, idx = tete; P, g, a = recale(d['points'], A, X, F, V, f, idx); C = d['couleurs'][g]
+    n = np.cumsum(g) - 1; G = d['guides']; np.savez_compressed(D / 'meches.npz', points=P.astype(np.float32), couleurs=C, guides=n[G[g[G]]], uv=d['uv'][g]); glb(D / 'meches.glb', P, C.astype(np.float32)); coiffure.exporte(R, D); print('  ' + json.dumps(a), flush=True); return {'cheveux_implantes': a}
+
+
 def principal(R, t, D, o, nuage=None):
     import cv2; from flame_outils import F, idx, reperes; from studio_serveur import repere
     regle(t)
     if m := manque(t): raise ValueError('pas installe : ' + ', '.join(m))
     o = options(o); raw = next(iter(sorted(R.glob('travail/9F-bake-uv-*'))), None)
     if raw is None or not (raw / 'forme.json').is_file(): raise ValueError('cette personne n’a pas encore de tete calculee')
-    pr = json.loads((raw / 'forme.json').read_text(encoding='utf-8'))['principale']; c = raw / pr / 'cam_tete_repos.npz'; Xc = np.load(c if c.is_file() and not nuage else raw / pr / 'cam_tete.npz')['Xc'].astype(np.float64); o0, R0 = repere(Xc); X = (Xc - o0) @ R0; D.mkdir(parents=True, exist_ok=True); st = {'topologie': t, 'source': 'splats' if nuage else 'mesh'}
+    pr = json.loads((raw / 'forme.json').read_text(encoding='utf-8'))['principale']; c = raw / pr / 'cam_tete_repos.npz'; Xc = np.load(c if c.is_file() and not nuage else raw / pr / 'cam_tete.npz')['Xc'].astype(np.float64); o0, R0 = repere(Xc); X = (Xc - o0) @ R0; Xm = X; D.mkdir(parents=True, exist_ok=True); st = {'topologie': t, 'source': 'splats' if nuage else 'mesh'}
     with tempfile.TemporaryDirectory(dir=D) as tmp:
         tmp = Path(tmp)
         if nuage:
-            if o['regard'] and c.is_file(): r = np.load(c)['Xc'].astype(np.float64); oc, Rc = repere(r); X = regard_droit(X, (r - oc) @ Rc, idx)
-            print('cheveux et crane', flush=True); s = surface_nuage(R, nuage, X, o0, R0, tmp); X, a = crane(X, F, idx, s, o['paupieres']); st.update(a); k = (s['L'][s['F']] == 0).sum(1) >= 2; f = s['F'][k]; u, i = np.unique(f, return_inverse=True)
+            if c.is_file():
+                r = np.load(c)['Xc'].astype(np.float64); oc, Rc = repere(r); Xm = (r - oc) @ Rc      # tete au repos : c'est sur elle que les meches sont calees
+                if o['regard']: X = regard_droit(X, Xm, idx)
+            print('cheveux et crane', flush=True); s = surface_nuage(R, nuage, X, o0, R0, tmp); X, a = crane(X, F, idx, s, o['paupieres'], o['proportions']); st.update(a); k = (s['L'][s['F']] == 0).sum(1) >= 2; f = s['F'][k]; u, i = np.unique(f, return_inverse=True)
             if len(u) > 500: ecrit_glb(D / 'cheveux.glb', s['V'][u], s['N'][u], i.reshape(-1, 3), couleurs=s['C'][u].astype(float), nom='cheveux')
         travail = bords_yeux(R, raw, pr, X, o0, R0, o, nuage, tmp)
         print(f'pose du {NOMS[t]}', flush=True); V, f, uv, ids, a = pose(X, F, idx, reperes) if t == 'mhr' else pose_metahuman(X, F, idx, reperes); st.update(a); V, tendus = degage_yeux(V, f, [X[idx(k)] for k in ('left_eyeball', 'right_eyeball')], [reperes(X, i) for i in PAUPIERES]) if o['paupieres'] else (V, (np.zeros(len(f), bool), None)); np.savez(tmp / 'c.npz', V=V, f=f); etape('cache', tmp / 'c.npz'); print('  ' + json.dumps(a), flush=True)
@@ -527,7 +541,7 @@ def principal(R, t, D, o, nuage=None):
         if travail: range_bords(travail, D, X, tmp)
     n = normales(V, f); k = np.concatenate([f.reshape(-1, 1), np.rint(uv.reshape(-1, 2) * (1 << 20))], 1).astype(np.int64); _, i, r = np.unique(k, axis=0, return_index=True, return_inverse=True); s = f.reshape(-1)[i]; u = uv.reshape(-1, 2)[i] / QUART; F2 = r.reshape(-1, 3); jpg = lambda I, q=93: cv2.imencode('.jpg', I, [cv2.IMWRITE_JPEG_QUALITY, q])[1].tobytes(); g = cv2.imread(str(D / 'roughness.png'), 0); couleur = 'albedo' if 'albedo' in cartes else 'base'
     ecrit_yeux(D, R, X, F, A['uvs'][A['uv_faces']].astype(np.float64).reshape(-1, 2), np.arange(3 * len(F)).reshape(-1, 3), idx); ecrit_glb(D / f'{t}.glb', *(coupe_ronde if o['cou'] else lambda *a: a)(*perce(V[s], n[s], F2, u, *tendus)), {'baseColor': jpg(cv2.imread(str(D / f'{couleur}.png'))), 'normal': jpg(cv2.imread(str(D / 'normal.png')), 95), 'orm': jpg(cv2.merge([np.zeros_like(g), g, np.zeros_like(g)])), 'clearcoat': jpg(cv2.imread(str(D / 'clearcoat.png')))}, nom=t); from conversion_anny import obj; obj(D / f'{t}.obj', V, f, np.stack([uv[..., 0] / QUART, 1 - uv[..., 1] / QUART], -1)); np.savez_compressed(D / 'maillage.npz', V=V, f=f, uv=uv, sommets=ids)
-    st.update(sommets=len(V), triangles=len(f), texture=COTE, quart=QUART, couleur=couleur, options=o); (D / 'infos.json').write_text(json.dumps(st, ensure_ascii=False), encoding='utf-8'); print(f'OK {NOMS[t]} ' + json.dumps(st, ensure_ascii=False)); return st
+    st.update(implante(R, D, Xm, X, F, V, f, idx) if o['implantation'] else implante(None, D)); st.update(sommets=len(V), triangles=len(f), texture=COTE, quart=QUART, couleur=couleur, options=o); (D / 'infos.json').write_text(json.dumps(st, ensure_ascii=False), encoding='utf-8'); print(f'OK {NOMS[t]} ' + json.dumps(st, ensure_ascii=False)); return st
 
 
 if __name__ == '__main__':

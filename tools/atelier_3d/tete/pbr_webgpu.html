@@ -325,7 +325,7 @@ async function demarrer() {
     for (const c of D.couches) {
       if (c.type === 'splat' || (c.type === 'glb_brut' && !c.coche) || (choix && (c.type === 'glb' || c.corps || c.bouche))) continue;
       const bord = materiauTopo && [[/^coin/, 'coin'], [/^bord interne/, 'paupiere'], [/^film/, 'larme'], [/^cornee/, 'cornee'], [/^sourcils/, 'sourcils'], [/^cils/, 'cils']].find(([x]) => x.test(c.nom))?.[1];      // refaits par la conversion, s'ils y sont
-      const g = await new GLTFLoader().loadAsync((bord && materiauTopo.F[bord]) || c.url); if (moi !== demande) return;
+      const g = await new GLTFLoader().loadAsync((materiauTopo && ((bord && materiauTopo.F[bord]) || (c.meches && materiauTopo.F.meches))) || c.url); if (moi !== demande) return;
       if (c.meches) { let l; g.scene.traverse(o => { if (o.isLineSegments || o.isLine) l = o; }); if (l) { groupe('Hair', cheveux(l, c)); l.geometry.dispose(); } continue; }
       g.scene.traverse(o => {
         if (!o.isMesh) return;

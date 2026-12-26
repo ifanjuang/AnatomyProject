@@ -32,7 +32,7 @@ def test_rien_ne_traverse_l_oeil_ouvert():
 
 def test_chaque_correctif_a_sa_case_dans_la_page():
     import re
-    js = (Path(M.__file__).parent / 'atelier.js').read_text(encoding='utf-8'); cases = re.findall(r"\['(\w+)', '", re.search(r'const TOPO_FIX = (.*)', js).group(1)); assert cases == ['traits', 'ombres', 'teintes', 'paupieres', 'larmes', 'cils', 'cou', 'regard', 'cote']
+    js = (Path(M.__file__).parent / 'atelier.js').read_text(encoding='utf-8'); cases = re.findall(r"\['(\w+)', '", re.search(r'const TOPO_FIX = (.*)', js).group(1)); assert cases == ['traits', 'ombres', 'teintes', 'paupieres', 'larmes', 'cils', 'cou', 'regard', 'cote', 'implantation', 'proportions']
     for k in cases: assert M.options({})[k] is True and M.options({k: False})[k] is False
 
 
@@ -55,8 +55,26 @@ def test_une_ombre_d_un_seul_cote_s_efface_mais_pas_un_grain_de_beaute():
     assert t[250, 420] > .9 and t[105, 105] < .05 and t[440, 130] < .05 and t[440, 470] < .05
 
 
+def boule(r=.1, n=40):
+    a, b = np.meshgrid(np.linspace(.02, np.pi - .02, n), np.linspace(0, 2 * np.pi, 2 * n, endpoint=False), indexing='ij'); V = r * np.stack([np.sin(a) * np.sin(b), np.cos(a), np.sin(a) * np.cos(b)], -1).reshape(-1, 3); q = np.arange(2 * n * n).reshape(n, 2 * n); d = np.roll(q, -1, 1); x = [k.ravel() for k in (q[:-1], q[1:], d[1:], d[:-1])]
+    return V, np.concatenate([np.stack([x[0], x[1], x[2]], 1), np.stack([x[0], x[2], x[3]], 1)])
+
+
+def test_un_nuage_aplati_n_ecrase_plus_le_crane():
+    X, F = boule(); g = lambda k: np.nonzero(np.linalg.norm(X - np.array([k * .03, .02, .09]), axis=1) < .012)[0]; cuir = (X[:, 1] > .05) | (X[:, 2] < 0)
+    z = {'left_eyeball': g(1), 'right_eyeball': g(-1), 'lips': np.nonzero(np.linalg.norm(X - [0, -.05, .085], axis=1) < .02)[0], 'scalp': np.nonzero(cuir)[0], 'face': np.nonzero(~cuir)[0], 'eye_region': np.nonzero(np.abs(X[:, 1] - .02) < .03)[0]}
+    V, f = boule(.1, 90); L = np.where((V[:, 1] > .05) | (V[:, 2] < 0), 0, 1); n = V / np.linalg.norm(V, axis=1, keepdims=True); W = V * np.where(L == 0, .86, 1.)[:, None]; s = {'V': W, 'N': n, 'F': f, 'L': L}
+    e = lambda o: np.linalg.norm(M.crane(X, F, z.__getitem__, s, True, o)[0] - X, axis=1)[z['scalp']]; assert e(True).max() < .0045 and e(False).max() > .008
+
+
+def test_les_meches_suivent_le_crane_converti():
+    import racines_cheveux as RC
+    A, F = boule(); B = A * [.85, .9, .8]; idx = lambda k: np.nonzero(A[:, 1] > .02)[0] if k == 'scalp' else np.zeros(0, int); r = np.random.RandomState(0); u = r.normal(size=(300, 3)); u[:, 1] = np.abs(u[:, 1]) + 1; u /= np.linalg.norm(u, axis=1, keepdims=True); t = np.linspace(0, 1, 40)[None, :, None]; P = u[:, None] * (.1 + .02 * t) + [0, -.05, 0] * t; P = np.r_[P, P[:1] * 0 + [0, -.1, 0] + t * [0, -.05, 0]]
+    Q, g, a = RC.recale(P, A, B, F, B, F, idx); L = lambda x: np.linalg.norm(np.diff(x, axis=1), axis=-1); assert not g[-1] and g[:-1].all() and a['racines_avant_mm'][0] > 8 and a['racines_apres_mm'][1] < 1 and a['points_dans_la_tete_pct'] < 1 and np.abs(L(Q) - L(P[g])).max() < 1e-6
+
+
 def test_options_dans_leurs_limites():
-    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'traits': True, 'ombres': True, 'teintes': True, 'paupieres': True, 'larmes': True, 'cils': True, 'cou': True, 'regard': True, 'cote': True, 'grain': 1., 'relief': 0.}
+    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'traits': True, 'ombres': True, 'teintes': True, 'paupieres': True, 'larmes': True, 'cils': True, 'cou': True, 'regard': True, 'cote': True, 'implantation': True, 'proportions': True, 'grain': 1., 'relief': 0.}
     with pytest.raises(ValueError, match='inconnue'): M.regle('autre')
 
 
