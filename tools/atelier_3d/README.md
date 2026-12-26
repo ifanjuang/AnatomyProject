@@ -111,6 +111,24 @@ Les réglages par défaut n’ont été jugés sur aucune tête réelle : seul l
 | `roughness`, `glossiness`, `specular`, `clearcoat` | glossiness = inverse de roughness ; clearcoat sur les lèvres et le bord des paupières |
 | `direction` | sens des poils : rouge vers la droite, vert vers le haut, bleu = quantité |
 
+Correctifs, les mêmes pour MHR et MetaHuman, cochés d'office (« Fixes ») :
+
+| Option | Effet |
+|---|---|
+| `traits` | cils et mèches projetés sur la peau par une photo de côté |
+| `ombres` | ombre des cheveux sur la peau |
+| `teintes` | teint, lèvres et sourcils accordés aux photos |
+| `paupieres` | contour des yeux et lèvres non tordus par les splats, fond de l’œil posé sur le globe, la peau ne prend plus la couleur du globe, iris dégagé, bosses du moteur lissées |
+| `larmes` | film de larme et coin de l'œil fins |
+| `cils` | cils de 8,5 à 11 mm en haut, 4,5 à 5,5 mm en bas |
+| `cou` | bord du cou net et arrondi |
+| `regard` | depuis des splats : les deux yeux regardent droit devant, au lieu de diverger |
+| `cote` | grandes marques sombres vues d'un seul côté (ombre du nez, mèche), prises de l'autre côté. À décocher pour une grande tache de naissance |
+
+Depuis des splats, la forme garde l'expression de la photo : le tour des yeux, la cornée, les cils et les sourcils sont refaits sur elle (`coin`, `paupiere`, `larme`, `cornee`, `cils`, `sourcils`, en `.glb`). Les cheveux en mèches restent ceux de la tête au repos.
+
+« Preview the skin (WebGPU) » ouvre `pbr_webgpu.html?tete=<nom>&mesh=<mhr|metahuman>` : peau finale ou carte par carte, pièces à cocher. C'est un aperçu, pas le rendu d'Unreal.
+
 Pores, petites cellules de la peau étirées selon les lignes de tension, plis des lèvres et sens des poils sont générés (`relief_peau.py`), pas lus sur la personne. MHR : les images sont le quart « tête » de l'atlas (`u_atlas = u_image × 0,5625`). Les flous passent sur le GPU. Le déplacement n'entre pas dans le GLB : le brancher à la main dans Unreal ou Blender.
 
 Calques de peau (`peau_calques.py`) : `taches.png` porte seulement les taches de rousseur et grains de beauté (transparent ailleurs) ; l’option les retire aussi de la couleur. `visage_*.png` : gros plan du visage dans un UV plus serré, `uv_visage = (uv − [x, y]) / cote` avec les valeurs de `infos.json` (`visage`), v compté depuis le haut ; `visage_albedo` est sans taches, poser `visage_taches` par-dessus. Le détail de plus que la carte entière est généré. `sss_shallow`, `sss_mid`, `sss_deep` et `specular_2` sont déduits de l’albedo et de l’anatomie, pas mesurés. Le crâne, les oreilles et le cou que les photos ne montrent pas reprennent le teint du visage ; les poils ras suivent la carte de direction.

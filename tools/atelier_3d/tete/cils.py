@@ -7,7 +7,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
-REG = dict(haut_mm=7.5, bas_mm=3.6, densite=1.0, densite_bas=1.0, epaisseur_bas=.85, irregulier=.5, epaisseur=1.0, courbure=1.0, mascara=False); LT, HR = 2048, 512      # atlas : 4 rangees (haut A, haut B, bas A, bas B)
+REG = dict(haut_mm=9.5, bas_mm=4.8, densite=1.0, densite_bas=1.0, epaisseur_bas=.85, irregulier=.5, epaisseur=1.0, courbure=1.0, mascara=False); LT, HR = 2048, 512      # atlas : 4 rangees (haut A, haut B, bas A, bas B)
 
 
 def dessine(nb, haut, graine, ep, pxmm, pymm, ir=0.):
@@ -40,6 +40,12 @@ def atlas(R, mm):
 
 
 PAUP = {1: ([263, 466, 388, 387, 386, 385, 384, 398, 362], [249, 390, 373, 374, 380, 381, 382]), -1: ([33, 246, 161, 160, 159, 158, 157, 173, 133], [7, 163, 144, 145, 153, 154, 155])}     # contour MediaPipe : coin exterieur -> interieur, puis bas
+
+
+def fond_lisse(zs, o, p, c, r):
+    """relief zs (cartes de face, pas p) ramene sur le globe (c, r). La peau des paupieres le soulevait de plusieurs millimetres, si raide qu'on en voyait l'envers gris sous l'iris. Pour un maillage dont la peau est deja ouverte devant l'oeil ; vers les coins, hors du globe, le relief reste"""
+    y, x = np.mgrid[:zs.shape[0], :zs.shape[1]]; d = np.hypot((x + .5) * p + o[0] - c[0], (y + .5) * p + o[1] - c[1]); a = .75 * r; k = np.sqrt(r * r - a * a); s = c[2] + np.where(d < a, np.sqrt(np.maximum(r * r - d * d, 0)), k - (d - a) * a / k)
+    return s + ndi.gaussian_filter(np.clip(zs - s, .00005, .0009 + np.maximum(d - a, 0) * 1.6), .00045 / p)
 
 
 def ouverture(V, F, globe):

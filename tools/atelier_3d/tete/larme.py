@@ -1,12 +1,12 @@
 """Bord des paupieres : une seule surface arrondie, de la peau jusqu'au contact avec l'oeil (muqueuse rose en bas, ligne sombre a la racine des cils en haut) ; oeil vu dans l'ouverture (muqueuse rose humide + caroncule au coin de l'oeil) et fin film de larme pose dessus. worker.
-usage : larme.py <cam.npz> <albedo.png> <dossier sortie> [reglages json : bas_mm, haut_mm, caroncule_mm, film_mm, force]
+usage : larme.py <cam.npz> <albedo.png> <dossier sortie> [reglages json : bas_mm, haut_mm, caroncule_mm, coin_mm, film_mm, force, fond : 1 si la peau est deja ouverte devant l'oeil]
 Ecrit paupiere.{npz,glb} et larme.{npz,glb} + textures. Dessin plausible, teinte tiree des levres et de la peau de la personne."""
 import sys, json, numpy as np, cv2
 from pathlib import Path
 from PIL import Image
 from scipy import ndimage as ndi
-T = Path(__file__).parent; sys.path.insert(0, str(T)); from cils import unit, glb, bords, courbe, ouverture
-REG = dict(trait=.92, repli_mm=1.6, bas_mm=.62, haut_mm=.3, epaisseur_mm=.28, peau_mm=.75, caroncule_mm=.5, film_mm=.42, vaisseaux=1.0, force=1.0); TW, TH = 2048, 512
+T = Path(__file__).parent; sys.path.insert(0, str(T)); from cils import unit, glb, bords, courbe, fond_lisse, ouverture
+REG = dict(trait=.92, repli_mm=1.6, bas_mm=.44, haut_mm=.3, epaisseur_mm=.28, peau_mm=.75, caroncule_mm=.2, coin_mm=2.6, film_mm=.15, vaisseaux=1.0, force=1.0, fond=0); TW, TH = 2048, 512
 u8 = lambda x: (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)
 
 
@@ -49,16 +49,16 @@ def coin(E, b, rose, R, oeil=None, graine=0, ton=1., nu=1536, nv=512):
     t = np.linspace(0, 1, nu); H, B = (np.stack([np.interp(t, np.linspace(0, 1, len(P)), P[:, k]) for k in range(3)], 1) for P in b); v = np.linspace(0, 1, nv)[None, :, None]; Q = B[:, None] * (1 - v) + H[:, None] * v
     px = [(Q[..., 1] - E['o'][1]) / E['p'] - .5, (Q[..., 0] - E['o'][0]) / E['p'] - .5]; lit = lambda m: ndi.map_coordinates(m.astype(np.float64), px, order=1, mode='nearest'); Q[..., 2] = lit(E['zs']) + .00006
     x = Q[..., 0]; xi, xe = (x.min(), x.max()) if E['sx'] > 0 else (x.max(), x.min()); d_int, d_ext = 1000 * np.abs(x - xi), 1000 * np.abs(x - xe); s = lambda q: np.clip(q, 0, 1) ** 2 * (3 - 2 * np.clip(q, 0, 1))
-    blanc = np.asarray(BLANC, np.float64) * .92 * ton; pli = .55 * blanc + .45 * rose * 1.25; ca = rose * np.array([1.36, .84, .82]); w1, w2, w3 = s((6.6 - d_int) / 2.4), s((4.0 - d_int) / 1.1), s((1.8 - d_ext) / 1.6) * .7; rep = np.exp(-((d_int - 4.3) / .35) ** 2)
+    blanc = np.asarray(BLANC, np.float64) * .92 * ton; pli = .55 * blanc + .45 * rose * 1.25; ca = rose * np.array([1.22, .91, .89]); d_c = d_int * 4 / R['coin_mm']; w1, w2, w3 = s((6.6 - d_c) / 2.4), s((4.0 - d_c) / 1.1), s((1.8 - d_ext) / 1.6) * .7; rep = np.exp(-((d_c - 4.3) / .35) ** 2)
     c = blanc * np.ones(Q.shape); hors = np.ones(x.shape)
     if oeil is not None: ce, dd, di = oeil(Q); c = c * (1 - dd[..., None]) + ce * dd[..., None]; hors = s((di - 1.04) / .16)                    # hors : blanc de l'oeil, 0 dans l'iris
-    ros = hors * (.10 + .34 * s((10 - d_int) / 8) + .26 * s((8 - d_ext) / 7)); c = c * (1 - ros[..., None] * np.array([.05, .30, .34]))              # blanc plus rose vers les coins
+    ros = hors * (.10 + .3 * s((10 - d_int) / 8) + .26 * s((8 - d_ext) / 7)); c = c * (1 - ros[..., None] * np.array([.05, .30, .34]))              # blanc plus rose vers les coins
     lg, ht = 1000 * np.ptp(x), 1000 * np.linalg.norm(H - B, axis=1).max() + 1; vx = vaisseaux(graine, lg, ht); y0 = Q[..., 1].min(); ve = ndi.map_coordinates(vx, [1000 * (Q[..., 1] - y0) * 40, (d_int if graine % 2 == 0 else d_int) * 40], order=1, mode='nearest')
     c = c * (1 - (R['vaisseaux'] * hors * ve)[..., None] * np.array([.12, .46, .44]))
     c = c * (1 - w1[..., None]) + pli * w1[..., None]; c = c * (1 - w2[..., None]) + ca * w2[..., None]; c = c * (1 - w3[..., None]) + pli * w3[..., None]; c = c * (1 - .20 * rep)[..., None]
     h = 1000 * np.linalg.norm(H - B, axis=1)[:, None]; dh = np.maximum((1 - v[..., 0]) * h - R['haut_mm'], 0); db = np.maximum(v[..., 0] * h - R['bas_mm'], 0)
     c = c * ((1 - .55 * np.exp(-(dh / 1.25))) * (1 - .34 * np.exp(-(db / .55))))[..., None]                                                    # ombre de contact : forte au ras des paupieres, effacee en 1 a 2 mm
-    Q[..., 2] += .0008 * np.exp(-((d_int - 2.2) / 1.3) ** 2) * np.sin(np.pi * v[..., 0]) ** .8; n = np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)); n = unit(n * np.sign(n[..., 2:].mean()))
+    Q[..., 2] += .0002 * R['coin_mm'] * np.exp(-((d_c - 2.2) / 1.3) ** 2) * np.sin(np.pi * v[..., 0]) ** .8; n = np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)); n = unit(n * np.sign(n[..., 2:].mean()))
     # eclairage : celui d'une sphere lisse. Le fond remonte pres des paupieres pour ne pas laisser de trou ; eclaire tel quel, il dessinerait un pli dans le blanc
     m = np.zeros(x.shape, bool); m[nu // 5:-nu // 5, nv // 4:-nv // 4] = True; g = Q[m]; q_ = np.linalg.lstsq(np.c_[2 * g, np.ones(len(g))], (g ** 2).sum(1), rcond=None)[0]; r_ = np.sqrt(max(q_[3] + (q_[:3] ** 2).sum(), 0))
     ce_ = q_[:3] if .009 < r_ < .017 and q_[2] < g[:, 2].min() else np.array([g[:, 0].mean(), g[:, 1].mean(), g[:, 2].max() - .0125]); sph = unit(Q - ce_)
@@ -104,7 +104,7 @@ if __name__ == '__main__':
     for s, sx in (('left', 1), ('right', -1)):
         g = idx(f'{s}_eyeball'); b = bords(V, F, g, None)
         if b is None: continue
-        av = g[V[g, 2] > V[g, 2].mean()]; q = np.linalg.lstsq(np.c_[2 * V[av], np.ones(len(av))], (V[av] ** 2).sum(1), rcond=None)[0]; C, r = q[:3], np.sqrt(q[3] + (q[:3] ** 2).sum()); E = ouverture(V, F, g); oeil = lambda A: ndi.map_coordinates(E['zs'], [((A[..., 1] - E['o'][1]) / E['p'] - .5), ((A[..., 0] - E['o'][0]) / E['p'] - .5)], order=1, mode='nearest'); coins.append(coin(E, b, rose, R, image_oeil(s, C, r, E) if yx else None, 21 + (sx > 0), ton_))
+        av = g[V[g, 2] > V[g, 2].mean()]; q = np.linalg.lstsq(np.c_[2 * V[av], np.ones(len(av))], (V[av] ** 2).sum(1), rcond=None)[0]; C, r = q[:3], np.sqrt(q[3] + (q[:3] ** 2).sum()); E = ouverture(V, F, g); E['zs'] = fond_lisse(E['zs'], E['o'], E['p'], C, r) if R['fond'] else E['zs']; oeil = lambda A: ndi.map_coordinates(E['zs'], [((A[..., 1] - E['o'][1]) / E['p'] - .5), ((A[..., 0] - E['o'][0]) / E['p'] - .5)], order=1, mode='nearest'); coins.append(coin(E, b, rose, R, image_oeil(s, C, r, E) if yx else None, 21 + (sx > 0), ton_))
         if yx: fonds.append(coin(E, b, rose, R, None, 21 + (sx > 0), ton_)); prof[s] = profondeur(s, C, r)
         ouv = [P[np.argsort(sx * P[:, 0])] for P in b]; t = np.linspace(.004, .99, nu); h_ = ouv[0]; dv = unit(h_[-1] - h_[-20]); dv = unit(dv * [1, .55, 1]); ouv[0] = np.concatenate([h_, h_[-1] + dv * np.linspace(0, R['repli_mm'] / 1000, 16)[1:, None]])
         zp_ = np.where((E['zp'] > -8) & ~E['ouv'], E['zp'], np.nan); i_ = ndi.distance_transform_edt(np.isnan(zp_), return_distances=False, return_indices=True); zp_ = ndi.gaussian_filter(zp_[tuple(i_)], 3); peau = lambda A: ndi.map_coordinates(zp_, [((A[..., 1] - E['o'][1]) / E['p'] - .5), ((A[..., 0] - E['o'][0]) / E['p'] - .5)], order=1, mode='nearest'); S_ = lambda q: np.clip(q, 0, 1) ** 2 * (3 - 2 * np.clip(q, 0, 1))
@@ -114,7 +114,7 @@ if __name__ == '__main__':
             v = np.linspace(0, 1, nv); a1, a2 = np.clip(1 - v / .45, 0, 1), np.clip((v - .45) / .55, 0, 1); Q = np.repeat(P[:, None], nv, 1); Q[..., 1] += sg * (la[:, None] * a2 - de[:, None] * a1); zo_, zi_ = peau(Q), oeil(Q); k_ = S_((v - .18) / .27)[None]; base = zo_ * (1 - k_) + np.maximum(zo_, zi_) * k_; ar = base[:, [int(round(.45 * (nv - 1)))]]
             Q[..., 2] = np.where(v[None] < .45, base + .00005 + .00013 * S_(v / .12) + th[:, None] * S_(v / .45), zi_ + .00005 + (np.maximum(ar - zi_, 0) + th[:, None]) * np.sqrt(np.maximum(1 - a2 ** 2, 0))); Q[..., 2] = np.maximum(ndi.gaussian_filter1d(Q[..., 2], 1.4, axis=0), zi_ + .00004)
             pose(M, Q, t, (haut + v.clip(.004, .996)) / 2)
-            on_ = ndi.gaussian_filter1d(np.random.default_rng(31 + haut + 2 * (sx > 0)).normal(0, 1, nu), 5); on_ /= np.abs(on_).max(); e = Q[:, -2].copy(); e[:, 2] += .00012; w = R['film_mm'] / 1000 * (1 - .55 * haut) * (.8 + .4 * on_ + .5 * co) * bout; a = np.linspace(0, np.pi / 2, 6); K = np.repeat(e[:, None], 6, 1); K[..., 1] += sg * w[:, None] * (1 - np.cos(a)) * 1.2; z1 = oeil(K[:, -1]) + .00007; K[..., 2] = np.maximum(e[:, 2:] + (z1 - e[:, 2])[:, None] * np.sin(a), oeil(K) + .00007); pose(L_, K, t, np.linspace(0, 1, 6))      # menisque : fin, irregulier, dans le creux
+            on_ = ndi.gaussian_filter1d(np.random.default_rng(31 + haut + 2 * (sx > 0)).normal(0, 1, nu), 5); on_ /= np.abs(on_).max(); e = Q[:, -2].copy(); e[:, 2] += .00012; w = R['film_mm'] / 1000 * (1 - .55 * haut) * (.8 + .4 * on_) * bout; a = np.linspace(0, np.pi / 2, 6); K = np.repeat(e[:, None], 6, 1); K[..., 1] += sg * w[:, None] * (1 - np.cos(a)) * 1.2; z1 = oeil(K[:, -1]) + .00007; K[..., 2] = np.maximum(e[:, 2:] + (z1 - e[:, 2])[:, None] * np.sin(a), oeil(K) + .00007); pose(L_, K, t, np.linspace(0, 1, 6))      # menisque : fin, irregulier, dans le creux
     if not mm: sys.exit('paupieres introuvables')
     ecrit_coin(coins, O, fonds)
     if prof:
@@ -127,5 +127,5 @@ if __name__ == '__main__':
     sv = lambda x, n: Image.fromarray(x).save(O / n); sv(np.dstack([u8(rgb ** (1 / 2.2)), u8(a)]), 'paupiere_couleur.png'); sv(u8(a), 'paupiere_alpha.png'); sv(u8(nm * .5 + .5), 'paupiere_normal.png'); sv(u8(gl), 'paupiere_glossiness.png'); sv(u8(1 - gl), 'paupiere_roughness.png'); mr = np.zeros(a.shape + (3,), np.uint8); mr[..., 1] = u8(1 - gl); sv(mr, '_mr.png')
     P, N, U, Fc, Bd = [np.concatenate(x) for x in M]; f4 = lambda x: np.ascontiguousarray(x).astype(np.float32); np.savez_compressed(O / 'paupiere.npz', P=P, N=N, UV=U, F=Fc, bande=Bd, mm=np.mean(mm), alpha=f4(a), normale=f4(nm), gloss=f4(gl), couleur=rose, rgb=f4(rgb)); glb(O / 'paupiere.glb', P, N, U, Fc, O / 'paupiere_couleur.png', O / 'paupiere_normal.png', O / '_mr.png', 'paupiere')
     u = ((np.arange(1024) + .5) / 1024)[None]; v = (1 - (np.arange(128) + .5) / 128)[:, None]; on = ndi.gaussian_filter1d(np.random.default_rng(4).normal(0, 1, 1024), 30); on /= np.abs(on).max(); A = (np.sin(np.pi * np.clip(v * .9 + .1, 0, 1)) ** .6 * np.clip(u * 30, 0, 1) * np.clip((1 - u) * 30, 0, 1) * (1 + .25 * on[None])).clip(0, 1); n2 = np.zeros((128, 1024, 3)); n2[..., 2] = 1; g2 = np.full((128, 1024), .97)
-    sv(np.dstack([np.full((128, 1024, 3), 200, np.uint8), u8(A * .3 * R['force'])]), 'larme_couleur.png'); sv(u8(A), 'larme_alpha.png'); sv(u8(n2 * .5 + .5), '_n.png'); mr = np.zeros((128, 1024, 3), np.uint8); mr[..., 1] = 8; sv(mr, '_mr.png')
-    P, N, U, Fc, Bd = [np.concatenate(x) for x in L_]; np.savez_compressed(O / 'larme.npz', P=P, N=N, UV=U, F=Fc, bande=Bd, mm=np.mean(mm), alpha=f4(A), normale=f4(n2), gloss=f4(g2), couleur=np.ones(3), humide=.8 * R['force']); glb(O / 'larme.glb', P, N, U, Fc, O / 'larme_couleur.png', O / '_n.png', O / '_mr.png', 'larme'); [(O / x).unlink() for x in ('_n.png', '_mr.png')]; print('OK paupiere interieure + larme, teinte', rose.round(3))
+    sv(np.dstack([np.full((128, 1024, 3), 200, np.uint8), u8(A * .16 * R['force'])]), 'larme_couleur.png'); sv(u8(A), 'larme_alpha.png'); sv(u8(n2 * .5 + .5), '_n.png'); mr = np.zeros((128, 1024, 3), np.uint8); mr[..., 1] = 8; sv(mr, '_mr.png')
+    P, N, U, Fc, Bd = [np.concatenate(x) for x in L_]; np.savez_compressed(O / 'larme.npz', P=P, N=N, UV=U, F=Fc, bande=Bd, mm=np.mean(mm), alpha=f4(A), normale=f4(n2), gloss=f4(g2), couleur=np.ones(3), humide=.5 * R['force']); glb(O / 'larme.glb', P, N, U, Fc, O / 'larme_couleur.png', O / '_n.png', O / '_mr.png', 'larme'); [(O / x).unlink() for x in ('_n.png', '_mr.png')]; print('OK paupiere interieure + larme, teinte', rose.round(3))

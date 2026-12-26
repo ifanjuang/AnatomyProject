@@ -448,6 +448,9 @@ class A(S.H):
                 f = S.SORTIE / nom_ok(s[2]) / 'travail' / 'journal.txt'; return self.envoie(200, f.read_text(encoding='utf-8', errors='replace')[-200000:] if f.exists() else 'pas de journal', 'text/plain; charset=utf-8')
             if s == ['api', 'vignette']:
                 im = Image.open(une_photo(q['chemin'][0])); im.draft('RGB', (1600, 1600)); im = ImageOps.exif_transpose(im).convert('RGB'); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, 'JPEG', quality=86); return self.envoie(200, b.getvalue(), 'image/jpeg')
+            if s[:2] == ['api', 'topologie_cartes'] and len(s) == 4:           # adresses des cartes d'une topologie, par role (apercu WebGPU)
+                if s[3] not in topologie.NOMS: raise ValueError('topologie inconnue')
+                R = S.SORTIE / nom_ok(s[2]); F = topologie.fichiers(R / 'topologie' / s[3], s[3]); return self.envoie(200, {k: f'/tetes/{R.name}/topologie/{s[3]}/{p.name}?{int(p.stat().st_mtime)}' for k, p in F.items()}) if F else self.envoie(404, {'erreur': 'introuvable'})
             if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and (s[2] == 'banc' or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler

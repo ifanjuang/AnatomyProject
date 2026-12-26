@@ -16,6 +16,49 @@ def sans_taches(I, m):
     f = etend(I, (m < .02).astype(np.float32), 8, 2); gr = np.clip(I - flou(I, 4), -8, 8) * (m < .02)[..., None]; return I * (1 - m[..., None]) + (f + np.roll(gr, (0, 70), (0, 1))) * m[..., None]
 
 
+def desaccord(face, cote, vu, pas):
+    """0 a 1 : traits sombres d'une photo de cote que la photo principale ne montre pas au meme endroit (cils et meches passes devant la peau). vu : la ou la photo principale voit la peau ; face et cote en logarithme"""
+    import cv2; from topologie import flou
+    g = lambda L: flou(L.mean(-1).astype(np.float32), .35 / pas); a, b = g(face), g(cote); d = (b - flou(b, 5 / pas)) - np.minimum(a - flou(a, 5 / pas), 0); m = ((d < -.16) & vu).astype(np.uint8); n = 2 * int(1.6 / pas) + 1
+    return np.clip(flou(cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n))).astype(np.float32), .5 / pas) * 1.3, 0, 1)
+
+
+def cils_effaces(I, w, pas):
+    """w : 0 a 1, paupieres. Les traits sombres plus fins que .9 mm (cils projetes sur la peau) prennent la couleur d'a cote ; un trait de maquillage, plus large, reste"""
+    import cv2; from topologie import flou
+    n = 2 * max(1, int(round(.45 / pas))) + 1; k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n)); f = flou(cv2.morphologyEx(I.astype(np.float32), cv2.MORPH_CLOSE, k), .25 / pas); r = np.clip((f - I).mean(-1) / 14, 0, 1); r = (flou(r, .1 / pas) * w)[..., None]; return I * (1 - r) + f * r
+
+
+def un_cote(h, q, pas, miroir):
+    """0 a 1 : grandes marques sombres (plus de 25 mm2) que l'autre cote du visage n'a pas : ombre du nez, meche. h : detail en logarithme ; q : 0 a 1, ou il est connu. Les taches et grains de beaute, plus petits, restent"""
+    import cv2; from topologie import flou
+    w = flou(q, 1.5 / pas) + 1e-4; g = flou(h.mean(-1) * q, 1.5 / pas) / w; J, n = (miroir(a[..., None])[..., 0] for a in (g, w)); e = np.where((w > .5) & (n > .5), J - g, 0); k, l, s, _ = cv2.connectedComponentsWithStats((e > .045).astype(np.uint8), connectivity=4); bon = s[:, 4] * pas * pas > 25; bon[0] = False
+    return np.clip(flou(np.clip((e - .02) / .06, 0, 1) * bon[l], 1.2 / pas) * 1.3, 0, 1) * np.clip(n * 2 - 1, 0, 1)
+
+
+def teintes(A, B, S, at, pas, rebord=None, miroir=None):
+    """l'albedo A garde ses grandes masses, sans lumiere ; le detail (taches, pores, plis) et les teintes des levres et des sourcils viennent des photos B, ou elles montrent la peau (S : 0 a 1). La couleur moyenne de la lumiere est retiree. miroir : la fonction de topologie.py (lance comme programme, ce module est charge deux fois : l'autre copie n'a pas les bons reglages)"""
+    from topologie import flou
+    a, b = np.log(np.clip(A, 6, 255)), np.log(np.clip(B, 6, 255)); doux = lambda k, mm: np.clip(flou(np.clip(at[k], 0, 1).astype(np.float32), mm / pas) * 1.4 - .2, 0, 1); lv, so = doux('levres', .8), doux('sourcils', 1.5); oeil = (at['yeux'] > .5) & (at['sourcils'] < .1)
+    if rebord is not None and oeil.any():                                 # sous l'oeil, a plus de 1,5 mm du bord, la photo est bonne
+        from scipy.spatial import cKDTree
+        q = np.nonzero(oeil); P = np.stack([at['px'][q], at['py'][q]], 1); d, i = cKDTree(rebord[:, :2]).query(P); n = len(rebord) // 2; yc = np.r_[np.full(n, rebord[:n, 1].mean()), np.full(len(rebord) - n, rebord[n:, 1].mean())]; oeil[q] = ~((d > 1.5) & (P[:, 1] < yc[i]))
+    p = (S > .9) & (at['visage'] > .5) & (lv < .05) & (so < .05) & ~oeil
+    if p.sum() < 20000: return A
+    f = np.clip(flou(S, 2.5 / pas) * 3 - 2, 0, 1) * (1 - np.clip(flou(oeil.astype(np.float32), 1.2 / pas) * 1.6, 0, 1)); q = S * (1 - so) * (1 - lv) * (1 - flou(oeil.astype(np.float32), 1 / pas)); m = flou(q, 5 / pas) + 1e-4; n = flou(q, 14 / pas) + 1e-5      # la peau d'a cote, sans poils ni levres
+    k = np.clip(m / .25, 0, 1)[..., None]; r = lambda L: (flou(L * q[..., None], 5 / pas) + 1e-4 * L.mean((0, 1))) / m[..., None] * k + (flou(L * q[..., None], 14 / pas) + 1e-5 * L.mean((0, 1))) / n[..., None] * (1 - k)
+    h = np.clip(b - r(b), -3, .12)
+    if miroir: t = un_cote(h, q, pas, miroir)[..., None]; h = h * (1 - t) + miroir(h) * t
+    g = h.mean(-1, keepdims=True); poil = so[..., None] * np.clip((-g - .35) / .5, 0, 1); lv = lv[..., None]; h = (g + (h - g) * (1 - .22 * lv)) * (1 + .18 * lv + .3 * poil)      # un poil sombre ne s'eclaircit pas avec la peau
+    d = r(a) + h; d = d * (1 - .6 * poil) + d.mean(-1, keepdims=True) * .6 * poil; return np.exp(np.clip(a * (1 - f[..., None]) + d * f[..., None], 1.5, 5.54))
+
+
+def ombres(I, w, pas):
+    """w : 0 a 1, large bande au bord des photos et sous les cheveux. Une tache plus sombre que la peau autour (ombre d'une meche) s'eclaircit ; les nuances legeres restent"""
+    from topologie import flou
+    L = np.log(np.clip(I, 4, 255)); d = np.minimum(flou(L, 3 / pas) - flou(L, 34 / pas) + .02, 0); L = L - .9 * (d.mean(-1, keepdims=True) * .6 + d * .4) * w[..., None]; d = np.minimum(flou(L, .4 / pas) - flou(L, 8 / pas) + .04, 0); return np.exp(L - .85 * d * w[..., None])
+
+
 def lisiere(I, w, pas):
     """w : 0 a 1, bord des photos et lisiere des cheveux. Les meches et les traces sombres s'y fondent dans la peau ; le grain leger reste"""
     from topologie import flou

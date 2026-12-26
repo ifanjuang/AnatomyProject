@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Atelier 3D — peau WebGPU</title>
+<title>Atelier 3D: WebGPU skin</title>
 <style>
   body { margin: 0; display: flex; height: 100vh; font: 13px system-ui, sans-serif; background: #1d1f22; color: #ddd; }
   #panneau { width: 270px; overflow: auto; padding: 10px; border-right: 1px solid #333; }
@@ -16,23 +16,32 @@
     "three/addons/": "/web3d/three/examples/jsm/" } }
 </script>
 <div id="panneau">
-  <h3>Peau — mode WebGPU</h3>
+  <h3>Skin, WebGPU view</h3>
   <select id="tete"></select>
-  <label>Importer un modèle (.glb, .gltf, .fbx, .obj + textures, sélectionnés ensemble) <input id="fichiers" type="file" multiple></label>
-  <label><input id="dx" type="checkbox"> Normal map DirectX (Unreal) : vert inversé</label>
-  <label><input id="couleur" type="checkbox" checked> Modèle importé sans masque : reconnaître la peau à sa couleur</label>
-  <p id="cadrage" hidden><button id="entier">Personnage entier</button> <button id="visage">Visage</button></p>
-  <label>Éclairage <select id="preset"></select></label>
+  <label>Mesh <select id="maillage"></select></label>
+  <label>Show <select id="vue"></select></label>
+  <div id="topo" hidden>
+    <label>Skin colour <select id="source"><option value="albedo">Albedo (no photo light)</option><option value="base">From the photos</option></select></label>
+    <label><input id="detail" type="checkbox" checked> Close-up face maps</label>
+    <label>Fine relief <input id="relief" type="range" min="0" max="2" step="0.05" value="1"></label>
+    <label>Moist to wet <input id="mouille" type="range" min="0" max="1" step="0.05" value="0"></label>
+  </div>
+  <p id="pieces"></p>
+  <label>Import a model (.glb, .gltf, .fbx, .obj and its textures, selected together) <input id="fichiers" type="file" multiple></label>
+  <label><input id="dx" type="checkbox"> DirectX normal map (Unreal): flipped green</label>
+  <label><input id="couleur" type="checkbox" checked> Imported model without a mask: find skin by colour</label>
+  <p id="cadrage" hidden><button id="entier">Whole figure</button> <button id="visage">Face</button></p>
+  <label>Lighting <select id="preset"></select></label>
   <label>Angle <input id="angle" type="range" min="-180" max="180" step="5"></label>
-  <label>Force <input id="force" type="range" min="0" max="2" step="0.05" value="1"></label>
-  <label>Exposition <input id="expo" type="range" min="0.4" max="2" step="0.05" value="1"></label>
-  <label>Diffusion sous la peau <input id="diffusion" type="range" min="0" max="2" step="0.05" value="1"></label>
-  <label>Transparence des zones fines <input id="fin" type="range" min="0" max="2" step="0.05" value="1"></label>
-  <label>Second reflet (film gras) <input id="lobe" type="range" min="0" max="1" step="0.05" value="0.35"></label>
-  <label>Occlusion des creux <input id="creux" type="range" min="0" max="1" step="0.05" value="0.6"></label>
-  <label><input id="ecran" type="checkbox" checked> Diffusion en espace écran</label>
-  <p class="note">Aperçu du maillage seulement : pas de splats, de cheveux, d’iris réfractant ni d’expressions. Les réglages ne changent ni les maps ni les exports.</p>
-  <p id="etat" class="note">chargement…</p>
+  <label>Strength <input id="force" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label>Exposure <input id="expo" type="range" min="0.4" max="2" step="0.05" value="1"></label>
+  <label>Light under the skin <input id="diffusion" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label>Light through thin areas <input id="fin" type="range" min="0" max="2" step="0.05" value="1"></label>
+  <label>Second highlight (oily film) <input id="lobe" type="range" min="0" max="1" step="0.05" value="0.35"></label>
+  <label>Shading in creases <input id="creux" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+  <label><input id="ecran" type="checkbox" checked> Soft skin blur (screen space)</label>
+  <p class="note">Mesh preview only: no splats, no expressions, no refraction in the iris. These settings change neither the maps nor the exports.</p>
+  <p id="etat" class="note">loading…</p>
 </div>
 <div id="zone"></div>
 <script type="module">
@@ -40,31 +49,31 @@ import { PRESETS, direction } from '/eclairages.js';
 import { epaisseurs, creux } from '/peau_geo.js';
 const $ = id => document.getElementById(id), zone = $('zone');
 const etat = (t, erreur) => { $('etat').textContent = t; $('etat').className = erreur ? 'erreur' : 'note'; window.etatPbr = { texte: t, erreur: !!erreur }; };
-addEventListener('error', e => etat('Erreur : ' + e.message, true));
-addEventListener('unhandledrejection', e => etat('Erreur : ' + (e.reason?.message || e.reason), true));
+addEventListener('error', e => etat('Error: ' + e.message, true));
+addEventListener('unhandledrejection', e => etat('Error: ' + (e.reason?.message || e.reason), true));
 
 async function demarrer() {
-  if (!navigator.gpu || !await navigator.gpu.requestAdapter()) throw Error('WebGPU indisponible dans ce navigateur ou sur ce poste. Essayer Chrome ou Edge à jour ; la vue WebGL de l’atelier reste utilisable.');
+  if (!navigator.gpu || !await navigator.gpu.requestAdapter()) throw Error('WebGPU is not available in this browser or on this computer. Try an up-to-date Chrome or Edge; the WebGL view still works.');
   let THREE, T, OrbitControls, GLTFLoader, RoomEnvironment;
   try {
     [THREE, T, { OrbitControls }, { GLTFLoader }, { RoomEnvironment }] = await Promise.all([import('three'), import('three/tsl'),
       import('three/addons/controls/OrbitControls.js'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/environments/RoomEnvironment.js')]);
-  } catch (e) { throw Error('Bibliothèque 3D sans WebGPU : le dossier web3d/three doit contenir build/three.webgpu.js et build/three.tsl.js (three.js r180 ou plus).\n' + e.message); }
-  const { float, vec3, vec4, vec2, uniform, texture, attribute, uv, mix, Fn, Loop, int, output, normalView, positionViewDirection, diffuseColor, perspectiveDepthToViewZ, smoothstep, exp, step, abs } = T;
+  } catch (e) { throw Error('3D library without WebGPU: the web3d/three folder needs build/three.webgpu.js and build/three.tsl.js (three.js r180 or later).\n' + e.message); }
+  const { float, vec3, vec4, vec2, uniform, texture, attribute, uv, mix, Fn, Loop, int, output, normalView, positionViewDirection, diffuseColor, normalMap, positionLocal, tangentLocal, cameraProjectionMatrix, modelViewMatrix, instanceIndex, ivec2, textureLoad, normalWorld, perspectiveDepthToViewZ, smoothstep, exp, step, abs } = T;
 
   const renderer = new THREE.WebGPURenderer({ antialias: false }); await renderer.init();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.NeutralToneMapping; zone.append(renderer.domElement);
-  renderer.backend.device?.lost.then(i => etat('La carte graphique a interrompu le rendu : ' + i.message, true));
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d1f22);
+  renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; zone.append(renderer.domElement);
+  renderer.backend.device?.lost.then(i => etat('The graphics card stopped rendering: ' + i.message, true));
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x4a4d52);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 20); camera.position.set(0, 0.02, 0.7);
   const orbit = new OrbitControls(camera, renderer.domElement);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.01).texture;
-  const soleil = new THREE.DirectionalLight(0xffffff, 2); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.002;
+  const soleil = new THREE.DirectionalLight(0xffffff, 2); soleil.castShadow = true; soleil.shadow.mapSize.set(4096, 4096); soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.002; soleil.shadow.radius = 5;
   Object.assign(soleil.shadow.camera, { left: -0.4, right: 0.4, top: 0.4, bottom: -0.4, near: 0.01, far: 4 });
   const appoints = [0, 1].map(() => new THREE.DirectionalLight(0xffffff, 0)), ciel = new THREE.HemisphereLight(0xffffff, 0x444450, 0.2);
   scene.add(soleil, ciel, ...appoints);
 
-  const U = { diffusion: uniform(1), fin: uniform(1), lobe: uniform(0.35), creux: uniform(0.6), passe: uniform(0), spec: uniform(1), couleur: uniform(1) };
+  const U = { diffusion: uniform(1), fin: uniform(1), lobe: uniform(0.35), creux: uniform(0.6), passe: uniform(0), spec: uniform(1), couleur: uniform(1), relief: uniform(1), mouille: uniform(0), detail: uniform(1) };
 
   // --- la peau : PBR + lumiere qui deborde du terminateur (rouge) + lumiere qui traverse les zones fines
   function peau(m0, maps) {
@@ -72,14 +81,14 @@ async function demarrer() {
     m.normalScale.copy(m0.normalScale);
     // modele importe (peau, habits et cheveux dans la meme matiere) : un masque fourni (blanc = peau), sinon la couleur chaude, desactivable
     const teinte = smoothstep(0.1, 0.3, diffuseColor.r.sub(diffuseColor.b).div(diffuseColor.r.max(0.001))).mul(smoothstep(0.01, 0.05, diffuseColor.r));
-    const chair = maps.masque ? texture(maps.sss, uv()).r : maps.parCouleur ? mix(float(1), teinte, U.couleur) : float(1);
-    const carte = (maps.sss && !maps.masque ? texture(maps.sss, uv()).r : float(0.6)).mul(chair), fine = float(1).sub(attribute('epaisseur', 'float'));
-    const ao = maps.creux ? mix(float(1), texture(maps.creux, uv()).r, U.creux) : float(1);
-    const specMap = maps.specular ? texture(maps.specular, uv()).r : float(0.5);
+    const Z = maps.topo; const chair = Z ? smoothstep(0.006, 0.05, diffuseColor.g) : maps.masque ? texture(maps.sss, uv()).r : maps.parCouleur ? mix(float(1), teinte, U.couleur) : float(1);
+    const carte = (maps.sss && !maps.masque ? texture(maps.sss, uv()).r : float(0.6)).mul(chair), fine = Z ? exp(Z.mm.sub(1).max(0).div(7).negate()) : float(1).sub(attribute('epaisseur', 'float'));
+    const ao = Z ? Z.ao : maps.creux ? mix(float(1), texture(maps.creux, uv()).r, U.creux) : float(1);
+    const specMap = Z ? Z.spec.mul(1.4) : maps.specular ? texture(maps.specular, uv()).r : float(0.5);
     m.specularIntensityNode = specMap.mul(ao).mul(U.spec);
-     m.clearcoatRoughnessNode = float(0.3);
+    m.clearcoatRoughnessNode = Z ? mix(float(0.3), float(0.08), U.mouille) : float(0.3);
     m.aoNode = ao;
-    m.clearcoatNode = U.lobe.mul(0.5).mul(ao).mul(chair).mul(U.spec);
+    m.clearcoatNode = (Z ? U.lobe.mul(0.25).add(Z.film.mul(0.6)).add(U.mouille.mul(0.8)).clamp(0, 1) : U.lobe.mul(0.5)).mul(ao).mul(chair).mul(U.spec);
     const base = m.setupLightingModel.bind(m);
     m.setupLightingModel = builder => {
       const L = base(builder), direct = L.direct.bind(L);
@@ -94,12 +103,14 @@ async function demarrer() {
       return L;
     };
     // passe « diffus seul » : l'alpha porte la force de diffusion (0 a 0,5) pour que la passe ecran reconnaisse la peau
-    m.outputNode = vec4(output.rgb, mix(float(1), carte.mul(0.45).add(0.01), U.passe));
+    // passe 1 : la lumiere sans la couleur (elle seule se diffuse, sinon la peau deteint sur les sourcils) ; passe 2 : la couleur
+    const teint = diffuseColor.rgb.max(0.015), un = step(0.5, U.passe).mul(step(U.passe, 1.5)), deux = step(1.5, U.passe);
+    m.outputNode = vec4(mix(mix(output.rgb, output.rgb.div(teint), un), teint, deux), mix(float(1), carte.mul(0.45).add(0.01), un));
     return m;
   }
 
   // --- diffusion en espace ecran : profil de Burley, rouge plus loin que vert et bleu ; le reflet n'est jamais floute
-  const rtDiffus = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }), rtPlein = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const rtDiffus = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 }), rtPlein = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }), rtTeint = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   rtDiffus.depthTexture = new THREE.DepthTexture(1, 1);
   const N = 32, echelle = uniform(1), taille = uniform(new THREE.Vector2(1, 1)), proche = uniform(camera.near), loin = uniform(camera.far);
   const PORTEE = [0.00144, 0.00055, 0.00025];                     // metres : diffusion rouge, verte, bleue (valeurs de peau publiees, reglage d'apercu)
@@ -118,17 +129,18 @@ async function demarrer() {
       somme.addAssign(S.rgb.mul(w)); poids.addAssign(w);
     });
     const flou = mix(C.rgb, somme.div(poids.max(1e-5)), step(1e-5, poids));
-    return vec4(plein.rgb.add(flou.sub(C.rgb).mul(peauIci).mul(step(0.001, force))).max(0), 1);
+    return vec4(plein.rgb.add(flou.sub(C.rgb).mul(texture(rtTeint.texture, p).rgb).mul(peauIci).mul(step(0.001, force))).max(0), 1);
   });
   const materiauFinal = new THREE.NodeMaterial(); materiauFinal.fragmentNode = composer(); const quad = new THREE.QuadMesh(materiauFinal);
 
   // rendu a la demande : une vue fixe n'occupe pas la carte graphique
   let aDessiner = 2, images = 0; const salir = () => { aDessiner = 2; };
   function dessine(cible = null) {                 // cible : rendu en memoire (verification), sinon l'ecran
-    images++;
+    images++; camera.updateMatrixWorld(); regleFeux();
     if ($('ecran').checked && U.diffusion.value > 0) {
       U.passe.value = 1; U.spec.value = 0; const fond = scene.background; scene.background = null; renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(rtDiffus); renderer.render(scene, camera);
+      U.passe.value = 2; renderer.setRenderTarget(rtTeint); renderer.render(scene, camera);
       U.passe.value = 0; U.spec.value = 1; scene.background = fond;
       renderer.setRenderTarget(rtPlein); renderer.render(scene, camera);
       renderer.setRenderTarget(cible); quad.render(renderer);
@@ -137,13 +149,13 @@ async function demarrer() {
   }
   function redimensionne() {
     const l = zone.clientWidth, h = zone.clientHeight; renderer.setSize(l, h); camera.aspect = l / h; camera.updateProjectionMatrix();
-    const d = renderer.getDrawingBufferSize(new THREE.Vector2()); rtDiffus.setSize(d.x, d.y); rtPlein.setSize(d.x, d.y); taille.value.copy(d); echelle.value = d.y / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const d = renderer.getDrawingBufferSize(new THREE.Vector2()); rtDiffus.setSize(d.x, d.y); rtPlein.setSize(d.x, d.y); rtTeint.setSize(d.x, d.y); taille.value.copy(d); echelle.value = d.y / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   }
   addEventListener('resize', () => { redimensionne(); salir(); }); redimensionne(); orbit.addEventListener('change', salir); $('panneau').addEventListener('input', salir); $('panneau').addEventListener('change', salir);
 
   // --- eclairage
   const choix = Object.entries(PRESETS).filter(([, p]) => p.cle);
-  $('preset').innerHTML = choix.map(([k, p]) => `<option value="${k}">${p.nom}</option>`).join('');
+  $('preset').innerHTML = choix.map(([k, p]) => `<option value="${k}">${{ studio: 'Studio', fenetre: 'Side window', exterieur: 'Outdoors' }[k] || p.nom}</option>`).join('');
   $('preset').value = choix.some(([k]) => k === localStorage.getItem('studio-eclairage')) ? localStorage.getItem('studio-eclairage') : 'studio';
   let portee = 1;                                  // eloigne la lumiere avec la taille du modele, pour que les ombres le couvrent
   function eclairage(neuf) {
@@ -155,6 +167,58 @@ async function demarrer() {
   $('preset').onchange = () => eclairage(true); for (const id of ['angle', 'force', 'expo']) $(id).oninput = () => eclairage(false); eclairage(true);
   for (const id of ['diffusion', 'fin', 'lobe', 'creux']) $(id).oninput = () => U[id].value = +$(id).value;
   $('couleur').onchange = () => U.couleur.value = $('couleur').checked ? 1 : 0;
+
+  // --- tete en topologie propre : toutes ses cartes, y compris le gros plan du visage (UV serre)
+  const VUES = [['rendu', 'Final skin'], ['argile', 'Relief only (clay)'], ['couleur', 'Colour, no light'], ['normal', 'Normal'], ['roughness', 'Roughness'], ['specular', 'Specular'], ['cavity', 'Cavity'], ['epaisseur', 'Thickness (black = thin)'], ['displacement', 'Displacement'], ['sss_shallow', 'Under skin: shallow'], ['sss_mid', 'Under skin: mid'], ['sss_deep', 'Under skin: deep'], ['aretes', 'Edges']];
+  let pieces = {}, materiauTopo = null, D0 = null; const lues = new Map();
+  function carte(url, srgb) {                        // une texture n'est lue qu'une fois
+    if (!url) return Promise.resolve(null); const c = url + srgb; if (!lues.has(c)) lues.set(c, new THREE.TextureLoader().loadAsync(url).then(t => { t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; return t; }));
+    return lues.get(c);
+  }
+  async function peauTopo(F, infos, source, vue) {
+    const L = {}, veut = { couleur: source, normal: 'normal', roughness: 'roughness', specular: 'specular', cavity: 'cavity', epaisseur: 'epaisseur', clearcoat: 'clearcoat', v_couleur: source === 'albedo' ? 'visage_albedo' : null, v_taches: source === 'albedo' && infos.options?.taches !== false ? 'visage_taches' : null, v_normal: 'visage_normal', v_roughness: 'visage_roughness' };
+    if (!F.albedo && source === 'albedo') veut.couleur = 'base'; if (!['rendu', 'argile', 'couleur', 'normal', 'roughness', 'aretes'].includes(vue)) veut.vue = vue;
+    await Promise.all(Object.entries(veut).map(async ([k, n]) => { L[k] = n ? await carte(F[n], ['albedo', 'base', 'visage_albedo', 'visage_taches', 'sss_shallow', 'sss_mid', 'sss_deep'].includes(n)) : null; }));
+    if (!L.couleur || !L.normal) throw Error('This mesh has no colour or normal map.');
+    const p = uv(), z = infos.visage, dans = z && L.v_normal; let k = float(0), pv = p;
+    if (dans) { pv = p.sub(vec2(z.x, z.y)).div(z.cote); const b = vec2(0.5).sub(pv.sub(0.5).abs()); k = smoothstep(0.0, 0.05, b.x.min(b.y)).mul(U.detail); pv = pv.clamp(0, 1); }
+    const lit = (g, v) => { const a = L[g] ? texture(L[g], p) : vec4(0.5); return dans && L[v] ? mix(a, texture(L[v], pv), k) : a; };
+    let coul = lit('couleur', 'v_couleur').rgb; if (dans && L.v_couleur && L.v_taches) { const t = texture(L.v_taches, pv); coul = mix(coul, t.rgb, t.a.mul(k)); }
+    const nor = lit('normal', 'v_normal').rgb, rug = lit('roughness', 'v_roughness').r, spec = L.specular ? texture(L.specular, p).r : float(0.35), ao = L.cavity ? mix(float(1), texture(L.cavity, p).r, U.creux) : float(1);
+    const mm = L.epaisseur ? texture(L.epaisseur, p).r.mul(infos.epaisseur_mm || 30) : float(30), film = L.clearcoat ? texture(L.clearcoat, p).r : float(0);
+    const plat = v => { const m = new THREE.MeshBasicNodeMaterial(); m.colorNode = v; m.toneMapped = false; return m; }, brut = v => v.pow(vec3(2.2));      // les cartes de donnees s'affichent telles quelles
+    if (vue === 'couleur') return plat(coul); if (vue === 'normal') return plat(brut(nor)); if (vue === 'roughness') return plat(brut(vec3(rug))); if (vue === 'aretes') { const m = plat(coul); m.wireframe = true; return m; }
+    if (L.vue) { const v = texture(L.vue, p); return plat(/^sss/.test(vue) ? v.rgb : brut(vec3(v.r))); }
+    const n = normalMap(vec4(nor, 1), vec2(U.relief));
+    if (vue === 'argile') { const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x9a9a9a, roughness: 0.55 }); m.normalNode = n; m.aoNode = ao; m.outputNode = vec4(output.rgb, 1); return m; }
+    const m = peau({ side: THREE.FrontSide, normalScale: new THREE.Vector2(1, 1) }, { topo: { mm, spec, ao, film } }); m.colorNode = mix(coul, coul.mul(0.82), U.mouille); m.normalNode = n; m.roughnessNode = mix(rug, rug.mul(0.45), U.mouille).clamp(0.12, 1); return m;
+  }
+  // cheveux : chaque meche est un ruban face a la camera ; ses points sont lus dans une texture (comme dans la vue WebGL)
+  function cheveux(ligne, c) {
+    const P = ligne.geometry.attributes.position, C = ligne.geometry.attributes.color, M = c.points, n = P.count / M, W = 100 * M, H = Math.ceil(n / 100), a = new Float32Array(W * H * 4), b = new Uint8Array(W * H * 4), seg = 20;
+    for (let q = 0; q < P.count; q++) { a[4 * q] = P.getX(q); a[4 * q + 1] = P.getY(q); a[4 * q + 2] = P.getZ(q); for (let j = 0; j < 3; j++) b[4 * q + j] = 255 * Math.sqrt(Math.min(1, C.array[q * C.itemSize + j] / (C.normalized ? (C.array instanceof Uint16Array ? 65535 : 255) : 1))); b[4 * q + 3] = 255; }
+    const tp = new THREE.DataTexture(a, W, H, THREE.RGBAFormat, THREE.FloatType), tc = new THREE.DataTexture(b, W, H); tp.needsUpdate = tc.needsUpdate = true;
+    const g = new THREE.InstancedBufferGeometry(), v = [], ix = []; for (let i = 0; i <= seg; i++) v.push(i / seg, -1, 0, i / seg, 1, 0); for (let i = 0; i < seg; i++) { const q = 2 * i; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); g.instanceCount = n;
+    const lisP = j => textureLoad(tp, ivec2(instanceIndex.mod(100).mul(M).add(j), instanceIndex.div(100))), en = t => { const x = t.clamp(0, 1).mul(M - 1), i = x.min(M - 2).floor().toVar(), j = i.toInt(); return mix(lisP(j).xyz, lisP(j.add(1)).xyz, x.sub(i)); };
+    const t = positionLocal.x, p0 = en(t), q0 = en(t.sub(0.02).max(0)), q1 = en(t.add(0.02).min(1)), vT = T.varying(modelViewMatrix.mul(vec4(q1.sub(q0), 0)).xyz), vP = T.varying(modelViewMatrix.mul(vec4(p0, 1)).xyz), vt = T.varying(t), vG = T.varying(p0.sub(vec3(0, 0.03, -0.07)));
+    const m = new THREE.NodeMaterial(); m.side = THREE.DoubleSide; m.alphaToCoverage = true; const o4 = modelViewMatrix.mul(vec4(p0, 1)), dir = modelViewMatrix.mul(vec4(q1.sub(q0), 0)).xyz.normalize(), cote = dir.cross(o4.xyz.negate().normalize()).normalize();
+    const large = float(0.00009).max(o4.z.negate().mul(2).div(cameraProjectionMatrix.element(1).y).div(hautPixels));      // jamais moins d'un pixel : la finesse des pointes vient de l'alpha
+    m.vertexNode = cameraProjectionMatrix.mul(vec4(o4.xyz.add(cote.mul(positionLocal.y).mul(large).mul(0.5)), 1));
+    const teint = T.varying(textureLoad(tc, ivec2(instanceIndex.mod(100).mul(M).add(t.mul(M - 1).toInt()), instanceIndex.div(100))).rgb.pow(vec3(2)));
+    m.fragmentNode = Fn(() => {
+      const d = vT.normalize(), v = vP.negate().normalize(), s = vec3(0).toVar(), kk = (x, h, e) => x.dot(h).pow(2).oneMinus().max(0).sqrt().pow(e);
+      for (const f of FEUX) { const l = f.dir.normalize(), h = l.add(v).normalize(), autour = smoothstep(-0.35, 0.7, T.cameraViewMatrix.mul(vec4(vG, 0)).xyz.normalize().dot(l)); s.addAssign(f.col.mul(autour).mul(teint.mul(d.dot(l).pow(2).oneMinus().max(0).sqrt()).mul(0.32).add(teint.mul(kk(d.add(v.mul(0.12)).normalize(), h, 22)).mul(0.5)).add(kk(d, h, 90).mul(0.016)))); }
+      return vec4(s.mul(1.7).add(teint.mul(U.decor).mul(1.4)), mix(float(1), float(0.12), smoothstep(0.55, 1, vt)));
+    })();
+    const o = new THREE.Mesh(g, m); o.frustumCulled = false;
+    // ombre des cheveux : une meche sur trois, en ruban tourne vers la lumiere principale ; ne se voit pas, ne fait que de l'ombre
+    const gs = g.clone(); gs.instanceCount = Math.floor(n / 3); const mo = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), i3 = instanceIndex.mul(3), l3 = j => textureLoad(tp, ivec2(i3.mod(100).mul(M).add(j), i3.div(100))).xyz, e3 = t => { const x = t.clamp(0, 1).mul(M - 1), i = x.min(M - 2).floor().toVar(), j = i.toInt(); return mix(l3(j), l3(j.add(1)), x.sub(i)); };
+    const pa = e3(t.sub(0.02)), pb = e3(t.add(0.02)); mo.positionNode = e3(t).add(pb.sub(pa).normalize().cross(versSoleil).normalize().mul(positionLocal.y).mul(0.0006)); const os = new THREE.Mesh(gs, mo); os.frustumCulled = false; os.castShadow = true; const G = new THREE.Group(); G.add(o, os); return G;
+  }
+  // les feux, dans le repere de la camera, pour les cheveux
+  const FEUX = [0, 1, 2].map(() => ({ dir: uniform(new THREE.Vector3(0, 0, 1)), col: uniform(new THREE.Color(0)) })), hautPixels = uniform(800), versSoleil = uniform(new THREE.Vector3(0, 0, 1)); U.decor = uniform(0.3);
+  function regleFeux() { versSoleil.value.copy(soleil.position).normalize().applyQuaternion(tete.quaternion.clone().invert()); [soleil, ...appoints].forEach((l, i) => { FEUX[i].dir.value.copy(l.position).transformDirection(camera.matrixWorldInverse); FEUX[i].col.value.copy(l.color).multiplyScalar(l.intensity); }); U.decor.value = scene.environmentIntensity * 0.35 + ciel.intensity * 0.3; hautPixels.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y; }
 
   // --- la tete
   const tete = new THREE.Group(); tete.rotation.order = 'ZYX'; scene.add(tete);
@@ -179,8 +243,8 @@ async function demarrer() {
   const PAS_PEAU = /eye|iris|cornea|oeil|hair|lash|brow|teeth|tongue|cloth|shirt/i;
   async function importer(liste) {
     const fichiers = [...liste], modele = fichiers.find(f => /\.(glb|gltf|fbx|obj)$/i.test(f.name));
-    if (!modele) throw Error('Choisir un fichier .glb, .gltf, .fbx ou .obj (avec ses textures). Les fichiers Unreal (.uasset) ne sont pas lisibles : exporter le modèle en FBX ou glTF depuis Unreal.');
-    etat('lecture de ' + modele.name + '…'); tete.clear(); $('tete').value = '';
+    if (!modele) throw Error('Choose a .glb, .gltf, .fbx or .obj file with its textures. Unreal .uasset files cannot be read: export the model from Unreal as FBX or glTF.');
+    etat('reading ' + modele.name + '…'); tete.clear(); pieces = {}; materiauTopo = null; montreChoix(); $('tete').value = '';
     const urls = new Map(fichiers.map(f => [f.name.toLowerCase(), URL.createObjectURL(f)])), gestion = new THREE.LoadingManager();
     gestion.setURLModifier(u => urls.get(decodeURIComponent(u).split(/[\\/]/).pop().toLowerCase()) || u);      // les fichiers voisins sont retrouves par leur nom
     try {
@@ -203,7 +267,7 @@ async function demarrer() {
         const plat = g.index ? g.toNonIndexed() : g;                       // un maillage a plusieurs matieres : une piece par matiere
         for (const gr of plat.groups) { const p = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(plat.attributes)) p.setAttribute(n, new THREE.BufferAttribute(a.array.slice(gr.start * a.itemSize, (gr.start + gr.count) * a.itemSize), a.itemSize, a.normalized)); maillages.push({ g: p, m0: o.material[gr.materialIndex], nom: o.name }); }
       });
-      if (!maillages.length) throw Error('Aucun maillage dans ce fichier.');
+      if (!maillages.length) throw Error('No mesh in this file.');
       // taille reelle conservee (metres, ou centimetres reconnus) : l'epaisseur et la diffusion sont des longueurs reelles
       const centre = boite.getCenter(new THREE.Vector3()), haut = boite.max.y - boite.min.y || 1, k = haut >= 0.1 && haut <= 3 ? 1 : haut >= 10 && haut <= 300 ? 0.01 : 0.25 / haut;
       let peaux = 0;
@@ -219,8 +283,8 @@ async function demarrer() {
         tete.add(m);
       }
       tete.scale.set(1, 1, 1); tete.rotation.set(0, 0, 0); tete.position.set(0, 0, 0); cadrer(haut * k);
-      const sans = Object.entries({ map: 'couleur', normalMap: 'normal', roughnessMap: 'rugosité' }).filter(([c]) => !tete.children.some(m => m.material[c])).map(x => x[1]);
-      etat(`Prêt. ${modele.name} : ${maillages.length} maillage(s), ${peaux} en peau, ${(haut * k).toFixed(2)} m de haut${k === 1 ? '' : k === 0.01 ? ' (fichier en centimètres)' : ' (taille inconnue, ramené à 25 cm)'}.` + (sans.length ? ' Textures absentes : ' + sans.join(', ') + '.' : ''));
+      const sans = Object.entries({ map: 'colour', normalMap: 'normal', roughnessMap: 'roughness' }).filter(([c]) => !tete.children.some(m => m.material[c])).map(x => x[1]);
+      etat(`Ready. ${modele.name}: ${maillages.length} mesh(es), ${peaux} as skin, ${(haut * k).toFixed(2)} m tall${k === 1 ? '' : k === 0.01 ? ' (file in centimetres)' : ' (unknown size, set to 25 cm)'}.` + (sans.length ? ' Missing textures: ' + sans.join(', ') + '.' : ''));
     } finally { setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 30000); }
   }
   // cadrage : le modele entier, ou le visage (haut du modele) quand c'est un personnage en pied
@@ -232,37 +296,62 @@ async function demarrer() {
     portee = Math.max(1, h); eclairage(false); $('cadrage').hidden = h < 0.6; salir();
   }
   $('entier').onclick = () => cadrer(hauteur); $('visage').onclick = () => cadrer(hauteur, true);
-  $('fichiers').onchange = e => e.target.files.length && importer(e.target.files).catch(x => etat('Erreur : ' + x.message, true));
+  $('fichiers').onchange = e => e.target.files.length && importer(e.target.files).catch(x => etat('Error: ' + x.message, true));
 
-  async function charger(nom) {
-    etat('préparation de ' + nom + '…'); tete.clear();
-    const r = await fetch('/api/tete/' + encodeURIComponent(nom)), D = await r.json(); if (!r.ok) throw Error(D.erreur || 'tête illisible (' + r.status + ')');
-    const [sss, specular] = await Promise.all([image(D.maps?.sss), image(D.maps?.specular)]);
-    let manque = []; if (!sss) manque.push('SSS'); if (!specular) manque.push('spéculaire');
+  const NOMS_PIECES = [[/^cils/, 'Lashes'], [/^sourcils/, 'Brows'], [/^(coin|bord interne|film|cornee)/, 'Eye rims and tears'], [/^corps/, 'Body'], [/^habit|^chauss/, 'Clothes']];
+  const topos = () => D0.couches.filter(c => c.type === 'glb_brut' && / topology$/.test(c.nom));
+  function montreChoix() {
+    const vue = !!materiauTopo; $('topo').hidden = !vue; $('vue').parentElement.hidden = !vue;
+    $('pieces').innerHTML = Object.keys(pieces).map((n, i) => `<label><input type="checkbox" data-i="${i}" ${pieces[n].visible ? 'checked' : ''}> ${n}</label>`).join('');
+    $('pieces').querySelectorAll('input').forEach((e, i) => e.onchange = () => { Object.values(pieces)[i].visible = e.checked; salir(); });
+  }
+  async function repeint() {                          // change la vue ou la couleur sans recharger la tete
+    if (!materiauTopo) return; const t = materiauTopo; etat('reading maps…'); const m = await peauTopo(t.F, t.infos, $('source').value, $('vue').value); if (materiauTopo !== t) return; t.o.material.dispose(); t.o.material = m; salir(); etat('Ready.');
+  }
+  let demande = 0;
+  async function charger(nom, maillage) {
+    const moi = ++demande; etat('preparing ' + nom + '…'); tete.clear(); pieces = {}; materiauTopo = null;
+    const r = await fetch('/api/tete/' + encodeURIComponent(nom)), D = await r.json(); if (!r.ok) throw Error(D.erreur || 'head not readable (' + r.status + ')'); if (moi !== demande) return; D0 = D;
+    const T_ = topos(), choix = T_.find(c => c.nom.toLowerCase().startsWith(maillage || '')) && maillage ? T_.find(c => c.nom.toLowerCase().startsWith(maillage)) : null;
+    $('maillage').innerHTML = '<option value="">Head mesh of the engine</option>' + T_.map(c => `<option value="${c.nom.split(' ')[0].toLowerCase()}">${c.nom}</option>`).join(''); $('maillage').value = choix ? maillage : '';
+    const [sss, specular] = choix ? [] : await Promise.all([image(D.maps?.sss), image(D.maps?.specular)]);
+    let manque = []; if (!choix && !sss) manque.push('SSS'); if (!choix && !specular) manque.push('specular');
+    const groupe = (n, o, montre = true) => { if (!pieces[n]) { pieces[n] = new THREE.Group(); pieces[n].visible = montre; tete.add(pieces[n]); } pieces[n].add(o); };
+    if (choix) {
+      const F = (await (await fetch('/api/topologie_cartes/' + encodeURIComponent(nom) + '/' + maillage)).json()), infos = await (await fetch(F.infos)).json(), g = await new GLTFLoader().loadAsync(F.mesh); let o; g.scene.traverse(x => { if (x.isMesh) o = x; });
+      const m = await peauTopo(F, infos, $('source').value, $('vue').value); if (moi !== demande) return; o.material = m; o.castShadow = o.receiveShadow = true; tete.add(g.scene); materiauTopo = { F, infos, o };
+      if (F.yeux) { const y = await new GLTFLoader().loadAsync(F.yeux); y.scene.traverse(x => { if (x.isMesh) { const c = x.material.map; c.anisotropy = 8; x.material = new THREE.MeshPhysicalNodeMaterial({ map: c, color: new THREE.Color(1.28, 1.3, 1.3), roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.03, ior: 1.38 }); x.receiveShadow = true; } }); groupe('Eyes', y.scene); }
+    }
     for (const c of D.couches) {
-      if (c.type === 'splat' || c.meches || (c.type === 'glb_brut' && !c.coche)) continue;
-      const g = await new GLTFLoader().loadAsync(c.url);
+      if (c.type === 'splat' || (c.type === 'glb_brut' && !c.coche) || (choix && (c.type === 'glb' || c.corps || c.bouche))) continue;
+      const bord = materiauTopo && [[/^coin/, 'coin'], [/^bord interne/, 'paupiere'], [/^film/, 'larme'], [/^cornee/, 'cornee'], [/^sourcils/, 'sourcils'], [/^cils/, 'cils']].find(([x]) => x.test(c.nom))?.[1];      // refaits par la conversion, s'ils y sont
+      const g = await new GLTFLoader().loadAsync((bord && materiauTopo.F[bord]) || c.url); if (moi !== demande) return;
+      if (c.meches) { let l; g.scene.traverse(o => { if (o.isLineSegments || o.isLine) l = o; }); if (l) { groupe('Hair', cheveux(l, c)); l.geometry.dispose(); } continue; }
       g.scene.traverse(o => {
         if (!o.isMesh) return;
         if (c.type === 'glb') {
           if (!o.material.normalMap) manque.push('normal');
           habille(o, { sss, specular }, false);
-        } else if (c.reflet) { const m = o.material; m.color.set(0); m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; o.renderOrder = 2; }
-        else { o.material.depthWrite = !c.coche || !!c.bouche; o.renderOrder = c.bouche ? 0 : 1; }
+        } else if (c.reflet) { const m = o.material; m.color.set(0); m.blending = THREE.AdditiveBlending; m.transparent = true; m.depthWrite = false; if (choix && /larme/.test(c.nom)) { m.opacity = 0.6; m.envMapIntensity = 0.4; } o.renderOrder = 2; }
+        else { if (choix && /^sourcils/.test(c.nom)) { o.material.color.setScalar(2.2); o.material.opacity = 0.7; o.material.transparent = true; }      // la peau porte deja la teinte des sourcils
+          o.material.depthWrite = !c.coche || !!c.bouche; o.renderOrder = c.bouche ? 0 : 1; }
       });
-      tete.add(g.scene);
+      const n = NOMS_PIECES.find(([x]) => x.test(c.nom))?.[1]; if (n) groupe(n, g.scene); else tete.add(g.scene);
     }
-    cadrer(0.25); orbit.target.set(0, 0, 0); camera.position.set(0, 0.02, 0.7); orbit.update();
+    montreChoix(); if (choix) $('expo').value = 0.85; cadrer(0.25); orbit.target.set(0, 0, 0); camera.position.set(0, 0.02, 0.7); orbit.update();
     const t = D.transformation; tete.scale.fromArray(t.echelle); tete.rotation.set(...t.rotation_deg.map(THREE.MathUtils.degToRad), 'ZYX'); tete.position.fromArray(t.translation_m);
-    salir(); etat(manque.length ? 'Prêt. Maps absentes pour cette tête : ' + manque.join(', ') + '.' : 'Prêt.');
+    salir(); etat(manque.length ? 'Ready. Maps missing for this head: ' + manque.join(', ') + '.' : 'Ready.');
   }
+  const rate = p => p.catch(x => etat('Error: ' + x.message, true));
+  $('vue').innerHTML = VUES.map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); $('vue').onchange = $('source').onchange = () => rate(repeint()); $('maillage').onchange = () => $('tete').value && rate(charger($('tete').value, $('maillage').value));
+  $('detail').onchange = () => U.detail.value = $('detail').checked ? 1 : 0; for (const id of ['relief', 'mouille']) $(id).oninput = () => U[id].value = +$(id).value;
   const liste = await (await fetch('/api/tetes')).json();
-  $('tete').innerHTML = '<option value="">- choisir une tête -</option>' + liste.map(n => `<option>${n}</option>`).join('');
-  $('tete').onchange = e => e.target.value && charger(e.target.value).catch(x => etat('Erreur : ' + x.message, true));
+  $('tete').innerHTML = '<option value="">- choose a head -</option>' + liste.map(n => `<option>${n}</option>`).join('');
+  $('tete').onchange = e => e.target.value && charger(e.target.value).catch(x => etat('Error: ' + x.message, true));
   renderer.setAnimationLoop(() => { orbit.update(); if (aDessiner > 0) { aDessiner--; dessine(); } });
-  window.pbr = { renderer, scene, camera, tete, U, dessine, salir, images: () => images };
-  const q = new URLSearchParams(location.search).get('tete');
-  if (q && liste.includes(q)) { $('tete').value = q; await charger(q); } else etat('Choisir une tête.');
+  window.pbr = { charger, repeint, orbit, THREE, renderer, scene, camera, tete, U, dessine, salir, images: () => images };
+  const q = new URLSearchParams(location.search).get('tete'), topo0 = new URLSearchParams(location.search).get('mesh') || '';
+  if (q && liste.includes(q)) { $('tete').value = q; await charger(q, topo0); } else etat('Choose a head.');
 }
 demarrer().catch(e => etat(e.message, true));
 </script>

@@ -64,10 +64,10 @@ def recadre(ph, L):
 
 
 def style(photo, mpj):
-    """reglages des cils et des sourcils lus sur la photo (pour details.py)"""
+    """reglages des cils et des sourcils lus sur la photo (pour details.py). De face un cil est vu en raccourci : la hauteur lue vaut environ la moitie de sa longueur"""
     ph = np.asarray(ImageOps.exif_transpose(Image.open(photo)).convert('RGB')); im, _, L = recadre(ph, np.array(next(iter(json.loads(Path(mpj).read_text()).values()))['L'])); M = mesures(im, L)
     bon = [m for m in M.values() if not m['sourcil_cache']]; h = np.mean([m['cils_hauteur'] for m in M.values()]); n = np.mean([m['cils_noirceur'] for m in M.values()])
-    return dict(cils=dict(haut_mm=round(float(np.clip(1.4 * h, 5.6, 9.)), 2), bas_mm=round(float(np.clip(.6 * h, 3.4, 4.4)), 2), densite=round(float(np.clip(n * 1.15, .4, 1)), 2)), sourcils=dict(coul_rel=np.mean([m['sourcil_rgb'] for m in bon], 0).round(4).tolist()))
+    return dict(cils=dict(haut_mm=round(float(np.clip(2.1 * h, 8.5, 11.)), 2), bas_mm=round(float(np.clip(.9 * h, 4.5, 5.5)), 2), densite=round(float(np.clip(n * 1.35, .75, 1)), 2)), sourcils=dict(coul_rel=np.mean([m['sourcil_rgb'] for m in bon], 0).round(4).tolist()))
 
 
 def lin(x): return (np.asarray(x, np.float64) / 255) ** 2.2

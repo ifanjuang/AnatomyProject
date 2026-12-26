@@ -13,8 +13,50 @@ def petit(monkeypatch):
     M.regle('mhr'); monkeypatch.setattr(M, 'COTE', 400); yield; M.regle('mhr')
 
 
+def test_pieces_des_yeux_ramenees_dans_le_repere_de_la_conversion(tmp_path):
+    V = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], float); N = np.array([[0, 0, 1.]] * 3); R = np.array([[0, -1., 0], [1, 0, 0], [0, 0, 1]]); o = np.array([.1, .2, .3]); f = tmp_path / 'a.glb'
+    M.ecrit_glb(f, V, N, np.array([[0, 1, 2]])); M.deplace_glb(f, o, R); b = f.read_bytes(); n = struct.unpack_from('<I', b, 12)[0]; J = json.loads(b[20:20 + n]); assert struct.unpack_from('<I', b, 8)[0] == len(b)
+    a = J['accessors'][J['meshes'][0]['primitives'][0]['attributes']['POSITION']]; w = J['bufferViews'][a['bufferView']]; q = np.frombuffer(b, '<f4', 9, 28 + n + w.get('byteOffset', 0)).reshape(3, 3); assert np.allclose(q, V @ R.T + o, atol=1e-6) and np.allclose(a['max'], q.max(0))
+
+
+def test_les_paupieres_gardent_leur_forme_sur_un_nuage():
+    r = np.random.RandomState(0); u = r.normal(size=(300, 3)); u /= np.linalg.norm(u, axis=1, keepdims=True); a = u * .012 + [.03, 0, 0]; b = u * .012 - [.03, 0, 0]; peau = r.uniform(-.09, .09, (4000, 3)); X = np.concatenate([a, b, peau]); g = [np.arange(300), np.arange(300, 600)]; t = np.array([0, .002, .001]); Y = X + t; pres = np.linalg.norm(X - [.03, 0, 0], axis=1) < .018; pres[:600] = False; Y[pres] += r.normal(0, .002, (pres.sum(), 3))
+    Z = M.garde_paupieres(X, Y, g); assert np.abs(Z[pres] - X[pres] - t).max() < 1e-6 and np.abs(Z[g[0]] - X[g[0]] - t).max() < 1e-6; loin = np.minimum(np.linalg.norm(X - [.03, 0, 0], axis=1), np.linalg.norm(X + [.03, 0, 0], axis=1)) > .033; assert np.allclose(Z[loin], Y[loin])
+
+
+def test_rien_ne_traverse_l_oeil_ouvert():
+    x, y = np.meshgrid(np.linspace(-.03, .03, 61), np.linspace(-.03, .03, 61)); r = .012; z = np.sqrt(np.maximum((r * 1.03) ** 2 - x ** 2 - y ** 2, 0)); V = np.stack([x, y, z], -1).reshape(-1, 3); q = np.arange(3721).reshape(61, 61); a, b, c, d = (k.ravel() for k in (q[:-1, :-1], q[:-1, 1:], q[1:, 1:], q[1:, :-1])); f = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+    u = np.random.RandomState(0).normal(size=(600, 3)); globe = u / np.linalg.norm(u, axis=1, keepdims=True) * r; globe -= globe.mean(0); t = np.linspace(0, 2 * np.pi, 16, endpoint=False); L = np.stack([.009 * np.cos(t), .004 * np.sin(t), np.full(16, .008)], 1)
+    W, (T, vide) = M.degage_yeux(V, f, [globe], [L]); G, _, Fg, _ = M.perce(W, W * 0 + [0, 0, 1.], f, W[:, :2], T, vide); assert vide[T].any() and not vide[T].all(); w = np.array([[a, b, 8 - a - b] for a in range(9) for b in range(9 - a)]) / 8; p = np.einsum('kv,nvd->nkd', w, G[Fg]).reshape(-1, 3); i, e = M.dans_contour(p[:, :2], L[:, :2]); assert len(W) == len(V) and not (i & (e > .0003) & (np.linalg.norm(p, axis=1) > r * .95)).any()
+
+
+def test_chaque_correctif_a_sa_case_dans_la_page():
+    import re
+    js = (Path(M.__file__).parent / 'atelier.js').read_text(encoding='utf-8'); cases = re.findall(r"\['(\w+)', '", re.search(r'const TOPO_FIX = (.*)', js).group(1)); assert cases == ['traits', 'ombres', 'teintes', 'paupieres', 'larmes', 'cils', 'cou', 'regard', 'cote']
+    for k in cases: assert M.options({})[k] is True and M.options({k: False})[k] is False
+
+
+def test_les_deux_yeux_regardent_dans_la_meme_direction():
+    r = np.random.RandomState(0); P = r.standard_normal((60, 3)); P = .012 * P / np.linalg.norm(P, axis=1, keepdims=True); P -= P.mean(0); z = {'left_eyeball': np.arange(60), 'right_eyeball': np.arange(60, 120)}; repos = np.r_[P + [.03, 0, 0], P - [.03, 0, 0]]
+    def R(a, h): ca, sa, ch, sh = np.cos(a), np.sin(a), np.cos(h), np.sin(h); return np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]]) @ np.array([[1, 0, 0], [0, ch, sh], [0, -sh, ch]])
+    X = np.r_[P @ R(.1, .06).T + [.03, .002, 0], P @ R(-.1, .04).T - [.03, 0, 0]]; Y = M.regard_droit(X, repos, z.__getitem__); assert np.allclose(Y[:60].mean(0), X[:60].mean(0)) and np.allclose(Y[60:].mean(0), X[60:].mean(0))
+    assert np.allclose(Y[:60] - Y[:60].mean(0), Y[60:] - Y[60:].mean(0), atol=1e-9) and np.allclose(Y[60:] - Y[60:].mean(0), P @ R(0, .05).T, atol=1e-4)
+
+
+def test_le_fond_de_l_oeil_suit_le_globe_meme_sous_une_paupiere_epaisse():
+    from cils import fond_lisse
+    p = 1e-4; r = .012; y, x = np.mgrid[:240, :240]; q = np.hypot((x - 119.5) * p, (y - 119.5) * p); s = np.sqrt(np.maximum(r * r - q * q, 0)); z = s.copy(); z[:80] += .003; w = fond_lisse(z, np.array([-.012, -.012]), p, np.zeros(3), r); g = np.diff(w[:, 120])[50:190] / p
+    assert abs(w[120, 120] - r) < 6e-5 and w[60, 120] - s[60, 120] < .00095 and np.diff(z[:, 120])[50:190].min() / p < -25 and np.abs(g).max() < 1.9
+
+
+def test_une_ombre_d_un_seul_cote_s_efface_mais_pas_un_grain_de_beaute():
+    import peau_calques as Q
+    M.regle('metahuman'); M.COTE = 600; h = np.zeros((600, 600, 3), np.float32); h[200:300, 400:440] = -.2; h[100:110, 100:110] = -.2; h[400:480, 100:160] = h[400:480, 439:499] = -.2; t = Q.un_cote(h, np.ones((600, 600), np.float32), .2, M.miroir)
+    assert t[250, 420] > .9 and t[105, 105] < .05 and t[440, 130] < .05 and t[440, 470] < .05
+
+
 def test_options_dans_leurs_limites():
-    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'grain': 1., 'relief': 0.}
+    o = M.options({'grain': 9, 'relief': -1, 'front': False, 'inconnu': 1}); assert o == {'photos': True, 'agrandir': True, 'miroir': True, 'front': False, 'racines': True, 'pores': True, 'levres': True, 'taches': True, 'visage': True, 'sss': True, 'naturel': True, 'traits': True, 'ombres': True, 'teintes': True, 'paupieres': True, 'larmes': True, 'cils': True, 'cou': True, 'regard': True, 'cote': True, 'grain': 1., 'relief': 0.}
     with pytest.raises(ValueError, match='inconnue'): M.regle('autre')
 
 
@@ -99,3 +141,30 @@ def test_sens_des_poils_tangent_et_sans_poil_sur_les_levres():
     Z = {'scalp': y > .05, 'nose': (z > .09) & (abs(y) < .01), 'face': (z > .02) & (y < .05), 'forehead': (z > .05) & (y > .03) & (y < .05), 'neck': y < -.08, 'lips': (z > .07) & (abs(y + .03) < .008), 'left_eyeball': np.arange(4000) < 0, 'right_eyeball': np.arange(4000) < 0}; zones = lambda k: np.flatnonzero(Z[k]); sourcils = np.array([[x, .03, .085] for x in (-.05, -.04, -.03, -.02, -.01, .01, .02, .03, .04, .05)])
     S, d = P.sens_poils(V, N, zones, lambda X, i: sourcils); assert np.abs((S * N).sum(1)).max() < 1e-6 and d[Z['lips']].max() == 0 and d[Z['scalp'] & (z < 0)].min() > .5
     b = Z['scalp'] & (z > .05); assert S[b, 2].mean() > 0 and S[Z['neck'] & (abs(N[:, 1]) < .8), 1].mean() < 0      # du dessus du crane vers le front ; le cou vers le bas
+
+
+def test_cils_d_une_photo_de_cote_ecartes_mais_pas_les_taches_communes():
+    import peau_calques as Q
+    rnd = np.random.RandomState(0); a = np.full((400, 400, 3), 180., np.float32) + rnd.standard_normal((400, 400, 1)).astype(np.float32) * 2; a[300:312, 300:312] *= .6; b = a.copy()
+    for k in range(4): b[90 + 12 * k:94 + 12 * k, 80:160] *= .3                                      # cils devant la peau, sur la photo de cote seulement
+    m = Q.desaccord(np.log(a), np.log(b), np.ones((400, 400), bool), .1); assert m[92, 120] > .9 and m[306, 306] < .05 and m[200, 250] < .05
+
+
+def test_albedo_prend_le_detail_des_photos_sans_leur_lumiere():
+    import peau_calques as Q
+    n = 600; A = np.full((n, n, 3), (200, 160, 140), np.float32); B = np.full((n, n, 3), (190, 120, 95), np.float32) * np.linspace(.6, 1.1, n, dtype=np.float32)[None, :, None]; B[100:106, 300:306] *= .7; B[400:440, 200:400] *= .25
+    z = np.zeros((n, n), np.float32); at = {k: z.copy() for k in ('levres', 'sourcils', 'yeux', 'visage')}; at['visage'][:] = 1; at['sourcils'][380:460, 180:420] = 1; C = Q.teintes(A, B, np.ones((n, n), np.float32), at, .1)
+    assert np.abs(C[250, 100] - A[0, 0]).max() < 12 and np.abs(C[250, 500] - A[0, 0]).max() < 12     # la lumiere de cote ne reste pas
+    assert C[103, 303].mean() < .85 * C[103, 340].mean() and C[420, 300].mean() < 80 and np.abs(C[360, 300] - A[0, 0]).max() < 25      # la tache et le sourcil restent, sans halo autour
+
+
+def test_cou_coupe_net():
+    g = [(np.sin(p) * np.cos(t) * .1 * (1 if y > -.1 else 1.4), y, np.sin(p) * np.sin(t) * .1) for y, p in zip(np.linspace(.15, -.25, 21), np.r_[.05, np.full(20, np.pi / 2)]) for t in np.arange(24) * np.pi / 12]; V = np.array(g); F = np.array([f for i in range(20) for j in range(24) for f in ((i * 24 + j, i * 24 + (j + 1) % 24, i * 24 + j + 24), (i * 24 + (j + 1) % 24, i * 24 + (j + 1) % 24 + 24, i * 24 + j + 24))]); F = F[: -31]      # bas en dents de scie
+    P, N, T, u = M.coupe_ronde(V, M.normales(V, F), F, V[:, :2].copy()); assert np.allclose(u, P[:, :2]) and np.allclose(np.linalg.norm(N, axis=1), 1); P, i = np.unique(np.round(P, 7), axis=0, return_inverse=True); T = i.reshape(-1)[T]; e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); q, n = np.unique(e, axis=0, return_counts=True); b = np.unique(q[n == 1]); b = b[P[b, 1] < 0]
+    r = np.linalg.norm(P[b] - np.r_[np.median(V[:, 0]), V[:, 1].max() - .12, np.median(V[:, 2])], axis=1); assert len(b) > 20 and np.ptp(r) < .004
+
+
+def test_poche_de_paupiere_renvoyee_derriere_le_globe():
+    rnd = np.random.RandomState(1); P = rnd.standard_normal((4000, 3)); P /= np.linalg.norm(P, axis=1, keepdims=True); P = P * .0137 + [.03, .02, 0]; t = np.arange(16) * np.pi / 8; L = np.c_[.03 + .012 * np.cos(t), .02 + .005 * np.sin(t), .0137 * np.sqrt(np.maximum(1 - (.012 * np.cos(t) / .0137) ** 2 - (.005 * np.sin(t) / .0137) ** 2, .05))]
+    V = np.array([[.031, .021, .0138], [.030, .019, .0138], [.033, .02, .0137], [.03, .035, .01], [.03, .025, .0129]]); f = np.array([[0, 1, 2], [0, 3, 4]]); W, x = M.degage_yeux(V, f, [P], [L]); d = np.linalg.norm(W - [.03, .02, 0], axis=1)
+    assert (d[:3] < .0112).all() and np.allclose(W[3], V[3]) and d[4] > .0137 and not x[1].all(1).any()
