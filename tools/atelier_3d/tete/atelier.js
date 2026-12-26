@@ -513,6 +513,29 @@ function focalesGeneration() {
     e.querySelector('[data-test]').onclick = () => { va(0); testeFocale(p); };
   })).join('');
 }
+// Crop centré : la caméra scalaire SHARP ne peut pas représenter un point principal décentré.
+function cadreRecadrage(p) {
+  const d = document.createElement('dialog'); d.style.cssText = 'max-width:92vw;max-height:92vh;padding:16px;overflow:auto';
+  const w = Math.min(640, 520 * p.taille[0] / p.taille[1]);
+  d.innerHTML = `<h2>Recadrer la photo</h2><p class="s">Glisse les limites du rectangle ou utilise les deux curseurs. Le centre optique est conservé.</p><div data-zone style="width:${w}px;max-width:75vw;position:relative;overflow:hidden;touch-action:none;cursor:crosshair"><img src="${E(vignette(p.chemin))}" alt="Photo à recadrer" style="width:100%;display:block;pointer-events:none"><div data-rect style="position:absolute;border:2px solid #fff;box-shadow:0 0 0 1000px #0008;pointer-events:none;box-sizing:border-box"></div></div><label>Largeur <input data-large type="range" min="10" max="100" value="80"></label><label>Hauteur <input data-haut type="range" min="10" max="100" value="80"></label><p data-info class="s"></p><div class="ligne"><button data-annuler>Annuler</button><button data-valider class="p">Recadrer et adapter la focale</button></div>`;
+  document.body.append(d);
+  const zone = d.querySelector('[data-zone]'), rect = d.querySelector('[data-rect]'), a = d.querySelector('[data-large]'), b = d.querySelector('[data-haut]');
+  const maj = () => {
+    const x = +a.value, y = +b.value; Object.assign(rect.style,{left:(100-x)/2+'%',top:(100-y)/2+'%',width:x+'%',height:y+'%'});
+    const W = p.taille[0], H = p.taille[1], ww = W-2*Math.round(W*(1-x/100)/2), hh = H-2*Math.round(H*(1-y/100)/2), f = Math.hypot(W,H)/Math.hypot(ww,hh), mm = lisFocale(p.focale), eq = mm ? mm.mm*mm.k : p.exif ? p.optique?.f35 : null;
+    d.querySelector('[data-info]').textContent = `${ww} × ${hh} px · facteur crop ×${nb(f)}${eq ? ' · ' + nb(eq*f) + ' mm équiv. après crop' : ' · focale d’origine à établir si inconnue'}`;
+  };
+  const drag = e => { const r = zone.getBoundingClientRect(); a.value = Math.max(10, Math.min(100, 200*Math.abs((e.clientX-r.left)/r.width-.5))); b.value = Math.max(10, Math.min(100, 200*Math.abs((e.clientY-r.top)/r.height-.5))); maj(); };
+  zone.onpointerdown = e => { zone.setPointerCapture(e.pointerId); drag(e); }; zone.onpointermove = e => { if (zone.hasPointerCapture(e.pointerId)) drag(e); };
+  a.oninput = b.oninput = maj; d.querySelector('[data-annuler]').onclick = () => d.close(); d.addEventListener('close', () => d.remove());
+  d.querySelector('[data-valider]').onclick = essaie(async () => { const fractions = [+a.value/100,+b.value/100]; d.close(); await appliqueCrop(p,'crop',fractions); });
+  d.showModal(); maj();
+}
+const appliqueCrop = async (p, quoi, fractions) => {
+  const [f] = await faitOutil(quoi === 'crop' ? 'Recadrage' : 'Photo avant recadrage', {quoi, photo:p.chemin, focale:p.focale || 'auto', fractions});
+  const role = p.role, principale = p.principale; Object.assign(p,f,{role,principale}); delete p.focale_calculee_px;
+  avis(quoi === 'crop' ? 'Recadrage créé, focale équivalente adaptée.' : 'Photo précédente restaurée.'); panneau(); grille();
+};
 function grille() {
   const g = q('grille'); if (etape === 10 && !occupe()) { g.innerHTML = analyseResultats() || '<p class="s" style="padding:16px">Les résultats apparaîtront ici après une analyse.</p>'; return; }
   const fige = !tache.fini && tache.nom === nom ? 'disabled' : '';
@@ -521,7 +544,9 @@ function grille() {
     <label class="cf"><input type="checkbox" data-i="${i}" data-v="fond" ${p.sans_fond ? 'checked' : ''} ${fige || outil ? 'disabled' : ''}>Cacher l’arrière-plan</label>
     ${agrandisseurs.some(a => !a.manque.length) || p.agrandie ? `<select data-i="${i}" data-v="agrandie" aria-label="Agrandissement" ${fige || outil ? 'disabled' : ''}><option value="">Taille d’origine</option>${agrandisseurs.map(a => `<option value="${a.cle}" ${a.cle === p.agrandie ? 'selected' : ''} ${a.manque.length ? 'disabled' : ''}>Agrandie × 2, ${E(a.nom)}</option>`).join('')}</select>` : ''}
     <select data-i="${i}" data-k="role" aria-label="Rôle" ${fige}>${['Tête', 'Corps', 'Tête + corps', 'Contrôle'].map(x => `<option ${x === p.role ? 'selected' : ''}>${x}</option>`).join('')}</select>
+    ${p.crop ? '<small>Recadrage centré · focale équiv. adaptée · source conservée</small>' : ''}
     ${champFocale(p, i, fige || (outil ? 'disabled' : ''))}
+    <div class="ligne"><button data-i="${i}" data-b="crop" ${fige || outil ? 'disabled' : ''}>Recadrer</button>${p.crop ? `<button data-i="${i}" data-b="crop_retour" ${fige || outil ? 'disabled' : ''}>Annuler le crop</button>` : ''}</div>
     <div class="ligne"><button data-i="${i}" data-b="foc" ${fige || outil ? 'disabled' : ''}>Tester la focale</button></div>
     <div class="ligne"><button data-i="${i}" data-b="pr" class="${p.principale ? 'on' : ''}" ${fige}>Principale</button><button data-i="${i}" data-b="x" ${fige}>Retirer</button></div></div>`).join('') + '</div>' + essaisFocale() + videosVues() + dejaVu(); videosBranche(g);
   g.querySelectorAll('[data-v]').forEach(e => e.onchange = () => versionne([ph[e.dataset.i]], e.dataset.v === 'fond' ? { sans_fond: e.checked } : { agrandie: e.value }));
@@ -529,7 +554,7 @@ function grille() {
   g.querySelectorAll('[data-mm]').forEach(e => e.onclick = () => { const p = ph.find(p => p.chemin === e.dataset.p); if (!p) return; p.focale = `${e.dataset.mm}mm*1`; avis(`Focale de ${p.nom} : ${e.dataset.mm} mm en plein format.`); panneau(); grille(); });
   g.querySelectorAll('[data-k]').forEach(e => e.onchange = () => { ph[e.dataset.i][e.dataset.k] = e.value; panneau(); });
   g.querySelectorAll('[data-f]').forEach(e => e.onchange = () => { regleFocale(ph[e.dataset.i], e.dataset.f, e.value); panneau(); grille(); });
-  g.querySelectorAll('button[data-b]').forEach(e => e.onclick = () => { const p = ph[e.dataset.i]; if (e.dataset.b === 'foc') { testeFocale(p); return; } if (e.dataset.b === 'x') ph = ph.filter(x => x !== p); else { const v = !p.principale; ph.forEach(x => x.principale = false); p.principale = v; } panneau(); grille(); });
+  g.querySelectorAll('button[data-b]').forEach(e => e.onclick = () => { const p = ph[e.dataset.i]; if (e.dataset.b === 'foc') { testeFocale(p); return; } if (e.dataset.b === 'crop') { cadreRecadrage(p); return; } if (e.dataset.b === 'crop_retour') { essaie(() => appliqueCrop(p,'crop_retour'))(); return; } if (e.dataset.b === 'x') ph = ph.filter(x => x !== p); else { const v = !p.principale; ph.forEach(x => x.principale = false); p.principale = v; } panneau(); grille(); });
 }
 // --- outils des photos : video, fond, agrandissement, essai de focale. Un seul a la fois ; la photo deposee n'est jamais modifiee
 let agrandisseurs = [], outil = null, nbImages = 5;

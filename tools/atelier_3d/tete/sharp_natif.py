@@ -17,9 +17,10 @@ def camera(photo, mode):
     return en_pixels(mode, taille) * DIAG / math.hypot(*taille), 'saisie ' + mode
 
 
-def principal(R, sortie, remplacement=''):
+def principal(R, sortie, remplacement='', source_photo=''):
     rg = json.loads((R / 'reglages.json').read_text(encoding='utf-8'))
-    photo = photos_de(R, 'principale')[0]
+    photo = Path(source_photo).resolve() if source_photo else photos_de(R, 'principale')[0]
+    if not photo.is_file(): raise ValueError('photo source introuvable')
     mode = str(remplacement or {k.lower(): v for k,v in (rg.get('focales') or {}).items()}.get(photo.name.lower(), 'auto')).strip().lower()
     mm, source = camera(photo, mode)
     print(f'SHARP natif : {mm:.2f} mm équiv. ({source})', flush=True)
@@ -29,5 +30,5 @@ def principal(R, sortie, remplacement=''):
 
 
 if __name__ == '__main__':
-    try: principal(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else '')
+    try: principal(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else '', sys.argv[4] if len(sys.argv) > 4 else '')
     except ValueError as e: sys.exit(str(e))

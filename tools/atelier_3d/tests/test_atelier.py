@@ -233,3 +233,16 @@ def test_generation_separee_et_navigation():
     assert "if not multiple and len(voulus) > 1" in lit('atelier.py')
     assert "o.update(splats_moteur='non'" in lit('atelier.py')
     assert 'commande_creation(R, m, config)' in lit('splats_selection.py')
+
+
+def test_crop_centre_focale():
+    import math
+    f = _outil('focale_exif')
+    taille = (6000,4000); px = f.en_pixels('45mm*2', taille)
+    rect, mm = f.crop_centre(taille,(.5,.5),px)
+    assert rect == (1500,1000,4500,3000)
+    assert math.isclose(mm,180)
+    assert math.isclose(f.en_pixels(f'{mm}mm',(3000,2000)),px)
+    rect, mm = f.crop_centre((601,401),(.4,.6),1000)
+    assert rect[0]+rect[2] == 601 and rect[1]+rect[3] == 401
+    assert math.isclose(f.en_pixels(f'{mm}mm',(rect[2]-rect[0],rect[3]-rect[1])),1000)

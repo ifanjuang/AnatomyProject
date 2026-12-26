@@ -11,7 +11,7 @@ from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import conversion_mhc, topologie, analyse, deja, nuage_libre
-from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG
+from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG, crop_centre
 import comfy_local, photos_outils, pile, file_calcul
 
 PHOTOS = T.parent / 'ui_photos'; IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
@@ -41,7 +41,12 @@ def decrit(p, role='Tête', focale='auto'):
     with Image.open(p) as im: l, h = ImageOps.exif_transpose(im).size
     try: o = optique(p)
     except Exception: o = None
-    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, **photos_outils.version(p), 'role': role, 'focale': en_mm(focale, (l, h))}
+    v = photos_outils.version(p); c = Path(v['origine']).with_suffix('.crop.json'); crop = None
+    if c.is_file():
+        try: crop = json.loads(c.read_text(encoding='utf-8'))
+        except (OSError,ValueError): pass
+    if crop and q: o = {**(o or {}), 'f35': q['f35']}
+    return {'chemin': p.as_posix(), 'nom': p.name, 'taille': [l, h], 'crop': crop, 'exif': bool(q), 'exif_note': '' if q else msg, 'optique': o, **v, 'role': role, 'focale': en_mm(focale, (l, h))}
 
 
 def options(rg):
@@ -145,14 +150,14 @@ def generer(j):
         R = S.SORTIE / nom
         actuel = personne(nom)
         avant = {Path(x['chemin']).resolve(): x for x in actuel['photos'] if x['role'].startswith('Tête')}
-        if set(avant) != {p for p, _ in tete_} or any(bool(x.get('principale')) != bool(avant[p].get('principale')) for p, x in tete_):
+        if voulus != ['sharp_natif'] and (set(avant) != {p for p, _ in tete_} or any(bool(x.get('principale')) != bool(avant[p].get('principale')) for p, x in tete_)):
             raise ValueError('Les photos ou la principale ont changé : recalcule le mesh ou crée une autre personne.')
-        changements = any(str(x.get('focale') or 'auto') != str(avant[p].get('focale') or 'auto') for p, x in tete_)
+        changements = any(str(x.get('focale') or 'auto') != str(avant.get(p,{}).get('focale') or 'auto') for p, x in tete_)
         if changements and any(not moteurs.MOTEURS[m]['externe'] for m in voulus):
             raise ValueError('Les focales ont changé : seules les splats SHARP natifs peuvent être recalculés sans modifier la caméra du mesh.')
         if 'sharp_natif' in voulus:
             pr = next((p for p, x in tete_ if x.get('principale')), tete_[0][0])
-            o.setdefault('splats_reglages', {}).setdefault('sharp_natif', {})['focale'] = focales[pr.name.lower()]
+            o.setdefault('splats_reglages', {}).setdefault('sharp_natif', {}).update(focale=focales[pr.name.lower()], photo_source=pr.as_posix())
         pile.abrite(R)
         return en_fond(nom, 'splats_selection', [str(T / 'splats_selection.py'), str(R), json.dumps(o, ensure_ascii=False)]) | {'nom': nom, 'externe': True, 'moteurs': voulus}
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
@@ -258,9 +263,38 @@ def essais_focale(nom):
     return L
 
 
+def recadrer(nom, j):
+    """Crop centré CPU, nouveau fichier PNG, focales traçables et aucun modèle lancé."""
+    import hashlib
+    if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('attends la fin du calcul')
+    p = une_photo(j['photo']); taille = taille_orientee(p)
+    mode = str(j.get('focale') or 'auto').strip().lower()
+    if mode in ('auto', 'exif'):
+        q, msg = f_exif(p)
+        if q: f = q['f_px']
+        else:
+            e = next((a['essais'][0] for a in essais_focale(nom) if a.get('photo') == p.as_posix() and a.get('mode') == mode and a.get('date',0) >= p.stat().st_mtime and a.get('essais') and a['essais'][0].get('taille') == list(taille)), None)
+            if not e: raise ValueError('Focale de départ inconnue : renseigne les mm ou teste et verrouille la focale avant le recadrage.')
+            f = float(e['f_px'])
+    else: f = en_pixels(mode, taille)
+    rect, mm = crop_centre(taille, j['fractions'], f)
+    d = PHOTOS / nom / 'crops'; d.mkdir(parents=True, exist_ok=True)
+    cle = hashlib.sha256(repr((p.as_posix(),p.stat().st_mtime_ns,rect,mode,f)).encode()).hexdigest()[:16]
+    out = d / f'{p.stem[:48]}_crop_{cle}.png'
+    meta = {'source': p.as_posix(), 'focale_source': mode, 'rectangle': list(rect), 'taille_source': list(taille), 'f_px': f, 'f35': mm}
+    tmp = out.with_suffix('.tmp.png'); photos_outils.droite(p).crop(rect).save(tmp); os.replace(tmp,out)
+    out.with_suffix('.crop.json').write_text(json.dumps(meta,ensure_ascii=False),encoding='utf-8')
+    return decrit(out, focale=f'{mm:.6f}mm')
+
+
 def outil_photos(nom, j):
     """fond cache ou photo agrandie, images choisies dans une video, essai de focale : un calcul en fond, resultat relu par la page"""
     q = j.get('quoi'); d = PHOTOS / nom; i = time.strftime('%Y%m%d-%H%M%S') + f'-{time.time_ns() // 1000000 % 1000:03d}'; J = {'quoi': q}
+    if q == 'crop': return {'ok': True, 'fait': [recadrer(nom,j)]}
+    if q == 'crop_retour':
+        p = une_photo(j['photo']); info = decrit(p).get('crop')
+        if not info: raise ValueError('aucun recadrage')
+        return {'ok': True, 'fait': [decrit(une_photo(info['source']), focale=info['focale_source'])]}
     if q == 'variantes':
         V = [{'origine': photos_outils.version(une_photo(p['chemin']))['origine'], 'sans_fond': bool(p.get('sans_fond')), 'agrandie': str(p.get('agrandie') or '')} for p in j.get('photos') or []]; E = {x['cle']: x for x in comfy_local.etat()}
         for x in V:

@@ -36,6 +36,22 @@ def en_pixels(v, taille):
     return f35 / DIAG * math.hypot(*taille)
 
 
+def crop_centre(taille, fractions, f_px):
+    """Recadrage centré, sans redimensionnement : K conserve fx/fy.
+    Renvoie le rectangle en pixels et la focale équivalente du nouveau cadre."""
+    W, H = map(int, taille)
+    u, v = map(float, fractions)
+    if not (0 < u <= 1 and 0 < v <= 1 and math.isfinite(f_px) and f_px > 0):
+        raise ValueError('rectangle ou focale invalide')
+    # Marges identiques de part et d'autre : conserve exactement le point principal.
+    x, y = round(W * (1-u)/2), round(H * (1-v)/2)
+    w, h = W-2*x, H-2*y
+    if min(w, h) < 64: raise ValueError('recadrage trop petit (64 px minimum)')
+    mm = f_px * DIAG / math.hypot(w, h)
+    if not 8 <= mm <= 2000: raise ValueError('focale équivalente du crop hors limites')
+    return (x,y,W-x,H-y), mm
+
+
 def taille_orientee(photo):
     with Image.open(photo) as im:
         return ImageOps.exif_transpose(im).size
@@ -49,6 +65,17 @@ def en_mm(v, taille):
 
 
 def focale(photo):
+    # Le crop Atelier ne revendique pas un EXIF de capteur plein format : contrat écrit à côté.
+    p = Path(photo)
+    sidecar = p.with_suffix('.crop.json')
+    if sidecar.is_file():
+        try:
+            c = json.loads(sidecar.read_text(encoding='utf-8')); W,H = taille_orientee(p)
+            x,y,x2,y2 = c['rectangle']; fw,fh = c['taille_source']; f = float(c['f_px'])
+            if x+x2 == fw and y+y2 == fh and (W,H) == (x2-x,y2-y) and math.isfinite(f) and f > 0:
+                mm = f * DIAG / math.hypot(W,H)
+                if 8 <= mm <= 2000: return {'f_px': f, 'f35': mm, 'source': 'Crop centré Atelier'}, 'ok'
+        except (OSError,ValueError,TypeError,KeyError): pass
     im = Image.open(photo); ex = im.getexif(); e2 = ex.get_ifd(0x8769); modele = str(ex.get(0x0110, '')).strip('\x00 ')
     f35 = optique(photo)['f35']; W, H = ImageOps.exif_transpose(im).size; brut = im.size
     if not f35: return None, f'pas de focale 35 mm ({modele})'

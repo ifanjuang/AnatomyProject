@@ -55,7 +55,7 @@ MOTEURS = {
         nombre('rasant', 'Seuil des rideaux (cosinus ; 0 : désactivé)', 0., 0., 1.),
         entier('points_comble', 'Points de comblement', 150000, 1000, 500000)],
         {'Dense, 1 point par pixel': {'pas': 1}, 'Calé et comblé (ancien réglage)': {'caler': True, 'combler': True}}),
-    'sharp_natif': moteur('SHARP natif', 'Nuage natif de la photo entière : ni GNM, ni Sapiens2, ni recalage. Auto = EXIF fiable, sinon hypothèse 35 mm équiv.', 'Photo principale et focale', 'sharp_natif.ply', 'non mesurée', [texte_libre('focale', 'Focale de remplacement', '', 'vide : réglage caméra de la photo principale')], externe=True),
+    'sharp_natif': moteur('SHARP natif', 'Nuage natif de la photo entière : ni GNM, ni Sapiens2, ni recalage. Auto = EXIF fiable, sinon hypothèse 35 mm équiv.', 'Photo principale et focale', 'sharp_natif.ply', 'non mesurée', [texte_libre('focale', 'Focale de remplacement', '', 'vide : réglage caméra de la photo principale'), texte_libre('photo_source', 'Photo source de remplacement', '', 'vide : photo principale')], externe=True),
     'sharp': moteur('SHARP posé sur la tête', 'Une seule photo, très net de face, déformé de côté.', 'Photo principale', 'tete_sharp.ply', '20 s', [
         CALER, case('definition', 'Plus de définition : points découpés, détail de la photo', False), FORCE, nombre('marge', 'Marge autour de la tête', .25, 0., 1.)],
         {'Brut': {'caler': False}, 'Calé (ancien réglage)': {'caler': True}, 'Plus de définition': {'definition': True}}),
@@ -349,7 +349,7 @@ def commandes(m, v, entrees, sortie, tete=None):
     d, py = installation(m); P = py.as_posix(); E, S = Path(entrees).as_posix(), Path(sortie).as_posix(); b = lambda x: 'true' if x else 'false'
     if m == 'sharp_natif':
         if tete is None: raise ValueError('SHARP natif demande la personne et la photo principale')
-        return [('SHARP natif', [P, '-I', '-u', '-X', 'utf8', str(d / 'sharp_natif.py'), str(tete), S, v['focale']], d, {})]
+        return [('SHARP natif', [P, '-I', '-u', '-X', 'utf8', str(d / 'sharp_natif.py'), str(tete), S, v['focale'], v['photo_source']], d, {})]
     if m == 'uika':
         if not v['motion_dir']: raise ValueError('UIKA demande un dossier de mouvement (motion_dir)')
         o = {'image_input': E, 'motion_dir': Path(v['motion_dir']).as_posix(), 'output_dir': S, 'camera_path': v['camera_path'], 'render_size': v['render_size'], 'render_chunk_size': v['render_chunk_size'],
