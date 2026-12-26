@@ -100,6 +100,7 @@ jobs:
         id: gemini
         uses: google-github-actions/run-gemini-cli@v0
         env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
           GITHUB_TOKEN: ${{ secrets.GEMINI_PAT || secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GEMINI_PAT || secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: "true"
