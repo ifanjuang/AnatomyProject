@@ -45,7 +45,7 @@ def decrit(p, role='Tête', focale='auto'):
 
 
 def options(rg):
-    o = {k: rg.get(k, CFG.get(k, True if t is bool else '' if t is list else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
+    o = {k: rg.get(k, CFG.get(k, True if t is bool else '' if t is list else 0)) for k, t in CLES.items()}; o['texture'] = str(o['texture']); o['splats_moteur'] = rg.get('splats_moteur') or ('avatar' if rg.get('avatar_photo') else 'non'); o['splats_moteur'] = 'sharp_natif' if o['splats_moteur'] == 'sharp' else o['splats_moteur']; o['splats_plus'] = ','.join('sharp_natif' if m == 'sharp' else m for m in str(o.get('splats_plus') or '').split(',')); o['couleur'] = {k: v for k, v in (rg.get('couleur') or {}).items() if k in COUL}; return o
 
 
 def juge_auto(R):
@@ -116,12 +116,17 @@ def generer(j):
     nom = nom_ok(j.get('nom')); L = [(une_photo(p['chemin']), p) for p in j.get('photos', [])]; tete_ = [(p, d) for p, d in L if d.get('role') in ('Tête', 'Tête + corps')]; corps = [p for p, d in L if d.get('role') in ('Corps', 'Tête + corps')]
     if not tete_: raise ValueError('il faut au moins une photo avec le rôle Tête')
     o = valide(j.get('options'))
+    if o.get('forme') == 'aucune': o.pop('mesh_plus', None)
+    else: o.update(splats_moteur='non', splats_plus='', sharp=False, splats_sapiens=False, combler=False, gnm=o.get('forme','gnm') == 'gnm')
     seul = o.get('forme') == 'aucune'
+    multiple = j.get('multiple') is True
+    if not multiple and not seul: o.update(mesh_plus='', corps=False, groom=False)
     voulus = splats_choix.demandes(o)
+    if not multiple and len(voulus) > 1: raise ValueError('Active Génération multiple pour sélectionner plusieurs moteurs.')
     if seul and not voulus: raise ValueError('Sans maillage, choisis au moins un moteur de splats.')
-    if seul and any(m in splats_choix.AVEC_MAILLAGE for m in voulus): raise ValueError('Hybride a besoin du maillage : décoche-le, ou choisis un mesh.')
+    maillage_existe = (S.SORTIE / nom / 'textures' / 'albedo.png').exists()
+    if seul and not maillage_existe and any(m in splats_choix.AVEC_MAILLAGE for m in voulus): raise ValueError('Hybride a besoin du maillage : décoche-le, ou choisis un mesh.')
     leger = seul and not splats_choix.mesh_demandes(o) and all(m in splats_seuls.SEULS for m in voulus)          # une photo suffit : ni camera, ni Sapiens2
-    if seul and (S.SORTIE / nom / 'textures' / 'albedo.png').exists(): raise ValueError(f'« {nom} » a déjà un maillage : utilise « Changer seulement les splats », ou prends un autre nom.')
     focales = {}
     for p, x in tete_:
         f = str(x.get('focale') or 'auto').strip().lower()
@@ -132,9 +137,24 @@ def generer(j):
         elif f != 'auto':
             en_pixels(f, taille_orientee(p))
         focales[p.name.lower()] = f
-    if o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
+    if not seul and o.get('mediane') and len(tete_) < 3: raise ValueError('la médiane demande au moins 3 photos')
     for m in [*voulus, *splats_choix.mesh_demandes(o)]:
         if moteurs.MOTEURS[m]['externe'] and moteurs.manque(m): raise ValueError(f"{moteurs.MOTEURS[m]['nom']} n’est pas installé")
+    if seul and maillage_existe:
+        if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est déjà en cours')
+        R = S.SORTIE / nom
+        actuel = personne(nom)
+        avant = {Path(x['chemin']).resolve(): x for x in actuel['photos'] if x['role'].startswith('Tête')}
+        if set(avant) != {p for p, _ in tete_} or any(bool(x.get('principale')) != bool(avant[p].get('principale')) for p, x in tete_):
+            raise ValueError('Les photos ou la principale ont changé : recalcule le mesh ou crée une autre personne.')
+        changements = any(str(x.get('focale') or 'auto') != str(avant[p].get('focale') or 'auto') for p, x in tete_)
+        if changements and any(not moteurs.MOTEURS[m]['externe'] for m in voulus):
+            raise ValueError('Les focales ont changé : seules les splats SHARP natifs peuvent être recalculés sans modifier la caméra du mesh.')
+        if 'sharp_natif' in voulus:
+            pr = next((p for p, x in tete_ if x.get('principale')), tete_[0][0])
+            o.setdefault('splats_reglages', {}).setdefault('sharp_natif', {})['focale'] = focales[pr.name.lower()]
+        pile.abrite(R)
+        return en_fond(nom, 'splats_selection', [str(T / 'splats_selection.py'), str(R), json.dumps(o, ensure_ascii=False)]) | {'nom': nom, 'externe': True, 'moteurs': voulus}
     if (S.SORTIE / nom / 'reglages.json').exists() and not j.get('remplacer'): return {'existe': True}
     if not TACHE['fini']: raise ValueError(f"un calcul est déjà en cours ({TACHE['nom']})")
     if not EXTERNE['fini']: raise ValueError(f"un moteur externe tourne ({EXTERNE['moteur']}), attends sa fin ou arrête-le")
@@ -159,7 +179,7 @@ def generer(j):
         TACHE.update(code=code, fini=True)
     threading.Thread(target=lire, daemon=True).start()
     A_ = verif.machine() + verif.reserve()
-    if leger and any(f != 'auto' for f in focales.values()): A_.append('Focale enregistrée, mais non imposée aux moteurs externes autonomes.')
+    if leger and any(m != 'sharp_natif' for m in voulus) and any(f != 'auto' for f in focales.values()): A_.append('Focale enregistrée, mais non imposée aux moteurs externes autonomes.')
     for x in A_: erreurs.note('avertissement', f'création de {nom}', x)
     return {'ok': True, 'nom': nom, 'avertissements': A_}
 

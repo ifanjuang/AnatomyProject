@@ -215,3 +215,21 @@ def test_focale_mm_equivalente():
     assert math.isclose(f.en_pixels('90mm', (3000,2000)), f.en_pixels('90mm', (6000,4000))/2)
     assert f.en_pixels('300mm', (6000,4000)) != f.en_pixels('300', (6000,4000))
 
+
+
+def test_generation_separee_et_navigation():
+    def lit(p): return (RACINE / 'tete' / p).read_text(encoding='utf-8')
+    js = lit('atelier.js')
+    assert "['Analyser', [10]]" in js and '() => analysePanneau()' in js
+    assert '+ reprendre() + workflowsPhotos()' in js
+    assert 'etape === 10 && !occupe()' in js
+    assert "if (etape === 0) etape = 7; await choisir(j.nom)" in js
+    assert 'Génération multiple' in js and '3px solid #68aaff' in js
+    assert "['deux', 'Les deux']" not in js
+    tree = ast.parse(lit('splats_choix.py'))
+    a = next(n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'A_LA_CREATION' for t in n.targets))
+    assert 'sharp_natif' in ast.literal_eval(a.value) and 'sharp' not in ast.literal_eval(a.value)
+    assert 'ply_natif' in lit('sharp_natif.py')
+    assert "if not multiple and len(voulus) > 1" in lit('atelier.py')
+    assert "o.update(splats_moteur='non'" in lit('atelier.py')
+    assert 'commande_creation(R, m, config)' in lit('splats_selection.py')

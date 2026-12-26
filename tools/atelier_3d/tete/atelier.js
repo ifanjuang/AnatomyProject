@@ -24,8 +24,8 @@ addEventListener('error', e => signale(e.message, `${e.filename}:${e.lineno}\n${
 addEventListener('unhandledrejection', e => erreur(e.reason));
 
 // panneaux : numeros gardes dans les adresses ; la barre les range en sections, dans l'ordre du travail
-const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export', 'Conversion', 'Générer', 'Splats', 'Mesh'], SECTIONS = [['Photos', [0]], ['Générer', [7]], ['Corriger', [1, 3]], ['Mélanger', [8, 9, 4]], ['Skins', [2]], ['Convertir', [6]], ['Exporter', [5]]];
-const sections = () => per?.seul ? [['Photos', [0]], ['Générer', [7]], ['Corriger', [1]], ['Mélanger', [8]], ['Skins', [2]], ['Convertir', [6]]] : SECTIONS, sectionDe = j => sections().find(x => x[1].includes(j)) || sections()[0], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
+const ETAPES = ['Photos', 'Visage', 'Peau', 'Cheveux', 'Corps', 'Export', 'Conversion', 'Générer', 'Splats', 'Mesh', 'Analyser'], SECTIONS = [['Photos', [0]], ['Analyser', [10]], ['Générer', [7]], ['Corriger', [1, 3]], ['Mélanger', [8, 9, 4]], ['Skins', [2]], ['Convertir', [6]], ['Exporter', [5]]];
+const sections = () => per?.seul ? [['Photos', [0]], ['Analyser', [10]], ['Générer', [7]], ['Corriger', [1]], ['Mélanger', [8]], ['Skins', [2]], ['Convertir', [6]]] : SECTIONS, sectionDe = j => sections().find(x => x[1].includes(j)) || sections()[0], MAT0 = { brut: 50, spec: 50, sss: 50, relief: 50 };
 let qui = NEUF, nom = '', per = null, ph = [], opt = {}, opt0 = {}, ph0 = '', etape = 0, carte = null, libre = false;
 let aff = { mode: 'seul', aspect: 'pbr', vue: 0 }, tache = { fini: true }, log = [], mat = { ...MAT0 }, choixExp = 'Blender', chemins = '';
 let coif = null, courbe = 'epaisseur', filtre = 'tous', expAuto = true, accordAuto = true;
@@ -110,7 +110,7 @@ function splats() {                      // nuage de points : un moteur, ses pre
     const V = L.filter(x => x.cle !== 'tete_corps' || per.corps && !per.seul);
     return (fin ? '<h1>Finition des splats</h1><p class="s">Plus de points, plus de détail. À faire en dernier, sur le résultat choisi. Le détail ajouté est deviné, pas mesuré.</p>' : '<h1>Mélanger</h1><p class="s">À partir de splats déjà créés. Les originaux sont gardés.</p>') + V.map(une).join('') + (V.length < L.length ? `<p class="s">Tête et corps en splats : ${per.seul ? 'demande un mesh et un corps.' : 'demande d’abord un corps (Générer).'}</p>` : '') + '<div id="fi"></div>';
   }
-  if (!cam) return '<h1>Splats</h1><p class="s">Sans mesh. Taille estimée à partir de l’écart moyen entre les yeux.</p>' + [...P, ...Y].filter(x => x.fait || x.couche).map(une).join('') + '<h2>Autres moteurs</h2><p class="s">Sapiens2, FlexAvatar, SHARP et MATCH ont besoin de la caméra : environ 4 min la première fois.</p>' + bouton('Choisir les moteurs', () => va(7));
+  if (!cam) return '<h1>Splats</h1><p class="s">Sans mesh. Taille estimée à partir de l’écart moyen entre les yeux.</p>' + [...P, ...Y].filter(x => x.fait || x.couche).map(une).join('') + '<h2>Autres moteurs</h2><p class="s">Sapiens2, FlexAvatar, SHARP posé et MATCH ont besoin de la caméra : environ 4 min la première fois.</p>' + bouton('Choisir les moteurs', () => va(7));
   return '<h1>Splats</h1><p class="s">Très ressemblants, à regarder. Ils gardent la lumière des photos, sans rééclairage.</p>' + une(A) + L.filter(x => x.cle === 'sapiens').map(une).join('') + P.map(une).join('') + `<details ${L.some(x => !['avatar', 'sapiens'].includes(x.cle) && (x.cle === methode || x.fait)) ? 'open' : ''}><summary>Autres méthodes, moins fidèles de côté</summary>` + L.filter(x => x !== A && x.cle !== 'sapiens' && !(per.seul && x.cle === 'hybride')).map(une).join('') + '</details>'
     + (Y.length ? `<details ${Y.includes(m) || Y.some(x => x.fait) ? 'open' : ''}><summary>Autres moteurs, non calés sur la tête</summary><p class="s">Tête ou corps entier. Taille et place estimées d’après l’encombrement.</p>` + Y.map(une).join('') + '</details>' : '')
     + (per.seul ? '<h2>Aller plus loin</h2><p class="s">Un mesh donne la peau rééclairable, les cheveux et le corps.</p>' + bouton('Ajouter le mesh', () => { opt.forme = 'gnm'; va(7); }) : f.length || P.some(x => x.couche) ? bouton(enNote ? 'Mesure en cours…' : 'Mesurer la ressemblance<small>1 à 5 min, contre tes photos (1 = identique)</small>', mesureNotes, '', enNote || !tache.fini) : '') + '<div id="fi"></div>' + (per.seul ? '' : blocMoteurs('vues', 'Splats depuis une vidéo ou des vues autour'));
@@ -254,6 +254,7 @@ function boutonExterne(m) {
     alerte(c.erreurs.length ? 'Ne peut pas être lancé' : 'Peut être lancé', [...c.erreurs.map(x => 'Erreur : ' + x), ...c.avertissements.map(x => 'Avertissement : ' + x), ...(c.erreurs.length || c.avertissements.length ? [] : ['Rien à signaler. La vérification ne garantit pas le résultat.'])]);
   }))) + (m.dossier ? `<p class="s" style="overflow-wrap:anywhere">Sorties : ${E(m.dossier)}</p>` : '') + '<p class="s">Les autres calculs sont refusés tant qu’il tourne.</p>';
 }
+let selectionBatch = [];
 const faitExterne = m => essaie(async () => {
   const n = qui;
   const lance_ = await poste('/api/moteur/' + url(n), { methode: m.cle, valeurs: m.valeurs }); previent(lance_.avertissements, 'Lancé avec des avertissements'); externe = { fini: false, nom: n, moteur: m.cle, secondes: 0, lignes: [] }; await suisExterne();
@@ -262,16 +263,23 @@ async function suisExterne() {            // aussi au premier affichage : un mot
   const tournait = externe && !externe.fini; externe = await api('/api/moteur');
   const etats = document.querySelectorAll('.etat-ext');
   if (tournait && !externe.fini && etats.length) etats.forEach(x => { x.innerHTML = etatExterne(); });
-  else if (aff.aspect === 'avatar' || CATEGORIE[etape] || !etape && externe.moteur === 'analyse') panneau();
+  else if (aff.aspect === 'avatar' || CATEGORIE[etape] || etape === 10 && externe.moteur === 'analyse' || etape === 7) panneau();
   if (q('dmo').open) dessineMoteurs();
   if (!externe.fini) return setTimeout(essaie(suisExterne), 5000);
   if (!tournait) return;
   if (externe.code && !externe.arret) alerte(`${externe.moteur} : échec`, [externe.lignes.slice(-8).join('\n') || 'Aucun message du programme.', ...(externe.journal ? ['Journal complet : ' + externe.journal] : [])], externe.conseil);
   else avis(`${externe.moteur} ${externe.code ? 'arrêté' : 'terminé'}.`);
-  if (externe.moteur === 'analyse') { await litAnalyses(); q('grille').querySelector('.large')?.previousElementSibling?.scrollIntoView({ block: 'start' }); return; }
+  if (externe.moteur === 'analyse') { await litAnalyses(); if (etape === 10) q('grille').querySelector('.large')?.previousElementSibling?.scrollIntoView({ block: 'start' }); return; }
   if (externe.nom === '_installation') await litMoteurs();
   if (externe.nom === '_installation' && per) { delete dependances[externe.moteur.replace('installation-', '')]; return relitMoteurs(); }
-  if (externe.nom === qui) { const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); const m = p.moteurs_externes.find(x => x.cle === externe.moteur); if (m?.couche && !externe.code && await ouvre(externe.nom)) { splat = m.cle; vuePosee = ''; aff.aspect = 'avatar'; scene(); } panneau(); }
+  if (externe.nom === qui) {
+    if (externe.moteur === 'splats_selection') {
+      const n = qui, p = await api('/api/personne/' + url(n)); if (qui !== n) return;
+      per = p; const m = [...p.methodes_splats, ...p.moteurs_externes].find(x => selectionBatch.includes(x.cle) && (x.fait || x.couche));
+      if (m && await ouvre(n)) { splat = m.cle; vuePosee = ''; aff.aspect = 'avatar'; }
+      panneau(); scene(); return;
+    }
+    const p = await api('/api/personne/' + url(qui)); per.moteurs_externes = p.moteurs_externes; per.banc = p.banc; panneau(); const m = p.moteurs_externes.find(x => x.cle === externe.moteur); if (m?.couche && !externe.code && await ouvre(externe.nom)) { splat = m.cle; vuePosee = ''; aff.aspect = 'avatar'; scene(); } panneau(); }
 }
 let nCtl = 0; const aBrancher = [];
 const ctl = (h, f) => { const id = 'c' + nCtl++; aBrancher.push([id, f]); return h.replaceAll('#ID', id); };
@@ -437,7 +445,7 @@ const divStudio = () => ({ sens: aff.div.sens, meme: !!aff.div.meme, part: aff.d
 const coucheDe = k => { if (k === 'tete') return null; const m = faits().find(x => x.cle === k), n = m && nuages().find(x => x.startsWith(m.couche)); return [n, ...(k === 'sapiens1' ? nuages().filter(x => x.startsWith('complement FLAME')) : [])].filter(Boolean); };
 function objet(v) { fermeAff(); q('avis').hidden = true; if (peinture) finPeinture(); if (v === 'splats') { aff.aspect = 'avatar'; } else if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('g').scrollTop = 0; panneau(); scene(); }
 function scene() {
-  const photos = etape === 0 || !per || occupe(), sp = aff.aspect === 'avatar', d = St()?.donnees?.();
+  const photos = [0,10].includes(etape) || !per || occupe(), sp = aff.aspect === 'avatar', d = St()?.donnees?.();
   q('grille').hidden = !photos; q('b').hidden = q('td').hidden = photos; q('ph').hidden = photos || aff.mode !== 'duo'; q('mel').hidden = photos || !['sur', 'rideau'].includes(aff.mode); q('z').classList.toggle('peint', !!peinture); entete();
   if (photos) { q('dv').hidden = true; q('pop').style.display = 'none'; q('pip').hidden = q('ou').hidden = true; q('f').hidden = false; grille(); film(); return; }
   if (aff.mode !== 'seul' || peinture || ['plat', 'cmp'].includes(aff.aspect) || !libre || !DIV().length) aff.div = null;
@@ -447,7 +455,8 @@ function scene() {
   q('leg').hidden = !!aff.div || ['sur', 'rideau'].includes(aff.mode); q('leg').textContent = !libre ? 'Chargement de la 3D…' : sp ? (faits().length ? 'Splats ' + (faits().find(m => m.cle === splat)?.nom || '') : 'Pas encore de splats : crée-les dans le panneau') : aff.aspect === 'plat' ? 'Texture dépliée : molette pour zoomer' : aff.aspect === 'cmp' ? 'Comparaison de deux formes' : aff.mode === 'seul' ? (peinture ? 'Peins sur la tête, glisse à côté pour tourner' : etape === 1 ? 'Touche une zone, glisse pour tourner' : 'Glisse pour tourner, molette pour zoomer') : '3D, même angle'; film(); vue3d();
 }
 q('vues').onchange = e => { const [t, k] = e.target.value.split(':'), c = k === 'cmp' || aff.aspect === 'cmp'; if (t === 'd') { const F_ = faits().map(m => m.cle), s_ = F_.includes(splat) ? splat : F_[0]; aff.div = { cotes: per.seul ? [cote(s_), cote(F_.find(m => m !== s_))] : [cote('mesh:' + (STYLES.some(([x]) => x === aff.aspect) ? aff.aspect : 'pbr')), cote(s_ || 'mesh:argile')], meme: false, part: .5, ...aff.div, sens: k }; aff.mode = 'seul'; carte = null; if (['plat', 'cmp'].includes(aff.aspect)) aff.aspect = 'pbr'; if (c) panneau(); return scene(); } aff.div = null; if (t === 'm') { aff.mode = k; carte = null; if (aff.aspect === 'plat' || aff.aspect === 'cmp') aff.aspect = 'pbr'; } else { if (['sur', 'rideau'].includes(aff.mode)) aff.mode = 'seul'; aff.aspect = k; } if (c) { panneau(); if (k === 'cmp') q('g').scrollTop = 0; } scene(); };
-q('pip').onclick = () => { aff.mode = 'duo'; carte = null; if (libre) aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); scene(); };
+q('pip').onclick = () => { aff.mode = 'duo'; carte = null; if (libre) if (per.seul && !faits().some(m => m.cle === splat)) { splat = faits()[0]?.cle || splat; methode = splat; }
+  aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); scene(); };
 q('ph').addEventListener('click', () => { if (carte) { carte = null; panneau(); } aff.mode = 'seul'; scene(); });
 q('mel').firstElementChild.oninput = e => { if (aff.mode === 'sur') met('opaTete', e.target.value); else D('c').style.clipPath = `inset(0 0 0 ${e.target.value * 100}%)`; };
 let champ = 30;
@@ -499,21 +508,22 @@ function focalesGeneration() {
   const L = ph.map((p,i) => [p,i]).filter(([p]) => p.role.startsWith('Tête'));
   if (!L.length) return '';
   const off = !tache.fini || outil ? 'disabled' : '';
-  return '<h2>Caméras et focales</h2><p class="s">Réglage par photo. En mode automatique, la génération utilise RealDenseFace ; l’essai SHARP utilise Depth Pro 2. Verrouille les mm pour comparer une même hypothèse. Les moteurs externes autonomes et Pixel3DMM peuvent utiliser leur propre caméra.</p>' + L.map(([p,i]) => ctl(`<div id="#ID" class="regs"><b>${E(p.nom)}</b>${champFocale(p,i,off)}<button data-test ${off}>Tester la focale dans Photos</button></div>`, e => {
+  return '<h2>Caméras et focales</h2><p class="s">Réglage par photo. En mode automatique, la génération utilise RealDenseFace ; l’essai SHARP utilise Depth Pro 2, SHARP natif utilise EXIF fiable ou l’hypothèse 35 mm. Verrouille les mm pour comparer une même hypothèse. Les moteurs externes autonomes et Pixel3DMM peuvent utiliser leur propre caméra.</p>' + L.map(([p,i]) => ctl(`<div id="#ID" class="regs"><b>${E(p.nom)}</b>${champFocale(p,i,off)}<button data-test ${off}>Tester la focale dans Photos</button></div>`, e => {
     e.querySelectorAll('[data-f]').forEach(c => c.onchange = () => { regleFocale(p,c.dataset.f,c.value); panneau(); if (!q('grille').hidden) grille(); });
     e.querySelector('[data-test]').onclick = () => { va(0); testeFocale(p); };
   })).join('');
 }
 function grille() {
-  const g = q('grille'), fige = !tache.fini && tache.nom === nom ? 'disabled' : '';
-  if (!ph.length) { g.innerHTML = (videos().length ? '' : '<div class="z grand">Dépose tes photos ou ta vidéo ici<br>ou clique pour les choisir</div>') + videosVues() + dejaVu() + analyseResultats(); if (!videos().length) depose(g.firstElementChild); videosBranche(g); return; }
+  const g = q('grille'); if (etape === 10 && !occupe()) { g.innerHTML = analyseResultats() || '<p class="s" style="padding:16px">Les résultats apparaîtront ici après une analyse.</p>'; return; }
+  const fige = !tache.fini && tache.nom === nom ? 'disabled' : '';
+  if (!ph.length) { g.innerHTML = (videos().length ? '' : '<div class="z grand">Dépose tes photos ou ta vidéo ici<br>ou clique pour les choisir</div>') + videosVues() + dejaVu(); if (!videos().length) depose(g.firstElementChild); videosBranche(g); return; }
   g.innerHTML = '<div class="gr">' + ph.map((p, i) => `<div class="${p.principale ? 'pr' : ''}"><img src="${E(vignette(p.chemin))}" alt="" loading="lazy"><p title="${E(p.nom)}">${E((p.origine || p.nom).split('/').pop())}</p><small>${p.taille.join(' × ')}${p.principale ? ', principale' : ''}${p.agrandie ? ', agrandie' : ''}</small>
     <label class="cf"><input type="checkbox" data-i="${i}" data-v="fond" ${p.sans_fond ? 'checked' : ''} ${fige || outil ? 'disabled' : ''}>Cacher l’arrière-plan</label>
     ${agrandisseurs.some(a => !a.manque.length) || p.agrandie ? `<select data-i="${i}" data-v="agrandie" aria-label="Agrandissement" ${fige || outil ? 'disabled' : ''}><option value="">Taille d’origine</option>${agrandisseurs.map(a => `<option value="${a.cle}" ${a.cle === p.agrandie ? 'selected' : ''} ${a.manque.length ? 'disabled' : ''}>Agrandie × 2, ${E(a.nom)}</option>`).join('')}</select>` : ''}
     <select data-i="${i}" data-k="role" aria-label="Rôle" ${fige}>${['Tête', 'Corps', 'Tête + corps', 'Contrôle'].map(x => `<option ${x === p.role ? 'selected' : ''}>${x}</option>`).join('')}</select>
     ${champFocale(p, i, fige || (outil ? 'disabled' : ''))}
     <div class="ligne"><button data-i="${i}" data-b="foc" ${fige || outil ? 'disabled' : ''}>Tester la focale</button></div>
-    <div class="ligne"><button data-i="${i}" data-b="pr" class="${p.principale ? 'on' : ''}" ${fige}>Principale</button><button data-i="${i}" data-b="x" ${fige}>Retirer</button></div></div>`).join('') + '</div>' + essaisFocale() + videosVues() + dejaVu() + analyseResultats(); videosBranche(g);
+    <div class="ligne"><button data-i="${i}" data-b="pr" class="${p.principale ? 'on' : ''}" ${fige}>Principale</button><button data-i="${i}" data-b="x" ${fige}>Retirer</button></div></div>`).join('') + '</div>' + essaisFocale() + videosVues() + dejaVu(); videosBranche(g);
   g.querySelectorAll('[data-v]').forEach(e => e.onchange = () => versionne([ph[e.dataset.i]], e.dataset.v === 'fond' ? { sans_fond: e.checked } : { agrandie: e.value }));
   g.querySelectorAll('[data-foc-open]').forEach(e => e.onclick = () => { focaleVue = focaleVue === e.dataset.focOpen ? '' : e.dataset.focOpen; grille(); });
   g.querySelectorAll('[data-mm]').forEach(e => e.onclick = () => { const p = ph.find(p => p.chemin === e.dataset.p); if (!p) return; p.focale = `${e.dataset.mm}mm*1`; avis(`Focale de ${p.nom} : ${e.dataset.mm} mm en plein format.`); panneau(); grille(); });
@@ -554,7 +564,7 @@ function essaisFocale() {
   return L.filter((x,i) => L.findIndex(y => y.photo === x.photo) === i).map(x => {
     const p = ph.find(p => p.chemin === x.photo), e = x.essais[0], ouvert = focaleVue === x.photo;
     const u = '/focale_viewer.html?' + new URLSearchParams({nom:nomAna(), id:x.id, f:e.f_px, w:e.taille[0], h:e.taille[1], z:e.pivot_z});
-    return `<h2 class="foc">Essai SHARP : ${E(x.nom)}</h2><p class="s" style="margin:0 14px 8px">${nb(e.mm)} mm équiv. plein format · ${nb(e.f_px)} px · ${E(e.taille.join(' × '))}${e.estimee ? ' · estimée par Depth Pro 2 (la génération auto utilise RealDenseFace)' : ''}<br>Nuage natif, sans recadrage ni recalage sur le mesh. La vue libre ne valide pas à elle seule la focale.</p><div style="margin:0 14px 12px"><button data-foc-open="${E(x.photo)}">${ouvert ? 'Fermer le nuage' : 'Afficher le nuage 3D'}</button> <a href="${E(u)}" target="_blank" rel="noopener">Ouvrir en grand</a>${ouvert ? `<iframe title="Gaussian Splat SHARP" src="${E(u)}" style="width:100%;height:420px;border:0;margin-top:8px"></iframe>` : ''}<div class="ligne"><button data-mm="${e.mm}" data-p="${E(p.chemin)}" ${outil ? 'disabled' : ''}>Verrouiller ${nb(e.mm)} mm équiv.</button></div></div>`;
+    return `<h2 class="foc">Essai SHARP : ${E(x.nom)}</h2><p class="s" style="margin:0 14px 8px">${nb(e.mm)} mm équiv. plein format · ${nb(e.f_px)} px · ${E(e.taille.join(' × '))}${e.estimee ? ' · estimée par Depth Pro 2 (verrouille cette valeur pour la réutiliser)' : ''}<br>Nuage natif, sans recadrage ni recalage sur le mesh. La vue libre ne valide pas à elle seule la focale.</p><div style="margin:0 14px 12px"><button data-foc-open="${E(x.photo)}">${ouvert ? 'Fermer le nuage' : 'Afficher le nuage 3D'}</button> <a href="${E(u)}" target="_blank" rel="noopener">Ouvrir en grand</a>${ouvert ? `<iframe title="Gaussian Splat SHARP" src="${E(u)}" style="width:100%;height:420px;border:0;margin-top:8px"></iframe>` : ''}<div class="ligne"><button data-mm="${e.mm}" data-p="${E(p.chemin)}" ${outil ? 'disabled' : ''}>Verrouiller ${nb(e.mm)} mm équiv.</button></div></div>`;
   }).join('');
 }
 const tVideo = {};
@@ -598,9 +608,14 @@ const qualite = () => Object.keys(QUAL).find(k => Object.entries(QUAL[k]).every(
 const modifs = () => Object.keys(opt).filter(k => JSON.stringify(opt[k]) !== JSON.stringify(opt0[k])).length + (per && signe(ph) !== ph0 ? 1 : 0);
 const demande = (t, oui = 'Recalculer', non = 'Garder l’actuel') => new Promise(ok => { const d = q('dq'); d.querySelector('p').textContent = t; q('dqo').textContent = oui; q('dqn').textContent = non; let r = false; q('dqo').onclick = () => { r = true; d.close(); }; q('dqn').onclick = () => d.close(); d.onclose = () => ok(r); d.showModal(); });
 const lance = essaie(async () => {
-  const n = nom.trim(); if (!n) throw Error('Donne un nom à la personne.'); const j = { nom: n, photos: ph, options: opt }; let r = await poste('/api/generer', j);
+  const n = nom.trim(); if (!n) throw Error('Donne un nom à la personne.');
+  const selection = choisis(), multiple = etape === 7 ? multiGeneration : !SEUL();
+  const options = SEUL() ? {...opt, mesh_plus:'', splats_moteur:selection[0] || 'non', splats_plus:selection.slice(1).join(',')}
+    : {...opt,splats_moteur:'non',splats_plus:'',sharp:false,splats_sapiens:false,combler:false,...(!multiple ? {mesh_plus:'',corps:false,groom:false} : {})};
+  const j = { nom:n, photos:ph, options, multiple }; let r = await poste('/api/generer', j);
+  if (r.externe) { selectionBatch = r.moteurs; externe = {fini:false,nom:n,moteur:'splats_selection',secondes:0,lignes:[]}; avis('Splats en cours, mesh conservé.'); await suisExterne(); return; }
   if (r.existe) { if (!await demande(`Recalculer « ${n} » ? Une version de l’état actuel est gardée. Tes choix de forme et ta peinture sont repris.`)) return; if (libre && calqSale && !per?.seul && St().calques.ouvert()) await ecritCalques(); r = await poste('/api/generer', { ...j, remplacer: true, ...(libre && qui === n && !per.seul ? { etat: ecran(), image: await mini() } : {}) }); }
-  previent(r.avertissements, 'Lancé avec des avertissements'); nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape); suivre();
+  previent(r.avertissements, 'Lancé avec des avertissements'); nom = r.nom; log = []; tache = { fini: false, nom: r.nom, secondes: 0 }; carte = null; libre = false; vuePosee = ''; essaiOuvre++; q('s3').src = 'about:blank'; va(etape === 0 ? 7 : etape); suivre();
 });
 const JALONS = [['Photos et focales', /FLAME|MediaPipe|focale|masques/], ['Forme du visage', /^GNM|forme|photo principale|contour|^nez|dos du nez|levres calees|Face Anything/], ['Couleur et peau', /projection|Intrinsic|assemblage|FreeUV|peau|texture|brillance/i], ['Yeux et cils', /cils|yeux|iris|visionneuse|corps/i], ['Cheveux en mèches', /cheveux en meches/], ['Contrôle', /controle des yeux|^fini/]];
 const jalons = () => !SEUL() ? JALONS : choisis().every(k => moteursSplats.find(m => m.cle === k)?.externe) ? [['Nuage de splats', /splats/], ['Prêt', /^fini/]] : [['Photos et focales', /FLAME|MediaPipe|focale/], ['Cartes Sapiens2', /Sapiens2/], ['Caméra', /^GNM|forme|photo principale/], ['Splats', /splats/], ['Prêt', /^fini/]];
@@ -614,7 +629,7 @@ async function suivre() {
     log.push(...j.lignes); tache = j; if (q('dj').open) journal();
     if (!j.fini) { if (j.nom === nom) panneau(); else pied(); await attends(1200); continue; }
     suit = false; await personnes();
-    if (j.code === 0) { avis('Terminé : ' + j.nom); if (nom === j.nom) { etape = 1; await choisir(j.nom); } else pied(); }
+    if (j.code === 0) { avis('Terminé : ' + j.nom); if (nom === j.nom) { if (etape === 0) etape = 7; await choisir(j.nom); } else pied(); }
     else { if (j.arret) avis('Calcul arrêté.'); else alerte(`Le calcul de ${j.nom} a échoué`, [log.slice(-10).join('\n') || 'Aucun message.', 'Le détail est dans le Journal et dans « Erreurs ».']); if (per && qui === j.nom) await choisir(qui); else { if (nom === j.nom) await litDeja(j.nom); panneau(); scene(); } }
     return;
   }
@@ -905,38 +920,49 @@ function cheveux() {
 }
 q('g').addEventListener('click', e => { const b = e.target.closest('[data-coif]'); if (b) coiffer('usc:' + b.dataset.coif); });
 // moteurs choisis des la premiere page : la forme du maillage, puis la tete en splats
-const NOTE_SPLATS = { hybride: 'Le mesh et ses splats réunis.', non: 'Tu pourras en ajouter plus tard, sans tout recalculer.', avatar: 'La plus ressemblante avec plusieurs photos. 2 à 4 min de plus.', facelift: 'La meilleure avec une seule photo : côtés et arrière inventés. 1 à 2 min de plus.', sapiens: 'Réunit toutes les photos, fidèle de face et de trois quarts.', sapiens1: 'Une seule photo, vide sur les côtés.', sharp: 'Une seule photo, très fidèle de face, trouée de côté.', match: 'Très rapide, moins ressemblante.' };
+const NOTE_SPLATS = { hybride: 'Le mesh et ses splats réunis.', non: 'Tu pourras en ajouter plus tard, sans tout recalculer.', avatar: 'La plus ressemblante avec plusieurs photos. 2 à 4 min de plus.', facelift: 'La meilleure avec une seule photo : côtés et arrière inventés. 1 à 2 min de plus.', sapiens: 'Réunit toutes les photos, fidèle de face et de trois quarts.', sapiens1: 'Une seule photo, vide sur les côtés.', sharp_natif: 'SHARP seul, sans GNM ni Sapiens2. Focale manuelle, EXIF ou hypothèse 35 mm.', match: 'Très rapide, moins ressemblante.' };
 const SEUL = () => opt.forme === 'aucune';      // splats seuls : ni maillage, ni GNM, ni Sapiens2
 // un ou plusieurs moteurs de splats : le premier coche dans l'ordre conseille est montre d'abord
-const choisis = () => [...new Set([opt.splats_moteur, ...String(opt.splats_plus || '').split(',')])].filter(k => k && k !== 'non');
+let multiGeneration = false;
+const choisis = () => {
+  const L = [...new Set([opt.splats_moteur, ...String(opt.splats_plus || '').split(',')])].filter(k => moteursSplats.some(m => m.cle === k));
+  return multiGeneration ? L : L.slice(0,1);
+};
 function coche(k, v) {
+  if (!multiGeneration) { opt.splats_moteur = v ? k : 'non'; opt.splats_plus = ''; panneau(); return; }
   let L = choisis().filter(x => x !== k && !(v && k.startsWith('sapiens') && x.startsWith('sapiens'))); if (v) L.push(k);
   L = moteursSplats.map(m => m.cle).filter(x => L.includes(x)); opt.splats_moteur = L[0] || 'non'; opt.splats_plus = L.slice(1).join(','); panneau();
 }
-let reglageOuvert = '';
-const reglagesCreation = m => { const o = reglageOuvert === m.cle, g = opt.splats_reglages?.[m.cle]; return bouton(o ? 'Fermer les réglages' : `Réglages de ${E(m.nom)}`, () => { reglageOuvert = o ? '' : m.cle; panneau(); }, 'reg') + (o ? '<div class="regs">' + reglagesMoteur({ ...m, creation: true, valeurs: { ...m.valeurs, ...g } }) + (g ? bouton('Valeurs de départ', () => { const { [m.cle]: _, ...r } = opt.splats_reglages; opt.splats_reglages = r; panneau(); }) : '') + '</div>' : ''); };
+let reglageOuvert = '', derniereForme = 'gnm';
+const reglagesCreation = m => { if (m.cle === 'sharp_natif') return ''; const precedent = [...(per?.methodes_splats || []), ...(per?.moteurs_externes || [])].find(x => x.cle === m.cle); const o = reglageOuvert === m.cle, g = opt.splats_reglages?.[m.cle]; return bouton(o ? 'Fermer les réglages' : `Réglages de ${E(m.nom)}`, () => { reglageOuvert = o ? '' : m.cle; panneau(); }, 'reg') + (o ? '<div class="regs">' + reglagesMoteur({ ...m, creation: true, valeurs: { ...m.valeurs, ...(precedent?.valeurs || {}), ...g } }) + (g ? bouton('Valeurs de départ', () => { const { [m.cle]: _, ...r } = opt.splats_reglages; opt.splats_reglages = r; panneau(); }) : '') + '</div>' : ''); };
 function moteursCreation() {
   const une = ph.filter(p => p.role.startsWith('Tête')).length === 1, C = choisis(), G = moteursSplats.filter(m => m.pret || C.includes(m.cle)), N = moteursSplats.filter(m => !m.pret && !C.includes(m.cle));
-  const ligne = m => caseA(`<b>${E(m.nom)}</b>${m.cle === (une ? 'facelift' : 'avatar') ? ' (conseillé)' : ''}<small>${NOTE_SPLATS[m.cle] || (m.genre === 'corps' ? 'Corps entier, non calé sur la tête.' : 'Non calé sur la tête.')}${SEUL() && !m.seul ? ' Demande un mesh.' : ''}</small>`, C.includes(m.cle) && !(SEUL() && !m.seul), v => coche(m.cle, v), SEUL() && !m.seul) + (C.includes(m.cle) && !(SEUL() && !m.seul) ? reglagesCreation(m) : '');
-  const forme = x => { opt.forme = x; if (x === 'aucune') { if (!choisis().length) coche(une ? 'facelift' : 'avatar', true); coche('hybride', false); } panneau(); };
+  const ligne = m => {
+    const precedent = [...(per?.methodes_splats || []), ...(per?.moteurs_externes || [])].find(x => x.cle === m.cle), actif = C.includes(m.cle);
+    const off = SEUL() && !m.seul && (!per || per.seul);
+    const texte = NOTE_SPLATS[m.cle] || m.texte;
+    return ctl(`<label class="o generation-choix ${actif ? 'selectionne' : ''}" style="display:flex;align-items:flex-start;gap:8px;padding:10px;border:${actif ? '3px solid #68aaff' : '1px solid #666'};border-radius:8px;margin:6px 0;cursor:pointer"><input id="#ID" type="${multiGeneration ? 'checkbox' : 'radio'}" name="splat-generation" ${actif ? 'checked' : ''} ${off ? 'disabled' : ''}><span><b>${E(m.nom)}</b>${precedent?.fait || precedent?.couche ? ' · Créé' : ''}<small>${E(texte)}${off ? ' · Demande un mesh.' : ''}</small></span></label>`, e => e.onchange = () => coche(m.cle,e.checked)) + (actif && !off ? reglagesCreation(m) : '');
+  };
+  const forme = x => { opt.forme = x; panneau(); };
   const base = [['gnm', 'GNM (conseillé)', 'Forme de Google : la plus fidèle, avec dents et yeux.'], ['p3d', 'Pixel3DMM', 'Forme FLAME, si GNM tombe à côté.']], corps = [['', 'Aucun', 'La tête seule.'], ['sam3d', 'SAM-3D-Body (conseillé)', 'Depuis les photos marquées « Corps ».'], ['gnm', 'GNM Body', 'Depuis les mesures : stature obligatoire.'], ['anny', 'Anny', 'Réglé par des curseurs, squelette complet.']];
-  const radio = (groupe, B, v, f) => '<div class="gs">' + B.map(([k, t, n]) => ctl(`<div class="o"><input type="radio" name="${groupe}" id="#ID" ${v === k ? 'checked' : ''}><label for="#ID"><b>${t}</b><small>${n}</small></label></div>`, e => e.onchange = () => f(k))).join('') + '</div>';
-  const genre = SEUL() ? 'splats' : C.length ? 'deux' : 'mesh', versGenre = k => { if (k === 'splats') return forme('aucune'); if (SEUL()) opt.forme = 'gnm'; if (k === 'mesh') { opt.splats_moteur = 'non'; opt.splats_plus = ''; } else if (!C.length) coche('avatar', true); panneau(); };
+  const radio = (groupe, B, v, f) => '<div class="gs">' + B.map(([k, t, n]) => ctl(`<div class="o" style="border:${v === k ? '3px solid #68aaff' : '1px solid #666'};padding:8px;border-radius:8px;margin:6px 0"><input type="radio" name="${groupe}" id="#ID" ${v === k ? 'checked' : ''}><label for="#ID"><b>${t}</b><small>${n}</small></label></div>`, e => e.onchange = () => f(k))).join('') + '</div>';
+  const genre = SEUL() ? 'splats' : 'mesh', versGenre = k => { if (k === 'splats') { derniereForme = SEUL() ? derniereForme : opt.forme; return forme('aucune'); } if (SEUL()) opt.forme = derniereForme; panneau(); };
   const mesh = genre !== 'splats', splat_ = genre !== 'mesh';
   const MP = String(opt.mesh_plus || '').split(',').filter(Boolean), plusMesh = m => caseA(`<b>${E(m.nom)}</b><small>${E(m.texte)}${m.pret ? '' : ' À installer.'}</small>`, MP.includes(m.cle), v => { opt.mesh_plus = (v ? [...MP, m.cle] : MP.filter(x => x !== m.cle)).join(','); panneau(); }, !m.pret && !MP.includes(m.cle)) + (MP.includes(m.cle) ? reglagesCreation(m) : '');
-  return '<h1>Générer</h1><p class="s">Que veux-tu fabriquer ?</p><div class="seg niv" role="group" aria-label="Sortie">' + [['splats', 'Splats', !!per && !per.seul], ['mesh', 'Mesh'], ['deux', 'Les deux']].map(([k, t, off]) => bouton(t, () => versGenre(k), k === genre ? 'on' : '', off)).join('') + '</div>'
+  return '<h1>Générer</h1><p class="s">Que veux-tu fabriquer ?</p><div class="seg niv" role="group" aria-label="Sortie">' + [['splats', 'Splats'], ['mesh', 'Mesh']].map(([k, t, off]) => bouton(t, () => versGenre(k), k === genre ? 'on' : '', off).replace('<button ', '<button style="border:' + (k === genre ? '3px solid #68aaff' : '1px solid #666') + '" ')).join('') + '</div>'
+    + bouton(multiGeneration ? 'Génération multiple : activée' : 'Génération multiple', () => { const L = choisis(); multiGeneration = !multiGeneration; if (!multiGeneration) { opt.splats_moteur = L[0] || 'non'; opt.splats_plus = ''; } panneau(); }, multiGeneration ? 'on' : '')
     + focalesGeneration()
-    + (mesh ? '<h2>Mesh : visage</h2>' + radio('mesh', base, String(opt.forme), forme) + '<h2>Mesh : corps</h2>' + radio('corps', corps, opt.corps ? String(opt.corps_moteur || 'sam3d') : '', k => { opt.corps = !!k; if (k) opt.corps_moteur = k; panneau(); }) + '<h2>Finition</h2>' + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); }) + O('groom', 'Cheveux en mèches')
-    + `<details ${MP.length || moteursMesh.some(m => m.cle === reglageOuvert) ? 'open' : ''}><summary>Autres sorties de forme</summary><p class="s">Calculées à part, à télécharger : elles ne remplacent pas le mesh de la tête.</p><div class="gs">` + moteursMesh.map(plusMesh).join('') + '</div></details>' : '')
-    + (SEUL() ? '<p class="s">Sans mesh, ni textures, ni cheveux : 1 à 2 min avec FaceLift, environ 4 min avec les autres, puis le temps de chaque moteur en plus.</p>' : '')
-    + (splat_ ? `<h2>Splats</h2><p class="s">${C.length > 1 ? C.length + ' moteurs, calculés l’un après l’autre.' : 'Un ou plusieurs, à comparer ensuite côte à côte.'}</p><div class="gs">` + G.map(ligne).join('') + '</div>'
+    + (mesh ? '<h2>Mesh : visage</h2>' + radio('mesh', base, String(opt.forme), forme) + (multiGeneration ? '<h2>Mesh : corps</h2>' + radio('corps', corps, opt.corps ? String(opt.corps_moteur || 'sam3d') : '', k => { opt.corps = !!k; if (k) opt.corps_moteur = k; panneau(); }) : '') + '<h2>Finition</h2>' + liste('Qualité', [['rapide', 'Rapide'], ['equilibre', 'Équilibrée'], ['max', 'Maximale'], ...(qualite() === 'perso' ? [['perso', 'Personnalisée']] : [])], qualite(), v => { Object.assign(opt, QUAL[v]); panneau(); }) + (multiGeneration ? O('groom', 'Cheveux en mèches') : '')
+    + (multiGeneration ? `<details ${MP.length || moteursMesh.some(m => m.cle === reglageOuvert) ? 'open' : ''}><summary>Autres sorties de forme</summary><p class="s">Calculées à part, à télécharger : elles ne remplacent pas le mesh de la tête.</p><div class="gs">` + moteursMesh.map(plusMesh).join('') + '</div></details>' : '') : '')
+    + (SEUL() ? '<p class="s">Les moteurs sélectionnés seuls. SHARP natif et les moteurs autonomes ne calculent pas le mesh ; les moteurs calés nécessitent une caméra de référence.</p>' : '')
+    + (splat_ ? `<h2>Splats</h2><p class="s">${C.length > 1 ? C.length + ' moteurs, calculés l’un après l’autre.' : multiGeneration ? 'Plusieurs moteurs possibles.' : 'Un seul moteur est lancé.'}</p><div class="gs">` + G.map(ligne).join('') + '</div>'
     + (N.length ? `<details><summary>À installer (${N.length})</summary><p class="s">Pas encore utilisables sur ce poste. </p>' + bouton('Ouvrir la liste des moteurs', () => ouvreMoteurs()) + '<p class="s"><div class="gs">` + N.map(m => caseA(`<b>${E(m.nom)}</b><small>${m.genre === 'corps' ? 'Corps entier' : 'Tête'}</small>`, false, () => {}, true)).join('') + '</div></details>' : '') : '')
-    + (per && !per.seul ? bouton('Changer seulement les splats<small>sans recalculer la tête</small>', () => { etape = 1; history.replaceState(null, '', `#${url(qui)}/2`); objet('splats'); }) : '');
+    + (per && !per.seul && SEUL() ? '<p class="s">Le mesh existant est conservé.</p>' : '');
 }
 // --- analyse : masques, profondeur, normales... de photos ou de videos, sans creer de tete
 const ana = { finesse: 1.2, camera: 'auto', resolutionRbsm: 256, metrique: false, distanceMm: 0, colorise: false, moteurs: ['sam3'], mots: 'person, face, hair', source: 'photos', debut: 0, duree: 5, ips: 6, taille: 1536, brut: false }; let anaListe = [], anaFaites = { faites: [], videos: [] }, anaDe = '';
 const nomAna = () => nom.trim().replace(/[^\w\-]/g, '-') || 'libre';
-const litAnalyses = essaie(async () => { const n = nomAna(); if (!anaListe.length) anaListe = await api('/api/analyses'); const r = await api('/api/analyses/' + url(n)); if (n !== nomAna()) return; anaFaites = r; anaDe = n; if (etape === 0) { panneau(); scene(); } });
+const litAnalyses = essaie(async () => { const n = nomAna(); if (!anaListe.length) anaListe = await api('/api/analyses'); const r = await api('/api/analyses/' + url(n)); if (n !== nomAna()) return; anaFaites = r; anaDe = n; if ([0,10].includes(etape)) { panneau(); scene(); } });
 const videoAna = () => anaFaites.videos.find(v => v.chemin === ana.source);
 function analysePanneau() {
   if (anaDe !== nomAna()) { anaDe = nomAna(); anaFaites = { faites: [], videos: [] }; litAnalyses(); }
@@ -945,7 +971,7 @@ function analysePanneau() {
   const disponibles = anaListe.filter(m => vid || !m.videoSeule);
   ana.moteurs = ana.moteurs.filter(k => !anaListe.some(m => m.cle === k && m.videoSeule && !vid));
   const nb_ = (l, k, mi, ma, pas) => ctl(`<div class="o"><label for="#ID">${l}</label><input type="number" id="#ID" min="${mi}" max="${ma}" step="${pas}" value="${ana[k]}"></div>`, e => e.onchange = () => { ana[k] = Math.min(ma, Math.max(mi, +e.value || 0)); panneau(); });
-  return '<h2>Analyse</h2><p class="s">Masques, profondeur, normales d’une photo ou d’une vidéo. Aucune tête n’est créée.</p>'
+  return '<h1>Analyser</h1><p class="s">Masques, profondeur, normales d’une photo ou d’une vidéo. Aucune tête n’est créée.</p>'
     + (S.length ? liste('Source', S.map(([k, t]) => [E(k), E(t)]), E(ana.source), v => { ana.source = v; panneau(); }) : '') + ctl('<input type="file" id="#ID" accept="video/*" hidden data-video>', e => e.onchange = () => { if (e.files[0]) deposeVideo(e.files[0]); }) + bouton('Ajouter une vidéo', () => q('g').querySelector('[data-video]').click())
     + (vid ? '<p class="s">iRBSM et Local iRBSM utilisent la vidéo entière. Place les six repères dans la fenêtre de l’ordinateur qui exécute Atelier puis valide avec Entrée. Les réglages d’images concernent les autres analyses.</p>' : '')
     + (vid ? nb_('Début (s)', 'debut', 0, 36000, .5) + nb_('Durée (s)', 'duree', .5, 600, .5) + nb_('Images par seconde', 'ips', .5, 60, .5) + `<p class="s">${n} image${n > 1 ? 's' : ''} analysée${n > 1 ? 's' : ''}${n === 300 ? ' (300 au plus)' : ''}.</p>` : '')
@@ -978,12 +1004,25 @@ let deja = null, inacheve = '';
 const litDeja = essaie(async n => { const r = await api('/api/deja/' + url(n)); if (nom !== n) return; const c = JSON.stringify(r) !== JSON.stringify(deja); deja = r; if (c && q('grille').hidden === false) { grille(); if (!occupe()) panneau(); } });
 const dejaVu = () => deja?.images.length && (!per || occupe()) ? `<h2>Déjà calculé</h2>${deja.images.map(x => `<figure class="dej"><a href="${E(x.url)}" target="_blank"><img src="${E(x.url)}" alt="${E(x.nom)}"></a><figcaption>${E(x.nom)}</figcaption></figure>`).join('')}` : '';
 const reprendre = () => !per && deja?.pret_splats && !occupe() ? '<h2>Calcul arrêté</h2><p class="s">La caméra et les cartes Sapiens2 sont gardées : elles ne seront pas refaites.</p>' + bouton(`Finir seulement les splats<small>${E(choisis().filter(k => k !== 'hybride').map(k => moteursSplats.find(m => m.cle === k)?.nom || k).join(', ') || 'Sapiens2')}, sans mesh</small>`, () => { opt.forme = 'aucune'; if (!choisis().length) coche('sapiens', true); coche('hybride', false); lance(); }, 'w', !tache.fini || !ph.length) + (ph.length ? '' : '<p class="s">Photos introuvables : dépose-les à nouveau, avec les mêmes noms.</p>') : '';
+function workflowsPhotos() {
+  const off = !ph.some(p => p.role.startsWith('Tête')) || !nom.trim() || !!outil || !tache.fini || !!(externe && !externe.fini);
+  const lanceWorkflow = (forme, moteur) => {
+    multiGeneration = false;
+    opt.forme = forme; opt.splats_moteur = moteur; opt.splats_plus = ''; opt.splats_reglages = {};
+    if (forme !== 'aucune') Object.assign(opt, QUAL.equilibre);
+    va(7); lance();
+  };
+  return '<h2>Workflows en un clic</h2><p class="s">Lance directement un moteur avec les focales des photos et les réglages de caméra actuels.</p>'
+    + bouton('SHARP natif<small>Splats seuls, sans recalage ni mesh</small>', () => lanceWorkflow('aucune','sharp_natif'), 'w', off || !moteursSplats.find(m => m.cle === 'sharp_natif')?.pret)
+    + bouton('Mesh GNM<small>Visage texturé, qualité équilibrée</small>', () => lanceWorkflow('gnm','non'), 'w', off)
+    + bouton('Mesh Pixel3DMM<small>Visage texturé, qualité équilibrée</small>', () => lanceWorkflow('p3d','non'), 'w', off);
+}
 const PANNEAUX = [
   () => `<h1>${per ? E(qui) : 'Nouvelle personne'}</h1><p class="s">${per ? 'Ajoute ou retire des photos, puis recalcule.' : 'Dépose tes photos, le reste est automatique.'}</p>`
     + (per ? '' : ctl(`<input type="text" id="#ID" placeholder="Nom" value="${E(nom)}" aria-label="Nom" style="margin-bottom:12px">`, e => e.oninput = () => { nom = e.value; pied(); }))
     + ctl('<div class="z" id="#ID">Déposer des photos ou une vidéo<br>ou cliquer pour choisir</div>', depose)
     + (ph.length > 1 ? caseA('Cacher l’arrière-plan de toutes les photos', ph.every(p => p.sans_fond), v => versionne(ph, { sans_fond: v }), !!outil) : '')
-    + reprendre() + analysePanneau()
+    + reprendre() + workflowsPhotos()
     + (SEUL() ? '' : plus(OL('couleur_photos', 'Couleur des photos', [['non', 'Inchangée'], ['peau', 'Peau harmonisée'], ['hvd', 'Blanc auto'], ['hvd+peau', 'Blanc auto + peau']])
       + ctl(`<p class="s" style="margin:12px 0 4px">Chemins sur le disque, un par ligne</p><textarea id="#ID" rows="3" aria-label="Chemins de photos">${E(chemins)}</textarea>`, e => e.oninput = () => chemins = e.value)
       + bouton('Ajouter ces chemins', essaie(async () => { const L = await poste('/api/chemins', { texte: chemins }); chemins = ''; range(L); }))
@@ -1000,29 +1039,32 @@ const PANNEAUX = [
   () => '<h1>Export</h1><p class="s">Pour quel logiciel ?</p>' + Object.entries(EXPORTS).filter(([k]) => k !== 'Splats' || faits().length).map(([k, [t]]) => bouton(`${k}<small>${t}</small>`, () => { choixExp = k; panneau(); }, 'c1' + (k === choixExp ? ' on' : ''))).join('')
     + (choixExp === 'Sur mesure' ? '<h2>Formats</h2>' + ['obj', 'ply', 'glb', 'usda', 'splats_ply', 'splat'].map(f => caseA(f.toUpperCase().replace('_', ' '), surMesure.f.includes(f), v => surMesure.f = v ? [...surMesure.f, f] : surMesure.f.filter(x => x !== f), f.startsWith('splat') && !per?.splats)).join('') + liste('Unité', [['m', 'Mètres'], ['cm', 'Centimètres']], surMesure.u, v => surMesure.u = v) + curs('Échelle', surMesure.e, 1, v => surMesure.e = v, .1, 3, .05) : '') + '<div id="fi"></div>',
   () => conversion(),
-  () => moteursCreation(), () => splats(), () => mixMesh()];
+  () => moteursCreation(), () => splats(), () => mixMesh(), () => analysePanneau()];
 function pied() {
   const n = modifs(), ici = occupe(), occ = !tache.fini; let h; entete();
+  if (etape === 10 && !ici) { q('a').innerHTML = ''; return; }
   if (per?.seul && !ici && etape && etape !== 7) { const f = faits().find(m => m.cle === splat), K = St()?.donnees?.()?.couches || [], u = (K.find(c => f && c.nom === f.couche && c.ply) || K[0])?.ply; q('a').innerHTML = u ? bouton('Télécharger les splats<small>fichier .ply</small>', () => { const a = document.createElement('a'); a.href = u; a.download = qui + '_splats.ply'; a.click(); }, 'p', !libre) : ''; branche(); return; }
   if (per && !ici && etape && etape !== 7 && aff.aspect === 'avatar') { const m = faits().find(m => m.cle === splat); q('a').innerHTML = m ? bouton('Exporter les splats ' + m.nom, essaie(async () => { choixExp = 'Splats'; try { await exporte(); } finally { choixExp = 'Blender'; } }), 'p', !libre) : ''; branche(); return; }
   if (peinture) { q('a').innerHTML = ''; return; }
   if (ici) h = 'Tu peux regarder une autre personne pendant le calcul.' + bouton('Arrêter', essaie(() => poste('/api/arreter')));
-  else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + (!t && videos().length ? bouton('Prendre les meilleures images de la vidéo', essaie(() => meilleures(videos()[0])), 'p', !!outil || occ) : (etape === 7 ? '' : bouton('Choisir quoi générer', () => va(7), 'p', !t || !!outil)) + bouton(nom.trim() ? `Créer ${E(nom.trim())} en 3D` : 'Créer en 3D', lance, etape === 7 ? 'p' : 'w', !t || occ || !!outil)); }
+  else if (etape === 0 && !ici && per) h = bouton('Choisir quoi générer', () => va(7), 'p', occ || !!outil);
+  else if (!per) { const t = ph.filter(p => p.role.startsWith('Tête')).length; h = `<b>${t} photo${t > 1 ? 's' : ''} pour la tête.</b> Tu pourras tout retoucher ensuite.` + (!t && videos().length ? bouton('Prendre les meilleures images de la vidéo', essaie(() => meilleures(videos()[0])), 'p', !!outil || occ) : (etape === 7 ? bouton(SEUL() ? 'Générer les splats sélectionnés' : 'Générer le mesh', lance, 'p', !t || occ || !!outil || !!(externe && !externe.fini) || (SEUL() && !choisis().length)) : bouton('Choisir quoi générer', () => va(7), 'p', !t || !!outil))); }
+  else if (etape === 7) h = bouton(SEUL() ? 'Générer les splats sélectionnés' : 'Générer le mesh', lance, 'p', occ || !!outil || !!(externe && !externe.fini) || (SEUL() && !choisis().length)) + (SEUL() && !choisis().length ? '<p class="s">Choisis un moteur de splats.</p>' : '');
   else if (etape === 6) h = '<b>Contenu :</b> GLB avec squelette, OBJ et texture.' + bouton('Convertir', convertit, 'p', occ || !libre || !per.anny_pret);
   else if (etape === 5) { const mh = choixExp === 'MetaHuman'; h = `<b>Contenu :</b> ${choixExp === 'Splats' ? 'splats ' + (faits().find(m => m.cle === splat)?.nom || '') + ', sans maillage' : 'tête'}${choixExp === 'Splats' ? '' : mh ? ' et corps' : ', maps'}${choixExp === 'Unreal' && per.cheveux ? ', cheveux' : ''}.` + (mh && !per.corps ? ' Il faut d’abord un corps (Générer).' : '') + bouton(choixExp === 'Sur mesure' ? 'Exporter' : choixExp === 'Splats' ? 'Exporter les splats' : 'Exporter pour ' + choixExp, exporte, 'p', mh && !per.corps || !libre); }
-  else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton('Recalculer', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
+  else h = n ? `<b>${n} changement${n > 1 ? 's' : ''} en attente.</b>` + bouton(SEUL() ? 'Recalculer les splats sélectionnés' : 'Recalculer le mesh', lance, 'p', occ) + bouton('Annuler les changements', () => { opt = structuredClone(opt0); ph = structuredClone(per.photos); panneau(); scene(); })
     : (etape === 2 ? bouton('Peindre sur la tête', debutPeinture, 'p', !libre || enTexture) : '<b>À jour.</b> Aucun calcul en attente.') + (etape === 2 && Object.values(mat).some(v => v !== 50) ? bouton('Remettre l’aperçu', () => { mat = { ...MAT0 }; St().matiere({ brut: 1, spec: 1, sss: 1, relief: 1 }); panneau(); }) : '');
-  q('a').classList.toggle('calme', !!per && !ici && !n && ![2, 5].includes(etape) && !occ); q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
+  q('a').classList.toggle('calme', !!per && !ici && !n && ![2, 5, 7].includes(etape) && !occ); q('a').innerHTML = h + (occ && !ici ? `<p class="s" style="margin:8px 0 0">Calcul en cours : ${E(tache.nom)}</p>` : ''); branche();
 }
 function panneau() {
   const g = q('g'), y = g.scrollTop, ici = occupe();
-  q('nav').innerHTML = sections().map(([x, S]) => { const on = S.includes(etape), j = on ? etape : S[0]; return `<button data-j="${j}" ${j && (!per && j !== 7 || ici) ? 'disabled' : ''} class="${on ? 'on' : ''}" ${on ? 'aria-current="step"' : ''}>${x}</button>`; }).join(''); q('nav').onclick = e => { const j = e.target.dataset.j; if (j != null) va(+j); };
+  q('nav').innerHTML = sections().map(([x, S]) => { const on = S.includes(etape), j = on ? etape : S[0]; return `<button data-j="${j}" ${j && (!per && ![7,10].includes(j) || ici) ? 'disabled' : ''} class="${on ? 'on' : ''}" ${on ? 'aria-current="step"' : ''}>${x}</button>`; }).join(''); q('nav').onclick = e => { const j = e.target.dataset.j; if (j != null) va(+j); };
   if (ici) {
     const r = rang(), s = tache.secondes || 0;
-    g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. ${SEUL() ? (jalons().length < 3 ? 'Compte 1 à 2 minutes.' : 'Compte 3 à 6 minutes, sans mesh ni textures.') : 'Compte 10 à 20 minutes, cheveux compris.'}</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / jalons().length)}%"></div></div><ol>${jalons().map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
+    g.innerHTML = `<h1>Création en cours</h1><p class="s">${Math.floor(s / 60)} min ${s % 60} s. ${SEUL() ? (jalons().length < 3 ? 'Moteur autonome, durée selon le modèle.' : 'Compte 3 à 6 minutes, sans mesh ni textures.') : 'Compte 10 à 20 minutes, cheveux compris.'}</p><div class="bar"><div style="width:${Math.round(100 * (r + .5) / jalons().length)}%"></div></div><ol>${jalons().map(([t], i) => `<li class="${i < r ? 'ok' : i === r ? 'en' : 'no'}">${t}</li>`).join('')}</ol><p class="s">${E((log.filter(l => l.trim()).at(-1) || '').slice(0, 160))}</p>`;
   } else {
     const ouverts = Object.fromEntries([...g.querySelectorAll('details')].map(d => [d.firstElementChild.textContent, d.open]));
-    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = sousOnglets() + choixObjet() + (per && ![0, 6, 7, 8].includes(etape) && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
+    const pos = [...g.querySelectorAll('.vi,.pu')].map(x => x.scrollLeft); g.innerHTML = sousOnglets() + choixObjet() + (per && ![0, 6, 7, 8, 10].includes(etape) && aff.aspect === 'avatar' ? splats() : PANNEAUX[etape]() + (per && !per.seul && etape === 1 ? bouton('SHARP posé sur la tête', () => { methode = 'sharp'; plie = false; objet('splats'); }) : '') + (per && etape === 1 ? plus(banc_(), 'Banc de comparaison') : '') + (per && CATEGORIE[etape] ? blocMoteurs(...CATEGORIE[etape]) : '')); g.querySelectorAll('.vi,.pu').forEach((x, i) => { x.scrollLeft = pos[i] || 0; const o = x.querySelector('.on'); if (o && x.classList.contains('pu') && x.scrollWidth > x.clientWidth) x.scrollLeft = o.offsetLeft - x.offsetLeft - 60; }); g.querySelectorAll('details').forEach(d => { const o = ouverts[d.firstElementChild.textContent]; if (o !== undefined) d.open = o; }); branche();
     if (etape === 5 && per) api('/api/fichiers/' + url(qui)).then(liens).catch(() => {});
   }
   if (ici) { g.insertAdjacentHTML('beforeend', bouton('Voir le journal', () => ouvreJournal())); branche(); }
@@ -1032,9 +1074,9 @@ function va(j) {
   fermeAff(); if (peinture) finPeinture(); if (aff.aspect === 'avatar') aff.aspect = 'pbr'; q('app').classList.remove('replie'); q('avis').hidden = true; if (j === 5) aff.mode = 'seul'; if (j !== etape) { q('g').innerHTML = ''; carte = null; }
   if (j !== 1 && aff.aspect === 'cmp') aff.aspect = 'pbr';
   if (j !== 2) { if (aff.aspect === 'plat') aff.aspect = 'pbr'; if (libre && St().calques.pinceau.outil) St().calques.outil(''); }
-  if (per?.seul && j) { if (![2, 6, 7, 8].includes(j)) j = 1; aff.aspect = 'avatar'; aff.mode = 'seul'; }
+  if (per?.seul && j) { if (![2, 6, 7, 8, 10].includes(j)) j = 1; aff.aspect = 'avatar'; aff.mode = 'seul'; }
   if (j === 8) { aff.aspect = 'avatar'; aff.mode = 'seul'; if (per && !faits().some(m => m.cle === splat)) splat = faits()[0]?.cle || splat; }
-  etape = j; q('g').scrollTop = 0; history.replaceState(null, '', `#${url(qui)}/${j + 1}`); panneau(); scene();
+  etape = j; if ([0,10].includes(j) && anaDe !== nomAna()) { anaDe = nomAna(); anaFaites = { faites: [], videos: [] }; litAnalyses(); } q('g').scrollTop = 0; history.replaceState(null, '', `#${url(qui)}/${j + 1}`); panneau(); scene();
 }
 async function personnes() { const [L, I] = await Promise.all([api('/api/personnes'), api('/api/personnes?inachevees=1').catch(() => [])]); q('qui').innerHTML = `<option value="${NEUF}">Nouvelle personne</option>` + L.map(n => `<option>${E(n)}</option>`).join('') + (I.length ? '<optgroup label="Inachevées">' + I.map(n => `<option value="~${E(n)}">${E(n)}</option>`).join('') + '</optgroup>' : ''); q('qui').value = L.includes(qui) ? qui : NEUF; return L; }
 function brancheTete() {                   // a refaire a chaque ouverture de la 3D
@@ -1043,16 +1085,17 @@ function brancheTete() {                   // a refaire a chaque ouverture de la
 }
 async function choisir(n) {
   const reste = n.startsWith('~') ? n.slice(1) : ''; if (reste) n = NEUF; deja = null;
-  qui = n; q('qui').value = n; carte = null; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'seul', aspect: 'pbr', vue: 0 }; H = []; R_ = []; peinture = null; auto_ = null; q('tir').hidden = true; q('app').classList.remove('replie'); vuePosee = ''; champ = 30; q('pop').style.display = 'none';
+  qui = n; q('qui').value = n; anaDe = ''; carte = null; derniereForme = 'gnm'; multiGeneration = false; splat = 'avatar'; methode = 'avatar'; juge = null; if (choixExp === 'Splats') choixExp = 'Blender'; mat = { ...MAT0 }; aff = { mode: 'seul', aspect: 'pbr', vue: 0 }; H = []; R_ = []; peinture = null; auto_ = null; q('tir').hidden = true; q('app').classList.remove('replie'); vuePosee = ''; champ = 30; q('pop').style.display = 'none';
   if (n === NEUF) { per = null; nom = reste || (!tache.fini ? tache.nom : ''); ph = []; opt = structuredClone(defaut); opt0 = structuredClone(defaut); if (nom) { const r = await api('/api/inachevee/' + url(nom)).catch(() => null); if (r) { ph = r.photos; opt = { ...opt, ...r.options }; deja = r; } if (reste) q('qui').value = '~' + reste; } libre = false; essaiOuvre++; q('s3').src = 'about:blank'; va(0); return; }
   const p = await api('/api/personne/' + url(n)); if (qui !== n) return; per = p; nom = n; ph = structuredClone(p.photos); opt = structuredClone(p.options); opt0 = structuredClone(p.options); ph0 = signe(ph); va(etape);
   if (occupe()) return; const ok = await ouvre(n); if (qui !== n) return; if (!ok) { const m = St()?.echec?.(); if (m) va(0); avis(m || 'La vue 3D ne répond pas.'); return; }
+  if (per.seul && !faits().some(m => m.cle === splat)) { splat = faits()[0]?.cle || splat; methode = splat; }
   aff.vue = Math.max(0, St().donnees().vues.findIndex(v => v.principale)); brancheTete(); panneau(); scene();
 }
-q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF && e.target.value[0] !== '~') etape = 1; return choisir(e.target.value); });
+q('qui').onchange = essaie(e => { if (!etape && e.target.value !== NEUF && e.target.value[0] !== '~') etape = 7; return choisir(e.target.value); });
 agrandisseurs = await api('/api/agrandir');
 const moteursSplats = await api('/api/moteurs_splats'), moteursMesh = await api('/api/moteurs_mesh'), defaut = await api('/api/defaut'), toutes = await personnes(), h = decodeURIComponent(location.hash.slice(1)).split('/');
-tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(ETAPES.length - 1, Math.max(0, (+h[1] || 2) - 1));
+tache = await api('/api/etat'); log = tache.lignes; etape = Math.min(ETAPES.length - 1, Math.max(0, (+h[1] || 8) - 1));
 if (!tache.fini) suivre();
 q('poi').onclick = () => q('app').classList.toggle('replie');
 window.atelier = { etat: () => ({ niv, zone, peinture, hist: [H.length, R_.length], qui, nom, etape, aff, libre, opt, modifs: modifs(), tache }) };
