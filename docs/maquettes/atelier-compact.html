@@ -46,12 +46,19 @@ input[type=number]{width:75px}
 #log{padding:9px;border-top:1px solid var(--line)}
 @media(max-width:850px){main{grid-template-columns:235px 1fr;height:auto}aside,article{height:540px}.right{grid-column:1/-1}footer,header{flex-wrap:wrap;height:auto;min-height:34px}}
 @media(max-width:520px){main{display:flex;flex-direction:column}article{height:350px}.tools{flex-wrap:wrap}}
+.face{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6px}
+path[data-zone]{cursor:pointer}path[data-zone]:hover{fill:#fff}
+.face button{display:block;width:100%;min-height:22px;font-size:11px}
+.face [aria-pressed=true]{color:var(--mint);background:#213d37}
+.body{overflow-wrap:anywhere}.body label{justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
+.body input[type=text],.body select{max-width:100%;width:100%;padding:5px}
+.body h3{margin:12px 0 4px;color:var(--mint)}
 </style>
 <body><div id="app"></div>
 <script>
 const app=document.getElementById('app')
 const engines={SHARP:'#e69947',GNM:'#62c996',Sapiens2:'#ae84ed','Depth Pro':'#48bfd5',FaceLift:'#e88ca9'}
-const paths={
+const paths={mapFile:'M2 2H18V18H2ZM10 2V18M2 10H18',analysis:"M3 4H17V16H3ZM6 10H14M10 6V14",
  photo:'M2 4H18V16H2Z M2 14L7 9L11 13L15 10L18 13 M13 7h1',
  video:'M2 5H12V15H2Z M12 9L18 5V15L12 11',
  crop:'M5 1V15H19M1 5H15V19',test:'M7 2H13M9 2V8L4 17H16L11 8V2M7 12H13',
@@ -65,8 +72,8 @@ const paths={
  hidden:'M2 2L18 18M3 7L1 10Q7 17 13 15M7 5Q14 3 19 10L16 13'
 }
 const icon=k=>'<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
-const maps={Albedo:'#c48847',Normales:'#8873ea',Rugosité:'#adadad',Métal:'#e9e9ea'}
-const children=['Coque','Grille','Visserie']
+const maps={Albedo:'#c48847',Normales:'#8873ea',Rugosité:'#adadad',Spéculaire:'#e9e9ea',SSS:'#ac6f61'}
+const children=['Tête','Yeux','Cils']
 const records=[
  {name:'IMG_042.jpg',type:'photo'},
  {name:'Recadrage 01',type:'crop',parent:0},
@@ -74,12 +81,12 @@ const records=[
  {name:'Profondeur',type:'depth',parent:1,engine:'Depth Pro'},
  {name:'Test focale · 50 mm',type:'test',parent:1},
  {name:'IMG_043.jpg',type:'photo'},{name:'CLIP_01.mp4',type:'video'},
- {name:'GS 01',type:'gs',engine:'SHARP'},
- {name:'Mesh 01',type:'mesh',engine:'GNM'},
+ {name:'GS posé',type:'gs',mid:'sharp',engine:'SHARP'},
+ {name:'Tête Atelier',type:'mesh',rig:true,engine:'GNM'},
  {name:'Points 01',type:'cloud',engine:'Sapiens2'},
- {name:'GS 02',type:'gs',engine:'FaceLift'}]
+ {name:'GS 02',type:'gs',mid:'facelift',engine:'FaceLift'}]
 const is3=i=>['gs','mesh','cloud'].includes(records[i].type)
-let selected=[8],asset='',tab='Matières',zoom=1,log=false,render='PBR',counter=0
+let selected=[8],asset='',tab='Fix',zoom=1,log=false,render='PBR',counter=0
 const folded=new Set(),hidden=new Set([7,9,10]),values={},history=['Étude 01 ouverte']
 const button=(id,label,cls='',attrs='')=>'<button class="'+cls+'" data-id="'+id+'" '+attrs+'>'+label+'</button>'
 const eye=(id,name)=>button('eye:'+id,icon(hidden.has(id)?'hidden':'eye'),'','aria-label="Visibilité de '+name+'" aria-pressed="'+!hidden.has(id)+'"')
@@ -96,85 +103,2406 @@ function row(i){
  const x=records[i],three=is3(i),active=selected.includes(i),open=!folded.has(i),nested=records.map((v,j)=>v.parent===i?j:-1).filter(j=>j>=0)
  let contents=''
  if(open){
- if(x.type==='mesh')contents=group(i+'m','Maillages (3)',children.map(n=>sub(i,n,'mesh')).join(''))+
- group(i+'t','Maps (4)',Object.keys(maps).map(n=>sub(i,n,'map')).join(''))
+ if(!x.rig&&x.outputs)contents=x.outputs.map(n=>sub(i,n,n.startsWith('gs_')?'gs':n.startsWith('maillage')?'mesh':n==='nuage_points'?'cloud':n.includes('carte')?'mapFile':n==='video'?'video':'analysis')).join('')
+ else if(x.type==='mesh')contents=x.rig?children.map(n=>sub(i,n,'mesh')).join('')+Object.keys(maps).map(n=>sub(i,n,'map')).join(''):sub(i,'Maillage','mesh')
+
  else if(three)contents=sub(i,x.type==='gs'?'Splats.ply':'Points.ply',x.type)
  else{
- const analyses=nested.filter(j=>['normal','depth','test'].includes(records[j].type))
+ const analyses=nested.filter(j=>['normal','depth','test','analysis'].includes(records[j].type))
  contents=nested.filter(j=>!analyses.includes(j)).map(row).join('')
  if(analyses.length)contents+=group(i+'a','Analyses ('+analyses.length+')',analyses.map(row).join(''))
  }}
  return '<div class="row '+(active&&!asset?'active':'')+'" style="--engine:'+(engines[x.engine]||'transparent')+'">'+
  (three||nested.length?button('toggle:'+i,open?'▾':'▸','','aria-label="Contenu de '+x.name+'" aria-expanded="'+open+'"'):'')+
- button('pick:'+i,(three?'<span class="thumb">'+view(i).replaceAll('metal'+i,'thumb'+i)+'</span>':'')+icon(x.type)+x.name+(x.engine?'<small>'+x.engine+'</small>':''),'pick','aria-pressed="'+(active&&!asset)+'"')+
+ button('pick:'+i,(three?'<span class="thumb">'+view(i,null,true).replaceAll('metal'+i,'thumb'+i)+'</span>':'')+icon(x.type)+x.name+(x.engine?'<small>'+x.engine+'</small>':''),'pick','aria-pressed="'+(active&&!asset)+'"')+
  (three?(is3(selected[0])&&!active?button('pair:'+i,'＋','','aria-label="Comparer avec '+x.name+'"'):'')+eye(i,x.name):'')+'</div>'+
  (contents?'<div class="group">'+contents+'</div>':'')
 }
 for(const i of [7,9,10])folded.add(i)
 function tabs(){
  const k=records[selected[0]].type
- if(selected.length===2)return selected.every(j=>records[j].type==='gs')?['Comparer','Mix','Adapt']:['Comparer']
+ if(selected.length===2)return canFuse()?['Comparer','Mix','Adapt']:['Comparer']
  if(Object.hasOwn(maps,asset))return ['Carte','Exporter']
- if(!is3(selected[0]))return ['normal','depth','test'].includes(k)?['Résultat']:['Définition','Modifier','Analyser','Générer']
- return ['Infos','Fix','Modifier',...(k==='mesh'?['Matières','Détails']:['Convertir']),'Exporter']
+ if(!is3(selected[0]))return ['normal','depth','test','analysis'].includes(k)?['Résultat']:['Définition','Modifier','Analyser','Générer']
+ const x=records[selected[0]]
+ return ['Infos',...(x.rig?(!asset||asset==='Tête'?['Fix','Modifier','Matières','Détails','Topologie']:[]):[]),...(allowed('net',0,x.mid)?['Netteté']:[]),...(['avatar','match','facelift','sharp','sapiens','fusion','net'].includes(x.mid)?['Convertir','Topologie']:[]),'Exporter']
 }
-function view(i,color){
+function view(i,color,thumbnail=false){
+ if(!thumbnail&&tab==='Fix')return face(false).split('<div class="face">')[1].split('</svg>')[0]+'</svg>'
  const x=records[i],mask=n=>hidden.has(i+'-'+n),wire=render==='Fil de fer'
  const hue=color||maps[asset]||(x.type==='normal'?maps.Normales:x.type==='depth'||render==='Argile'?'#aab4bb':'#bf884f')
  const ring=(r,fill,stroke,width)=>'<circle cx="150" cy="158" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+width+'"/>'
  const metal='url(#metal'+i+')'
  return '<svg viewBox="0 0 300 340" style="transform:scale('+zoom+')" aria-label="Aperçu illustratif"><defs><radialGradient id="metal'+i+'" cx=".34" cy=".27" r=".75"><stop stop-color="#fff5ce"/><stop offset=".46" stop-color="'+hue+'"/><stop offset="1" stop-color="#301f19"/></radialGradient></defs><g stroke="'+hue+'" fill="'+metal+'">'+
- (mask('Coque')?'':'<path d="M66 206Q8 80 114 40Q150 27 186 40Q292 80 234 206L229 242L276 287Q183 338 24 287L71 242Z"/><rect x="48" y="221" width="204" height="22"/>'+ring(85,metal,'#392c25',4)+ring(68,'#13232b',hue,5))+
- (mask('Grille')?'':Array.from({length:5},(_,k)=>{let d=(k-2)*23,l=Math.sqrt(66**2-d**2);return '<path d="M'+(150+d)+' '+(158-l)+'v'+2*l+' M'+(150-l)+' '+(158+d)+'h'+2*l+'" stroke-width="5"/>'}).join(''))+
- (mask('Visserie')?'':Array.from({length:16},(_,k)=>'<circle transform="rotate('+k*22.5+' 150 158)" cx="150" cy="81" r="4" stroke="#58422e"/>').join(''))+
+ (mask('Tête')?'':'<path d="M66 206Q8 80 114 40Q150 27 186 40Q292 80 234 206L229 242L276 287Q183 338 24 287L71 242Z"/><rect x="48" y="221" width="204" height="22"/>'+ring(85,metal,'#392c25',4)+ring(68,'#13232b',hue,5))+
+ (mask('Yeux')?'':Array.from({length:5},(_,k)=>{let d=(k-2)*23,l=Math.sqrt(66**2-d**2);return '<path d="M'+(150+d)+' '+(158-l)+'v'+2*l+' M'+(150-l)+' '+(158+d)+'h'+2*l+'" stroke-width="5"/>'}).join(''))+
+ (mask('Cils')?'':Array.from({length:16},(_,k)=>'<circle transform="rotate('+k*22.5+' 150 158)" cx="150" cy="81" r="4" stroke="#58422e"/>').join(''))+
  '</g></svg>'
 }
 const current=()=>values[selected.join('/')+asset+tab]??={}
-function range(n,v){
- const num=current()[n]??v
- return '<label>'+n+'<input type="range" data-key="'+n+'" value="'+num+'"><output>'+num+'</output></label>'
-}
-const choices={
- Analyser:['Normales','Profondeur','Test focale'],
- Générer:['SHARP','FaceLift','GNM','Sapiens2'],
- Modifier:['Recadrer','Détourer','Agrandir']
-}
-function panel(i){
- const x=records[i],v=current()
- let text='',action=''
- if(tab==='Matières'){
- text='<b>Laiton</b>'+Object.keys(maps).map(n=>button('sub:'+i+':'+n,swatch(n)+n+'<small>↗</small>','map')).join('')+
- range('Métal',85)+range('Rugosité',36)+range('Relief',50)
- action='Appliquer'
- }else if(tab==='Carte'){
- text=swatch(asset)+' '+asset+' · 2048 × 2048 px<br>'+button('back','← Revenir aux matières')
- }else if(tab==='Définition'){
- text=(x.type==='video'?'Vidéo · 30 i/s':'Image · 2048 × 2048 px')+'<label>Focale équiv. 35 mm<input type="number" min="1" data-key="mm" value="'+(v.mm||50)+'"> mm</label>'
- }else if(tab==='Résultat'){
- text=x.name+'<br>'+button('pick:'+x.parent,'← '+records[x.parent].name)
- }else if(tab==='Infos'){
- text='Moteur · '+x.engine+'<br>'+(asset||(x.type==='mesh'?'3 maillages · 4 maps':x.name))
- }else if(tab==='Comparer'){
- text='A · '+x.name+'<br>B · '+records[selected[1]].name+'<br>'+button('swap','⇅ Inverser A et B')+button('pick:'+i,'Quitter la comparaison')
- }else if(choices[tab]&&!(tab==='Modifier'&&is3(i))){
- const list=choices[tab],count=list.filter(n=>v[n]).length
- text=list.map(n=>'<label style="border-left:4px solid '+(engines[n]||'transparent')+'"><input type="checkbox" data-key="'+n+'" '+(v[n]?'checked':'')+'>'+n+'</label>').join('')
- action=tab+' ('+count+')'
- }else if(tab==='Exporter'){
- text='Cible · '+(asset||x.name)
- action='Exporter'
- }else if(tab==='Convertir'){
- text='Destination · Maillage'
- action='Convertir'
- }else{
- text=range(({Fix:'Nettoyage',Modifier:'Échelle',Détails:'Intensité',Mix:'Part de B',Adapt:'Influence de B'})[tab],50)
- action=tab==='Mix'?'Créer le mélange':tab==='Adapt'?'Adapter A à B':'Appliquer'
+
+// Snapshot des déclarations tools/atelier_3d/tete/moteurs.py, sans chemins locaux.
+// Paramètres dans l’ordre des constructeurs Python (case, choix, entier, nombre, chemin, texte_libre).
+const catalog={
+ "avatar": {
+  "name": "FlexAvatar",
+  "input": "Photos des vues de la tête (1 suffit)",
+  "output": "avatar_photo.ply (splats, lumière des photos)",
+  "params": [
+   [
+    "case",
+    "detail",
+    "Détail des photos sur le visage",
+    true
+   ],
+   [
+    "case",
+    "agrandir",
+    "Agrandir les petites photos (détail deviné)",
+    true
+   ],
+   [
+    "choix",
+    "resolution",
+    "Définition du détail",
+    [
+     "1024",
+     "2048"
+    ],
+    "2048",
+    "avec détail seulement"
+   ],
+   [
+    "entier",
+    "pas",
+    "Pas de réglage fin",
+    300,
+    0,
+    1000,
+    "0 : sortie directe du réseau"
+   ]
+  ],
+  "presets": {
+   "Rapide, sans détail": {
+    "detail": false
+   },
+   "Sans détail deviné": {
+    "agrandir": false
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "sapiens": {
+  "name": "Sapiens2 5B, toutes les photos",
+  "input": "Toutes les photos (pointmaps et normales Sapiens2)",
+  "output": "tete_sapiens.ply",
+  "params": [
+   [
+    "case",
+    "affiner",
+    "Caler chaque photo sur la principale",
+    true
+   ],
+   [
+    "case",
+    "image",
+    "Finir le calage sur les traits du visage (essai)",
+    false,
+    "sourcils, yeux, nez ; accord mesuré en hausse, mais raccords parfois plus visibles"
+   ],
+   [
+    "case",
+    "contredit",
+    "Retirer ce qui contredit la photo principale",
+    true
+   ],
+   [
+    "case",
+    "couleur",
+    "Accorder les couleurs entre photos",
+    true
+   ],
+   [
+    "case",
+    "miroir",
+    "Côté jamais photographié : l’autre en miroir",
+    true
+   ],
+   [
+    "case",
+    "normales",
+    "Orienter les points avec les normales 5B",
+    true
+   ],
+   [
+    "case",
+    "fentes",
+    "Boucher les fentes de peau",
+    true
+   ],
+   [
+    "case",
+    "definition",
+    "Plus de définition : 4 fois plus de points, détail deviné",
+    false,
+    "environ 5 minutes ; détail inventé par l’agrandissement, jamais mesuré"
+   ]
+  ],
+  "presets": {
+   "Plus de définition": {
+    "definition": true
+   },
+   "Sans miroir": {
+    "miroir": false
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique",
+   "segmentation"
+  ]
+ },
+ "sapiens1": {
+  "name": "Sapiens2 5B, une photo",
+  "input": "Photo principale (pointmap Sapiens2) et albedo",
+  "output": "tete_sapiens.ply, comble_flame.ply",
+  "params": [
+   [
+    "case",
+    "caler",
+    "Relief forcé sur notre forme (peut déchirer de côté)",
+    false
+   ],
+   [
+    "case",
+    "combler",
+    "Combler le non-vu avec la texture",
+    false
+   ],
+   [
+    "nombre",
+    "force_calage",
+    "Force du calage",
+    0.7,
+    0,
+    1,
+    "sans effet si le calage est décoché"
+   ],
+   [
+    "entier",
+    "pas",
+    "Un point tous les n pixels",
+    2,
+    1,
+    4
+   ],
+   [
+    "entier",
+    "net",
+    "Ruptures de profondeur (fenêtre px)",
+    0,
+    0,
+    15,
+    "0 : désactivé ; 1 : automatique"
+   ],
+   [
+    "nombre",
+    "net_saut",
+    "Seuil de rupture (m)",
+    0.006,
+    0.001,
+    0.03
+   ],
+   [
+    "case",
+    "conformer_peau_seule",
+    "Limiter le calage à la peau",
+    false
+   ],
+   [
+    "nombre",
+    "lisse",
+    "Lissage par classe (pixels de grille)",
+    0,
+    0,
+    5
+   ],
+   [
+    "nombre",
+    "rampe",
+    "Seuil de pente parasite (0 : désactivé)",
+    0,
+    0,
+    100
+   ],
+   [
+    "nombre",
+    "rampe_lisse",
+    "Lissage du détecteur de pente",
+    1.5,
+    0.1,
+    5
+   ],
+   [
+    "nombre",
+    "normale_mm",
+    "Lissage des normales (mm)",
+    0,
+    0,
+    10
+   ],
+   [
+    "case",
+    "limiter_etirement",
+    "Limiter l’étirement des splats",
+    false
+   ],
+   [
+    "nombre",
+    "etirement_max",
+    "Étirement maximal (empreintes pixel)",
+    10,
+    1,
+    100
+   ],
+   [
+    "nombre",
+    "volants",
+    "Seuil des points volants (m ; 0 : désactivé)",
+    0,
+    0,
+    0.05
+   ],
+   [
+    "nombre",
+    "rasant",
+    "Seuil des rideaux (cosinus ; 0 : désactivé)",
+    0,
+    0,
+    1
+   ],
+   [
+    "entier",
+    "points_comble",
+    "Points de comblement",
+    150000,
+    1000,
+    500000
+   ]
+  ],
+  "presets": {
+   "Dense, 1 point par pixel": {
+    "pas": 1
+   },
+   "Calé et comblé (ancien réglage)": {
+    "caler": true,
+    "combler": true
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique",
+   "segmentation",
+   "gs_complement"
+  ]
+ },
+ "sharp_natif": {
+  "name": "SHARP natif",
+  "input": "Photo principale et focale",
+  "output": "sharp_natif.ply",
+  "params": [
+   [
+    "texte_libre",
+    "focale",
+    "Focale de remplacement",
+    "",
+    "vide : réglage caméra de la photo principale"
+   ],
+   [
+    "texte_libre",
+    "photo_source",
+    "Photo source de remplacement",
+    "",
+    "vide : photo principale"
+   ]
+  ],
+  "presets": {},
+  "group": "splats",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "sharp": {
+  "name": "SHARP posé sur la tête",
+  "input": "Photo principale",
+  "output": "tete_sharp.ply",
+  "params": [
+   [
+    "case",
+    "caler",
+    "Relief forcé sur notre forme (peut déchirer de côté)",
+    false
+   ],
+   [
+    "case",
+    "definition",
+    "Plus de définition : points découpés, détail de la photo",
+    false
+   ],
+   [
+    "nombre",
+    "force_calage",
+    "Force du calage",
+    0.7,
+    0,
+    1,
+    "sans effet si le calage est décoché"
+   ],
+   [
+    "nombre",
+    "marge",
+    "Marge autour de la tête",
+    0.25,
+    0,
+    1
+   ]
+  ],
+  "presets": {
+   "Brut": {
+    "caler": false
+   },
+   "Calé (ancien réglage)": {
+    "caler": true
+   },
+   "Plus de définition": {
+    "definition": true
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "hybride": {
+  "name": "Hybride",
+  "input": "Toutes les photos, maillage et textures de la tête",
+  "output": "tete_hybride.ply",
+  "params": [
+   [
+    "case",
+    "maillage",
+    "Peau posée sur le maillage",
+    true
+   ],
+   [
+    "case",
+    "cheveux_sharp",
+    "Cheveux SHARP au lieu de Sapiens2",
+    false
+   ],
+   [
+    "case",
+    "couleur",
+    "Couleur réglée sur toutes les photos",
+    true
+   ],
+   [
+    "entier",
+    "points",
+    "Points de peau",
+    800000,
+    100000,
+    2000000
+   ],
+   [
+    "nombre",
+    "dense",
+    "Densité près des détails",
+    10,
+    1,
+    30
+   ],
+   [
+    "nombre",
+    "coque_mm",
+    "Coque des cheveux (mm)",
+    8,
+    0,
+    30
+   ],
+   [
+    "entier",
+    "iterations_couleur",
+    "Itérations de couleur",
+    300,
+    0,
+    3000
+   ],
+   [
+    "nombre",
+    "lr_couleur",
+    "Pas d’optimisation de la couleur",
+    0.01,
+    0.0001,
+    0.1
+   ]
+  ],
+  "presets": {
+   "Léger": {
+    "points": 400000,
+    "iterations_couleur": 100
+   },
+   "Cheveux SHARP": {
+    "cheveux_sharp": true
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique",
+   "provenance_points"
+  ]
+ },
+ "match": {
+  "name": "MATCH",
+  "input": "Toutes les photos (multi-vues)",
+  "output": "tete_match.ply",
+  "params": [
+   [
+    "case",
+    "miroir",
+    "Photos aussi en miroir",
+    true
+   ]
+  ],
+  "presets": {
+   "Sans miroir": {
+    "miroir": false
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "fusion": {
+  "name": "Fusion de deux splats",
+  "input": "Deux splats déjà créés",
+  "output": "tete_fusion.ply",
+  "params": [
+   [
+    "choix",
+    "base",
+    "Tête complète",
+    [
+     "facelift",
+     "avatar",
+     "match"
+    ],
+    "facelift",
+    "cheveux, côtés, arrière"
+   ],
+   [
+    "choix",
+    "visage",
+    "Visage",
+    [
+     "sapiens",
+     "sharp"
+    ],
+    "sapiens",
+    "vu de face"
+   ],
+   [
+    "choix",
+    "mode",
+    "Façon de faire",
+    [
+     "remplacer",
+     "adapter"
+    ],
+    "remplacer",
+    "adapter : les points de la tête complète restent et se déplacent"
+   ],
+   [
+    "choix",
+    "zone",
+    "Zone reprise",
+    [
+     "visage",
+     "visage et cheveux",
+     "peinte"
+    ],
+    "visage",
+    "peinte : seulement ce que le pinceau ajoute"
+   ],
+   [
+    "entier",
+    "raccord_mm",
+    "Largeur (mm)",
+    20,
+    1,
+    40
+   ],
+   [
+    "entier",
+    "decalage_mm",
+    "Bord rentré (mm)",
+    0,
+    -8,
+    25
+   ],
+   [
+    "entier",
+    "douceur",
+    "Douceur (%)",
+    0,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "relief",
+    "Relief (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "couleur",
+    "Couleurs (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_front",
+    "Front (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_yeux",
+    "Contour des yeux (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_nez",
+    "Nez (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_pommettes",
+    "Pommettes (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_joues",
+    "Joues (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_levres",
+    "Lèvres (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_machoire",
+    "Mâchoire (%)",
+    100,
+    0,
+    100
+   ],
+   [
+    "entier",
+    "z_menton",
+    "Menton (%)",
+    100,
+    0,
+    100
+   ]
+  ],
+  "presets": {},
+  "group": "mix",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "net": {
+  "name": "Splats plus nets",
+  "input": "Des splats déjà créés, ComfyUI local",
+  "output": "tete_net.ply",
+  "params": [
+   [
+    "choix",
+    "source",
+    "Splats à rendre plus nets",
+    [
+     "fusion",
+     "facelift",
+     "avatar",
+     "match",
+     "sapiens",
+     "sharp"
+    ],
+    "facelift"
+   ],
+   [
+    "choix",
+    "modele",
+    "Agrandissement",
+    [
+     "seedvr2",
+     "kandinsky",
+     "dlss5",
+     "faceup",
+     "nomos",
+     "ultrasharp",
+     "seedvr2_7b"
+    ],
+    "kandinsky"
+   ],
+   [
+    "entier",
+    "pas",
+    "Pas de réglage",
+    500,
+    100,
+    2000
+   ]
+  ],
+  "presets": {},
+  "group": "mix",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "tete_corps": {
+  "name": "Tête et corps en splats",
+  "input": "Des splats de tête et le corps",
+  "output": "tete_corps.ply",
+  "params": [
+   [
+    "choix",
+    "source",
+    "Tête",
+    [
+     "avatar",
+     "facelift",
+     "fusion",
+     "net",
+     "match"
+    ],
+    "avatar"
+   ],
+   [
+    "case",
+    "couleur",
+    "Teinte du corps prise sur le cou",
+    true
+   ],
+   [
+    "case",
+    "lumiere",
+    "Lumière de la photo sur le corps",
+    true
+   ],
+   [
+    "case",
+    "habits",
+    "Garder les habits de la tête",
+    false
+   ],
+   [
+    "entier",
+    "points",
+    "Points du corps",
+    700000,
+    100000,
+    2000000
+   ]
+  ],
+  "presets": {},
+  "group": "mix",
+  "types": [
+   "gs_statique"
+  ]
+ },
+ "uika": {
+  "name": "UIKA",
+  "input": "1 à N photos sans pose, et une séquence de mouvement suivie par VHAP",
+  "output": "video.mp4, frames/ RGBA, metadata.json (pas de PLY)",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale",
+     "toutes"
+    ],
+    "toutes"
+   ],
+   [
+    "chemin",
+    "motion_dir",
+    "Dossier de mouvement (VHAP)",
+    "",
+    "obligatoire"
+   ],
+   [
+    "choix",
+    "camera_path",
+    "Caméra",
+    [
+     "motion",
+     "orbit"
+    ],
+    "motion"
+   ],
+   [
+    "entier",
+    "render_size",
+    "Taille de rendu",
+    512,
+    256,
+    2048
+   ],
+   [
+    "entier",
+    "render_chunk_size",
+    "Images par passe (0 : toutes)",
+    0,
+    0,
+    512,
+    "baisser si la mémoire manque"
+   ],
+   [
+    "nombre",
+    "radius_x",
+    "Orbite : rayon x",
+    0.35,
+    0,
+    2
+   ],
+   [
+    "nombre",
+    "radius_y",
+    "Orbite : rayon y",
+    0.8,
+    0,
+    2
+   ],
+   [
+    "case",
+    "save_video",
+    "Enregistrer la vidéo",
+    true
+   ],
+   [
+    "case",
+    "save_frames",
+    "Enregistrer les images",
+    true
+   ],
+   [
+    "case",
+    "ref_grid",
+    "Planche des références",
+    false
+   ]
+  ],
+  "presets": {
+   "Tour en orbite": {
+    "camera_path": "orbit"
+   },
+   "Peu de mémoire": {
+    "render_chunk_size": 16
+   }
+  },
+  "group": "splats",
+  "types": [
+   "video",
+   "images_rgba",
+   "metadata"
+  ]
+ },
+ "facelift": {
+  "name": "FaceLift",
+  "input": "Une photo (chaque photo est traitée seule)",
+  "output": "gaussians.ply, multiview.png, output.png, turntable.mp4 ; tete_facelift.ply une fois posé",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale",
+     "toutes"
+    ],
+    "principale"
+   ],
+   [
+    "entier",
+    "seed",
+    "Graine",
+    4,
+    0,
+    2147483647
+   ],
+   [
+    "nombre",
+    "guidance_scale_2D",
+    "Guidage des vues générées",
+    3,
+    0,
+    20
+   ],
+   [
+    "entier",
+    "step_2D",
+    "Étapes de diffusion",
+    50,
+    1,
+    200
+   ],
+   [
+    "case",
+    "detourage",
+    "Détourer avec Sapiens2",
+    true,
+    "le détourage de FaceLift garde aussi les personnes derrière"
+   ],
+   [
+    "case",
+    "poser",
+    "Poser sur la tête",
+    true,
+    "en bloc : une rotation, une échelle, une position ; décoché, pas d’affichage ni de note"
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "step_2D": 20
+   },
+   "Poussé": {
+    "step_2D": 75
+   }
+  },
+  "group": "splats",
+  "types": [
+   "gs_statique",
+   "images_multivues",
+   "video"
+  ]
+ },
+ "cap4d": {
+  "name": "CAP4D",
+  "input": "1 à 100 photos ; suivi FLAME par Pixel3DMM",
+  "output": "images générées, modèle d’avatar, animation et exported_animation.ply",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale",
+     "toutes"
+    ],
+    "toutes"
+   ],
+   [
+    "choix",
+    "generation",
+    "Vues générées",
+    [
+     "debug",
+     "low_quality",
+     "medium_quality",
+     "default"
+    ],
+    "default",
+    "28, 210, 420 ou 840 images de 512 px"
+   ],
+   [
+    "choix",
+    "avatar",
+    "Entraînement de l’avatar",
+    [
+     "debug",
+     "low_quality",
+     "medium_quality",
+     "default",
+     "high_quality"
+    ],
+    "default",
+    "1 000 à 100 000 itérations"
+   ],
+   [
+    "entier",
+    "batch_size",
+    "Taille de lot",
+    1,
+    1,
+    16
+   ],
+   [
+    "chemin",
+    "animation",
+    "Animation (fit.npz)",
+    "",
+    "vide : exemple du dépôt CAP4D"
+   ],
+   [
+    "chemin",
+    "trajectoire",
+    "Trajectoire caméra (.npz)",
+    "",
+    "vide : orbite d’exemple"
+   ],
+   [
+    "case",
+    "export_ply",
+    "Exporter le PLY animé",
+    true
+   ],
+   [
+    "case",
+    "compress_ply",
+    "PLY compressé",
+    false,
+    "peut provoquer un tremblement"
+   ]
+  ],
+  "presets": {
+   "Essai d’installation": {
+    "generation": "debug",
+    "avatar": "debug"
+   },
+   "Rapide": {
+    "generation": "low_quality",
+    "avatar": "low_quality"
+   },
+   "Moyen": {
+    "generation": "medium_quality",
+    "avatar": "medium_quality"
+   }
+  },
+  "group": "splats",
+  "types": [
+   "modele_avatar",
+   "gs_anime",
+   "images_generees"
+  ]
+ },
+ "faceanything": {
+  "name": "Face Anything",
+  "input": "Une photo, plusieurs, ou une vidéo (ici : les photos de la tête)",
+  "output": "ply/ (géométrie, canonique, suivi), cameras.json, raw_predictions.npz, maps/, vidéos",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale",
+     "toutes"
+    ],
+    "toutes"
+   ],
+   [
+    "choix",
+    "outputs",
+    "Sorties",
+    [
+     "all",
+     "ply,raw",
+     "pointcloud,depth,normals",
+     "canonical,tracks"
+    ],
+    "all"
+   ],
+   [
+    "choix",
+    "process_mode",
+    "Traitement",
+    [
+     "all-at-once",
+     "one-by-one"
+    ],
+    "all-at-once",
+    "ensemble : plus cohérent ; une par une : plus détaillé"
+   ],
+   [
+    "entier",
+    "process_res",
+    "Définition du modèle",
+    504,
+    252,
+    2016
+   ],
+   [
+    "entier",
+    "render_size",
+    "Taille des vidéos",
+    1024,
+    256,
+    4096
+   ],
+   [
+    "choix",
+    "orbit",
+    "Mouvement de caméra",
+    [
+     "sway",
+     "turntable",
+     "none"
+    ],
+    "sway"
+   ],
+   [
+    "entier",
+    "orbit_amplitude",
+    "Amplitude (degrés)",
+    80,
+    0,
+    180
+   ],
+   [
+    "entier",
+    "orbit_frames",
+    "Images d’orbite (une seule photo)",
+    80,
+    1,
+    600
+   ],
+   [
+    "nombre",
+    "conf_percentile",
+    "Écarter les points peu sûrs (centile)",
+    0,
+    0,
+    99
+   ],
+   [
+    "case",
+    "use_predicted_poses",
+    "Repère commun aux vues (poses prédites)",
+    false
+   ],
+   [
+    "case",
+    "no_background_removal",
+    "Garder le fond",
+    false
+   ],
+   [
+    "chemin",
+    "checkpoint",
+    "Poids",
+    "",
+    "vide : checkpoints/checkpoint.pt du dépôt"
+   ]
+  ],
+  "presets": {
+   "Géométrie seule": {
+    "outputs": "ply,raw"
+   },
+   "Détail, une par une": {
+    "process_mode": "one-by-one",
+    "process_res": 756
+   }
+  },
+  "group": "visage",
+  "types": [
+   "nuage_points",
+   "coordonnees_canoniques",
+   "suivi",
+   "cameras",
+   "cartes",
+   "video"
+  ]
+ },
+ "uvfacefusion": {
+  "name": "UVFaceFusion",
+  "input": "Plusieurs photos (la démo en ligne en demande 16)",
+  "output": "result.ply (maillage, résolution de base), cartes UV et masques du prétraitement",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale",
+     "toutes"
+    ],
+    "toutes"
+   ]
+  ],
+  "presets": {},
+  "group": "visage",
+  "types": [
+   "maillage",
+   "cartes_uv",
+   "masques"
+  ]
+ },
+ "vggtface": {
+  "name": "VGGTFace",
+  "input": "Plusieurs photos",
+  "output": "result.ply (maillage), prétraitement",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale",
+     "toutes"
+    ],
+    "toutes"
+   ]
+  ],
+  "presets": {},
+  "group": "visage",
+  "types": [
+   "maillage",
+   "pretraitement"
+  ]
+ },
+ "lam": {
+  "name": "LAM",
+  "input": "Une photo et une séquence de mouvement",
+  "output": "PLY canonique (splats), vidéo, images",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale"
+    ],
+    "principale"
+   ],
+   [
+    "chemin",
+    "mouvement",
+    "Séquence de mouvement",
+    "",
+    "vide : exemple « Look_In_My_Eyes » des ressources LAM"
+   ],
+   [
+    "chemin",
+    "modele",
+    "Poids",
+    "",
+    "vide : LAM-20K dans model_zoo/"
+   ],
+   [
+    "entier",
+    "render_fps",
+    "Images par seconde",
+    30,
+    1,
+    60
+   ],
+   [
+    "case",
+    "save_ply",
+    "Exporter le PLY",
+    true
+   ]
+  ],
+  "presets": {},
+  "group": "splats",
+  "types": [
+   "gs_canonique",
+   "video",
+   "images"
+  ]
+ },
+ "iga": {
+  "name": "InstantGaussianAvatar",
+  "input": "Une photo et un dossier d’images de pilotage",
+  "output": "images animées",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale"
+    ],
+    "principale"
+   ],
+   [
+    "chemin",
+    "pilotage",
+    "Images de pilotage",
+    "",
+    "vide : demo/motion_sequences"
+   ],
+   [
+    "chemin",
+    "poids",
+    "Dossier des poids",
+    "",
+    "vide : checkpoints/"
+   ],
+   [
+    "case",
+    "legacy",
+    "Modèle de l’article (ancien)",
+    false
+   ],
+   [
+    "case",
+    "cadrage_fixe",
+    "Même cadrage pour toutes les images de pilotage",
+    false
+   ]
+  ],
+  "presets": {
+   "Modèle de l’article": {
+    "legacy": true
+   }
+  },
+  "group": "splats",
+  "types": [
+   "images_animees"
+  ]
+ },
+ "gagavatar": {
+  "name": "GAGAvatar",
+  "input": "Une photo et un pilote (image ou dossier)",
+  "output": "images dans sortie/",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale"
+    ],
+    "principale"
+   ],
+   [
+    "chemin",
+    "pilote",
+    "Image ou dossier pilote",
+    "",
+    "vide : demos/drivers/vfhq_demo"
+   ],
+   [
+    "chemin",
+    "poids",
+    "Poids",
+    "",
+    "vide : assets/GAGAvatar.pt"
+   ],
+   [
+    "case",
+    "resuivre",
+    "Refaire le suivi",
+    false
+   ]
+  ],
+  "presets": {},
+  "group": "splats",
+  "types": [
+   "images_animees"
+  ]
+ },
+ "safehair": {
+  "name": "SAFE-Hair",
+  "input": "Un portrait",
+  "output": "mèches .npz, .ply, .obj, .hair, .data et aperçu",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale"
+    ],
+    "principale"
+   ],
+   [
+    "choix",
+    "formats",
+    "Formats",
+    [
+     "npz,ply,obj,hair,data",
+     "obj,ply",
+     "hair"
+    ],
+    "npz,ply,obj,hair,data"
+   ],
+   [
+    "entier",
+    "iters",
+    "Itérations d’affinage",
+    500,
+    0,
+    5000
+   ],
+   [
+    "case",
+    "no_refine",
+    "Sans affinage",
+    false
+   ],
+   [
+    "nombre",
+    "fill",
+    "Hauteur de la tête dans l’image (max)",
+    0.5,
+    0.2,
+    0.9
+   ],
+   [
+    "entier",
+    "seed",
+    "Graine (-1 : au hasard)",
+    -1,
+    -1,
+    2147483647
+   ],
+   [
+    "case",
+    "save_raw",
+    "Garder aussi la sortie brute",
+    false
+   ],
+   [
+    "chemin",
+    "poids",
+    "Poids",
+    "",
+    "vide : checkpoints/safehair_hair20k.pt"
+   ]
+  ],
+  "presets": {
+   "Affinage long": {
+    "iters": 1500
+   },
+   "Réseau seul": {
+    "no_refine": true,
+    "save_raw": false
+   }
+  },
+  "group": "cheveux",
+  "types": [
+   "meches",
+   "images"
+  ]
+ },
+ "lhmpp": {
+  "name": "LHM++",
+  "input": "Photos du corps",
+  "output": "corps.ply (splats)",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "corps",
+     "principale"
+    ],
+    "corps"
+   ],
+   [
+    "choix",
+    "modele",
+    "Modèle",
+    [
+     "LHMPP-700M-PixelShuffle",
+     "LHMPP-700M-SMPLX-FREE"
+    ],
+    "LHMPP-700M-PixelShuffle"
+   ],
+   [
+    "entier",
+    "ref_view",
+    "Vues de référence au plus",
+    8,
+    1,
+    64
+   ],
+   [
+    "chemin",
+    "pose",
+    "Pose SMPL-X (.json)",
+    "",
+    "vide : pose en T"
+   ]
+  ],
+  "presets": {
+   "Sans SMPL-X": {
+    "modele": "LHMPP-700M-SMPLX-FREE"
+   }
+  },
+  "group": "corps",
+  "types": [
+   "gs_corps"
+  ]
+ },
+ "pshuman": {
+  "name": "PSHuman",
+  "input": "Une photo du corps (chaque photo est traitée seule)",
+  "output": "vues générées et maillage",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "corps",
+     "principale"
+    ],
+    "corps"
+   ],
+   [
+    "entier",
+    "crop_size",
+    "Taille du sujet dans la vue",
+    740,
+    400,
+    768
+   ],
+   [
+    "entier",
+    "seed",
+    "Graine",
+    600,
+    0,
+    2147483647
+   ],
+   [
+    "nombre",
+    "guidage",
+    "Guidage",
+    3,
+    0,
+    20
+   ],
+   [
+    "entier",
+    "etapes",
+    "Étapes de diffusion",
+    40,
+    1,
+    200
+   ],
+   [
+    "entier",
+    "iters",
+    "Itérations du maillage",
+    700,
+    50,
+    3000
+   ],
+   [
+    "entier",
+    "clr_iters",
+    "Itérations de couleur",
+    200,
+    0,
+    2000
+   ],
+   [
+    "case",
+    "save_glb",
+    "Exporter en GLB",
+    false
+   ],
+   [
+    "case",
+    "replace_hand",
+    "Remplacer les mains",
+    false
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "etapes": 20,
+    "iters": 300
+   },
+   "Poussé": {
+    "iters": 1200,
+    "clr_iters": 400
+   }
+  },
+  "group": "corps",
+  "types": [
+   "maillage_texture",
+   "images_generees"
+  ]
+ },
+ "realdense": {
+  "name": "RealDenseFace",
+  "input": "Une photo",
+  "output": "paramètres FLAME (.npz) et planche de contrôle (.jpg)",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale"
+    ],
+    "principale"
+   ],
+   [
+    "choix",
+    "modele",
+    "Modèle",
+    [
+     "vitb",
+     "vits"
+    ],
+    "vitb",
+    "ViT-B : une image ; ViT-S : plus rapide"
+   ],
+   [
+    "nombre",
+    "fov",
+    "Champ vertical (degrés, 0 : cherché)",
+    0,
+    0,
+    120
+   ],
+   [
+    "choix",
+    "expressions",
+    "Coefficients d’expression",
+    [
+     "100",
+     "50"
+    ],
+    "100"
+   ],
+   [
+    "nombre",
+    "alpha",
+    "Opacité du maillage sur la planche",
+    0.5,
+    0,
+    1
+   ],
+   [
+    "case",
+    "compile",
+    "Compiler le modèle (plus rapide après le premier passage)",
+    false,
+    "peut demander les outils Visual C++"
+   ]
+  ],
+  "presets": {
+   "Rapide": {
+    "modele": "vits"
+   }
+  },
+  "group": "visage",
+  "types": [
+   "parametres_flame",
+   "images"
+  ]
+ },
+ "up2you": {
+  "name": "UP2You",
+  "input": "Plusieurs photos de la personne",
+  "output": "vues redressées, normales et maillage .obj",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "corps",
+     "toutes",
+     "principale"
+    ],
+    "corps"
+   ],
+   [
+    "texte_libre",
+    "base",
+    "Modèle de diffusion de base",
+    "Manojb/stable-diffusion-2-1-base"
+   ],
+   [
+    "texte_libre",
+    "segmentation",
+    "Modèle de détourage",
+    "ZhengPeng7/BiRefNet"
+   ]
+  ],
+  "presets": {},
+  "group": "corps",
+  "types": [
+   "maillage",
+   "normales",
+   "images"
+  ]
+ },
+ "sipp": {
+  "name": "SIPP 2.0 (anatomie)",
+  "input": "Une photo en pied, stature, masse et sexe (mesures de la personne) ; SIPP démarré sur ce poste",
+  "output": "paquet SIPP (modèle OpenSim, tissus)",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "corps",
+     "principale"
+    ],
+    "corps"
+   ],
+   [
+    "texte_libre",
+    "url",
+    "Adresse de SIPP",
+    "http://127.0.0.1:8080",
+    "ce poste seulement"
+   ],
+   [
+    "choix",
+    "tissus",
+    "Modèle de tissus",
+    [
+     "hit",
+     "soma",
+     "smpl"
+    ],
+    "hit",
+    "smpl : sans tissus internes"
+   ]
+  ],
+  "presets": {},
+  "group": "corps",
+  "types": [
+   "modele_opensim",
+   "tissus"
+  ]
+ },
+ "etchx": {
+  "name": "ETCH-X",
+  "input": "Maillage habillé à l’échelle du mètre (scan, ou sortie d’un autre moteur remise à l’échelle)",
+  "output": "corps SMPL-X recalé",
+  "params": [
+   [
+    "chemin",
+    "maillage",
+    "Maillage habillé (.obj, .ply)",
+    "",
+    "obligatoire"
+   ],
+   [
+    "choix",
+    "variante",
+    "Données d’entraînement",
+    [
+     "4d-dress",
+     "cape",
+     "cloth3d_amass"
+    ],
+    "4d-dress"
+   ],
+   [
+    "case",
+    "mains",
+    "Ajuster aussi les mains",
+    false
+   ],
+   [
+    "chemin",
+    "python2",
+    "Python du second environnement",
+    "",
+    "obligatoire (étape de recalage)"
+   ]
+  ],
+  "presets": {},
+  "group": "corps",
+  "types": [
+   "modele_smplx"
+  ]
+ },
+ "gsavatar": {
+  "name": "GaussianAvatar",
+  "input": "Dossier d’une vidéo préparée : images/, masks/, cameras.npz et poses SMPL (poses_optimized.npz)",
+  "output": "corps.ply (splats, pose neutre) et images dans d’autres poses",
+  "params": [
+   [
+    "chemin",
+    "donnees",
+    "Dossier de la vidéo préparée",
+    "",
+    "obligatoire"
+   ],
+   [
+    "choix",
+    "genre",
+    "Modèle SMPL",
+    [
+     "neutral",
+     "female",
+     "male"
+    ],
+    "neutral"
+   ],
+   [
+    "entier",
+    "epoques",
+    "Tours d’entraînement",
+    200,
+    1,
+    1000
+   ],
+   [
+    "entier",
+    "lot",
+    "Images par pas",
+    2,
+    1,
+    8
+   ],
+   [
+    "case",
+    "apparence",
+    "Apparence selon la pose (seconde étape)",
+    false,
+    "plis et ombres qui changent avec la pose ; environ deux fois plus long"
+   ],
+   [
+    "entier",
+    "images_test",
+    "Images dans d’autres poses",
+    60,
+    1,
+    480
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "epoques": 40,
+    "images_test": 10
+   }
+  },
+  "group": "corps",
+  "types": [
+   "modele_avatar",
+   "gs_corps",
+   "images_animees"
+  ]
+ },
+ "gtavatar": {
+  "name": "GTAvatar",
+  "input": "Vidéo monoculaire déjà prétraitée (MonoFaceCompute ou HRAvatar), pas une photo",
+  "output": "avatar entraîné (.pt) et rendus (couleur, albedo, rugosité, spéculaire, normales)",
+  "params": [
+   [
+    "chemin",
+    "donnees",
+    "Dossier de données prétraitées",
+    "",
+    "obligatoire"
+   ],
+   [
+    "choix",
+    "type",
+    "Prétraitement utilisé",
+    [
+     "MonoFace",
+     "HRAvatar"
+    ],
+    "MonoFace"
+   ],
+   [
+    "entier",
+    "epochs",
+    "Époques",
+    15,
+    1,
+    100
+   ],
+   [
+    "entier",
+    "test",
+    "Images de test réservées (fin de vidéo)",
+    350,
+    1,
+    5000
+   ],
+   [
+    "entier",
+    "ips",
+    "Images par seconde de la vidéo",
+    25,
+    1,
+    120
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "epochs": 5
+   }
+  },
+  "group": "visage",
+  "types": [
+   "modele_avatar",
+   "images_animees",
+   "cartes"
+  ]
+ },
+ "persona": {
+  "name": "PERSONA",
+  "input": "Une photo du corps entier",
+  "output": "avatar entraîné, rendus, nuages de points et pose neutre",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "corps",
+     "principale"
+    ],
+    "corps"
+   ]
+  ],
+  "presets": {},
+  "group": "corps",
+  "types": [
+   "modele_avatar",
+   "images_animees",
+   "nuage_points"
+  ]
+ },
+ "disco4d": {
+  "name": "Disco4D",
+  "input": "Une photo du corps entier",
+  "output": "gaussiennes du corps et des vêtements, maillages",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "corps",
+     "principale"
+    ],
+    "corps"
+   ],
+   [
+    "case",
+    "detourer",
+    "Détourer et recentrer la photo",
+    true
+   ]
+  ],
+  "presets": {},
+  "group": "corps",
+  "types": [
+   "gs_corps",
+   "maillage"
+  ]
+ },
+ "spark": {
+  "name": "SPARK (MultiFLARE)",
+  "input": "Plusieurs vidéos prétraitées (MonoFaceCompute), pas des photos",
+  "output": "maillage .obj avec albedo, poids entraînés",
+  "params": [
+   [
+    "chemin",
+    "donnees",
+    "Dossier des vidéos prétraitées",
+    "",
+    "obligatoire"
+   ],
+   [
+    "texte_libre",
+    "sequences",
+    "Sous-dossiers d’entraînement",
+    "1 2 3 4",
+    "séparés par des espaces"
+   ],
+   [
+    "entier",
+    "iterations",
+    "Itérations",
+    3000,
+    100,
+    20000
+   ],
+   [
+    "chemin",
+    "config",
+    "Configuration de base",
+    "configs/example.txt",
+    "relative à MultiFLARE/"
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "iterations": 600
+   }
+  },
+  "group": "visage",
+  "types": [
+   "modele_avatar",
+   "maillage",
+   "cartes_uv"
+  ]
+ },
+ "webavatar": {
+  "name": "WebAvatar",
+  "input": "Jeu multivue au format AvatarReX, ActorsHQ, TalkBody4D ou DREAMS, avec poses SMPL-X",
+  "output": "avatar entraîné (.pth, .npz après élagage) et images de contrôle",
+  "params": [
+   [
+    "chemin",
+    "donnees",
+    "Dossier du sujet (multivue)",
+    "",
+    "obligatoire"
+   ],
+   [
+    "chemin",
+    "config",
+    "Configuration (config/…yaml)",
+    "",
+    "obligatoire, relative au dépôt"
+   ],
+   [
+    "entier",
+    "iterations",
+    "Itérations",
+    1100000,
+    1000,
+    2000000,
+    "sous 800 001 : pas d’élagage, avatar inutilisable dans leur visionneuse web"
+   ],
+   [
+    "entier",
+    "images_test",
+    "Images de contrôle",
+    500,
+    1,
+    5000
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "iterations": 20000,
+    "images_test": 20
+   }
+  },
+  "group": "corps",
+  "types": [
+   "modele_avatar",
+   "gs_corps",
+   "images_animees"
+  ]
+ },
+ "orbite": {
+  "name": "Orbite H3 ControlNet",
+  "input": "Photo principale et export GLB de la tête (ou autre maillage) ; ComfyUI démarré",
+  "output": "images, vidéo, scène COLMAP avec provenance",
+  "params": [
+   [
+    "choix",
+    "photos",
+    "Photos données au moteur",
+    [
+     "principale"
+    ],
+    "principale"
+   ],
+   [
+    "choix",
+    "angle",
+    "Angle (± degrés, ou 360)",
+    [
+     "15",
+     "30",
+     "45",
+     "60",
+     "75",
+     "90",
+     "360"
+    ],
+    "30"
+   ],
+   [
+    "chemin",
+    "comfy_dir",
+    "Dossier de ComfyUI",
+    "",
+    "obligatoire"
+   ],
+   [
+    "texte_libre",
+    "comfy",
+    "Adresse de ComfyUI",
+    "http://127.0.0.1:8188"
+   ],
+   [
+    "chemin",
+    "maillage",
+    "Maillage (.glb ou .npz)",
+    "",
+    "vide : export GLB de la tête"
+   ],
+   [
+    "chemin",
+    "camera",
+    "Caméra du maillage (.json)",
+    "",
+    "vide : celle de l’export"
+   ],
+   [
+    "entier",
+    "largeur",
+    "Largeur",
+    576,
+    64,
+    2048
+   ],
+   [
+    "entier",
+    "images",
+    "Images 17n+5 (0 : auto)",
+    0,
+    0,
+    600
+   ],
+   [
+    "entier",
+    "graine",
+    "Graine",
+    1,
+    0,
+    2147483647
+   ],
+   [
+    "nombre",
+    "force",
+    "Force du ControlNet",
+    1,
+    0,
+    2
+   ],
+   [
+    "nombre",
+    "fin",
+    "Part des étapes guidées",
+    1,
+    0,
+    1
+   ],
+   [
+    "texte_libre",
+    "prompt",
+    "Description (cheveux, vêtements)"
+   ],
+   [
+    "texte_libre",
+    "refmod",
+    "RefMod"
+   ],
+   [
+    "case",
+    "turbo",
+    "Turbo (4 étapes)",
+    false
+   ],
+   [
+    "case",
+    "latent",
+    "Agrandissement latent H3",
+    false
+   ],
+   [
+    "case",
+    "kandinsky",
+    "Kandinsky 2x",
+    false
+   ],
+   [
+    "case",
+    "crossview",
+    "CrossView",
+    false
+   ],
+   [
+    "chemin",
+    "photo_finale",
+    "Seconde photo",
+    "",
+    "facultative"
+   ],
+   [
+    "entier",
+    "angle_finale",
+    "Azimut de la seconde photo (0 : fin)",
+    0,
+    0,
+    360
+   ]
+  ],
+  "presets": {
+   "Aperçu turbo": {
+    "turbo": true
+   },
+   "Haute définition": {
+    "latent": true,
+    "kandinsky": true
+   },
+   "Tour complet": {
+    "angle": "360"
+   }
+  },
+  "group": "vues",
+  "types": [
+   "images_generees",
+   "video",
+   "scene_colmap"
+  ]
+ },
+ "artifixer": {
+  "name": "ArtiFixer",
+  "input": "Scène COLMAP",
+  "output": "vues corrigées",
+  "params": [
+   [
+    "chemin",
+    "scene",
+    "Scène COLMAP",
+    "",
+    "vide : dernière orbite de cette personne"
+   ],
+   [
+    "chemin",
+    "donnees",
+    "Dossier des modèles et résultats",
+    "",
+    "vide : \u003cracine>/ArtiFixer-data"
+   ],
+   [
+    "choix",
+    "modele",
+    "Modèle",
+    [
+     "1.3b",
+     "14b"
+    ],
+    "1.3b"
+   ],
+   [
+    "entier",
+    "ancres",
+    "Une ancre toutes les n vues (0 : toutes)",
+    6,
+    0,
+    100
+   ]
+  ],
+  "presets": {
+   "14B": {
+    "modele": "14b"
+   },
+   "Toutes les vues en ancres": {
+    "ancres": 0
+   }
+  },
+  "group": "vues",
+  "types": [
+   "images_corrigees"
+  ]
+ },
+ "multivues": {
+  "name": "Multi-vues Nerfstudio",
+  "input": "Vidéo, dossier de photos ou panoramas 360",
+  "output": "scène COLMAP, PLY",
+  "params": [
+   [
+    "chemin",
+    "source",
+    "Vidéo ou dossier",
+    "",
+    "obligatoire"
+   ],
+   [
+    "case",
+    "equirect",
+    "Entrée équirectangulaire (360)",
+    false
+   ],
+   [
+    "entier",
+    "images",
+    "Images tirées d’une vidéo",
+    300,
+    20,
+    2000
+   ],
+   [
+    "entier",
+    "iterations",
+    "Itérations",
+    30000,
+    1000,
+    100000
+   ]
+  ],
+  "presets": {
+   "Aperçu": {
+    "images": 120,
+    "iterations": 7000
+   }
+  },
+  "group": "vues",
+  "types": [
+   "gs_statique",
+   "scene_colmap"
+  ]
  }
- return '<div class="body">'+text+'</div>'+(action?button('run',action,'action',action.endsWith('(0)')?'disabled':''):'')
 }
+// Options de tête du parcours interne (atelier.js, config.json).
+const headFix=[["case","visage_contour","Front, joues et menton sur les contours",true],["case","menton","Hauteur du menton (juge)",true],["case","nez_forme","Nez calé sur les photos",true],["case","nez_dos","Dos du nez lu sur un profil",true],["case","paupieres","Contour des yeux calé",true],["case","levres_forme","Lèvres calées",true],["case","levres","Lèvres réalistes",true]]
+for(const [id,name] of [['gnm','GNM'],['p3d','Pixel3DMM']]){
+ catalog[id]={name,input:'Photos de tête',output:'Maillage de tête Atelier',types:['maillage'],group:'tête Atelier',presets:{},
+ params:[...headFix,['choix','texture','Texture',['1024','2048','4096','8192','16384','auto'],'1024'],['case','peau','Peau détaillée',false],['case','sr_photos','Super-résolution',false]]}
+}
+const zones=[["crane","Crâne","zone crane"],["front","Front","zone front"],["yeux","Contour des yeux","zone yeux"],["nez","Nez","zone nez"],["pommettes","Pommettes","zone pommettes"],["joues","Joues","zone joues"],["levres","Lèvres","zone levres"],["machoire","Mâchoire","zone machoire"],["menton","Menton","zone menton"]]
+const allowed=(id,index,mid)=>catalog[id].params[index][3].includes(mid)
+function canFuse(){
+ const ids=selected.map(i=>records[i].mid)
+ return ids.some(id=>allowed('fusion',0,id))&&ids.some(id=>allowed('fusion',1,id))
+}
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const option=(key,title,v)=>'<option value="'+esc(key)+'" '+(key===v?'selected':'')+'>'+esc(title)+'</option>'
+function field(p,prefix=''){
+ const [t,id,n,a,b,c,h]=p,k=prefix+id,choice=t==='choix',numeric=['entier','nombre'].includes(t)
+ const v=current()[k]??(choice?b:a)??'',attr=' data-key="'+k+'"',hint=numeric?h:choice?c:b
+ let input=choice?'<select'+attr+'>'+a.map(x=>option(x,x,v)).join('')+'</select>':
+ t==='case'?'<input type="checkbox"'+attr+(v?' checked':'')+'>':
+ '<input'+attr+' type="'+(numeric?'number':t==='color'?'color':'text')+'" value="'+esc(v)+'" '+(numeric?'min="'+b+'" max="'+c+'" step="'+(t==='nombre'?'any':1)+'" required':'')+'>'
+ return '<label>'+esc(n)+input+'</label>'+(hint?'<small>'+esc(hint)+'</small>':'')
+}
+function slider(key,title,start,min,max,step){
+ const n=current()[key]??start
+ return '<label>'+title+'<input type="range" min="'+min+'" max="'+max+'" step="'+step+'" data-key="'+key+'" value="'+n+'"><output>'+n+'</output></label>'
+}
+Object.entries(catalog).forEach(([id,m],index)=>engines[m.name]??='hsl('+Math.round(index*137.5)+' 62% 66%)')
+function params(id,skip=[]){
+ const m=catalog[id],presets=Object.keys(m.presets),cur=current()[id+'.preset']||'Défaut'
+ return '<p>'+esc(m.input)+' → '+esc(m.output)+'</p>'+
+ (presets.length?'<label>Preset<select data-preset="'+id+'">'+['Défaut',...presets,...(cur==='Personnalisé'?[cur]:[])].map(p=>option(p,p,cur)).join('')+'</select></label>':'')+
+ m.params.filter(p=>!skip.includes(p[1])).map(p=>field(p,id+'.')).join('')
+}
+function engineForm(id){
+ const all=Object.entries(catalog)
+ return '<label>Moteur<select data-key="engine">'+[...new Set(all.map(([,m])=>m.group))].map(g=>'<optgroup label="'+g+'">'+all.filter(([,m])=>m.group===g).map(([k,m])=>option(k,m.name,id)).join('')+'</optgroup>').join('')+'</select></label>'+
+ '<small>Catalogue Atelier · dépendances non vérifiées</small>'+params(id)
+}
+// Zones de atelier.js (ZM). Les cibles de morphing sont simulées sur la tête de démonstration.
+function face(mix){
+ const list=zones.slice(mix?1:0),z=current().zone||'nez'
+ const paths=['M25 42Q28 5 80 5T135 42Z','M25 44H135L130 72H30Z','M28 75H70V96H28Z M90 75H132V96H90Z','M72 75H88L96 124H64Z','M28 98H66L60 118H30Z M94 98H132L130 118H100Z','M31 120H59L63 150L42 146Z M101 120H129L118 146L97 150Z','M58 139Q80 130 102 139Q80 158 58 139','M39 148L60 155L68 178L50 166Z M121 148L100 155L92 178L110 166Z','M62 155H98L90 181H70Z']
+ const shapes=zones.map(([k,n],i)=>mix&&!i?'':'<path data-zone="'+k+'" d="'+paths[i]+'" fill="'+(z===k?'#83e5c4':'#435564')+'"><title>'+n+'</title></path>').join('')
+ let html='<div class="face"><svg viewBox="0 0 160 188" aria-label="Zones du visage"><path d="M25 42Q30 2 80 3T135 42L132 120L119 151L90 183H70L41 151L28 120Z" fill="#19242b" stroke="#799097"/>'+shapes+'<path d="M33 87Q48 75 65 87Q48 96 33 87 M95 87Q112 75 127 87Q112 96 95 87 M74 115L80 119L86 115 M67 141H93" fill="none" stroke="#111b24" stroke-width="2" pointer-events="none"/></svg><div>'+list.map(([k,n])=>button('zone:'+k,n,'','aria-pressed="'+(k===z)+'"')).join('')+'</div></div>'
+ if(mix)return html+field(catalog.fusion.params.find(p=>p[1]==='z_'+z),'fusion.')
+ const sources=['Calculée',...(z==='yeux'?[]:['GNM brute']),'Sapiens2','Pixel3DMM']
+ const src=current()['src'+z]||sources[0]
+ return html+'<small>Exemple avec morphs disponibles uniquement. Pas de forme brute pour les yeux.</small>'+
+ field(['choix','src'+z,'Forme',sources,sources[0]])+
+ (src==='GNM brute'?'':slider(src+z,'Intensité (%)',100,src==='Calculée'&&z==='yeux'?50:5,src==='Calculée'?150:100,5))
+}
+const topo=[[["photos","Project the photos"],["agrandir","Upscale small faces (adds invented detail)"],["miroir","Mirror the side no photo shows"],["front","Remove hair strands from the skin"],["racines","Hair root shadow on the scalp"],["pores","Skin cells and pores (generated)"],["levres","Lip lines (generated)"],["taches","Freckles and moles in the skin colour (always saved as a layer)"],["visage","Face close-up maps, own tighter UV"],["sss","Under-skin maps: shallow, mid, deep (estimated)"],["naturel","Natural blending: photo edges, hairline, shine"]],[["traits","Remove projected lashes and stray strands"],["ombres","Lighten hair shadows on the skin"],["teintes","Match skin, lip and brow tones to the photos"],["paupieres","Clean eyelids and lips: engine shape kept, open iris, no eyeball colour"],["larmes","Thin tear line and small eye corner"],["cils","Full-length lashes (8.5 to 11 mm)"],["cou","Clean round neck edge"],["regard","Both eyes look straight ahead (from splats)"],["cote","Remove large dark marks seen on one side only (nose shadow, strand)"],["implantation","Plant hair strands on the converted scalp"],["proportions","Keep head proportions: hair no longer shrinks the skull or pulls the eyes"]]]
+const hair=[['force','Force',0,0,100],['teinte','Teinte',0,-180,180],['saturation','Saturation',100,0,200],['clarte','Clarté',0,-100,100],['longueur','Longueur',100,10,150],['epaisseur','Épaisseur',100,10,400],['frisottis','Frisottis',0,0,100],['segments','Segments',39,4,39]]
+function details(){
+ return '<h3>Cheveux · mèches requises</h3>'+field(['color','couleur','Teinture','#7a4a2a'])+hair.map(p=>slider(...p,1)).join('')+
+ '<h3>Poils · si disponibles</h3>'+slider('densite','Densité générale (%)',100,0,200,5)+['Visage','Bras et cou','Jambes'].map((l,i)=>slider(['visage','bras','jambes'][i],l,i===2?15:50,0,100,5)).join('')
+}
+function material(){
+ const n=current().map||'Albedo'
+ return field(['choix','map','Carte de peau',Object.keys(maps),'Albedo'])+
+ slider(n+'int','Intensité (%)',100,0,200,5)+(n==='Normales'?'':slider(n+'gam','Gamma (%)',100,30,300,5))+
+ (n==='Albedo'?slider(n+'sat','Saturation (%)',100,0,200,5):slider(n+'op','Mélange avec le défaut (%)',100,0,100,5))
+}
+const videoTasks=['iRBSM · Surface','Local iRBSM · Surface']
+const tasks=['SAM 3.1 · Masques','Sapiens2 · Zones','Sapiens2 · Détourage','Sapiens2 · Profondeur','Sapiens2 · Normales','Sapiens2 · Courbure','Depth Pro · Profondeur','Depth Pro · Sol et caméra','MediaPipe · Repères']
+function analysis(video){
+ let v=current()
+ const enabled=video&&(v[videoTasks[0]]||v[videoTasks[1]])
+ return (video?tasks.concat(videoTasks):tasks).map(n=>field(['case',n,n,false])).join('')+
+ (v[tasks[0]]?field(['texte_libre','mots','Objets en anglais','person, face, hair'])+field(['nombre','seuil','Seuil',.5,.1,.95]):'')+
+ (v[tasks[5]]?field(['nombre','finesse','Finesse',1.2,.4,5]):'')+
+ (v[tasks[7]]?field(['choix','camera','Caméra',['auto','fixe','mobile'],'auto']):'')+
+ (enabled?'<p>RBSM · vidéo entière et six repères manuels. La plage ne concerne que les autres analyses.</p>'+field(['choix','resolutionRbsm','Grille',['128','256','384','512'],'256']):'')+
+ (video&&v[videoTasks[1]]?field(['case','metrique','Échelle métrique',false])+(v.metrique?field(['nombre','distanceMm','Distance inter-mamelonnaire (mm, 0 = estimation)',0,0,1000]):'')+field(['case','colorise','Coloriser le maillage',false]):'')+
+ (video?[['nombre','debut','Début (s)',0,0,36000],['nombre','duree','Durée (s)',5,.2,600],['nombre','ips','Images/s',6,.2,60]].map(p=>field(p)).join(''):'')+
+ field(['entier','taille','Taille de travail',1536,512,4096])+field(['case','brut','Données brutes',false])
+}
+
+function panel(i){
+ const x=records[i],v=current(),id=v.engine||'sharp_natif'
+ let text='',action='Appliquer'
+ switch(tab){
+ case 'Fix':text=face(false)+'<h3>Recalcul de la forme</h3>'+headFix.map(p=>field(p)).join('');break
+ case 'Générer':text=engineForm(id);action='Simuler · '+catalog[id].name;break
+ case 'Analyser':text=analysis(x.type==='video');action='Analyser ('+tasks.concat(videoTasks).filter(n=>v[n]).length+')';break
+ case 'Topologie':text='<small>Conversion de tête · vérifier gabarit et dépendances</small>'+topo.map((arr,j)=>'<h3>'+(j?'Correctifs de conversion':'Projection et textures')+'</h3>'+arr.map(([k,n])=>field(['case',k,n,true])).join('')).join('')+slider('grain','Grain',.6,0,1,.05)+slider('relief','Relief fin',.5,0,1,.05);break
+ case 'Matières':text=material();break
+ case 'Détails':text=details();break
+ case 'Netteté':text=params('net',['source']);break
+ case 'Mix':case 'Adapt':{
+ const m=selected.map(j=>records[j].mid)
+ text='<b>'+catalog[m.find(k=>allowed('fusion',0,k))].name+' ← '+catalog[m.find(k=>allowed('fusion',1,k))].name+'</b><p>Mode '+(tab==='Mix'?'remplacer':'adapter')+' · même caméra requise</p>'+face(true)+params('fusion',catalog.fusion.params.map(p=>p[1]).filter(k=>['base','visage','mode'].includes(k)||k.startsWith('z_')))
+ action=tab;break}
+ case 'Convertir':text=field(['choix','triangles','Triangles',['20000','60000','150000','400000'],'60000'])+slider('finesse_mm','Finesse (mm)',2,1,6,.5)+field(['choix','texture','Texture',['2048','4096','8192'],'4096'])+field(['choix','uv','Dépliage',['continue','morceaux'],'continue']);action='Créer le mesh';break
+ case 'Modifier':text=x.rig?['X','Y','Z'].map(n=>slider(n,'Échelle '+n,1,.5,1.5,.01)).join(''):['Recadrer','Détourer','Agrandir'].map(n=>field(['case',n,n,false])).join('');break
+ case 'Comparer':text='A · '+x.name+'<br>B · '+records[selected[1]].name+'<p>'+(canFuse()?'Paire de démonstration compatible':'Comparaison seule. Fusion prévue pour une tête FaceLift, FlexAvatar ou MATCH avec un visage Sapiens2 multi ou SHARP posé.')+'</p>'+button('swap','⇅ Inverser A/B')+button('pick:'+i,'Quitter la comparaison');action='';break
+ case 'Infos':text=esc(x.engine)+' · '+esc(asset||x.name)+(x.mid&&catalog[x.mid]?'<p>'+esc(catalog[x.mid].output)+'</p>':'');action='';break
+ case 'Définition':text=(x.type==='video'?'Vidéo':'Image')+field(['texte_libre','focale','Focale','auto']);action='';break
+ case 'Carte':text=swatch(asset)+' '+asset+button('back','← Matières');action='';break
+ case 'Résultat':text=x.name+button('pick:'+x.parent,'← Source');action='';break
+ case 'Exporter':text=asset||x.name;action='Exporter';break
+ }
+ return '<div class="body">'+text+'</div>'+(action?button('run',esc(action),'action',action.endsWith('(0)')?'disabled':''):'')
+}
+
 function draw(){
  const i=selected[0],x=records[i],ids=records.map((_,j)=>j)
  const scroll=Array.from(app.querySelectorAll('section'),n=>n.scrollTop)
+ const prev=app.querySelector('.body'),pos=prev?.dataset.key===selected.join()+tab?prev.scrollTop:0
  const visible=is3(i)?ids.filter(j=>is3(j)&&!hidden.has(j)):[i]
  app.innerHTML='<header><strong>ANATOMY</strong> Atelier | Étude 01 <span class="fill"></span><small>MAQUETTE · Données simulées</small></header>'+
  '<main><aside><section><h2>Inputs</h2>'+ids.filter(j=>records[j].parent===undefined&&!is3(j)).map(row).join('')+
@@ -186,6 +2514,7 @@ function draw(){
  (log?'<div id="log">'+history.slice(-6).join('<br>')+'</div>':'')+'</div></main>'+
  '<footer><span class="fill">● '+history.at(-1)+'</span>Tâches 0 | GPU 12 % | VRAM 4,2 / 24 Go '+button('log','Journal')+'</footer>'
  app.querySelectorAll('section').forEach((n,j)=>n.scrollTop=scroll[j]||0)
+ const body=app.querySelector('.body');body.dataset.key=selected.join()+tab;body.scrollTop=pos
 }
 function select(i,part=''){
  selected=[i];asset=part;folded.delete(i)
@@ -194,35 +2523,52 @@ function select(i,part=''){
 }
 function apply(){
  const i=selected[0],v=current()
- for(const n of choices[tab]||[]){
- if(!v[n])continue
- if(tab==='Générer'){
- const type=({GNM:'mesh',Sapiens2:'cloud'})[n]||'gs'
- folded.add(records.length);hidden.add(records.length)
- records.push({name:'Création '+(++counter),type,engine:n})
- }else{
+ if(tab==='Analyser'||tab==='Modifier'&&!is3(i)){
+ for(const n of (tab==='Analyser'?tasks.concat(videoTasks):['Recadrer','Détourer','Agrandir']).filter(n=>v[n])){
  folded.delete(i);folded.delete(i+'a')
- records.push({name:n+' '+(++counter),type:({'Test focale':'test',Normales:'normal',Profondeur:'depth'})[n]||'crop',parent:i,engine:n==='Normales'?'Sapiens2':n==='Profondeur'?'Depth Pro':''})
+ const [engine,title]=n.split(' · ')
+ records.push({name:(title||n)+' '+(++counter),type:!title?'crop':title==='Normales'?'normal':title.includes('Profondeur')?'depth':'analysis',parent:i,engine:title?engine:''})
  }}
- if(['Mix','Adapt','Convertir'].includes(tab)){
- records.push({name:tab+' '+(++counter),engine:'Atelier',type:tab==='Convertir'?'mesh':'gs'})
- select(records.length-1)
+ if(['Générer','Mix','Adapt','Convertir','Netteté'].includes(tab)){
+ const mid=tab==='Générer'?v.engine||'sharp_natif':tab==='Convertir'?'mesh':tab==='Netteté'?'net':'fusion'
+ const m=catalog[mid],type=mid==='mesh'?'mesh':m.types.some(t=>t.startsWith('gs_'))?'gs':m.types.some(t=>t.startsWith('maillage'))?'mesh':m.types.includes('nuage_points')?'cloud':null
+ if(type){
+ folded.add(records.length);hidden.add(records.length)
+ records.push({name:'Résultat '+(++counter),type,rig:['gnm','p3d'].includes(mid),engine:m?.name||'Atelier',mid,outputs:m?.types,settings:{...v}})
+ }else history.push('Autre sortie · '+esc(m.output))
  }
+
  history.push('Simulation · '+(asset||records[i].name)+' · '+app.querySelector('.action').textContent)
 }
 app.oninput=e=>{
- const el=e.target
+ if(el.dataset.preset){
+ const id=el.dataset.preset,v=current(),m=catalog[id]
+ for(const p of m.params)delete v[id+'.'+p[1]]
+ for(const [k,value] of Object.entries(m.presets[el.value]||{}))v[id+'.'+k]=value
+ v[id+'.preset']=el.value;draw();return
+ }
  if(el.dataset.key){
- current()[el.dataset.key]=el.type==='checkbox'?el.checked:el.value
+ const k=el.dataset.key
+ current()[k]=el.type==='checkbox'?el.checked:el.value
+ const id=k.split('.')[0]
+ if(k.includes('.')&&catalog[id]){
+ current()[id+'.preset']='Personnalisé'
+ const sel=app.querySelector('[data-preset="'+id+'"]')
+ if(sel&&!Array.from(sel.options).some(o=>o.value==='Personnalisé'))sel.add(new Option('Personnalisé','Personnalisé'))
+ if(sel)sel.value='Personnalisé'
+ }
  if(el.type==='range')el.nextElementSibling.textContent=el.value
- if(el.type==='checkbox')draw()
+ if(el.type==='checkbox'||el.tagName==='SELECT')draw()
  }}
 app.onclick=e=>{
+ const zone=e.target.closest('[data-zone]')
+ if(zone){current().zone=zone.dataset.zone;draw();return}
  const b=e.target.closest('button')
  if(!b)return
  const [cmd,key,part]=b.dataset.id.split(':'),j=Number(key)
  const toggle=(set,id)=>set.has(id)?set.delete(id):set.add(id)
  switch(cmd){
+ case 'zone':current().zone=key;break
  case 'pick':case 'pair':
  if((cmd==='pair'||e.ctrlKey||e.metaKey)&&is3(j)&&is3(selected[0])&&selected[0]!==j){
  select(selected[0]);selected.push(j);hidden.delete(j);tab='Comparer'
@@ -232,11 +2578,11 @@ app.onclick=e=>{
  case 'fold':toggle(folded,key);break
  case 'eye':toggle(hidden,key.includes('-')?key:j);break
  case 'sub':select(j,part);break
- case 'back':asset='';tab='Matières';break
+ case 'back':const n=asset;asset='';tab='Matières';current().map=n;break
  case 'tab':tab=key;break
  case 'swap':selected.reverse();break
  case 'log':log=!log;break
- case 'run':apply();break
+ case 'run':if([...app.querySelectorAll('.body input')].some(el=>!el.reportValidity()))return;apply();break
  case 'mode':render=render==='PBR'?'Argile':'PBR';break
  case 'plus':zoom=Math.min(2,zoom+.2);break
  case 'minus':zoom=Math.max(.4,zoom-.2);break
