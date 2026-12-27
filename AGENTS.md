@@ -20,10 +20,10 @@
 - UE / qualification : ML en workers externes, pas de promesse GPU/VR sur CPU, flags de qualification à `false` tant que les gates 9E / `ROADMAP.md` ne sont pas franchies.
 - Dépôt public : zéro photo personnelle, secret, poids, sortie réelle, chemin perso ou logs bruts.
 
-## 5. Atelier — priorité actuelle de l’interface desktop
+## 5. Atelier — conventions de l’interface desktop
 
-- Finaliser la maquette interactive de l’interface principale React + TypeScript. Garder les données de démonstration locales et les calculs simulés identifiables. Préserver les parcours existants et isoler la maquette du backend FastAPI.
-- Reporter les nouveaux raccordements aux moteurs, au viewer natif et aux workers. Réserver la VR, les menus Chaos Flesh et l’animation à une phase ultérieure. Conserver les recherches et prototypes existants. Le choix de l’hôte Windows reste ouvert.
+- Ces conventions concernent les changements de l’interface principale React + TypeScript. Elles ne fixent aucun ordre de développement entre les chantiers.
+- Isoler la maquette interactive des services FastAPI et des moteurs par des adaptateurs. Identifier les calculs simulés, utiliser des données fictives et préserver les parcours existants.
 - Workspace avec `Input/`, `Output/` et `Exports/`. Prévoir création, sauvegarde, réouverture et dépôt multiple. En cas de doublon, proposer l’existant, un autre nom ou un remplacement confirmé qui préserve les sources référencées.
 - En haut à gauche, présenter les photos et vidéos sans classement anatomique. Sélectionner le parent ouvre la source, sans ligne « Original ». Rattacher chaque variation à sa source et chaque analyse à la version utilisée. Ranger les tests dans les analyses.
 - En bas à gauche, lister les générations avec miniatures. Utiliser un composant de ligne commun, une icône par type et une bordure gauche de 4 px par moteur. Afficher aussi le nom du moteur. Distinguer sélection, visibilité et provenance sans dépendre de la couleur seule.
