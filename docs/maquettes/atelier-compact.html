@@ -53,6 +53,9 @@ path[data-zone]{cursor:pointer}path[data-zone]:hover{fill:#fff}
 .body{overflow-wrap:anywhere}.body label{justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
 .body input[type=text],.body select{max-width:100%;width:100%;padding:5px}
 .body h3{margin:12px 0 4px;color:var(--mint)}
+.axes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:12px}
+.axes label input[type=number]{flex:1;min-width:0;width:100%;padding:4px}
+.body .row{margin:6px 0}
 </style>
 <body><div id="app"></div>
 <script>
@@ -73,7 +76,7 @@ const paths={mapFile:'M2 2H18V18H2ZM10 2V18M2 10H18',analysis:"M3 4H17V16H3ZM6 1
 }
 const icon=k=>'<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
 const maps={Albedo:'#c48847',Normales:'#8873ea',Rugosité:'#adadad',Spéculaire:'#e9e9ea',SSS:'#ac6f61'}
-const children=['Tête','Yeux','Cils']
+
 const records=[
  {name:'IMG_042.jpg',type:'photo'},
  {name:'Recadrage 01',type:'crop',parent:0},
@@ -82,7 +85,7 @@ const records=[
  {name:'Test focale · 50 mm',type:'test',parent:1},
  {name:'IMG_043.jpg',type:'photo'},{name:'CLIP_01.mp4',type:'video'},
  {name:'GS posé',type:'gs',mid:'sharp',engine:'SHARP'},
- {name:'Tête Atelier',type:'mesh',rig:true,engine:'GNM'},
+ {name:'Tête Atelier',type:'mesh',rig:true,mid:'gnm',engine:'GNM'},
  {name:'Points 01',type:'cloud',engine:'Sapiens2'},
  {name:'GS 02',type:'gs',mid:'facelift',engine:'FaceLift'}]
 const is3=i=>['gs','mesh','cloud'].includes(records[i].type)
@@ -104,7 +107,7 @@ function row(i){
  let contents=''
  if(open){
  if(!x.rig&&x.outputs)contents=x.outputs.map(n=>sub(i,n,n.startsWith('gs_')?'gs':n.startsWith('maillage')?'mesh':n==='nuage_points'?'cloud':n.includes('carte')?'mapFile':n==='video'?'video':'analysis')).join('')
- else if(x.type==='mesh')contents=x.rig?children.map(n=>sub(i,n,'mesh')).join('')+Object.keys(maps).map(n=>sub(i,n,'map')).join(''):sub(i,'Maillage','mesh')
+ else if(x.type==='mesh')contents=x.rig?(x.profile?.parts||['Tête']).map(n=>sub(i,n,'mesh')).join('')+Object.keys(maps).map(n=>sub(i,n,'map')).join(''):sub(i,'Maillage','mesh')
 
  else if(three)contents=sub(i,x.type==='gs'?'Splats.ply':'Points.ply',x.type)
  else{
@@ -119,27 +122,127 @@ function row(i){
  (contents?'<div class="group">'+contents+'</div>':'')
 }
 for(const i of [7,9,10])folded.add(i)
+// Capacités explicites de la sortie de démonstration. Un mesh seul ne prouve
+// ni la présence de morphs, ni celle d'un scalp ou de cartes compatibles.
+const demoHead={
+ parts:['Tête','Yeux','Cils','Cheveux','Poils'],
+ morphs:['cligner gauche','cligner droit','plisser les yeux','ecarquiller','lever les sourcils','froncer','ouvrir la bouche','sourire','coins vers le bas','moue'],
+ photos:['IMG_042.jpg','IMG_043.jpg'],
+ // Repères fictifs dans le repère du schéma, Y vers le bas.
+ landmarks:{left:[-24,-11,3],right:[48,-5,-3],nose:[10,12,16],chin:[4,69,11]}
+}
+records[8].profile=demoHead
+const convertible=new Set(['avatar','match','facelift','sharp','sapiens','fusion','net'])
+const detailFlags={Yeux:['paupieres','larmes','regard'],Cils:['cils'],Cheveux:['implantation'],Raccord:['cou']}
+const isDetail=k=>Object.values(detailFlags).some(keys=>keys.includes(k))
+function sections(x){
+ const head=x.rig&&(!asset||asset==='Tête')
+ const extra=x.profile?.parts.includes(asset)&&asset!=='Tête'
+ const fix=extra?[]:['Transformation']
+ if(head&&x.profile)fix.push('Zones')
+ if(head&&['gnm','p3d'].includes(x.mid))fix.push('Recalcul')
+ if(head||convertible.has(x.mid))fix.push('Topologie')
+ if(allowed('net',0,x.mid))fix.push('Netteté')
+ const details=extra?[asset]:head&&x.profile?[...x.profile.parts.slice(1),'Raccord']:[]
+ return {head,fix,details}
+}
 function tabs(){
- const k=records[selected[0]].type
+ const i=selected[0],x=records[i]
  if(selected.length===2)return canFuse()?['Comparer','Mix','Adapt']:['Comparer']
  if(Object.hasOwn(maps,asset))return ['Carte','Exporter']
- if(!is3(selected[0]))return ['normal','depth','test','analysis'].includes(k)?['Résultat']:['Définition','Modifier','Analyser','Générer']
- const x=records[selected[0]]
- return ['Infos',...(x.rig?(!asset||asset==='Tête'?['Fix','Modifier','Matières','Détails','Topologie']:[]):[]),...(allowed('net',0,x.mid)?['Netteté']:[]),...(['avatar','match','facelift','sharp','sapiens','fusion','net'].includes(x.mid)?['Convertir','Topologie']:[]),'Exporter']
+ if(!is3(i))return ['normal','depth','test','analysis'].includes(x.type)?['Résultat']:['Définition','Modifier','Analyser','Générer']
+ const {head,fix,details}=sections(x)
+ return ['Infos',...(fix.length?['Fix']:[]),...(head?['Matières']:[]),
+  ...(details.length?['Détails']:[]),...(head&&x.profile?.morphs.length?['Expression']:[]),
+  ...(convertible.has(x.mid)?['Convertir']:[]),'Exporter']
+}
+const transformLabels=['Position · unités locales','Rotation · degrés','Échelle · facteur']
+const identity=()=>[0,0,0,0,0,0,1,1,1]
+const pose=x=>x.pose??=identity()
+const unit=v=>v.map(t=>t/Math.hypot(...v))
+const diff=(a,b)=>a.map((v,i)=>v-b[i])
+const cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d]
+// Ajustement rigide à deux axes. Rotation inverse de la base orthonormée,
+// exprimée en angles Euler ZYX. La référence de taille est illustrative.
+function autoPose(x){
+ const l=x.profile?.landmarks
+ if(!l)return null
+ const eyes=diff(l.right,l.left), vertical=diff(l.chin,l.nose)
+ if(Math.hypot(...eyes)<1e-6||Math.hypot(...cross(eyes,vertical))<1e-6)return null
+ const X=unit(eyes),Z=unit(cross(X,vertical)),Y=cross(Z,X)
+ const rotation=[Math.atan2(Z[1],Z[2]),Math.atan2(-Z[0],Math.hypot(X[0],Y[0])),Math.atan2(Y[0],X[0])]
+ const center=l.left.map((n,i)=>-(n+l.right[i])/2)
+ const scale=64/Math.hypot(...eyes)
+ return [...center,...rotation.map(n=>n*180/Math.PI),scale,scale,scale].map(n=>+n.toFixed(3))
+}
+function transforms(x){
+ const auto=autoPose(x),disabled=auto?'':'disabled'
+ return '<div class="row">'+button('auto:all','Auto global','',disabled)+button('resetPose','Réinitialiser')+'</div>'+
+ transformLabels.map((title,g)=>'<div class="row"><b class="fill">'+title+'</b>'+button('auto:'+g,'Auto','','aria-label="Auto '+title+'" '+disabled)+'</div><div class="axes">'+
+ ['X','Y','Z'].map((axis,n)=>'<label>'+axis+'<input type="number" step="any" '+(g===2?'min="0.001"':'')+' aria-label="'+title+' '+axis+'" required data-axis="'+(3*g+n)+'" value="'+pose(x)[3*g+n]+'"></label>').join('')+'</div>').join('')+
+ '<p>'+(auto?'Centrage entre les yeux · horizontale des yeux · verticale nez–menton. Échelle uniforme sur une référence fictive de 64 unités.':'Auto indisponible : repères 3D absents ou dégénérés.')+'</p><small>Aperçu schématique 2D. La profondeur et l’échelle Z nécessitent le viewer 3D.</small>'
+}
+function transformStyle(x){
+ const [a,b,,rx,ry,rz,sx,sy]=pose(x)
+ return 'scale('+zoom+') rotateZ('+rz+'deg) rotateY('+ry+'deg) rotateX('+rx+'deg) scale('+sx+','+sy+') translate('+a+'px,'+b+'px)'
+}
+function fixPanel(x){
+ const options=sections(x).fix,mode=current().fix||options[0]
+ let body=options.length>1?field(['choix','fix','Correction',options,options[0]]):''
+ switch(mode){
+ case 'Transformation':return body+transforms(x)
+ case 'Zones':return body+face(false)
+ case 'Recalcul':return body+headFix.map(p=>field(p)).join('')
+ case 'Netteté':return body+params('net',['source'])
+ case 'Topologie':return body+'<small>Conversion de tête · vérifier le gabarit et les dépendances.</small>'+topo.map((arr,j)=>'<h3>'+(j?'Correctifs de conversion':'Projection et textures')+'</h3>'+arr.filter(([k])=>!isDetail(k)).map(([k,n])=>field(['case',k,n,true],'topo_')).join('')).join('')+slider('grain','Grain',.6,0,1,.05)+slider('relief','Relief fin',.5,0,1,.05)
+ }
+}
+function expressionPanel(profile){
+ const v=current()
+ return field(['case','follow','Suivre la photo affichée',true])+
+ (v.follow===false?field(['choix','photo','Expression photo',['Aucune',...profile.photos],'Aucune']):'')+
+ profile.morphs.map(m=>slider(m,m,0,0,100,1)).join('')+button('neutral','Visage au repos')
+}
+function detailPanel(x){
+ const options=sections(x).details,part=asset&&asset!=='Tête'?asset:current().detail||options[0]
+ const picker=options.length>1?field(['choix','detail','Élément',options,options[0]]):'<h3>'+part+'</h3>'
+ const flags=topo[1].filter(([key])=>detailFlags[part]?.includes(key))
+ let body=''
+ if(part==='Cheveux')body=field(['color','couleur','Teinture','#7a4a2a'])+hair.map(p=>slider(...p,1)).join('')
+ if(part==='Poils')body=slider('densite','Densité générale (%)',100,0,200,5)+['Visage','Bras et cou','Jambes'].map((l,i)=>slider(['visage','bras','jambes'][i],l,i===2?15:50,0,100,5)).join('')
+ if(part==='Yeux')body=field(['choix','couleurIris','Couleur',['photo','iris'],'photo'])+slider('pupille','Pupille (%)',38,20,60,1)
+ return picker+body+(flags.length?'<h3>Au prochain calcul de topologie</h3>'+flags.map(([k,n])=>field(['case',k,n,true],'topo_')).join(''):'')
+}
+function headPreview(i,tint,thumbnail,mask){
+ const x=records[i],v=values[i+'||Expression']||{},d=values[i+'||Détails']||{}
+ const [left,right,squint,wide,lift,frown,open,smile,down,pout]=x.profile.morphs.map(k=>Number(v[k]||0)/100)
+ const skin=tint||maps[asset]||(render==='Argile'?'#adb7bb':'#cf9979')
+ const eyes=[left,right].map((blink,k)=>{
+  const h=Math.max(.02,(1-blink)*(1-.7*squint+.45*wide))
+  return '<g transform="translate('+(k?48:-24)+' '+(k?-5:-11)+') scale('+(k?-1:1)+' 1)">'+
+   (mask('Poils')?'':'<path d="M-21 -15 Q-8 '+(-26-lift*14)+' 15 '+(-16+9*frown-12*lift)+'" stroke="#48312b" stroke-width="4" fill="none"/>')+
+   '<g transform="scale(1 '+h+')">'+(mask('Yeux')?'':'<ellipse rx="15" ry="7" fill="#ece3d6"/><circle r="7" fill="#426567"/><circle r="'+(d.pupille||38)*.07+'" fill="#111"/>')+
+   (mask('Cils')?'':'<path d="M-18 0Q-1 -14 15 0" fill="none" stroke="#302020" stroke-width="2"/>')+'</g></g>'
+ }).join('')
+ const y=41-11*smile+8*down
+ return '<svg viewBox="-145 -165 290 330" style="transform:'+(thumbnail?'none':transformStyle(x))+'" aria-label="Tête schématique">'+
+ (mask('Tête')?'':'<path d="M-63 -16 Q-65 -116 12 -111 Q95 -107 85 -7 Q78 57 4 69 Q-58 52 -63 -16" fill="'+skin+'"/><path d="M12 -5L4 13L16 16" stroke="#82584a" fill="none"/><path transform="translate(7 0) scale('+(1-.45*pout)+' 1)" d="M-24 '+y+' Q0 37 24 '+y+' Q0 '+(44+open*28)+' -24 '+y+'" fill="#763f39"/>')+
+ (mask('Cheveux')?'':'<path d="M-63 0Q-90 -128 17 -120Q105 -115 85 10L64 -47Q29 -38 -28 -68Z" fill="'+(d.couleur||'#48312b')+'"/>')+eyes+'</svg>'
 }
 function view(i,color,thumbnail=false){
- if(!thumbnail&&tab==='Fix')return face(false).split('<div class="face">')[1].split('</svg>')[0]+'</svg>'
+ if(!thumbnail&&tab==='Fix'&&current().fix==='Zones'&&selected[0]===i)return face(false).split('<div class="face">')[1].split('</svg>')[0]+'</svg>'
  const x=records[i],mask=n=>hidden.has(i+'-'+n),wire=render==='Fil de fer'
+ if(x.profile)return headPreview(i,color,thumbnail,mask)
  const hue=color||maps[asset]||(x.type==='normal'?maps.Normales:x.type==='depth'||render==='Argile'?'#aab4bb':'#bf884f')
  const ring=(r,fill,stroke,width)=>'<circle cx="150" cy="158" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+width+'"/>'
  const metal='url(#metal'+i+')'
- return '<svg viewBox="0 0 300 340" style="transform:scale('+zoom+')" aria-label="Aperçu illustratif"><defs><radialGradient id="metal'+i+'" cx=".34" cy=".27" r=".75"><stop stop-color="#fff5ce"/><stop offset=".46" stop-color="'+hue+'"/><stop offset="1" stop-color="#301f19"/></radialGradient></defs><g stroke="'+hue+'" fill="'+metal+'">'+
+ return '<svg viewBox="0 0 300 340" style="transform:'+(thumbnail?'none':transformStyle(x))+'" aria-label="Aperçu illustratif"><defs><radialGradient id="metal'+i+'" cx=".34" cy=".27" r=".75"><stop stop-color="#fff5ce"/><stop offset=".46" stop-color="'+hue+'"/><stop offset="1" stop-color="#301f19"/></radialGradient></defs><g stroke="'+hue+'" fill="'+metal+'">'+
  (mask('Tête')?'':'<path d="M66 206Q8 80 114 40Q150 27 186 40Q292 80 234 206L229 242L276 287Q183 338 24 287L71 242Z"/><rect x="48" y="221" width="204" height="22"/>'+ring(85,metal,'#392c25',4)+ring(68,'#13232b',hue,5))+
  (mask('Yeux')?'':Array.from({length:5},(_,k)=>{let d=(k-2)*23,l=Math.sqrt(66**2-d**2);return '<path d="M'+(150+d)+' '+(158-l)+'v'+2*l+' M'+(150-l)+' '+(158+d)+'h'+2*l+'" stroke-width="5"/>'}).join(''))+
  (mask('Cils')?'':Array.from({length:16},(_,k)=>'<circle transform="rotate('+k*22.5+' 150 158)" cx="150" cy="81" r="4" stroke="#58422e"/>').join(''))+
  '</g></svg>'
 }
-const current=()=>values[selected.join('/')+asset+tab]??={}
+const current=()=>values[[selected.join('/'),['Fix','Détails','Expression'].includes(tab)?'':asset,tab].join('|')]??={}
 
 // Snapshot des déclarations tools/atelier_3d/tete/moteurs.py, sans chemins locaux.
 // Paramètres dans l’ordre des constructeurs Python (case, choix, entier, nombre, chemin, texte_libre).
@@ -2447,10 +2550,6 @@ function face(mix){
 }
 const topo=[[["photos","Project the photos"],["agrandir","Upscale small faces (adds invented detail)"],["miroir","Mirror the side no photo shows"],["front","Remove hair strands from the skin"],["racines","Hair root shadow on the scalp"],["pores","Skin cells and pores (generated)"],["levres","Lip lines (generated)"],["taches","Freckles and moles in the skin colour (always saved as a layer)"],["visage","Face close-up maps, own tighter UV"],["sss","Under-skin maps: shallow, mid, deep (estimated)"],["naturel","Natural blending: photo edges, hairline, shine"]],[["traits","Remove projected lashes and stray strands"],["ombres","Lighten hair shadows on the skin"],["teintes","Match skin, lip and brow tones to the photos"],["paupieres","Clean eyelids and lips: engine shape kept, open iris, no eyeball colour"],["larmes","Thin tear line and small eye corner"],["cils","Full-length lashes (8.5 to 11 mm)"],["cou","Clean round neck edge"],["regard","Both eyes look straight ahead (from splats)"],["cote","Remove large dark marks seen on one side only (nose shadow, strand)"],["implantation","Plant hair strands on the converted scalp"],["proportions","Keep head proportions: hair no longer shrinks the skull or pulls the eyes"]]]
 const hair=[['force','Force',0,0,100],['teinte','Teinte',0,-180,180],['saturation','Saturation',100,0,200],['clarte','Clarté',0,-100,100],['longueur','Longueur',100,10,150],['epaisseur','Épaisseur',100,10,400],['frisottis','Frisottis',0,0,100],['segments','Segments',39,4,39]]
-function details(){
- return '<h3>Cheveux · mèches requises</h3>'+field(['color','couleur','Teinture','#7a4a2a'])+hair.map(p=>slider(...p,1)).join('')+
- '<h3>Poils · si disponibles</h3>'+slider('densite','Densité générale (%)',100,0,200,5)+['Visage','Bras et cou','Jambes'].map((l,i)=>slider(['visage','bras','jambes'][i],l,i===2?15:50,0,100,5)).join('')
-}
 function material(){
  const n=current().map||'Albedo'
  return field(['choix','map','Carte de peau',Object.keys(maps),'Albedo'])+
@@ -2476,19 +2575,18 @@ function panel(i){
  const x=records[i],v=current(),id=v.engine||'sharp_natif'
  let text='',action='Appliquer'
  switch(tab){
- case 'Fix':text=face(false)+'<h3>Recalcul de la forme</h3>'+headFix.map(p=>field(p)).join('');break
+ case 'Fix':text=fixPanel(x);if(v.fix==='Netteté')action='Simuler la netteté';break
  case 'Générer':text=engineForm(id);action='Simuler · '+catalog[id].name;break
  case 'Analyser':text=analysis(x.type==='video');action='Analyser ('+tasks.concat(videoTasks).filter(n=>v[n]).length+')';break
- case 'Topologie':text='<small>Conversion de tête · vérifier gabarit et dépendances</small>'+topo.map((arr,j)=>'<h3>'+(j?'Correctifs de conversion':'Projection et textures')+'</h3>'+arr.map(([k,n])=>field(['case',k,n,true])).join('')).join('')+slider('grain','Grain',.6,0,1,.05)+slider('relief','Relief fin',.5,0,1,.05);break
  case 'Matières':text=material();break
- case 'Détails':text=details();break
- case 'Netteté':text=params('net',['source']);break
+ case 'Détails':text=detailPanel(x);break
+ case 'Expression':text=expressionPanel(x.profile);break
  case 'Mix':case 'Adapt':{
  const m=selected.map(j=>records[j].mid)
  text='<b>'+catalog[m.find(k=>allowed('fusion',0,k))].name+' ← '+catalog[m.find(k=>allowed('fusion',1,k))].name+'</b><p>Mode '+(tab==='Mix'?'remplacer':'adapter')+' · même caméra requise</p>'+face(true)+params('fusion',catalog.fusion.params.map(p=>p[1]).filter(k=>['base','visage','mode'].includes(k)||k.startsWith('z_')))
  action=tab;break}
  case 'Convertir':text=field(['choix','triangles','Triangles',['20000','60000','150000','400000'],'60000'])+slider('finesse_mm','Finesse (mm)',2,1,6,.5)+field(['choix','texture','Texture',['2048','4096','8192'],'4096'])+field(['choix','uv','Dépliage',['continue','morceaux'],'continue']);action='Créer le mesh';break
- case 'Modifier':text=x.rig?['X','Y','Z'].map(n=>slider(n,'Échelle '+n,1,.5,1.5,.01)).join(''):['Recadrer','Détourer','Agrandir'].map(n=>field(['case',n,n,false])).join('');break
+ case 'Modifier':text=['Recadrer','Détourer','Agrandir'].map(n=>field(['case',n,n,false])).join('');break
  case 'Comparer':text='A · '+x.name+'<br>B · '+records[selected[1]].name+'<p>'+(canFuse()?'Paire de démonstration compatible':'Comparaison seule. Fusion prévue pour une tête FaceLift, FlexAvatar ou MATCH avec un visage Sapiens2 multi ou SHARP posé.')+'</p>'+button('swap','⇅ Inverser A/B')+button('pick:'+i,'Quitter la comparaison');action='';break
  case 'Infos':text=esc(x.engine)+' · '+esc(asset||x.name)+(x.mid&&catalog[x.mid]?'<p>'+esc(catalog[x.mid].output)+'</p>':'');action='';break
  case 'Définition':text=(x.type==='video'?'Vidéo':'Image')+field(['texte_libre','focale','Focale','auto']);action='';break
@@ -2499,16 +2597,21 @@ function panel(i){
  return '<div class="body">'+text+'</div>'+(action?button('run',esc(action),'action',action.endsWith('(0)')?'disabled':''):'')
 }
 
+function scene(){
+ const i=selected[0],ids=records.map((_,j)=>j)
+ const visible=is3(i)?ids.filter(j=>is3(j)&&!hidden.has(j)):[i]
+ return (visible.map(j=>view(j,selected.length===2?['#448cff','#fb6868'][selected.indexOf(j)]:null)).join('')||'Objets masqués')
+}
+function refreshScene(){app.querySelector('.scene').innerHTML=scene()}
 function draw(){
  const i=selected[0],x=records[i],ids=records.map((_,j)=>j)
  const scroll=Array.from(app.querySelectorAll('section'),n=>n.scrollTop)
  const prev=app.querySelector('.body'),pos=prev?.dataset.key===selected.join()+tab?prev.scrollTop:0
- const visible=is3(i)?ids.filter(j=>is3(j)&&!hidden.has(j)):[i]
  app.innerHTML='<header><strong>ANATOMY</strong> Atelier | Étude 01 <span class="fill"></span><small>MAQUETTE · Données simulées</small></header>'+
  '<main><aside><section><h2>Inputs</h2>'+ids.filter(j=>records[j].parent===undefined&&!is3(j)).map(row).join('')+
  '</section><section><h2>Générations</h2>'+ids.filter(is3).map(row).join('')+'</section></aside>'+
  '<article><div class="tools">'+selected.map((j,b)=>(selected.length===2?'AB'[b]+' · ':'')+records[j].name).join(' / ')+(asset?' / '+asset:'')+'</div>'+
- '<div class="scene">'+(visible.map(j=>view(j,selected.length===2?['#448cff','#fb6868'][selected.indexOf(j)]:null)).join('')||'Objets masqués')+'</div>'+
+ '<div class="scene">'+scene()+'</div>'+
  '<div class="tools">'+(is3(i)?button('mode',render):'')+button('minus','−')+Math.round(zoom*100)+' %'+button('plus','+')+button('fit','Cadrer')+'</div></article>'+
  '<div class="right"><h3>'+icon(asset in maps?'map':x.type)+' '+(asset||x.name)+'</h3><nav aria-label="Paramètres">'+tabs().map(t=>button('tab:'+t,t,'','aria-pressed="'+(t===tab)+'"')).join('')+'</nav>'+panel(i)+
  (log?'<div id="log">'+history.slice(-6).join('<br>')+'</div>':'')+'</div></main>'+
@@ -2519,7 +2622,7 @@ function draw(){
 function select(i,part=''){
  selected=[i];asset=part;folded.delete(i)
  if(is3(i)){records.forEach((_,j)=>{if(is3(j))hidden.add(j)});hidden.delete(i)}
- tab=tabs()[0]
+ tab=part&&records[i].profile?.parts.includes(part)?(part==='Tête'?'Fix':'Détails'):tabs()[0]
 }
 function apply(){
  const i=selected[0],v=current()
@@ -2529,8 +2632,9 @@ function apply(){
  const [engine,title]=n.split(' · ')
  records.push({name:(title||n)+' '+(++counter),type:!title?'crop':title==='Normales'?'normal':title.includes('Profondeur')?'depth':'analysis',parent:i,engine:title?engine:''})
  }}
- if(['Générer','Mix','Adapt','Convertir','Netteté'].includes(tab)){
- const mid=tab==='Générer'?v.engine||'sharp_natif':tab==='Convertir'?'mesh':tab==='Netteté'?'net':'fusion'
+ const sharpen=tab==='Fix'&&v.fix==='Netteté'
+ if(sharpen||['Générer','Mix','Adapt','Convertir'].includes(tab)){
+ const mid=tab==='Générer'?v.engine||'sharp_natif':tab==='Convertir'?'mesh':sharpen?'net':'fusion'
  const m=catalog[mid],type=mid==='mesh'?'mesh':m.types.some(t=>t.startsWith('gs_'))?'gs':m.types.some(t=>t.startsWith('maillage'))?'mesh':m.types.includes('nuage_points')?'cloud':null
  if(type){
  folded.add(records.length);hidden.add(records.length)
@@ -2540,7 +2644,24 @@ function apply(){
 
  history.push('Simulation · '+(asset||records[i].name)+' · '+app.querySelector('.action').textContent)
 }
+app.onchange=e=>{
+ const el=e.target
+ if(el.dataset.axis!==undefined&&!el.validity.valid)draw()
+ if(tab==='Expression'&&el.type==='range'&&!app.querySelector('[data-key="photo"]')){
+ const index=Array.from(app.querySelectorAll('input[type=range]')).indexOf(el)
+ draw()
+ app.querySelectorAll('input[type=range]')[index]?.focus({preventScroll:true})
+ }
+}
 app.oninput=e=>{
+ const el=e.target
+ if(el.dataset.axis!==undefined){
+ if(el.validity.valid&&Number.isFinite(el.valueAsNumber)){
+ pose(records[selected[0]])[Number(el.dataset.axis)]=el.valueAsNumber
+ refreshScene()
+ }
+ return
+ }
  if(el.dataset.preset){
  const id=el.dataset.preset,v=current(),m=catalog[id]
  for(const p of m.params)delete v[id+'.'+p[1]]
@@ -2550,6 +2671,11 @@ app.oninput=e=>{
  if(el.dataset.key){
  const k=el.dataset.key
  current()[k]=el.type==='checkbox'?el.checked:el.value
+ if(tab==='Expression'&&el.type==='range'){
+ Object.assign(current(),{follow:false,photo:'Aucune'})
+ app.querySelector('[data-key="follow"]').checked=false
+ }
+ if(tab==='Expression'||tab==='Détails')refreshScene()
  const id=k.split('.')[0]
  if(k.includes('.')&&catalog[id]){
  current()[id+'.preset']='Personnalisé'
@@ -2568,6 +2694,12 @@ app.onclick=e=>{
  const [cmd,key,part]=b.dataset.id.split(':'),j=Number(key)
  const toggle=(set,id)=>set.has(id)?set.delete(id):set.add(id)
  switch(cmd){
+ case 'auto':{
+ const x=records[selected[0]],auto=autoPose(x)
+ if(auto)x.pose=pose(x).map((n,k)=>key==='all'||Math.floor(k/3)===j?auto[k]:n)
+ break}
+ case 'resetPose':records[selected[0]].pose=identity();break
+ case 'neutral':Object.assign(current(),{follow:false,photo:'Aucune',...Object.fromEntries(records[selected[0]].profile.morphs.map(m=>[m,0]))});break
  case 'zone':current().zone=key;break
  case 'pick':case 'pair':
  if((cmd==='pair'||e.ctrlKey||e.metaKey)&&is3(j)&&is3(selected[0])&&selected[0]!==j){
