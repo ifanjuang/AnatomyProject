@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomy · Atelier compact</title>
+<style>
+:root{color-scheme:dark;--bg:#181b20;--line:#333840;--muted:#a6afbb;--mint:#83e5c4;font:12px/1.35 system-ui;color:#e3e7ed;background:var(--bg)}
+*{box-sizing:border-box;min-width:0;border-radius:0!important}
+body{margin:0}button,select,input{font:inherit;color:inherit;accent-color:var(--mint)}
+button,select{background:transparent;border:0;padding:4px 7px;min-height:25px;cursor:pointer;text-align:left}
+button:hover,select,option{background:#292f37}
+button:focus-visible{outline:1px solid var(--mint);outline-offset:-1px}
+header,footer,.row,nav,.tools,label{display:flex;align-items:center;gap:4px}
+header,footer{padding:0 12px;gap:15px;height:36px;border-bottom:1px solid var(--line)}
+header strong{letter-spacing:2px;font-size:14px}small,footer{font-size:11px;color:var(--muted)}
+footer{height:26px;border-top:1px solid var(--line)}
+main{display:grid;grid-template-columns:clamp(224px,22%,330px) 1fr clamp(304px,25%,390px);height:calc(100dvh - 62px)}
+aside{display:grid;grid-template-rows:40% 60%;min-height:0}
+section,.body{overflow:auto;scrollbar-width:thin}
+section:first-child{border-bottom:2px solid #444a52}
+h2{font-size:10px;letter-spacing:1.3px;text-transform:uppercase;margin:0;padding:8px 10px;color:#b8c2ce;background:#20242a;position:sticky;top:0}
+.row{border-left:4px solid var(--engine,transparent);padding-left:calc(4px + 13px * var(--depth,0));gap:0}
+.pick{flex:1;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere;padding:3px}
+.row.active{background:#213d37;color:var(--mint)}
+.thumb{display:flex;width:29px;height:29px;background:#0d1218;flex:none}.thumb svg{width:100%;height:100%;transform:none!important}.row svg{flex:none}.row small{margin-left:auto;padding-right:6px}
+.group{margin-left:14px;border-left:1px solid var(--line)}
+article{background:radial-gradient(ellipse,#303640,#0e1115);display:grid;grid-template-rows:32px 1fr 32px;min-height:0}
+.scene{display:flex;justify-content:center;align-items:center;overflow:hidden}
+.scene svg{width:88%;height:90%}
+.tools{justify-content:center;background:#101419aa}
+.right{display:flex;flex-direction:column;border-left:1px solid var(--line);min-height:0}
+nav{flex-wrap:wrap;gap:0;border-bottom:1px solid var(--line)}
+nav button{flex:auto;text-align:center;padding:8px 5px;border-bottom:2px solid transparent}
+nav [aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+.body{flex:1;padding:12px}
+h3{font-size:13px;margin:12px}
+label{min-height:31px;gap:7px;flex-wrap:wrap}
+label :is(select,input[type=range]),.fill{flex:1}
+input[type=number]{width:75px}
+.swatch{width:17px;height:17px;display:inline-block;background:var(--map)}
+.map{display:flex;align-items:center;gap:8px;width:100%;border-bottom:1px solid var(--line);padding:6px}
+.map small{margin-left:auto}
+.action{margin:10px;text-align:center;padding:9px;background:var(--mint);color:#12211b;font-weight:650}
+.action:hover{background:#aff4de}
+.action:disabled{opacity:.42}
+#log{padding:9px;border-top:1px solid var(--line)}
+@media(max-width:850px){main{grid-template-columns:235px 1fr;height:auto}aside,article{height:540px}.right{grid-column:1/-1}footer,header{flex-wrap:wrap;height:auto;min-height:34px}}
+@media(max-width:520px){main{display:flex;flex-direction:column}article{height:350px}.tools{flex-wrap:wrap}}
+</style>
+<body><div id="app"></div>
+<script>
+const app=document.getElementById('app')
+const engines={SHARP:'#e69947',GNM:'#62c996',Sapiens2:'#ae84ed','Depth Pro':'#48bfd5',FaceLift:'#e88ca9'}
+const paths={
+ photo:'M2 4H18V16H2Z M2 14L7 9L11 13L15 10L18 13 M13 7h1',
+ video:'M2 5H12V15H2Z M12 9L18 5V15L12 11',
+ crop:'M5 1V15H19M1 5H15V19',test:'M7 2H13M9 2V8L4 17H16L11 8V2M7 12H13',
+ normal:'M2 13L10 9L18 13L10 17Z M10 13V2M6 6L10 2L14 6',
+ depth:'M2 6L10 2L18 6L10 10ZM2 10L10 14L18 10M2 14L10 18L18 14',
+ gs:'M4 4C13 -2 23 14 15 16C6 20 -2 8 4 4ZM4 16C-2 9 13 -2 16 4S9 20 4 16Z',
+ mesh:'M10 1L18 6V14L10 19L2 14V6Z M2 6L10 10L18 6M10 10V19',
+ cloud:'M4 5h1M10 3h1M14 7h1M7 10h1M3 14h1M12 16h1M17 12h1',
+ map:'M2 2H18V18H2ZM10 2V18M2 10H18',
+ eye:'M1 10Q10 -2 19 10Q10 22 1 10ZM7 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+ hidden:'M2 2L18 18M3 7L1 10Q7 17 13 15M7 5Q14 3 19 10L16 13'
+}
+const icon=k=>'<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
+const maps={Albedo:'#c48847',Normales:'#8873ea',Rugosité:'#adadad',Métal:'#e9e9ea'}
+const children=['Coque','Grille','Visserie']
+const records=[
+ {name:'IMG_042.jpg',type:'photo'},
+ {name:'Recadrage 01',type:'crop',parent:0},
+ {name:'Normales',type:'normal',parent:1,engine:'Sapiens2'},
+ {name:'Profondeur',type:'depth',parent:1,engine:'Depth Pro'},
+ {name:'Test focale · 50 mm',type:'test',parent:1},
+ {name:'IMG_043.jpg',type:'photo'},{name:'CLIP_01.mp4',type:'video'},
+ {name:'GS 01',type:'gs',engine:'SHARP'},
+ {name:'Mesh 01',type:'mesh',engine:'GNM'},
+ {name:'Points 01',type:'cloud',engine:'Sapiens2'},
+ {name:'GS 02',type:'gs',engine:'FaceLift'}]
+const is3=i=>['gs','mesh','cloud'].includes(records[i].type)
+let selected=[8],asset='',tab='Matières',zoom=1,log=false,render='PBR',counter=0
+const folded=new Set(),hidden=new Set([7,9,10]),values={},history=['Étude 01 ouverte']
+const button=(id,label,cls='',attrs='')=>'<button class="'+cls+'" data-id="'+id+'" '+attrs+'>'+label+'</button>'
+const eye=(id,name)=>button('eye:'+id,icon(hidden.has(id)?'hidden':'eye'),'','aria-label="Visibilité de '+name+'" aria-pressed="'+!hidden.has(id)+'"')
+function group(key,title,content){
+ return '<div class="group">'+button('fold:'+key,(folded.has(key)?'▸ ':'▾ ')+title,'','aria-expanded="'+!folded.has(key)+'"')+(folded.has(key)?'':content)+'</div>'
+}
+function sub(i,n,t){
+ const id=i+'-'+n
+ return '<div class="row '+(asset===n&&selected[0]===i?'active':'')+'" style="--depth:1">'+
+ button('sub:'+i+':'+n,(t==='map'?swatch(n):icon(t))+n,'pick')+(t==='mesh'?eye(id,n):'')+'</div>'
+}
+const swatch=n=>'<i class="swatch" style="--map:'+maps[n]+'"></i>'
+function row(i){
+ const x=records[i],three=is3(i),active=selected.includes(i),open=!folded.has(i),nested=records.map((v,j)=>v.parent===i?j:-1).filter(j=>j>=0)
+ let contents=''
+ if(open){
+ if(x.type==='mesh')contents=group(i+'m','Maillages (3)',children.map(n=>sub(i,n,'mesh')).join(''))+
+ group(i+'t','Maps (4)',Object.keys(maps).map(n=>sub(i,n,'map')).join(''))
+ else if(three)contents=sub(i,x.type==='gs'?'Splats.ply':'Points.ply',x.type)
+ else{
+ const analyses=nested.filter(j=>['normal','depth','test'].includes(records[j].type))
+ contents=nested.filter(j=>!analyses.includes(j)).map(row).join('')
+ if(analyses.length)contents+=group(i+'a','Analyses ('+analyses.length+')',analyses.map(row).join(''))
+ }}
+ return '<div class="row '+(active&&!asset?'active':'')+'" style="--engine:'+(engines[x.engine]||'transparent')+'">'+
+ (three||nested.length?button('toggle:'+i,open?'▾':'▸','','aria-label="Contenu de '+x.name+'" aria-expanded="'+open+'"'):'')+
+ button('pick:'+i,(three?'<span class="thumb">'+view(i).replaceAll('metal'+i,'thumb'+i)+'</span>':'')+icon(x.type)+x.name+(x.engine?'<small>'+x.engine+'</small>':''),'pick','aria-pressed="'+(active&&!asset)+'"')+
+ (three?(is3(selected[0])&&!active?button('pair:'+i,'＋','','aria-label="Comparer avec '+x.name+'"'):'')+eye(i,x.name):'')+'</div>'+
+ (contents?'<div class="group">'+contents+'</div>':'')
+}
+for(const i of [7,9,10])folded.add(i)
+function tabs(){
+ const k=records[selected[0]].type
+ if(selected.length===2)return selected.every(j=>records[j].type==='gs')?['Comparer','Mix','Adapt']:['Comparer']
+ if(Object.hasOwn(maps,asset))return ['Carte','Exporter']
+ if(!is3(selected[0]))return ['normal','depth','test'].includes(k)?['Résultat']:['Définition','Modifier','Analyser','Générer']
+ return ['Infos','Fix','Modifier',...(k==='mesh'?['Matières','Détails']:['Convertir']),'Exporter']
+}
+function view(i,color){
+ const x=records[i],mask=n=>hidden.has(i+'-'+n),wire=render==='Fil de fer'
+ const hue=color||maps[asset]||(x.type==='normal'?maps.Normales:x.type==='depth'||render==='Argile'?'#aab4bb':'#bf884f')
+ const ring=(r,fill,stroke,width)=>'<circle cx="150" cy="158" r="'+r+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+width+'"/>'
+ const metal='url(#metal'+i+')'
+ return '<svg viewBox="0 0 300 340" style="transform:scale('+zoom+')" aria-label="Aperçu illustratif"><defs><radialGradient id="metal'+i+'" cx=".34" cy=".27" r=".75"><stop stop-color="#fff5ce"/><stop offset=".46" stop-color="'+hue+'"/><stop offset="1" stop-color="#301f19"/></radialGradient></defs><g stroke="'+hue+'" fill="'+metal+'">'+
+ (mask('Coque')?'':'<path d="M66 206Q8 80 114 40Q150 27 186 40Q292 80 234 206L229 242L276 287Q183 338 24 287L71 242Z"/><rect x="48" y="221" width="204" height="22"/>'+ring(85,metal,'#392c25',4)+ring(68,'#13232b',hue,5))+
+ (mask('Grille')?'':Array.from({length:5},(_,k)=>{let d=(k-2)*23,l=Math.sqrt(66**2-d**2);return '<path d="M'+(150+d)+' '+(158-l)+'v'+2*l+' M'+(150-l)+' '+(158+d)+'h'+2*l+'" stroke-width="5"/>'}).join(''))+
+ (mask('Visserie')?'':Array.from({length:16},(_,k)=>'<circle transform="rotate('+k*22.5+' 150 158)" cx="150" cy="81" r="4" stroke="#58422e"/>').join(''))+
+ '</g></svg>'
+}
+const current=()=>values[selected.join('/')+asset+tab]??={}
+function range(n,v){
+ const num=current()[n]??v
+ return '<label>'+n+'<input type="range" data-key="'+n+'" value="'+num+'"><output>'+num+'</output></label>'
+}
+const choices={
+ Analyser:['Normales','Profondeur','Test focale'],
+ Générer:['SHARP','FaceLift','GNM','Sapiens2'],
+ Modifier:['Recadrer','Détourer','Agrandir']
+}
+function panel(i){
+ const x=records[i],v=current()
+ let text='',action=''
+ if(tab==='Matières'){
+ text='<b>Laiton</b>'+Object.keys(maps).map(n=>button('sub:'+i+':'+n,swatch(n)+n+'<small>↗</small>','map')).join('')+
+ range('Métal',85)+range('Rugosité',36)+range('Relief',50)
+ action='Appliquer'
+ }else if(tab==='Carte'){
+ text=swatch(asset)+' '+asset+' · 2048 × 2048 px<br>'+button('back','← Revenir aux matières')
+ }else if(tab==='Définition'){
+ text=(x.type==='video'?'Vidéo · 30 i/s':'Image · 2048 × 2048 px')+'<label>Focale équiv. 35 mm<input type="number" min="1" data-key="mm" value="'+(v.mm||50)+'"> mm</label>'
+ }else if(tab==='Résultat'){
+ text=x.name+'<br>'+button('pick:'+x.parent,'← '+records[x.parent].name)
+ }else if(tab==='Infos'){
+ text='Moteur · '+x.engine+'<br>'+(asset||(x.type==='mesh'?'3 maillages · 4 maps':x.name))
+ }else if(tab==='Comparer'){
+ text='A · '+x.name+'<br>B · '+records[selected[1]].name+'<br>'+button('swap','⇅ Inverser A et B')+button('pick:'+i,'Quitter la comparaison')
+ }else if(choices[tab]&&!(tab==='Modifier'&&is3(i))){
+ const list=choices[tab],count=list.filter(n=>v[n]).length
+ text=list.map(n=>'<label style="border-left:4px solid '+(engines[n]||'transparent')+'"><input type="checkbox" data-key="'+n+'" '+(v[n]?'checked':'')+'>'+n+'</label>').join('')
+ action=tab+' ('+count+')'
+ }else if(tab==='Exporter'){
+ text='Cible · '+(asset||x.name)
+ action='Exporter'
+ }else if(tab==='Convertir'){
+ text='Destination · Maillage'
+ action='Convertir'
+ }else{
+ text=range(({Fix:'Nettoyage',Modifier:'Échelle',Détails:'Intensité',Mix:'Part de B',Adapt:'Influence de B'})[tab],50)
+ action=tab==='Mix'?'Créer le mélange':tab==='Adapt'?'Adapter A à B':'Appliquer'
+ }
+ return '<div class="body">'+text+'</div>'+(action?button('run',action,'action',action.endsWith('(0)')?'disabled':''):'')
+}
+function draw(){
+ const i=selected[0],x=records[i],ids=records.map((_,j)=>j)
+ const scroll=Array.from(app.querySelectorAll('section'),n=>n.scrollTop)
+ const visible=is3(i)?ids.filter(j=>is3(j)&&!hidden.has(j)):[i]
+ app.innerHTML='<header><strong>ANATOMY</strong> Atelier | Étude 01 <span class="fill"></span><small>MAQUETTE · Données simulées</small></header>'+
+ '<main><aside><section><h2>Inputs</h2>'+ids.filter(j=>records[j].parent===undefined&&!is3(j)).map(row).join('')+
+ '</section><section><h2>Générations</h2>'+ids.filter(is3).map(row).join('')+'</section></aside>'+
+ '<article><div class="tools">'+selected.map((j,b)=>(selected.length===2?'AB'[b]+' · ':'')+records[j].name).join(' / ')+(asset?' / '+asset:'')+'</div>'+
+ '<div class="scene">'+(visible.map(j=>view(j,selected.length===2?['#448cff','#fb6868'][selected.indexOf(j)]:null)).join('')||'Objets masqués')+'</div>'+
+ '<div class="tools">'+(is3(i)?button('mode',render):'')+button('minus','−')+Math.round(zoom*100)+' %'+button('plus','+')+button('fit','Cadrer')+'</div></article>'+
+ '<div class="right"><h3>'+icon(asset in maps?'map':x.type)+' '+(asset||x.name)+'</h3><nav aria-label="Paramètres">'+tabs().map(t=>button('tab:'+t,t,'','aria-pressed="'+(t===tab)+'"')).join('')+'</nav>'+panel(i)+
+ (log?'<div id="log">'+history.slice(-6).join('<br>')+'</div>':'')+'</div></main>'+
+ '<footer><span class="fill">● '+history.at(-1)+'</span>Tâches 0 | GPU 12 % | VRAM 4,2 / 24 Go '+button('log','Journal')+'</footer>'
+ app.querySelectorAll('section').forEach((n,j)=>n.scrollTop=scroll[j]||0)
+}
+function select(i,part=''){
+ selected=[i];asset=part;folded.delete(i)
+ if(is3(i)){records.forEach((_,j)=>{if(is3(j))hidden.add(j)});hidden.delete(i)}
+ tab=tabs()[0]
+}
+function apply(){
+ const i=selected[0],v=current()
+ for(const n of choices[tab]||[]){
+ if(!v[n])continue
+ if(tab==='Générer'){
+ const type=({GNM:'mesh',Sapiens2:'cloud'})[n]||'gs'
+ folded.add(records.length);hidden.add(records.length)
+ records.push({name:'Création '+(++counter),type,engine:n})
+ }else{
+ folded.delete(i);folded.delete(i+'a')
+ records.push({name:n+' '+(++counter),type:({'Test focale':'test',Normales:'normal',Profondeur:'depth'})[n]||'crop',parent:i,engine:n==='Normales'?'Sapiens2':n==='Profondeur'?'Depth Pro':''})
+ }}
+ if(['Mix','Adapt','Convertir'].includes(tab)){
+ records.push({name:tab+' '+(++counter),engine:'Atelier',type:tab==='Convertir'?'mesh':'gs'})
+ select(records.length-1)
+ }
+ history.push('Simulation · '+(asset||records[i].name)+' · '+app.querySelector('.action').textContent)
+}
+app.oninput=e=>{
+ const el=e.target
+ if(el.dataset.key){
+ current()[el.dataset.key]=el.type==='checkbox'?el.checked:el.value
+ if(el.type==='range')el.nextElementSibling.textContent=el.value
+ if(el.type==='checkbox')draw()
+ }}
+app.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const [cmd,key,part]=b.dataset.id.split(':'),j=Number(key)
+ const toggle=(set,id)=>set.has(id)?set.delete(id):set.add(id)
+ switch(cmd){
+ case 'pick':case 'pair':
+ if((cmd==='pair'||e.ctrlKey||e.metaKey)&&is3(j)&&is3(selected[0])&&selected[0]!==j){
+ select(selected[0]);selected.push(j);hidden.delete(j);tab='Comparer'
+ }else select(j)
+ break
+ case 'toggle':toggle(folded,j);break
+ case 'fold':toggle(folded,key);break
+ case 'eye':toggle(hidden,key.includes('-')?key:j);break
+ case 'sub':select(j,part);break
+ case 'back':asset='';tab='Matières';break
+ case 'tab':tab=key;break
+ case 'swap':selected.reverse();break
+ case 'log':log=!log;break
+ case 'run':apply();break
+ case 'mode':render=render==='PBR'?'Argile':'PBR';break
+ case 'plus':zoom=Math.min(2,zoom+.2);break
+ case 'minus':zoom=Math.max(.4,zoom-.2);break
+ case 'fit':zoom=1;break
+ }
+ draw()
+ if(cmd==='run')app.querySelectorAll('section').forEach(n=>n.scrollTop=n.scrollHeight)
+}
+draw()
+</script>
+</body></html>
