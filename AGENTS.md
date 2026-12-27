@@ -19,3 +19,16 @@
 - Données & provenance : RGB source immuable, UV0 photo / UV1 anatomique / UV2 atlas, statut observé/inféré/généré explicite, pas de fusion de vues/identités non vérifiées.
 - UE / qualification : ML en workers externes, pas de promesse GPU/VR sur CPU, flags de qualification à `false` tant que les gates 9E / `ROADMAP.md` ne sont pas franchies.
 - Dépôt public : zéro photo personnelle, secret, poids, sortie réelle, chemin perso ou logs bruts.
+
+## 5. Atelier — conventions de l’interface desktop
+
+- Ces conventions concernent les changements de l’interface principale React + TypeScript. Elles ne fixent aucun ordre de développement entre les chantiers.
+- Isoler la maquette interactive des services FastAPI et des moteurs par des adaptateurs. Identifier les calculs simulés, utiliser des données fictives et préserver les parcours existants.
+- Workspace avec `Input/`, `Output/` et `Exports/`. Prévoir création, sauvegarde, réouverture et dépôt multiple. En cas de doublon, proposer l’existant, un autre nom ou un remplacement confirmé qui préserve les sources référencées.
+- En haut à gauche, présenter les photos et vidéos sans classement anatomique. Sélectionner le parent ouvre la source, sans ligne « Original ». Rattacher chaque variation à sa source et chaque analyse à la version utilisée. Ranger les tests dans les analyses.
+- En bas à gauche, lister les générations avec miniatures. Utiliser un composant de ligne commun, une icône par type et une bordure gauche de 4 px par moteur. Afficher aussi le nom du moteur. Distinguer sélection, visibilité et provenance sans dépendre de la couleur seule.
+- Au centre, réserver la vue aux médias, résultats et comparaisons. À droite, afficher uniquement les opérations utiles à la sélection. Une action a un seul emplacement. « Générer » reste à droite et crée une entrée dans « Générations ».
+- Sélectionner un média désélectionne les objets 3D et inversement. Pour un média ou une variation, proposer définition, modification, analyse et génération selon les capacités. Regrouper les analyses par moteur avec réglages par type. Protéger les presets fournis et passer à « Personnalisé » après édition.
+- Pour un objet, filtrer correction, modification, conversion et export selon son type. Réserver matériaux et détails au maillage. Pour deux objets, identifier A en bleu et B en rouge, indiquer les rôles et proposer Mix ou Adapt uniquement si compatibles. Une comparaison ne déclenche aucun calcul.
+- Centraliser styles, types, icônes, moteurs et capacités. Réutiliser les contrôles de réglages et de presets. Garder les choix d’interface indépendants de la compilation Unreal.
+- Vérifier les parcours sur données fictives : import en doublon, analyse sur variante, génération, passage média ↔ objet, comparaison compatible ou non, retour à la sélection simple. Vérifier aussi le clavier, les libellés accessibles et les panneaux étroits.
