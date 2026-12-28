@@ -28,6 +28,9 @@ export type Bridge = {
       groupe: string;
       nom: string;
       minutes: number;
+      /** Moteurs sur lesquels ce fix agit ; vide s'il faut d'autres photos. */
+      moteurs: string[];
+      manque: string | null;
     }[];
     /** Fix qui remplissent les mêmes zones vides : un seul actif. */
     empty: string[];

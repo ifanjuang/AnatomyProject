@@ -1,0 +1,96 @@
+# Lancer les fix depuis une IA (ou un serveur MCP)
+
+Tout passe par le serveur local `http://127.0.0.1:8000`. Une IA fait exactement ce que fait l'onglet Fix. Contrat complet : `/openapi.json`.
+
+## Règles
+
+- La génération de base n'est jamais modifiée. Un fix est un élément de plus, rangé sous elle, que l'on active ou coupe.
+- Un seul calcul à la fois ; les autres attendent dans la file. Compter environ 6 min par fix de tête.
+- Lancer un fix à la fois, regarder le résultat, puis décider du suivant.
+- Demander à l'utilisateur avant de lancer un calcul, de créer une version finale ou de retirer un élément.
+- Ne rien envoyer hors du poste : ni photo, ni rendu, ni nom de fichier.
+- Un fix qui invente (`freeuv`, `remplir_*`, `sr_photos`) doit être annoncé comme tel. Aucun résultat n'est une mesure.
+
+## Marche à suivre
+
+| Étape | Appel | À lire dans la réponse |
+|---|---|---|
+| 1. Trouver la tête | `GET /api/{space}` | l'élément avec `head: true`, `generation.moteur` à `gnm` ou `p3d`, sans `modifier` ni `version` : son `id` est la base |
+| 2. Lister les fix possibles | `GET /native` | `headOptions.fixes` : garder ceux dont `moteurs` contient le moteur de la tête ; `manque` dit pourquoi un fix n'est pas possible |
+| 3. Lancer | `POST /api/{space}/fixes/{base}` avec `{"cles": ["menton"]}` | `nom` : le calcul en cours ; `waiting` : nombre en attente |
+| 4. Suivre et ranger | `POST /native/job/{nom}` toutes les 5 s | `phase` : `running`, puis `done` ; `failed` ou `unknown` est un échec, raison dans `code` |
+| 5. Passer au suivant | `GET /native/job` | démarre le prochain fix en attente ; `null` quand tout est fini |
+| 6. Retrouver le résultat | `GET /api/{space}` | l'élément avec `parent` = base et `modifier` = la clé |
+| 7. Choisir les fix actifs | `POST /api/{space}/active/{base}` avec `{"ids": ["..."], "forces": {"...": 60}}` | la liste remplace la précédente ; vide : base seule ; force de 0 à 150 %, facultative |
+
+L'étape 4 est obligatoire : c'est elle qui copie le résultat dans le workspace. L'interface ouverte dans le navigateur la fait aussi.
+
+Exemple en Python, sans dépendance :
+
+```python
+import json, time, urllib.request
+
+def appel(route, corps=None):
+    d = None if corps is None else json.dumps(corps).encode()
+    q = urllib.request.Request("http://127.0.0.1:8000" + route, d, {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(q))
+
+def tetes(space):
+    return [(x["id"], x["name"], x["generation"]["moteur"]) for x in appel(f"/api/{space}")
+            if x.get("head") and x.get("generation") and not x.get("modifier")]
+
+def fix(space, base, cle):
+    appel(f"/api/{space}/fixes/{base}", {"cles": [cle]})
+    while suivi := appel("/native/job"):
+        if "nom" in suivi:
+            etat = appel("/native/job/" + suivi["nom"], {})
+            if etat["phase"] not in ("running", "done"):
+                raise RuntimeError(etat)
+        time.sleep(5)
+    return next(x for x in appel(f"/api/{space}") if x.get("parent") == base and x.get("modifier") == cle)
+```
+
+## Clés
+
+Les fix simples sont dans `headOptions.fixes`. Deux familles portent leur choix dans la clé :
+
+- `cheveux_photo` ou `cheveux_<numéro>` : numéros dans `GET /native/coiffures`. Réglages ensuite avec `POST /api/{space}/hair/{id}`.
+- `iris_<auto ou 0 à 7>_<photo ou iris>_<pupille 20 à 60>` : par exemple `iris_3_iris_38`. Tête GNM seulement.
+
+Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `remplir_avatar`, `remplir_facelift`), cheveux, iris.
+
+## Quel fix pour quel défaut
+
+| Défaut vu | Clé à essayer |
+|---|---|
+| Moitié du visage noire ou vide | `remplir_facelift`, puis `remplir_avatar` |
+| Mèches imprimées sur la peau | `meches`, puis `peau_visage` |
+| Ombre dure au pli du nez | `nez_peau` |
+| Yeux mal ouverts | `paupieres` |
+| Bouche, nez ou menton mal placés | `levres_forme`, `nez_forme`, `menton` |
+| Joues ou front trop larges ou étroits | `visage_contour` |
+| Peau lisse, plastique | `pores`, `grain`, `peau` |
+
+C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids` vide).
+
+## Refus
+
+- `422` : fix inconnu, ou sans effet sur cette tête. Ne pas insister, le message dit pourquoi.
+- `409` : un calcul occupe déjà le serveur. Attendre.
+- `503` : serveur de calcul fermé. Demander à l'utilisateur de lancer l'Atelier.
+- Calcul en échec : il bloque la file tant qu'il est suivi. Montrer la raison à l'utilisateur, puis `DELETE /native/job/{nom}` avec son accord ; aucun fichier n'est effacé.
+- `403` : appel qui ne vient pas du poste.
+
+## Outils à exposer dans un serveur MCP
+
+Aucun serveur MCP n'est fourni pour l'instant. Pour en faire un, exposer seulement ces cinq outils, en local (stdio), sans relayer toute l'API :
+
+| Outil | Appels |
+|---|---|
+| `lister_tetes(space)` | étape 1 |
+| `fix_possibles(space, base)` | étape 2, filtrée par moteur |
+| `lancer_fix(space, base, cle)` | étape 3, avec accord de l'utilisateur |
+| `suivre()` | étapes 5 puis 4 |
+| `activer(space, base, ids)` | étape 7 |
+
+Ne pas exposer `open` (lance un logiciel du poste), `replace`, `unload` ni `import`.

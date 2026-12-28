@@ -434,6 +434,10 @@ def test_details_cheveux_et_iris(tmp_path, monkeypatch):
         assert state["phase"] == "done", state
     mods = {x["modifier"]: x for x in api.get("/api/one").json() if x.get("modifier")}
     assert {k: v["active"] for k, v in mods.items()} == dict(cheveux_photo=False, cheveux_00390=True, iris_3_iris_38=True)
+    for key in ("peau_commune", "nez_dos"):  # une seule photo : sans effet
+        assert api.post(url, json=dict(cles=[key])).status_code == 422
+    assert native.fits("cornee", "gnm") and not native.fits("cornee", "p3d") and not native.fits("iris_3_iris_38", "p3d")
+    assert native.fits("cils", "p3d") and native.fits("cheveux_photo", "p3d") and native.fits("remplir_facelift", "p3d")
     assert mods["iris_3_iris_38"]["name"] == "Fix · Iris 4, pupille 38 %"
     assert asked[1:] == [("/api/details/atelier_x", dict(quoi="cheveux", source="00390")),
                          ("/api/details/atelier_x", dict(quoi="iris", iris="3", couleur="iris", pupille=.38))]

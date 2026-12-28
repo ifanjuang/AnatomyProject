@@ -11,7 +11,7 @@ T = Path(__file__).parent; sys.path.insert(0, str(T))
 from flame_outils import idx, F, reperes, ROW
 from studio_serveur import repere, dossiers, chemin_photo
 import coiffure
-REG = dict(fondu_mm=60., marge_mm=1.2, enfonce_mm=.6, points=40, finesse_studio=1)
+REG = dict(fondu_mm=60., racine_mm=15., marge_mm=1.2, enfonce_mm=.6, points=40, finesse_studio=1)
 STABLE = {33, 133, 160, 159, 158, 144, 145, 153, 362, 263, 387, 386, 385, 373, 374, 380, 70, 63, 105, 66, 107, 336, 296, 334, 293, 300, 1, 2, 4, 5, 6, 168, 197, 195, 98, 327, 129, 358}      # yeux, sourcils, nez : la bouche bouge, le contour est mal vu sur la tete modele
 LM = Path((RAC + '/SAFE-Hair/code/SAFE-Hair/assets/usc_template_landmarks.npz'))
 
@@ -61,6 +61,12 @@ def contour(P, V, cam, photo, npz):
     d = q - c; r = np.hypot(d[..., 0], d[..., 1]); t = np.angle(np.exp(1j * (np.arctan2(d[..., 0], -d[..., 1]) - u0))); bi = np.r_[-np.pi, bins, np.pi]; f = np.interp(t, bi, np.r_[1, rho, 1]); rr = np.interp(t, bins, np.nan_to_num(rh, nan=np.nanmedian(rh))); w = np.clip((r / rr - .35) / .6, 0, 1); f = 1 + (f - 1) * w * w * (3 - 2 * w)
     Y = P @ R0.T + o0; z = Y[..., 2:]; Y = Y.copy(); Y[..., :2] += (d * (f - 1)[..., None]) * z / k / np.array([K[0, 0], K[1, 1]]); hz = abs(bins) < .4
     return (Y - o0) @ R0, dict(haut_pct=round(float(100 * (rh / rm - 1)[hz & ok].mean()), 1) if (hz & ok).any() else None, cotes_pct=round(float(100 * (rh / rm - 1)[~hz & ok].mean()), 1) if (~hz & ok).any() else None, directions=int(ok.sum()))
+
+
+def replanter(P, S, enfonce, fondu):
+    """racines ramenees sur la peau la plus proche, juste dessous ; le deplacement s'eteint le long de la meche, les pointes restent (m). A passer apres contour(), qui les decolle. Rend P et le deplacement"""
+    q = P[:, 0]; k = min(3, len(S)); _d, j = cKDTree(S).query(q, k=k, workers=-1); p = S[j].reshape(len(q), k, 3).mean(1); c = S.mean(0); n = p - c; n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; v = p - n * enfonce - q
+    ab = np.c_[np.zeros(len(P)), np.linalg.norm(np.diff(P, axis=1), axis=-1).cumsum(1)]; return P + v[:, None] * np.exp(-(ab / fondu) ** 2)[..., None], np.linalg.norm(v, axis=1)
 
 
 def teinte_photo(P, C, cam, photo, npz):
@@ -117,12 +123,12 @@ if __name__ == '__main__':
         """rayon de la tete dans la direction de p : le plus exterieur des voisins ; 0 si aucune surface dans cette direction (cou, oreilles)"""
         q = p - c; l = np.linalg.norm(q, axis=-1); dd, jj = K.query(q / l[..., None], k=4, workers=-1); return np.where(dd[..., 0] < .03, r[jj].max(-1), 0.), l, q / l[..., None], jj[..., 0]
     h, l, dr, jr = rayon(P[:, 0]); v = np.where(h > 0, h - REG['enfonce_mm'] / 1000 - l, 0.)[:, None] * dr; seg = np.linalg.norm(np.diff(P, axis=1), axis=-1); ab = np.c_[np.zeros(n), seg.cumsum(1)]; P = P + v[:, None] * np.exp(-(ab / (REG['fondu_mm'] / 1000)) ** 2)[..., None]
-    photo = chemin_photo(dossiers(R_.name)[3], pr, R_.name); P, avant = contour(P, V, (o0, R0, Kc), photo, npz); _r, apres = contour(P, V, (o0, R0, Kc), photo, npz)
+    photo = chemin_photo(dossiers(R_.name)[3], pr, R_.name); P, avant = contour(P, V, (o0, R0, Kc), photo, npz); P, rec = replanter(P, S, REG['enfonce_mm'] / 1000, REG['racine_mm'] / 1000); _r, apres = contour(P, V, (o0, R0, Kc), photo, npz)
     C, gains = teinte_photo(P, C, (o0, R0, Kc), photo, npz)
     for _ in range(2):
         h2, l2, d2, _j = rayon(P); mg = np.minimum(REG['marge_mm'] / 1000, ab * .3); dedans = (h2 > 0) & (l2 < h2 + mg) & (ab > .002); po = np.where(dedans, h2 + mg - l2, 0.)
         P = P + po[..., None] * d2
     A_ = np.load((RAC + '/Face3D/RealDenseFace/weights/flame/flame_assets.npz')); uvs = np.zeros((5023, 2)); uvs[A_['faces'].reshape(-1)] = A_['uvs'][A_['uv_faces']].reshape(-1, 2); ruv = uvs[cKDTree(V).query(P[:, 0])[1]]
     np.savez_compressed(O / 'meches.npz', points=P.astype(np.float32), couleurs=C.astype(np.float16), guides=G, uv=ruv.astype(np.float32)); glb(O / 'meches.glb', P, C); coiffure.exporte(R_)      # .abc avec les reglages de l'onglet Cheveux
-    rp = dict(teinte=gains, contour_avant=avant, contour_apres=apres, meches=n, ecartees_devant_visage=int((~ga).sum()), points=m, guides=int(len(G)), calage_mm_median=round(float(np.median(ec)), 1), echelle=(s * 1000).round(3).tolist(), racines_deplacees_mm=[round(float(x), 1) for x in np.percentile(1000 * np.linalg.norm(v, axis=1), [50, 95])], repousses_pct=round(float(100 * dedans.mean()), 1), couleur=np.median(C.reshape(-1, 3), 0).round(3).tolist(), longueur_cm=[round(float(x), 1) for x in np.percentile(100 * ab[:, -1], [10, 50, 90])])
+    rp = dict(teinte=gains, contour_avant=avant, contour_apres=apres, meches=n, ecartees_devant_visage=int((~ga).sum()), points=m, guides=int(len(G)), calage_mm_median=round(float(np.median(ec)), 1), echelle=(s * 1000).round(3).tolist(), racines_deplacees_mm=[round(float(x), 1) for x in np.percentile(1000 * np.linalg.norm(v, axis=1), [50, 95])], racines_replantees_mm=[round(float(x), 1) for x in np.percentile(1000 * rec, [50, 95])], repousses_pct=round(float(100 * dedans.mean()), 1), couleur=np.median(C.reshape(-1, 3), 0).round(3).tolist(), longueur_cm=[round(float(x), 1) for x in np.percentile(100 * ab[:, -1], [10, 50, 90])])
     (O / 'meches.json').write_text(json.dumps(rp, indent=1)); print('OK meches', R_.name, json.dumps(rp))

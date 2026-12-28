@@ -85,6 +85,9 @@ EMPTY = ("freeuv", *FILLS)  # trois façons de remplir les mêmes zones : une se
 # Cheveux et iris choisis à la demande : la clé porte le choix, un seul actif par famille.
 HAIR = re.compile(r"cheveux_(photo|\d{1,8})")
 IRIS = re.compile(r"iris_(auto|[0-7])_(photo|iris)_([2-5]\d|60)")
+# Fix sans effet dans certains cas : moteurs concernés, photos nécessaires. L'interface n'envoie qu'une photo.
+ONLY = {"cornee": ("gnm",)}
+PHOTOS = {"peau_commune": "4 photos au moins", "nez_dos": "une photo de profil en plus"}
 TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")
 # Mêmes corrections, côté moteurs de splats : réglages à cocher coupés par défaut.
 SPLAT_FIXES = {
@@ -96,6 +99,11 @@ SPLAT_FIXES = {
 
 def known(key):
     return key in FIXES or key in FILLS or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key))
+
+
+def fits(key, engine):
+    """Le fix agit-il sur une tête faite par ce moteur avec une seule photo ?"""
+    return known(key) and key not in PHOTOS and engine in ONLY.get(key, ("gnm",) if IRIS.fullmatch(key) else ("gnm", "p3d"))
 
 
 def family(key):
@@ -187,9 +195,11 @@ def fix_name(request):
 
 def offered():
     """Fix de tête proposés, avec une durée en minutes pour prévenir avant de lancer."""
-    fixes = [dict(cle=k, onglet=t, groupe=g, nom=n, minutes=6) for k, (t, g, n) in FIXES.items()]
+    fixes = [dict(cle=k, onglet=t, groupe=g, nom=n, minutes=6, moteurs=[m for m in ("gnm", "p3d") if fits(k, m)],
+                  manque=PHOTOS.get(k)) for k, (t, g, n) in FIXES.items()]
     ready = {m["cle"] for m in engines() if m["pret"]}
-    return fixes[:1] + [dict(cle=k, onglet="fix", groupe="Zones vides", nom=n, minutes=2)
+    return fixes[:1] + [dict(cle=k, onglet="fix", groupe="Zones vides", nom=n, minutes=2,
+                             moteurs=["gnm", "p3d"], manque=None)
                         for k, (m, n) in FILLS.items() if m in ready] + fixes[1:]
 
 

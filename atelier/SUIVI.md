@@ -23,6 +23,9 @@
 - [x] Version finale : le maillage affiché, fix et forces compris, enregistré en un GLB sous la base.
 - [x] Détails : cheveux de la photo ou de la bibliothèque (couleur, clarté, saturation, longueur, frisottis en direct, export Alembic), iris, cils, sourcils, paupières. Rangés comme des fix, une seule coiffure et un seul iris actifs. `tete/details_tete.py`, tests `test_details_cheveux_et_iris`, `test_details_tete.py`, `hair.test.ts`.
 - [x] Matériaux : cartes et finesse de la peau, à part des Détails.
+- [x] Racines des mèches reposées sur la peau après le calage du contour (`replanter` dans `tete/meches3d.py`, test `test_meches_racines.py`). Les têtes déjà coiffées gardent l’ancienne pose jusqu’au prochain calcul.
+- [x] Fix proposés seulement s’ils agissent : selon le moteur, et avec une seule photo (`native.fits`).
+- [ ] Serveur MCP limité aux fix, d’après `FIX_PAR_IA.md`.
 - [ ] Cheveux et iris ne suivent pas encore la conversion MHR ou MetaHuman. L’épaisseur des mèches ne se voit que dans Unreal. L’iris automatique demande des yeux nets sur la photo.
 - [ ] Remplissage : seule la couleur est remplie, pas la normale ni la rugosité. Mesurer sur photos nettes multi-angles avec une photo cachée. La conversion MHR ou MetaHuman part encore de la tête de calcul, sans ce remplissage.
 - [ ] La somme des fix est une approximation quand deux fix touchent la même zone ; mesurer l’écart avec « Recalculer avec les fix actifs ». Un splat change de nombre de points : ses fix restent des versions séparées.

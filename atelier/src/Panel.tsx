@@ -222,6 +222,7 @@ export function Modifiers({
     free = fixes.filter(
       (f) =>
         f.onglet === side &&
+        f.moteurs.includes(base.generation?.moteur ?? "") &&
         !mods.some((v) => v.modifier === f.cle) &&
         running !== f.cle &&
         !queue.includes(f.cle) &&
@@ -353,6 +354,16 @@ export function Modifiers({
           )}
         </details>
       ))}
+      {fixes.some((f) => f.onglet === side && f.manque) && (
+        <small>
+          Pas proposés avec une seule photo :{" "}
+          {fixes
+            .filter((f) => f.onglet === side && f.manque)
+            .map((f) => `${f.nom.replace(/ \(.*/, "")} (${f.manque})`)
+            .join(", ")}
+          .
+        </small>
+      )}
       {free.length > 0 && (
         <button
           className={chosen.length ? "stick primary" : undefined}

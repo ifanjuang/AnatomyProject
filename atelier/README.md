@@ -46,6 +46,6 @@ La documentation interactive est sur http://127.0.0.1:8000/docs et le contrat JS
 
 > Propose une correction parmi les actions compatibles. Pour chaque changement, donne le paramètre, la valeur actuelle si connue, la valeur proposée, la raison et le contrôle visuel. Indique les données manquantes. L’utilisateur valide les modifications dans Atelier.
 
-Le serveur complet comporte aussi des routes d’écriture et de lancement local. Il ne faut pas le publier ni le connecter intégralement à un agent distant. Aucun envoi vers une IA n’est automatique.
+Le serveur complet comporte aussi des routes d’écriture et de lancement local. Il ne faut pas le publier ni le connecter intégralement à un agent distant. Aucun envoi vers une IA n’est automatique. Pour une IA locale autorisée à lancer des fix, suivre [Fix par une IA](FIX_PAR_IA.md).
 
 [Suivi consolidé des chantiers et critères de validation](SUIVI.md)

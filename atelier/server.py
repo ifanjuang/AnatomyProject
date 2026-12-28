@@ -275,6 +275,8 @@ def fixes(space: str, key: str, req: Fixes):
             raise HTTPException(422, "Il faut une tête calculée ici")
         if not all(native.known(k) for k in req.cles):
             raise HTTPException(422, "Fix inconnu")
+        if useless := [native.label(k) for k in req.cles if not native.fits(k, made["moteur"])]:
+            raise HTTPException(422, "Sans effet sur cette tête : " + ", ".join(useless))
         asset(items, base["source"])
         queue = jobs.waiting(ROOT)
         known = [(e["base"], e["cle"]) for e in queue]
