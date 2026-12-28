@@ -17,6 +17,7 @@ from scipy.spatial.transform import Rotation
 from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from calage_rayons import ecrire_ply
+from chemins import donnee
 
 t0 = time.time(); D = Path(sys.argv[1]); OPT = {'points': 450000, 'subdiv': 2, 'voisinage_mm': 3, 'borne_mm': 8, 'lissage': 10, **(json.loads(sys.argv[2]) if len(sys.argv) > 2 else {})}
 J = json.load(open(D / 'travail_sapiens.json', encoding='utf-8')); C = np.load(J['cam']); K = C['K'].astype(np.float64); f = float(K[0, 0])
@@ -32,7 +33,7 @@ def subdiv(Fc, X):
     return np.concatenate([np.stack([Fc[:, 0], a, c], 1), np.stack([a, Fc[:, 1], b], 1), np.stack([c, b, Fc[:, 2]], 1), np.stack([a, b, c], 1)]), X2
 
 
-REG = np.load(Path(__file__).parent / 'flame_regions.npz')                 # regions FLAME (masques FLAME2020) : globes, cuir chevelu...
+REG = np.load(donnee('flame_regions.npz'))                 # regions FLAME (masques FLAME2020) : globes, cuir chevelu...
 flab = np.arange(len(fc))                                                     # face FLAME d'origine de chaque face subdivisee
 for _ in range(int(OPT['subdiv'])): fc, V = subdiv(fc, V); uvf, uvs = subdiv(uvf, uvs); flab = np.tile(flab, 4)
 F0 = FA['faces'].astype(np.int64)

@@ -4,6 +4,7 @@ usage : eau.py                              -> eau.png dessinee par calcul (fait
 teint.js la pose par projection de face et de cote, dans le repere du corps : les coulures descendent, partout a la meme echelle."""
 import sys, numpy as np
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent)); from chemins import donnee
 from PIL import Image
 from scipy import ndimage as ndi
 T = Path(__file__).parent; N = 1024; EAU_MM = 150.
@@ -30,7 +31,8 @@ def coulures(r):
     pleine = np.clip(b(16, 5) - 1.9, 0, 1) * .8; return np.clip(np.maximum(a * np.clip(.5 + .7 * b(60, 40), 0, 1), pleine), 0, 1)
 
 
-def fabrique(sortie=T / 'eau.png', images=None):
+def fabrique(sortie=None, images=None):
+    sortie = sortie or donnee('eau.png')
     if images: g, c = (np.asarray(Image.open(p).convert('L').resize((N, N), Image.LANCZOS), np.float32) / 255 for p in images)
     else: r = np.random.default_rng(12); g, c = gouttes(r), coulures(r)
     dome = lambda x, s: (lambda y: y * min(1 / max(np.quantile(y, .998), 1e-6), 3))(ndi.gaussian_filter(x, s, mode='wrap')); g, c = dome(g, 2.2), dome(c, 1.3)      # hauteur d'eau bombee : a bords droits, une goutte ressemble a une griffure

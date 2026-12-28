@@ -99,7 +99,6 @@ def tete(nom):
                         t += ' (ancienne référence : reconvertir)'
                     else:
                         from topologie import deplace_glb
-                        import shutil
                         corr = g_.with_name(k+'_aligne.glb')
                         if not corr.exists() or corr.stat().st_mtime < max(g_.stat().st_mtime,pose.stat().st_mtime,camr.stat().st_mtime):
                             with VERROU:
@@ -268,12 +267,12 @@ class H(BaseHTTPRequestHandler):
         if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
-            if u in ('/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png') and not (T / u[1:]).is_file(): return self.envoie(404, b'', 'image/png')      # cartes facultatives, hors depot
-            if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
+            if u in ('/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png') and not _ch.donnee(u[1:]).is_file(): return self.envoie(404, b'', 'image/png')      # cartes facultatives, hors depot
+            if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, _ch.donnee(u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
             if u == '/eau.png':
                 with EAU:
-                    if not (T / 'eau.png').is_file(): import eau; eau.fabrique()
-                return self.envoie(200, (T / 'eau.png').read_bytes(), 'image/png')
+                    if not _ch.donnee('eau.png').is_file(): import eau; eau.fabrique()
+                return self.envoie(200, _ch.donnee('eau.png').read_bytes(), 'image/png')
             if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/matieres.js', '/division.js', '/poils.js', '/eclairages.js', '/peau_geo.js', '/fusion.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:

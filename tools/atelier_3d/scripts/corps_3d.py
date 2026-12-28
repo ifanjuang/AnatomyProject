@@ -16,7 +16,7 @@ def zbuf(X, p, f, h, w):
     return zf
 def construire(npz, camf, ff):
     D = np.load(npz); C = np.load(camf); X = C['Xc'].astype(np.float64); K = C['K'].astype(np.float64)
-    B = D['V'].astype(np.float64); f = np.load((_ch.CODE + '/tete/mhr_lod1_faces.npy')).astype(int)
+    B = D['V'].astype(np.float64); f = np.load(_ch.donnee('mhr_lod1_faces.npy')).astype(int)
     k = float(D['k']); seg = D['seg']; h, w = seg.shape; K2 = K.copy(); K2[:2] *= k
     pj = lambda Y: (lambda q: q[:, :2] / q[:, 2:])(Y @ K2.T)
     zh, zb = zbuf(X, pj(X), ff, h, w), zbuf(B, pj(B), f, h, w)

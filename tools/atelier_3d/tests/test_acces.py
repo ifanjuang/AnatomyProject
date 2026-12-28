@@ -50,9 +50,10 @@ def serveur(request, tmp_path):
 
 
 def test_page_locale_acceptee(serveur):
-    _, port = serveur
-    assert requete(port, '/') == 200
-    assert requete(port, '/', Host=f'localhost:{port}', Origin=f'http://localhost:{port}') == 200
+    nom, port = serveur
+    page = '/' if nom == 'serveur_local.py' else '/api/version'      # les serveurs de calcul n'ont plus de page : React est la seule interface
+    assert requete(port, page) == 200
+    assert requete(port, page, Host=f'localhost:{port}', Origin=f'http://localhost:{port}') == 200
 
 
 @pytest.mark.parametrize('entetes', [{'Host': 'exemple.test'}, {'Origin': 'http://exemple.test'}, {'Origin': 'null'}])

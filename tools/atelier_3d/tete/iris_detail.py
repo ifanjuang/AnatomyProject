@@ -5,6 +5,7 @@ import sys, numpy as np, cv2
 from functools import lru_cache
 from pathlib import Path
 from scipy import ndimage as ndi
+sys.path.insert(0, str(Path(__file__).parent)); from chemins import donnee
 NA, NR, R0 = 3072, 640, .28                                           # carte polaire : angle x rayon, de R0 a 1 (bord de l'iris)
 
 
@@ -41,7 +42,7 @@ def carte(graine):
 @lru_cache(1)
 def references():
     """images d'iris de reference (iris_refs.py) : (cartes lineaires, teintes moyennes) ou None"""
-    f = Path(__file__).parent / 'iris_refs/cartes.npz'
+    f = donnee('iris_refs/cartes.npz')
     if not f.exists(): return None
     c = np.load(f)['cartes'].astype(np.float32)[:, 14:]; m = c.reshape(len(c), -1, 3).mean(1); return c, m / m.mean(1, keepdims=True)
 

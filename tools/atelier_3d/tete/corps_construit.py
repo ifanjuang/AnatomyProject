@@ -13,7 +13,7 @@ from flame_outils import idx
 from studio_serveur import repere
 import chemins
 D, O = Path(sys.argv[1]), Path(sys.argv[4]); O.mkdir(parents=True, exist_ok=True); R = {**dict(tenue=['p0'], taille=4096, ampleur=1.0, habits=False), **(json.loads(sys.argv[5]) if len(sys.argv) > 5 else {})}; S = int(R['taille'])
-UV = np.load(T / 'mhr_lod1_uv.npz'); F = UV['faces'].astype(int); uvf = UV['texcoords'][UV['texcoord_faces']].astype(np.float64); M = np.load(D / 'morpho.npz'); B, K = M['V'].astype(np.float64), M['kp'].astype(np.float64); n = len(B)
+UV = np.load(chemins.donnee('mhr_lod1_uv.npz')); F = UV['faces'].astype(int); uvf = UV['texcoords'][UV['texcoord_faces']].astype(np.float64); M = np.load(D / 'morpho.npz'); B, K = M['V'].astype(np.float64), M['kp'].astype(np.float64); n = len(B)
 PEAU, HAUT, BAS, CHAU = (3, 5, 6, 7, 8, 11, 12, 14, 15, 16, 17, 20, 21, 22), (23,), (13,), (9, 10, 18, 19)
 def gb(x, _, s_):                                                       # flou gaussien ; grand rayon : calcule sur une image reduite (meme resultat a l'oeil, bien plus vite)
     x = np.asarray(x, np.float32); k_ = int(s_ // 5)

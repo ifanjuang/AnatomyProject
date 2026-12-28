@@ -9,6 +9,7 @@ import sys, json, struct
 from pathlib import Path
 import numpy as np, cv2
 from PIL import Image, ImageOps
+sys.path.insert(0, str(Path(__file__).parent)); from chemins import donnee
 
 G = np.load(sys.argv[1]); O = Path(sys.argv[2]); O.mkdir(parents=True, exist_ok=True)
 CAMF = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] not in ('', '-') else None
@@ -42,7 +43,7 @@ def raster(P2, z, taille, attr=None):
 
 # 1. UV GNM en UDIM : tuile 1001 peau, 1002-1005 yeux, 1006-1007 dents, langue, interieur de bouche (sans photo : couleur unie)
 grp_v = G['vertex_groups']                                                        # 0 : cou et epaules
-UD = np.load(Path(__file__).with_name('gnm_udim.npz')); TU = UD['tuiles']; UVd = UD['uv_udim'].astype(np.float64)
+UD = np.load(donnee('gnm_udim.npz')); TU = UD['tuiles']; UVd = UD['uv_udim'].astype(np.float64)
 assert len(TU) == len(F)
 UVl = UVd - np.stack([(TU - 1001) % 10, (TU - 1001) // 10], -1)[:, None, :]        # coordonnees locales a la tuile
 CUIRE = {1001: ('peau', N), **{t: (f'oeil_{t}', max(256, N // 4)) for t in (1002, 1003, 1004, 1005)}}   # 1002-1005 : les deux yeux (globe + cornee)

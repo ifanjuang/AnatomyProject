@@ -4,6 +4,7 @@ usage : teint.py fabrique  -> teint_lut.bin (float16, 4 volumes 33^3 RGBA) et te
 Reglages de -1 a 1 : multiplicateur = 3 ** reglage. Poils, yeux, sous-couche grise : pas touches."""
 import sys, numpy as np, cv2
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent)); from chemins import donnee
 T = Path(__file__).parent; N = 33
 lin = lambda x: np.where(x <= .04045, x / 12.92, ((x + .055) / 1.055) ** 2.4).astype(np.float32)
 srgb = lambda x: np.where(x <= .0031308, x * 12.92, 1.055 * np.clip(x, 1e-9, None) ** (1 / 2.4) - .055)
@@ -16,7 +17,7 @@ def fabrique():
     for t in D['uvs'][D['uv_faces'][o]]: cv2.fillConvexPoly(c, np.int32(np.round(np.stack([t[:, 0] * 512, (1 - t[:, 1]) * 512], 1))), 255)
     e = np.zeros((512, 512), np.uint8); q = np.isin(fo.F, np.concatenate([fo.idx('left_ear'), fo.idx('right_ear')])).all(1)
     for t in D['uvs'][D['uv_faces'][q]]: cv2.fillConvexPoly(e, np.int32(np.round(np.stack([t[:, 0] * 512, (1 - t[:, 1]) * 512], 1))), 255)
-    c = cv2.dilate(c, np.ones((3, 3), np.uint8)); cv2.imwrite(str(T / 'teint_yeux.png'), np.dstack([c * 0, cv2.GaussianBlur(e, (0, 0), 3), c]))      # rouge : yeux, vert : oreilles (fines, la lumiere les traverse)
+    c = cv2.dilate(c, np.ones((3, 3), np.uint8)); cv2.imwrite(str(donnee('teint_yeux.png')), np.dstack([c * 0, cv2.GaussianBlur(e, (0, 0), 3), c]))      # rouge : yeux, vert : oreilles (fines, la lumiere les traverse)
     print('OK table de teint')
 def poids(t): return (0, (3. ** (t / 2) - 1) / (3 ** .5 - 1)) if t >= 0 else (1, (1 - 3. ** (t / 2)) / (1 - 3 ** -.5))      # l'assombrissement suit a peu pres la racine de la concentration
 def applique(rgb, rougeur=0., bronzage=0., tete=False):                # rgb : uint8 (h, w, 3 ou 4)
@@ -26,7 +27,7 @@ def applique(rgb, rougeur=0., bronzage=0., tete=False):                # rgb : u
     for t, dec in ((rougeur, 0), (bronzage, 2)):
         if t: i, w = poids(float(np.clip(t, -1, 1))); d = d + w * np.stack([map_coordinates(L[dec + i, ..., k], c, order=1) for k in range(3)], 1)
     d = d[inv.ravel()]
-    if tete: y = cv2.resize(cv2.imread(str(T / 'teint_yeux.png'))[..., 2], (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR); d = d * (1 - y.reshape(-1, 1) / 255.)
+    if tete: y = cv2.resize(cv2.imread(str(donnee('teint_yeux.png')))[..., 2], (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR); d = d * (1 - y.reshape(-1, 1) / 255.)
     r = rgb.copy(); r[..., :3] = (np.clip(srgb(lin(s) * 2. ** d), 0, 1) * 255 + .5).astype(np.uint8).reshape(*rgb.shape[:2], 3); return r
 def applique_carte(rgb, rougeur, bronzage):                            # memes tables, mais un reglage par pixel (cartes h x w)
     from scipy.ndimage import map_coordinates

@@ -73,10 +73,11 @@ def aligne_glb(source,sortie,V,F,TU,A,B):
 def prepare(R,cam):
     """Cache aligné, recalcul CPU seulement si référence ou source change."""
     from studio_serveur import repere
+    from chemins import donnee
     from gnm_flame import convertir,CORR
     from flame_outils import idx
     R=Path(R); cam=Path(cam); D=R/'gnm'; P=D/'gnm.glb'; G=D/'gnm.npz'; S=D/'gnm_aligne.glb'; J=D/'gnm_aligne.json'
-    U=Path(__file__).with_name('gnm_udim.npz')
+    U=donnee('gnm_udim.npz')
     fichiers=[P,G,cam,CORR,U,Path(__file__)]
     cle={p.name:[p.stat().st_size,p.stat().st_mtime_ns] for p in fichiers}
     try:

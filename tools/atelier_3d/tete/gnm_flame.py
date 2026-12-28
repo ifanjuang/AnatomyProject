@@ -5,14 +5,14 @@ usage : gnm_flame.py construire                         -> gnm_flame_corr.npz (u
 Correspondance : le neutre FLAME est deforme sur le neutre GNM (68 reperes communs + surface la plus proche, lissage laplacien decroissant),
 puis chaque sommet FLAME est attache a un triangle GNM (barycentriques + petit ecart le long de la normale). GNM ayant une topologie fixe,
 la meme attache vaut pour toute personne et toute expression. Les globes suivent les globes GNM (similitude)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, donnee; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json
 from pathlib import Path
 import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
-T = Path(__file__).parent; sys.path.insert(0, str(T)); CORR = T / 'gnm_flame_corr.npz'
+T = Path(__file__).parent; sys.path.insert(0, str(T)); CORR = donnee('gnm_flame_corr.npz')
 GNM_M = (RAC + '/models/gnm/v4_0/gnm_head.npz'); GNM_L = (RAC + '/GNM/gnm/shape/data/landmarks/head_sparse_68.txt')
 FLAME_P = (RAC + '/Face3D/RealDenseFace/weights/flame/flame2023.pkl'); EMB = (RAC + '/Face3D/MICA/data/FLAME2020/landmark_embedding.npy')
 
@@ -98,7 +98,8 @@ def construire(mpz=None, sortie=CORR):
     e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); e = e[~glob[e].any(1)]
     Ai = sparse.coo_matrix((np.r_[np.ones(len(e)), -np.ones(len(e))], (np.tile(np.arange(len(e)), 2), np.r_[e[:, 0], e[:, 1]])), shape=(len(e), n)).tocsr(); Lp = Ai.T @ Ai
     B = sparse.coo_matrix((lb.ravel(), (np.repeat(np.arange(68), 3), F[lf].ravel())), shape=(68, n)).tocsr(); wl = np.r_[np.full(17, .05), np.full(51, 1.)]
-    mpz = mpz or (T / 'gnm_mp.npz' if (T / 'gnm_mp.npz').exists() else None)
+    mpz = mpz or (donnee('gnm_mp.npz') if donnee('gnm_mp.npz').exists() else None)
+    if not mpz: print('ATTENTION : gnm_mp.npz absent, correspondance GNM -> FLAME sans etalonnage, moins precise', flush=True)
     if mpz:                                                          # reperes MediaPipe calibres : ils remplacent les 68 (definitions differentes d'un modele a l'autre)
         from flame_outils import ROW, EFI, EBC
         Z = np.load(mpz); r = [ROW[int(i)] for i in Z['ids']]; B2 = sparse.coo_matrix((EBC[r].ravel(), (np.repeat(np.arange(len(r)), 3), F[EFI[r]].ravel())), shape=(len(r), n)).tocsr()

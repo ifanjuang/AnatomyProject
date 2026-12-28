@@ -23,6 +23,7 @@ CUDA = os.environ.get('TETE_CUDA', os.environ.get('CUDA_PATH', 'C:/Program Files
 EDGE = os.environ.get('TETE_EDGE', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
 _D = {
     'FACE3D': (RAC + '/Face3D'),
+    'DONNEES': (RAC + '/Face3D/tete'),                                   # fichiers tires des modeles, absents du depot, communs a toutes les versions installees
     'FLAME_ZIPS': (RAC + '/FLAME/zips'),
     'FLAME_ASSETS': (RAC + '/Face3D/RealDenseFace/weights/flame/flame_assets.npz'),
     'P3D_TRAVAIL': (RAC + '/Face3D/p3d_work'),
@@ -62,3 +63,9 @@ _D.update({k + '_PYTHON': os.environ.get('TETE_WORKER_PYTHON', _D['WORKER_PYTHON
 CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
 WORKER = CH['WORKER_PYTHON']
 SORTIE = os.environ.get('TETE_SORTIE', RAC + '/TESTS/Outputs/tetes')
+
+
+def donnee(nom):
+    """fichier tire des modeles (README, « À fournir soi-même ») : a cote du code, sinon dans TETE_DONNEES, qui survit aux mises a jour. Sert aussi a l'ecrire."""
+    ici = Path(CODE) / 'tete' / nom
+    return ici if ici.is_file() or not Path(CH['DONNEES']).is_dir() else Path(CH['DONNEES']) / nom

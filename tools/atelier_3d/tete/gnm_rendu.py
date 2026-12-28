@@ -4,11 +4,12 @@ import sys
 from pathlib import Path
 import numpy as np, cv2
 from PIL import Image, ImageOps
+sys.path.insert(0, str(Path(__file__).parent)); from chemins import donnee
 D = Path(sys.argv[1]); OUT = sys.argv[2]; S = int(sys.argv[3]) if len(sys.argv) > 3 else 640
 src = (Path(__file__).with_name('gnm_texture.py')).read_text(encoding='utf-8')
 exec(src[src.index('def raster'):src.index('# 1. UV GNM')])                       # meme rasteriseur
 G = np.load(D / 'gnm.npz'); F = G['triangles'].astype(np.int64); V = G['vertices'][0].astype(np.float64)
-UD = np.load(Path(__file__).with_name('gnm_udim.npz')); TU = UD['tuiles']; UVd = UD['uv_udim'].astype(np.float64)
+UD = np.load(donnee('gnm_udim.npz')); TU = UD['tuiles']; UVd = UD['uv_udim'].astype(np.float64)
 UVl = UVd - np.stack([(TU - 1001) % 10, (TU - 1001) // 10], -1)[:, None, :]
 tex = {1001: D / 'gnm_texture.png', **{t: D / f'gnm_texture_oeil_{t}.png' for t in (1002, 1003, 1004, 1005)}}
 tex = {t: cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255 for t, p in tex.items() if p.exists()}

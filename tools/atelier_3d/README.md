@@ -158,14 +158,16 @@ MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `
 ## À fournir soi-même
 
 Absents du dépôt : poids des modèles (FLAME, GNM, Pixel3DMM, Sapiens2, SAM-3D-Body, SAFE-Hair, face-alignment…), leurs environnements Python,
-et les données qui en sont tirées, à placer dans `tete/` :
+et les données qui en sont tirées. Les placer dans `Face3D/tete/` sous la racine des outils (variable `TETE_DONNEES` pour un autre dossier) : elles servent alors à toutes les versions installées. Un fichier posé dans `tete/`, à côté du code, passe avant. Sans `gnm_mp.npz`, la correspondance GNM → FLAME est refaite moins précise, le journal le signale :
 
 | Fichier | Origine |
 |---|---|
 | `gnm_mp.npz`, `gnm_flame_corr.npz` | correspondance GNM → FLAME, `gnm_flame.py` |
 | `gnm_udim.npz` | UV du modèle GNM |
 | `flame_regions.npz` | zones du maillage FLAME |
-| `mhr_lod1_uv.npz` | faces et UV du corps MHR |
+| `mhr_lod1_uv.npz`, `mhr_lod1_faces.npy` | faces et UV du corps MHR |
+| `grain_peau.png`, `grain_couleur.png` | `corps_peau.py grain`, facultatifs |
+| `teint_yeux.png` | `teint.py fabrique` |
 | `iris_refs/cartes.npz` | `iris_refs.py` à partir des huit [images d'iris de référence](tete/iris_refs/README.md) |
 
 Deux outils externes demandent un correctif, à poser avec `git apply` dans leur dossier : `correctifs/pixel3dmm_focale_imposee.patch` (focale imposée par l'atelier) et `correctifs/deep_mvlm_numpy_recent.patch`.

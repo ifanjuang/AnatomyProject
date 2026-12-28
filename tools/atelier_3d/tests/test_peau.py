@@ -41,4 +41,3 @@ def test_fichiers_servis():
     for page in ('studio.html', 'pbr_webgpu.html'):
         for f in re.findall(r"from '(/[\w.]+\.js)'", (TETE / page).read_text(encoding='utf-8')):
             assert (TETE / f[1:]).is_file() and f"'{f}'" in serveur, f
-    assert "'/pbr_webgpu.html'" in serveur
