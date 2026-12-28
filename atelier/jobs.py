@@ -56,21 +56,21 @@ def _fill(name, ticket):
 
     def work():
         try:
-            native.call("/api/remplir/" + ticket["fill"]["tete"], dict(moteur=ticket["fill"]["moteur"]))
+            native.call(f"/api/{ticket['fill']['route']}/{ticket['fill']['tete']}", ticket["fill"]["demande"])
         except Exception as error:
             entry["error"] = str(getattr(error, "detail", error))
         entry["done"] = True
     Thread(target=work, daemon=True).start()
 
 
-def start_fill(root, space, key, name, head, engine, request):
-    """Remplit la peau d'une tête déjà faite. Suivi comme une génération."""
+def start_side(root, space, key, name, fill, request):
+    """Ajoute à une tête déjà faite (peau remplie, cheveux, iris). Suivi comme une génération."""
     with exclusive():
         if read(root):
             raise HTTPException(409, "Une génération attend sa synchronisation")
         if not native.call("/api/etat")["fini"]:
             raise HTTPException(409, "Un calcul est en cours")
-        ticket = dict(space=space, source=key, nom=name, request=request, fill=dict(tete=head, moteur=engine))
+        ticket = dict(space=space, source=key, nom=name, request=request, fill=fill)
         write(root, ticket)
         _fill(name, ticket)
 

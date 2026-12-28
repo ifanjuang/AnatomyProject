@@ -3,6 +3,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Stack } from "./mods";
+import { comb, type Hair } from "./hair";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 
 type Layer = {
@@ -12,7 +13,14 @@ type Layer = {
   maps: { role: string; url: string }[];
   parts?: string[];
   /** Fix actifs : différence avec la base, et pièces ajoutées (cils…). */
-  mods?: { url: string; force: number; cover: boolean; parts: string[] }[];
+  mods?: {
+    /** Tête corrigée, comparée à la base ; absente si le fix n'est qu'une pièce. */
+    url?: string;
+    force: number;
+    cover: boolean;
+    parts: string[];
+    hair?: Hair;
+  }[];
 };
 function transform(o: T.Object3D, p: number[]) {
   o.position.fromArray(p);
@@ -22,6 +30,58 @@ function transform(o: T.Object3D, p: number[]) {
   );
   o.scale.fromArray(p, 6);
   o.updateMatrixWorld();
+}
+/** Reflet le long des mèches : la normale du fichier est la direction du cheveu. */
+function shine(o: T.LineSegments) {
+  const m = o.material as T.LineBasicMaterial;
+  m.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "varying vec3 vHair; varying float vStrand;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvHair = normalMatrix * normal; vStrand = fract(sin(float(gl_VertexID / 40) * 12.9898) * 43758.5453);",
+      );
+    s.fragmentShader =
+      "varying vec3 vHair; varying float vStrand;\n" +
+      s.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float hairDot = dot(normalize(vHair), normalize(vec3(0.3, 0.6, 0.75)));
+        float hairSin = sqrt(max(0.0, 1.0 - hairDot * hairDot));
+        diffuseColor.rgb = diffuseColor.rgb * (0.35 + 1.1 * hairSin) * (0.75 + 0.5 * vStrand)
+          + 0.10 * pow(hairSin, 60.0) * (0.4 + diffuseColor.rgb);`,
+      );
+  };
+}
+/** Mèches d'origine, relues à chaque réglage pour ne rien cumuler. */
+const raw = new WeakMap<
+  T.BufferGeometry,
+  { points: Float32Array; colors: Float32Array }
+>();
+function groom(root: T.Object3D, hair: Hair) {
+  root.traverse((o) => {
+    if (!(o instanceof T.LineSegments)) return;
+    const g: T.BufferGeometry = o.geometry;
+    if (!raw.has(g)) {
+      const c = g.getAttribute("color"),
+        colors = new Float32Array(c.count * 3);
+      for (let i = 0; i < c.count; i++) {
+        colors[i * 3] = c.getX(i);
+        colors[i * 3 + 1] = c.getY(i);
+        colors[i * 3 + 2] = c.getZ(i);
+      }
+      raw.set(g, {
+        points: (g.getAttribute("position").array as Float32Array).slice(),
+        colors,
+      });
+      shine(o);
+    }
+    const from = raw.get(g)!,
+      made = comb(from.points, from.colors, hair);
+    g.setAttribute("position", new T.BufferAttribute(made.points, 3));
+    g.setAttribute("color", new T.BufferAttribute(made.colors, 3));
+    g.computeBoundingSphere();
+  });
 }
 async function materials(root: T.Object3D, maps: Layer["maps"]) {
   const roles: Record<string, string> = {
@@ -185,7 +245,11 @@ export function Viewer({
     let spark: { dispose(): void } | undefined;
     function release(root: T.Object3D) {
       root.traverse((obj) => {
-        if (obj instanceof T.Mesh || obj instanceof T.Points) {
+        if (
+          obj instanceof T.Mesh ||
+          obj instanceof T.Points ||
+          obj instanceof T.Line
+        ) {
           obj.geometry.dispose();
           for (const mat of [obj.material].flat()) {
             for (const value of Object.values(mat))
@@ -286,11 +350,13 @@ export function Viewer({
                 stale = () => mine !== turn || abort.signal.aborted;
               setError("");
               await stack.apply(
-                wanted.map((m) => ({
-                  url: m.url,
-                  force: m.force / 100,
-                  cover: m.cover,
-                })),
+                wanted
+                  .filter((m) => m.url)
+                  .map((m) => ({
+                    url: m.url!,
+                    force: m.force / 100,
+                    cover: m.cover,
+                  })),
                 stale,
               );
               const pieces = wanted.flatMap((m) => m.parts);
@@ -304,6 +370,15 @@ export function Viewer({
               if (stale()) return;
               for (const [url, part] of extra)
                 part.visible = pieces.includes(url);
+              for (const m of wanted)
+                if (m.hair)
+                  for (const url of m.parts) {
+                    const part = extra.get(url)!,
+                      key = JSON.stringify(m.hair);
+                    if (part.userData.hair === key) continue;
+                    groom(part, m.hair);
+                    part.userData.hair = key;
+                  }
             };
             refit.current[index] = run;
             await run();

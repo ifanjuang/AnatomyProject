@@ -6,11 +6,12 @@ import os
 import re
 import unicodedata
 import shutil
+from typing import Literal
 from threading import RLock
 from uuid import uuid4
 
 from fastapi import FastAPI, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageFilter, ImageOps, PngImagePlugin
 from pydantic import BaseModel, Field
@@ -272,7 +273,7 @@ def fixes(space: str, key: str, req: Fixes):
         made = base.get("generation") or {}
         if made.get("moteur") not in ("gnm", "p3d") or not base.get("source"):
             raise HTTPException(422, "Il faut une tête calculée ici")
-        if set(req.cles) - {*native.FIXES, *native.FILLS}:
+        if not all(native.known(k) for k in req.cles):
             raise HTTPException(422, "Fix inconnu")
         asset(items, base["source"])
         queue = jobs.waiting(ROOT)
@@ -302,9 +303,9 @@ def pending():
                 base = asset(items, entry["base"])
                 made = base["generation"]
                 values = {**made["valeurs"], entry["cle"]: True}
-                if entry["cle"] in native.FILLS:
-                    jobs.start_fill(ROOT, entry["space"], base["source"], "remplir_"+uid()[:12], base["native"],
-                                    native.FILLS[entry["cle"]][0], dict(made, base=base["id"], valeurs=values))
+                if fill := native.side(entry["cle"], base.get("native")):
+                    jobs.start_side(ROOT, entry["space"], base["source"], "ajout_"+uid()[:12], fill,
+                                    dict(made, base=base["id"], valeurs=values))
                 else:
                     generate(entry["space"], base["source"], native.Generation(
                         moteur=made["moteur"], focale=made["focale"], base=base["id"], valeurs=values))
@@ -350,10 +351,10 @@ def collect(space: str, name: str, conversion: native.Conversion | None = None):
 
 
 def _alone(items, item, key):
-    """Un seul remplissage des zones vides à la fois : deux s'additionneraient."""
-    if key in native.EMPTY:
+    """Un seul remplissage, une seule coiffure, un seul iris à la fois : deux s'additionneraient."""
+    if family := native.family(key):
         for x in items:
-            if x.get("parent") == item["parent"] and x.get("modifier") in native.EMPTY and x["id"] != item["id"]:
+            if x.get("parent") == item["parent"] and x["id"] != item["id"] and native.family(x.get("modifier") or "") == family:
                 x["active"] = False
 
 
@@ -363,7 +364,7 @@ def _collect(space, name, conversion, ticket=None):
     folder.mkdir()
     try:
         fill = ticket and ticket.get("fill")
-        files = native.filled(fill["tete"], fill["moteur"], folder) if fill else native.collect(name, conversion, folder)
+        files = native.filled(fill, folder) if fill else native.collect(name, conversion, folder)
         group = uid()
         additions = []
         for label, file, kind, head in files:
@@ -461,13 +462,69 @@ def activate(space: str, key: str, req: Active):
             raise HTTPException(422, "Fix absent de cette base")
         if any(not 0 <= v <= 150 for v in req.forces.values()):
             raise HTTPException(422, "Force entre 0 et 150 %")
-        if sum(x["modifier"] in native.EMPTY and x["id"] in req.ids for x in mods) > 1:
-            raise HTTPException(422, "Un seul remplissage des zones vides à la fois")
+        families = [f for x in mods if x["id"] in req.ids and (f := native.family(x["modifier"]))]
+        if len(families) != len(set(families)):
+            raise HTTPException(422, "Un seul remplissage, une seule coiffure et un seul iris à la fois")
         for x in mods:
             x["active"] = x["id"] in req.ids
             if x["id"] in req.forces:
                 x["force"] = req.forces[x["id"]]
         return commit(d, items)
+
+
+class Hair(BaseModel):
+    """Réglages de coiffure.py ; la forme des courbes garde sa valeur par défaut."""
+    couleur: str = Field(default="#7a4a2a", pattern="^#[0-9a-fA-F]{6}$")
+    force: float = Field(default=0, ge=0, le=100)
+    saturation: float = Field(default=100, ge=0, le=200)
+    clarte: float = Field(default=0, ge=-100, le=100)
+    epaisseur: float = Field(default=100, ge=10, le=400)
+    frisottis: float = Field(default=0, ge=0, le=100)
+    longueur: float = Field(default=100, ge=10, le=150)
+
+
+def _hair(items, key):
+    x = asset(items, key)
+    if not native.HAIR.fullmatch(x.get("modifier") or ""):
+        raise HTTPException(422, "Cheveux requis")
+    return x
+
+
+@app.post("/api/{space}/hair/{key}", tags=["Détails"])
+def hair(space: str, key: str, req: Hair):
+    """Garde les réglages. Les mèches calculées ne changent pas."""
+    with lock:
+        d, items = project(space)
+        _hair(items, key)["hair"] = req.model_dump()
+        return commit(d, items)
+
+
+@app.get("/api/{space}/groom/{key}", tags=["Détails"])
+def groom(space: str, key: str):
+    """Mèches réglées, au format Groom d'Unreal (Alembic)."""
+    d, items = project(space)
+    x = _hair(items, key)
+    head = asset(items, x["parent"])["native"]
+    source = x["modifier"].removeprefix("cheveux_")
+    native.call("/api/details/"+native.quote(head), dict(quoi="abc", source=source, reglages=x.get("hair", {})))
+    dest = d / "Exports" / (uid()+".abc")
+    dest.parent.mkdir(exist_ok=True)
+    native.call(f"/tetes/{native.quote(head)}/details/{x['modifier']}/cheveux.abc", output=dest)
+    return FileResponse(dest, filename="cheveux.abc")
+
+
+@app.get("/native/coiffures", tags=["Détails"])
+def styles():
+    return native.call("/api/coiffures")["liste"]
+
+
+@app.get("/native/{kind}/{number}.jpg", tags=["Détails"])
+def thumbnail(kind: Literal["coiffures", "iris"], number: str):
+    """Vignettes du serveur de calcul."""
+    if not re.fullmatch(r"\d{1,8}", number):
+        raise HTTPException(404, "Vignette inconnue")
+    return Response(native.image(f"/{kind}/{number}.jpg"), media_type="image/jpeg",
+                    headers={"Cache-Control": "max-age=86400"})
 
 
 @app.post("/api/{space}/version/{key}", tags=["Fix"])

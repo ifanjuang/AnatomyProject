@@ -42,6 +42,8 @@ export const engines: Record<string, [string, string]> = {
   facelift: ["FaceLift", "#e8c65a"],
   match: ["MATCH", "#7fd1b9"],
 };
+import type { Hair } from "./hair";
+import { tabName, type Side } from "./family";
 export type Item = {
   job?: string;
   id: string;
@@ -52,6 +54,8 @@ export type Item = {
   force?: number;
   /** Version finale : maillage enregistré avec ses fix. */
   version?: number;
+  /** Réglages de coiffure. */
+  hair?: Hair;
   recipe?: { cle: string; nom: string; force: number }[];
   unloaded?: boolean;
   pose?: number[];
@@ -101,6 +105,7 @@ export function Library({
   children,
   unload,
   toggle,
+  tabOf,
 }: {
   items: Item[];
   selected: string[];
@@ -108,6 +113,7 @@ export function Library({
   children?: React.ReactNode;
   unload: (x: Item) => void;
   toggle: (x: Item) => void;
+  tabOf: (key: string) => string;
 }) {
   // plis changés à la main ; sinon chaque groupe garde son état de départ
   const [folds, setFolds] = useState<Record<string, boolean>>({});
@@ -255,19 +261,22 @@ export function Library({
       return line(x, parts.length ? parts : undefined);
     }
     const mods = under.filter((y) => y.modifier),
-      on = mods.filter((y) => y.active).length,
       own = under.filter(
         (y) => y.group === x.group && y.kind in groups && !!y.native,
       ),
       rest = under.filter((y) => !mods.includes(y) && !own.includes(y));
     const inner = [
-      group(
-        x.id + "fix",
-        `Fix (${on} actif${on > 1 ? "s" : ""} sur ${mods.length})`,
-        mods,
-        true,
-        fix,
-      ),
+      ...(Object.keys(tabName) as Side[]).map((side) => {
+        const list = mods.filter((y) => tabOf(y.modifier!) === side),
+          on = list.filter((y) => y.active).length;
+        return group(
+          x.id + side,
+          `${tabName[side]} (${on} actif${on > 1 ? "s" : ""} sur ${list.length})`,
+          list,
+          true,
+          fix,
+        );
+      }),
       group(
         x.id + "versions",
         `Versions finales (${rest.filter((y) => y.version).length})`,

@@ -6,7 +6,8 @@ import { createRoot } from "react-dom/client";
 import { Plus, FolderOpen, ImagePlus, Boxes } from "lucide-react";
 import { Library, generated, titled, type Item } from "./library";
 import {
-  Generate,
+  Engines,
+  EngineForm,
   Conversion,
   Diagnostics,
   Earlier,
@@ -15,7 +16,10 @@ import {
   type Values,
 } from "./Native";
 import { Viewer, modes, type Stats } from "./Cloud";
-import { Tabs, Recalculate, Modifiers, Recipe, toggled } from "./Panel";
+import { Tabs, Recalculate, Modifiers, Recipe } from "./Panel";
+import { family, tabOf, tabName, toggled, type Side } from "./family";
+import { HairPanel, EyePanel, Maps } from "./Details";
+import { plain, type Hair } from "./hair";
 import "./style.css";
 /** Sans les générations retirées ni ce qui est rangé dessous. */
 function shown(all: Item[]) {
@@ -26,16 +30,19 @@ function shown(all: Item[]) {
 }
 /** Onglets de droite selon l'objet choisi. */
 function tabsFor(item: Item) {
-  if (item.kind === "mesh")
+  if (item.kind === "mesh") {
+    const head = item.head || item.modifier;
     return [
       "Génération",
       "Inspect",
       "Fix",
-      "Mix",
-      "Détails",
-      "Convert",
+      ...(head ? ["Détails"] : []),
+      "Matériaux",
+      ...(head || item.version ? ["Mix"] : []),
+      ...(item.head ? ["Convert"] : []),
       "Export",
     ];
+  }
   if (generated(item)) return ["Génération", "Inspect", "Fix", "Export"];
   if (item.kind === "map") return ["Carte"];
   if (item.kind === "photo")
@@ -249,19 +256,30 @@ function App() {
     const own = parts(id).map((v) => v.name);
     return items
       .filter((v) => v.parent === id && v.modifier && v.active)
-      .map((v) => ({
-        url: file(v.id),
-        force: v.force ?? 100,
-        cover: !!bridge?.headOptions.empty.includes(v.modifier!),
-        parts: parts(v.id)
-          .filter(
-            (p) =>
-              !own.includes(p.name) &&
-              !p.name.includes("larme") &&
-              !p.name.startsWith("GNM (Google)"),
-          )
-          .map((p) => file(p.id)),
-      }));
+      .map((v) => {
+        const kind = family(v.modifier!, bridge?.headOptions.empty ?? []);
+        // les cheveux sont une pièce entière, pas une différence avec la tête
+        if (kind === "cheveux")
+          return {
+            force: 100,
+            cover: false,
+            parts: [file(v.id)],
+            hair: { ...plain, ...v.hair },
+          };
+        return {
+          url: file(v.id),
+          force: v.force ?? 100,
+          cover: !!kind,
+          parts: parts(v.id)
+            .filter(
+              (p) =>
+                !own.includes(p.name) &&
+                !p.name.includes("larme") &&
+                !p.name.startsWith("GNM (Google)"),
+            )
+            .map((p) => file(p.id)),
+        };
+      });
   }
   const names = x ? tabsFor(x) : [],
     current = names.includes(tab) ? tab : names[0];
@@ -283,6 +301,7 @@ function App() {
         ? "Un calcul est en cours, attendre sa fin."
         : "",
     stop = blocked || (photo ? "" : "Photo source introuvable.");
+  const engine = bridge?.engines.find((e) => e.cle === x?.generation?.moteur);
   function generate(moteur: string, valeurs: Values, base?: string) {
     task(async () => {
       const r = await request(root + "/generate/" + photo!.id, {
@@ -349,34 +368,56 @@ function App() {
       note(list[list.length - 1].name + " créée, à exporter");
     });
   }
-  function stack() {
+  function comb(item: Item, hair: Hair, done: boolean) {
+    set((old) => old.map((v) => (v.id === item.id ? { ...v, hair } : v)));
+    if (done)
+      request(root + "/hair/" + item.id, hair).catch((e) =>
+        note(String(e.message)),
+      );
+  }
+  const owned = items.filter((v) => v.parent === holder?.id && v.modifier);
+  function compute(cles: string[]) {
+    task(async () => {
+      await request(root + "/fixes/" + holder!.id, { cles });
+      resume();
+      if (x!.id !== holder!.id) pick(holder!);
+    });
+  }
+  const running =
+    job?.request?.base && job.request.base === holder?.id
+      ? Object.keys(job.request.valeurs ?? {}).find(
+          (k) =>
+            job.request!.valeurs![k] === true &&
+            !holder.generation?.valeurs?.[k],
+        )
+      : undefined;
+  function wear(mod: Item) {
+    strip(false);
+    activate(
+      mod.parent!,
+      toggled(
+        items.filter((v) => v.parent === mod.parent && v.modifier),
+        mod,
+        bridge?.headOptions.empty ?? [],
+      ),
+    );
+  }
+  function stack(side: Side, children?: React.ReactNode) {
     return (
       <Modifiers
-        key={holder!.id}
+        key={holder!.id + side}
+        side={side}
+        children={children}
         base={holder!}
         items={items}
         bridge={bridge!}
-        running={
-          job?.request?.base === holder!.id
-            ? bridge!.headOptions.fixes.find(
-                (f) =>
-                  job.request!.valeurs?.[f.cle] === true &&
-                  !holder!.generation?.valeurs?.[f.cle],
-              )?.cle
-            : undefined
-        }
+        running={running}
         progress={progress}
         queue={queue.filter((q) => q.base === holder!.id).map((q) => q.cle)}
         blocked={stop}
         bare={bare}
         strip={strip}
-        compute={(cles) =>
-          task(async () => {
-            await request(root + "/fixes/" + holder!.id, { cles });
-            resume();
-            if (x!.id !== holder!.id) pick(holder!);
-          })
-        }
+        compute={compute}
         activate={(ids) => activate(holder!.id, ids)}
         force={force}
         finish={() => {
@@ -414,6 +455,44 @@ function App() {
       note("Splat modifié créé, l’original est conservé");
     });
   }
+  const toolbox =
+    x?.kind === "photo" &&
+    tools
+      .filter(([, v]) => v[0] === current)
+      .map(([id, [, title]]) => (
+        <div key={id}>
+          {id === "crop" && (
+            <label>
+              Zone conservée · {crop} %
+              <input
+                type="range"
+                min="10"
+                max="99"
+                value={crop}
+                onChange={(e) => percent(+e.target.value)}
+              />
+            </label>
+          )}
+          {id === "cloud" && (
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => confirmDepth(e.target.checked)}
+              />{" "}
+              Cette image est déjà une carte de profondeur en gris (clair =
+              loin, noir = vide), pas une photo normale. Les tailles obtenues ne
+              sont pas des mètres.
+            </label>
+          )}
+          <button
+            disabled={id === "cloud" && !confirmed}
+            onClick={() => task(() => run(id))}
+          >
+            {title}
+          </button>
+        </div>
+      ));
   const download = x && (
       <a href={file(x.id)} download>
         Télécharger {x.kind === "cloud" ? "le PLY" : "le fichier"}
@@ -485,19 +564,17 @@ function App() {
           key={space}
           items={items}
           selected={ids}
-          pick={pick}
-          unload={unload}
-          toggle={(mod) => {
-            strip(false);
-            activate(
-              mod.parent!,
-              toggled(
-                items.filter((v) => v.parent === mod.parent && v.modifier),
-                mod,
-                bridge?.headOptions.empty ?? [],
-              ),
-            );
+          pick={(item, add) => {
+            // une coiffure se regarde sur sa tête, pas seule
+            const worn =
+              item.modifier?.startsWith("cheveux_") && upstream(item.parent!);
+            pick(worn || item, !worn && add);
+            if (item.modifier)
+              turn(tabName[tabOf(item.modifier, bridge) as Side]);
           }}
+          unload={unload}
+          toggle={wear}
+          tabOf={(key) => tabOf(key, bridge)}
         >
           {removed.length > 0 && (
             <details>
@@ -634,63 +711,58 @@ function App() {
                   {assistant}
                 </>
               )}
-              {x.kind === "photo" &&
-                tools
-                  .filter(([, v]) => v[0] === current)
-                  .map(([id, [, title]]) => (
-                    <div key={id}>
-                      {id === "crop" && (
-                        <label>
-                          Zone conservée · {crop} %
-                          <input
-                            type="range"
-                            min="10"
-                            max="99"
-                            value={crop}
-                            onChange={(e) => percent(+e.target.value)}
-                          />
-                        </label>
-                      )}
-                      {id === "cloud" && (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={confirmed}
-                            onChange={(e) => confirmDepth(e.target.checked)}
-                          />{" "}
-                          Cette image est déjà une carte de profondeur en gris
-                          (clair = loin, noir = vide), pas une photo normale.
-                          Les tailles obtenues ne sont pas des mètres.
-                        </label>
-                      )}
-                      <button
-                        disabled={id === "cloud" && !confirmed}
-                        onClick={() => task(() => run(id))}
-                      >
-                        {title}
-                      </button>
-                    </div>
-                  ))}
+              {current !== "Générer" && toolbox}
               {current === "Génération" && (x.generation || x.version) && (
                 <Recipe item={x} bridge={bridge} />
               )}
-              {["Génération", "Générer"].includes(current) &&
-                (!photo ? (
-                  <p>Aucune photo source rattachée à cet objet.</p>
-                ) : blocked ? (
-                  <p>{blocked}</p>
-                ) : (
+              {current === "Génération" &&
+                !x.version &&
+                !x.modifier &&
+                x.generation &&
+                (stop ? (
+                  <p>{stop}</p>
+                ) : engine || ["gnm", "p3d"].includes(x.generation.moteur) ? (
                   <>
-                    {x !== photo && <h3>Nouvelle génération · {photo.name}</h3>}
-                    <Generate
-                      key={photo.id}
-                      initial={x.generation?.moteur}
-                      engines={bridge!.engines}
-                      headOptions={bridge!.headOptions}
+                    <h3>Refaire avec d’autres réglages</h3>
+                    <EngineForm
+                      key={x.id}
+                      id={x.generation.moteur}
+                      engine={engine}
+                      textures={bridge!.headOptions.textures}
+                      start={x.generation.valeurs}
+                      action="Générer à côté"
                       run={(moteur, valeurs) => generate(moteur, valeurs)}
                     />
+                    <small>
+                      L’objet actuel reste en place. Pour un autre moteur,
+                      sélectionner la photo.
+                    </small>
                   </>
+                ) : (
+                  <p>Ce moteur n’est plus proposé par le serveur de calcul.</p>
                 ))}
+              {current === "Génération" && !x.generation && !x.version && (
+                <p>
+                  Pièce ou objet sans réglages de génération enregistrés. Pour
+                  lancer un moteur, sélectionner la photo.
+                </p>
+              )}
+              {current === "Générer" &&
+                (stop ? (
+                  <p>{stop}</p>
+                ) : (
+                  <Engines
+                    key={x.id}
+                    bridge={bridge!}
+                    run={(moteur, valeurs) => generate(moteur, valeurs)}
+                  />
+                ))}
+              {current === "Générer" && (
+                <details>
+                  <summary>Carte de profondeur déjà faite</summary>
+                  {toolbox}
+                </details>
+              )}
               {current === "Inspect" && (
                 <>
                   {x.kind === "mesh" && (
@@ -744,7 +816,7 @@ function App() {
               {current === "Fix" && (
                 <>
                   {bridge && holder ? (
-                    stack()
+                    stack("fix")
                   ) : x.version ? (
                     <>
                       <Recipe item={x} />
@@ -790,22 +862,43 @@ function App() {
                   )}
                 </>
               )}
-              {current === "Détails" && (
-                <>
-                  <h3>Cartes</h3>
-                  <div className="maps">
-                    {maps.map((m) => (
-                      <button key={m.id} onClick={() => pick(m)}>
-                        <img
-                          alt=""
-                          loading="lazy"
-                          src={file(m.id) + "?v=" + (m.versions?.length || 0)}
+              {current === "Détails" &&
+                (bridge && holder ? (
+                  stack(
+                    "details",
+                    <>
+                      <HairPanel
+                        worn={owned.find(
+                          (v) => v.active && v.modifier!.startsWith("cheveux_"),
+                        )}
+                        owned={owned}
+                        compute={(key) => compute([key])}
+                        wear={wear}
+                        adjust={comb}
+                        groom={(v) => "/api" + root + "/groom/" + v.id}
+                      />
+                      <h3>Yeux et poils</h3>
+                      {holder.generation?.moteur === "gnm" && (
+                        <EyePanel
+                          compute={(key) => {
+                            const made = owned.find((v) => v.modifier === key);
+                            if (!made) compute([key]);
+                            else if (!made.active) wear(made);
+                          }}
                         />
-                        {m.name.split(".")[0]}
-                      </button>
-                    ))}
-                  </div>
-                  {!maps.length && <p>Aucune carte rattachée à cette pièce.</p>}
+                      )}
+                    </>,
+                  )
+                ) : (
+                  <p>
+                    {blocked ||
+                      "Cheveux, yeux et cils se calculent sur une tête GNM ou Pixel3DMM générée dans ce workspace."}
+                  </p>
+                ))}
+              {current === "Matériaux" && (
+                <>
+                  <Maps maps={maps} url={file} open={(m) => pick(m)} />
+                  {bridge && holder && stack("materiaux")}
                 </>
               )}
               {current === "Convert" &&

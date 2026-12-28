@@ -35,6 +35,20 @@ def call(route, data=None, output=None):
         client.close()
 
 
+def image(route):
+    client = HTTPConnection("127.0.0.1", 8780, timeout=30)
+    try:
+        client.request("GET", route)
+        response = client.getresponse()
+        if response.status != 200:
+            raise HTTPException(404, "Vignette absente")
+        return response.read()
+    except (OSError, ProtocolError) as err:
+        raise HTTPException(503, "Atelier indisponible sur 127.0.0.1:8780") from err
+    finally:
+        client.close()
+
+
 # Corrections de tete/atelier.py pour GNM et Pixel3DMM : (onglet, groupe, nom).
 # Toutes coupées à la génération : le moteur sort tel quel, chaque fix se rajoute ensuite.
 FIXES = {
@@ -53,14 +67,14 @@ FIXES = {
     "nez_peau": ("fix", "Peau", "Ombre du pli du nez"),
     "pli_paupiere": ("fix", "Peau", "Pli de la paupière"),
     "levres": ("fix", "Peau", "Matière des lèvres"),
-    "cornee": ("fix", "Yeux et poils", "Cornée, reflet de la photo retiré"),
-    "humide": ("fix", "Yeux et poils", "Bord humide des paupières"),
-    "cils": ("fix", "Yeux et poils", "Cils"),
-    "sourcils": ("fix", "Yeux et poils", "Sourcils"),
-    "peau": ("details", "Détail", "Peau détaillée (relief fin)"),
-    "grain": ("details", "Détail", "Grain de peau renforcé"),
-    "pores": ("details", "Détail", "Relief des pores"),
-    "sr_photos": ("details", "Détail", "Super-résolution des photos (détail deviné)"),
+    "cornee": ("details", "Cils, sourcils, paupières", "Cornée, reflet de la photo retiré"),
+    "humide": ("details", "Cils, sourcils, paupières", "Bord humide des paupières"),
+    "cils": ("details", "Cils, sourcils, paupières", "Cils"),
+    "sourcils": ("details", "Cils, sourcils, paupières", "Sourcils"),
+    "peau": ("materiaux", "Finesse de la peau", "Peau détaillée (relief fin)"),
+    "grain": ("materiaux", "Finesse de la peau", "Grain de peau renforcé"),
+    "pores": ("materiaux", "Finesse de la peau", "Relief des pores"),
+    "sr_photos": ("materiaux", "Finesse de la peau", "Super-résolution des photos (détail deviné)"),
 }
 # Zones vides de la peau prises sur une autre tête, créée d'abord si elle manque : (moteur, nom).
 FILLS = {
@@ -68,6 +82,9 @@ FILLS = {
     "remplir_facelift": ("facelift", "Prises sur FaceLift"),
 }
 EMPTY = ("freeuv", *FILLS)  # trois façons de remplir les mêmes zones : une seule active à la fois
+# Cheveux et iris choisis à la demande : la clé porte le choix, un seul actif par famille.
+HAIR = re.compile(r"cheveux_(photo|\d{1,8})")
+IRIS = re.compile(r"iris_(auto|[0-7])_(photo|iris)_([2-5]\d|60)")
 TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")
 # Mêmes corrections, côté moteurs de splats : réglages à cocher coupés par défaut.
 SPLAT_FIXES = {
@@ -75,6 +92,41 @@ SPLAT_FIXES = {
     "sapiens": ("affiner", "image", "contredit", "couleur", "miroir", "fentes", "definition"),
     "sapiens1": ("caler", "combler", "conformer_peau_seule", "limiter_etirement"),
 }
+
+
+def known(key):
+    return key in FIXES or key in FILLS or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key))
+
+
+def family(key):
+    """Fix qui se remplacent au lieu de s'additionner."""
+    return "vide" if key in EMPTY else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
+
+
+def side(key, head):
+    """Calcul rangé à côté de la tête, sans la refaire : route, demande, dossier et fichiers du résultat."""
+    if key in FILLS:
+        engine = FILLS[key][0]
+        return dict(tete=head, route="remplir", demande=dict(moteur=engine), dossier="remplissage/"+engine,
+                    fichiers=[["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]])
+    if found := HAIR.fullmatch(key):
+        return dict(tete=head, route="details", demande=dict(quoi="cheveux", source=found[1]), dossier="details/"+key,
+                    fichiers=[["cheveux", "meches.glb", "mesh"]])
+    if found := IRIS.fullmatch(key):
+        return dict(tete=head, route="details", dossier="details/"+key,
+                    demande=dict(quoi="iris", iris=found[1], couleur=found[2], pupille=int(found[3])/100),
+                    fichiers=[["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]])
+
+
+def label(key):
+    if key in FIXES:
+        return FIXES[key][2]
+    if key in FILLS:
+        return "Zones vides p" + FILLS[key][1][1:]
+    if found := HAIR.fullmatch(key):
+        return "Cheveux de la photo" if found[1] == "photo" else "Coiffure " + found[1]
+    found = IRIS.fullmatch(key)
+    return ("Iris automatique" if found[1] == "auto" else f"Iris {int(found[1])+1}") + f", pupille {found[3]} %"
 
 
 def head_options(values):
@@ -118,16 +170,14 @@ def single(base, item):
     """Clé du seul fix qui sépare un résultat de sa base, sinon rien."""
     before, after = ((x.get("generation") or {}).get("valeurs") or {} for x in (base, item))
     changed = [k for k in after if after[k] != before.get(k, False)]
-    return changed[0] if len(changed) == 1 and changed[0] in (*FIXES, *FILLS) and after[changed[0]] is True else None
+    return changed[0] if len(changed) == 1 and known(changed[0]) and after[changed[0]] is True else None
 
 
 def fix_name(request):
     """« Fix · Contours du visage, Cils » : ce que contient un résultat corrigé."""
     active = [k for k, v in request["valeurs"].items() if v is True]
     if request["moteur"] in ("gnm", "p3d"):
-        names = [FIXES[k][2] for k in active if k in FIXES]
-        names += ["Zones vides " + FILLS[k][1].lower().replace("flexavatar", "FlexAvatar").replace("facelift", "FaceLift")
-                  for k in active if k in FILLS]
+        names = [label(k) for k in active if known(k)]
     else:
         names = [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
     if len(names) > 3:
@@ -143,13 +193,13 @@ def offered():
                         for k, (m, n) in FILLS.items() if m in ready] + fixes[1:]
 
 
-def filled(name, engine, folder):
-    """Tête remplie et sa couleur, une fois le calcul fait."""
+def filled(fill, folder):
+    """Fichiers d'un calcul rangé à côté de la tête."""
     result = []
-    for label, file, kind in (("maillage", "tete.glb", "mesh"), ("albedo.png", "albedo.png", "map")):
+    for title, file, kind in fill["fichiers"]:
         dest = folder / file
-        call(f"/tetes/{quote(name)}/remplissage/{engine}/{file}", output=dest)
-        result.append((label, dest, kind, False))
+        call(f"/tetes/{quote(fill['tete'])}/{fill['dossier']}/{file}", output=dest)
+        result.append((title, dest, kind, False))
     return result
 
 

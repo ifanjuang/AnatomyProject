@@ -400,3 +400,53 @@ def test_remplissage_force_et_version(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "enqueue", lambda root, entries: kept.extend(entries))
     api.delete("/native/queue?base=b&cle=cils")
     assert kept == [dict(base="b", cle="levres")]
+
+
+def test_details_cheveux_et_iris(tmp_path, monkeypatch):
+    """Coiffures et iris : calculés à côté, un seul actif par famille, réglages gardés, export Unreal."""
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    (d / "Output/a").mkdir(parents=True)
+    (d / "Output/a/0.glb").write_bytes(b"base")
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png"),
+                      dict(kind="mesh", id="b", file="Output/a/0.glb", source="p", native="atelier_x", engine="gnm", head=True,
+                           generation=dict(moteur="gnm", focale=50, valeurs=native.head_options({}), base=None))])
+    asked = []
+
+    def call(route, data=None, output=None):
+        if output:
+            output.write_bytes(route.encode())
+        elif data:
+            asked.append((route, data))
+        return dict(fini=True, liste=[dict(id="00390", cm=8)])
+    monkeypatch.setattr(native, "call", call)
+    url = "/api/one/fixes/b"
+    for bad in ("cheveux_../x", "iris_9_photo_38", "iris_1_photo_99", "cheveux_"):
+        assert api.post(url, json=dict(cles=[bad])).status_code == 422
+    api.post(url, json=dict(cles=["cheveux_photo", "cheveux_00390", "iris_3_iris_38"]))
+    for _ in range(3):
+        name = api.get("/native/job").json()["nom"]
+        while (state := api.post("/native/job/"+name).json())["phase"] == "running":
+            pass
+        assert state["phase"] == "done", state
+    mods = {x["modifier"]: x for x in api.get("/api/one").json() if x.get("modifier")}
+    assert {k: v["active"] for k, v in mods.items()} == dict(cheveux_photo=False, cheveux_00390=True, iris_3_iris_38=True)
+    assert mods["iris_3_iris_38"]["name"] == "Fix · Iris 4, pupille 38 %"
+    assert asked[1:] == [("/api/details/atelier_x", dict(quoi="cheveux", source="00390")),
+                         ("/api/details/atelier_x", dict(quoi="iris", iris="3", couleur="iris", pupille=.38))]
+    both = [mods["cheveux_photo"]["id"], mods["cheveux_00390"]["id"]]
+    assert api.post("/api/one/active/b", json=dict(ids=both)).status_code == 422
+    hair = "/api/one/hair/"+both[1]
+    assert api.post(hair, json=dict(longueur=500)).status_code == 422
+    assert api.post("/api/one/hair/b", json=dict(longueur=50)).status_code == 422
+    assert api.post(hair, json=dict(longueur=50)).status_code == 200
+    assert api.get("/api/one/groom/"+both[1]).content == b"/tetes/atelier_x/details/cheveux_00390/cheveux.abc"
+    assert asked[-1][1]["reglages"]["longueur"] == 50
+    assert api.get("/native/coiffures").json()[0]["id"] == "00390"
+    monkeypatch.setattr(native, "image", lambda route: route.encode())
+    assert api.get("/native/iris/3.jpg").content == b"/iris/3.jpg"
+    assert api.get("/native/iris/x.jpg").status_code == 404
+    assert (d / "Output/a/0.glb").read_bytes() == b"base"

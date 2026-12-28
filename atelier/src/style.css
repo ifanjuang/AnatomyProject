@@ -306,8 +306,7 @@ fieldset {
   border-color: var(--accent);
   color: var(--accent);
 }
-.pair,
-.maps {
+.pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
@@ -452,4 +451,28 @@ dialog pre {
 }
 .asset.fix[data-on="true"] [role="switch"] {
   color: var(--accent);
+}
+.trio,
+.quad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 6px 0;
+}
+.quad {
+  grid-template-columns: repeat(4, 1fr);
+}
+.inspector [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.inspector a.button {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  text-align: center;
+}
+input[type="color"] {
+  height: 36px;
 }

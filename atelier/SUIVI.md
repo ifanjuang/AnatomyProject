@@ -9,7 +9,7 @@
 - [ ] Reprendre les commandes retirées via les contrats Python. Comparer les parcours à la référence Git 58990ed, notamment corps Anny/GNM, contrôle focale, analyse, expressions, corrections, coiffure, file et export. Signaler toute fonction indisponible.
 - [ ] Conserver deux listes à gauche, actions à droite, centre dédié au rendu. Icônes par type, bordure moteur 4 px, nom, miniature et états distincts de sélection, visibilité et participation au calcul.
 - [ ] Afficher les assets à plat sous chaque génération. Pour les inputs, parent = source, variations analysables, tests sous Analyses. Ne pas imposer de rôles portrait/profil.
-- [x] Colonne droite en onglets. Maillage : Génération, Inspect, Fix, Mix, Détails, Convert, Export. Splats et points : Génération, Inspect, Fix, Export. Photo : Définition, Modifier, Analyser, Générer. Mix de deux maillages : comparaison seulement, calcul non raccordé.
+- [x] Colonne droite en onglets. Tête : Génération, Inspect, Fix, Détails, Matériaux, Mix, Convert, Export. Génération ne montre que le moteur qui a fait l’objet ; les moteurs au choix sont des menus repliés sur la photo. Splats et points : Génération, Inspect, Fix, Export. Photo : Définition, Modifier, Analyser, Générer. Mix de deux maillages : comparaison seulement, calcul non raccordé.
 - [ ] Onglets contextuels sans doublons pour zéro, une ou deux sélections. Vérifier clavier, DPI 4K, panneaux réduits, navigation sans souris, focus après changement et raccourcis personnalisables.
 - [ ] Remplacer les dialogues navigateur, ajouter annulation/rétablissement, recherche Ctrl+K, favoris, FR/EN, fenêtres détachables et mémorisation multi-écrans.
 - [ ] Distinguer réglages globaux, workspace et asset. Couvrir unités, viewers, calcul, cache, éditeurs, chemins, profils import/export, diagnostic, confidentialité et permissions.
@@ -21,6 +21,9 @@
 - [x] Onglet Fix en deux blocs : pile des fix calculés (interrupteur, force 0 à 150 %, calcul en cours, attente), puis fix à ajouter avec durée estimée. Colonne gauche rangée par photo : tête de base, puis Fix, Versions finales et Fichiers.
 - [x] Zones vides remplies par FlexAvatar ou FaceLift : l’autre tête est créée d’abord si elle manque, puis reprise. Un seul remplissage actif à la fois, il recouvre les autres fix. `tete/remplir_texture.py`, tests `test_remplissage.py` et `test_remplissage_force_et_version`.
 - [x] Version finale : le maillage affiché, fix et forces compris, enregistré en un GLB sous la base.
+- [x] Détails : cheveux de la photo ou de la bibliothèque (couleur, clarté, saturation, longueur, frisottis en direct, export Alembic), iris, cils, sourcils, paupières. Rangés comme des fix, une seule coiffure et un seul iris actifs. `tete/details_tete.py`, tests `test_details_cheveux_et_iris`, `test_details_tete.py`, `hair.test.ts`.
+- [x] Matériaux : cartes et finesse de la peau, à part des Détails.
+- [ ] Cheveux et iris ne suivent pas encore la conversion MHR ou MetaHuman. L’épaisseur des mèches ne se voit que dans Unreal. L’iris automatique demande des yeux nets sur la photo.
 - [ ] Remplissage : seule la couleur est remplie, pas la normale ni la rugosité. Mesurer sur photos nettes multi-angles avec une photo cachée. La conversion MHR ou MetaHuman part encore de la tête de calcul, sans ce remplissage.
 - [ ] La somme des fix est une approximation quand deux fix touchent la même zone ; mesurer l’écart avec « Recalculer avec les fix actifs ». Un splat change de nombre de points : ses fix restent des versions séparées.
 - [ ] La file avance quand l’interface est ouverte ; page fermée, elle attend.

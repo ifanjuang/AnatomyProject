@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Item } from "./library";
 import type { Bridge, Values } from "./Native";
+import { family, tabOf, titleOf, toggled, type Side } from "./family";
 
 export function Tabs({
   names,
@@ -159,8 +160,10 @@ export function Recalculate({
   );
 }
 
-/** Fix d'une tête : en haut la pile des fix calculés, en bas ceux qu'on peut ajouter. */
+/** Fix d'une tête pour un onglet : en haut la pile des fix calculés, en bas ceux qu'on peut ajouter. */
 export function Modifiers({
+  side,
+  children,
   base,
   items,
   bridge,
@@ -178,6 +181,9 @@ export function Modifiers({
   open,
   cancel,
 }: {
+  side: Side;
+  /** Contenu propre à l'onglet, entre la pile et les fix à ajouter. */
+  children?: React.ReactNode;
   base: Item;
   items: Item[];
   bridge: Bridge;
@@ -208,10 +214,14 @@ export function Modifiers({
     );
   const { fixes, empty } = bridge.headOptions,
     name = (key: string) => fixes.find((f) => f.cle === key)?.nom ?? key,
-    mods = items.filter((v) => v.parent === base.id && v.modifier),
+    all = items.filter((v) => v.parent === base.id && v.modifier),
+    here = (key: string) => tabOf(key, bridge) === side,
+    mods = all.filter((v) => here(v.modifier!)),
     on = mods.filter((v) => v.active),
+    lit = all.filter((v) => v.active),
     free = fixes.filter(
       (f) =>
+        f.onglet === side &&
         !mods.some((v) => v.modifier === f.cle) &&
         running !== f.cle &&
         !queue.includes(f.cle) &&
@@ -223,7 +233,13 @@ export function Modifiers({
     <>
       <div className="mod">
         <h3>
-          Fix de cette tête
+          {
+            {
+              fix: "Fix de cette tête",
+              details: "Détails de cette tête",
+              materiaux: "Peau de cette tête",
+            }[side]
+          }
           <small>
             {bare
               ? "base brute affichée"
@@ -232,7 +248,7 @@ export function Modifiers({
                 : "aucun pour l’instant"}
           </small>
         </h3>
-        {on.length > 0 && (
+        {lit.length > 0 && (
           <button aria-pressed={bare} onClick={() => strip(!bare)}>
             {bare ? "Revoir les fix" : "Voir la base"}
           </button>
@@ -244,18 +260,20 @@ export function Modifiers({
             <button
               role="switch"
               aria-checked={!!mod.active}
-              aria-label={name(mod.modifier!)}
+              aria-label={titleOf(mod)}
               onClick={() => {
                 strip(false);
-                activate(toggled(mods, mod, empty));
+                activate(toggled(all, mod, empty));
               }}
             >
               {mod.active ? "Actif" : "Coupé"}
             </button>
-            <span>{fixName(fixes, mod.modifier!)}</span>
-            <button onClick={() => open(mod)}>Voir seul</button>
+            <span>{titleOf(mod)}</span>
+            {family(mod.modifier!, empty) !== "cheveux" && (
+              <button onClick={() => open(mod)}>Voir seul</button>
+            )}
           </div>
-          {mod.active && (
+          {mod.active && family(mod.modifier!, empty) !== "cheveux" && (
             <label className="force">
               Force
               <input
@@ -273,13 +291,13 @@ export function Modifiers({
           )}
         </div>
       ))}
-      {running && (
+      {running && here(running) && (
         <div className="row mod" role="status">
           <span>{fixName(fixes, running)}</span>
           <small>{progress || "Calcul en cours"}</small>
         </div>
       )}
-      {queue.map((key) => (
+      {queue.filter(here).map((key) => (
         <div className="row mod" key={key}>
           <span>{fixName(fixes, key)}</span>
           <small>en attente</small>
@@ -291,18 +309,19 @@ export function Modifiers({
           </button>
         </div>
       ))}
-      {on.length > 0 && (
+      {children}
+      {side === "fix" && lit.length > 0 && (
         <>
           <button className="primary" disabled={bare} onClick={finish}>
             Créer la version finale
           </button>
           <small>
-            Enregistre la tête telle qu’affichée, avec ses fix et leur force,
+            Enregistre la tête telle qu’affichée, fix, détails et force compris,
             dans un seul fichier à exporter.
           </small>
         </>
       )}
-      <h3>Ajouter des fix</h3>
+      {free.length > 0 && side === "fix" && <h3>Ajouter des fix</h3>}
       {Array.from(new Set(free.map((f) => f.groupe))).map((group, i) => (
         <details key={group} open={i === 0}>
           <summary>
@@ -334,68 +353,66 @@ export function Modifiers({
           )}
         </details>
       ))}
-      <button
-        className={"stick" + (on.length ? "" : " primary")}
-        disabled={!chosen.length}
-        onClick={() => {
-          compute(chosen.map((f) => f.cle));
-          choose([]);
-        }}
-      >
-        {chosen.length
-          ? `Calculer ${chosen.length} fix · environ ${minutes} min`
-          : "Cocher des fix à calculer"}
-      </button>
-      <details>
-        <summary>Recalcul complet depuis la photo</summary>
-        <label>
-          Taille de la texture
-          <select value={size} onChange={(e) => resize(e.target.value)}>
-            {bridge.headOptions.textures.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
+      {free.length > 0 && (
         <button
-          disabled={!!blocked}
-          onClick={() =>
-            together({
-              ...before,
-              ...Object.fromEntries(
-                on
-                  .filter((v) => !v.modifier!.startsWith("remplir_"))
-                  .map((v) => [v.modifier!, true]),
-              ),
-              texture: size,
-            })
-          }
+          className={chosen.length ? "stick primary" : undefined}
+          disabled={!chosen.length}
+          onClick={() => {
+            compute(chosen.map((f) => f.cle));
+            choose([]);
+          }}
         >
-          Recalculer avec les fix actifs
+          {chosen.length
+            ? `Calculer ${chosen.length} fix · environ ${minutes} min`
+            : "Cocher des fix à calculer"}
         </button>
-        <small>
-          {blocked ||
-            "Plus long, à force 100 %. Utile pour changer la taille de la texture ou convertir en MHR ou MetaHuman. Les zones prises sur FlexAvatar ou FaceLift n’y sont pas reprises."}
-        </small>
-      </details>
+      )}
+      {side === "materiaux" && (
+        <details>
+          <summary>Recalcul complet depuis la photo</summary>
+          <label>
+            Taille de la texture
+            <select value={size} onChange={(e) => resize(e.target.value)}>
+              {bridge.headOptions.textures.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            disabled={!!blocked}
+            onClick={() =>
+              together({
+                ...before,
+                ...Object.fromEntries(
+                  lit
+                    .filter(
+                      (v) =>
+                        !v.modifier!.startsWith("remplir_") &&
+                        fixes.some((f) => f.cle === v.modifier),
+                    )
+                    .map((v) => [v.modifier!, true]),
+                ),
+                texture: size,
+              })
+            }
+          >
+            Recalculer avec les fix actifs
+          </button>
+          <small>
+            {blocked ||
+              "Plus long, à force 100 %. Utile pour changer la taille de la texture ou convertir en MHR ou MetaHuman. Les zones prises sur FlexAvatar ou FaceLift, les cheveux et l’iris n’y sont pas repris."}
+          </small>
+        </details>
+      )}
     </>
   );
 }
 const fixName = (fixes: Bridge["headOptions"]["fixes"], key: string) => {
   const f = fixes.find((v) => v.cle === key);
+  if (key.startsWith("cheveux_")) return "Cheveux";
+  if (key.startsWith("iris_")) return "Iris";
   return f ? (f.groupe === "Zones vides" ? "Zones vides · " : "") + f.nom : key;
 };
-/** Fix actifs après un appui ; un seul remplissage des zones vides à la fois. */
-export function toggled(mods: Item[], mod: Item, empty: string[]) {
-  const on = mods.filter((v) => v.active && v.id !== mod.id);
-  if (mod.active) return on.map((v) => v.id);
-  return [
-    ...on.filter(
-      (v) => !empty.includes(mod.modifier!) || !empty.includes(v.modifier!),
-    ),
-    mod,
-  ].map((v) => v.id);
-}
-
 /** Ce qui a été demandé au moteur, en clair. */
 export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
   if (item.version)
@@ -409,14 +426,23 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
   if (!item.generation)
     return <p>Objet chargé sans génération : réglages inconnus.</p>;
   const active = bridge
-    ? [...fixesOf(item, bridge, "fix"), ...fixesOf(item, bridge, "details")]
+    ? [
+        ...fixesOf(item, bridge, "fix"),
+        ...fixesOf(item, bridge, "details"),
+        ...fixesOf(item, bridge, "materiaux"),
+      ]
         .filter((f) => item.generation!.valeurs?.[f.cle])
         .map((f) => f.nom)
     : [];
+  if (item.modifier && /^(cheveux|iris)_/.test(item.modifier))
+    active.push(titleOf(item));
   return (
     <>
       <p>
-        Moteur · {item.generation.moteur}
+        Moteur ·{" "}
+        {{ gnm: "GNM", p3d: "Pixel3DMM" }[item.generation.moteur] ??
+          bridge?.engines.find((e) => e.cle === item.generation!.moteur)?.nom ??
+          item.generation.moteur}
         {item.generation.focale ? " · " + item.generation.focale + " mm" : ""}
       </p>
       <p>

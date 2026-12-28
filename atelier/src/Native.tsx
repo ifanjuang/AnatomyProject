@@ -119,25 +119,37 @@ export function Earlier({
     </details>
   );
 }
-export function Generate({
-  headOptions,
-  engines,
-  initial,
+/** Réglages d'un seul moteur, sans choix d'un autre. */
+export function EngineForm({
+  id,
+  engine,
+  textures,
+  start,
+  action,
   run,
 }: {
-  headOptions: Bridge["headOptions"];
-  initial?: string;
-  engines: Engine[];
+  id: string;
+  /** Absent pour GNM et Pixel3DMM, qui font une tête en maillage. */
+  engine?: Engine;
+  textures: string[];
+  start?: Values;
+  action: string;
   run: (id: string, values: Values) => void;
 }) {
-  const [id, select] = useState(initial || "gnm"),
-    [values, set] = useState<Values>({}),
-    [preset, choose] = useState("");
-  const engine = engines.find((e) => e.cle === id);
   const params =
     engine?.parametres.filter(
       (p) => p.type !== "chemin" && !engine.fixes.includes(p.cle),
     ) ?? [];
+  const [values, set] = useState<Values>(
+      engine
+        ? Object.fromEntries(
+            params
+              .filter((p) => start && p.cle in start)
+              .map((p) => [p.cle, start![p.cle]]),
+          )
+        : { texture: String(start?.texture ?? "2048") },
+    ),
+    [preset, choose] = useState("");
   const current = { ...engine?.valeurs, ...values };
   return (
     <form
@@ -154,40 +166,20 @@ export function Generate({
         );
       }}
     >
-      <label>
-        Moteur
-        <select
-          value={id}
-          onChange={(e) => {
-            select(e.target.value);
-            set({});
-            choose("");
-          }}
-        >
-          <option value="gnm">GNM</option>
-          <option value="p3d">Pixel3DMM</option>
-          {engines.map((m) => (
-            <option key={m.cle} value={m.cle} disabled={!m.pret}>
-              {m.nom}
-              {!m.pret ? " · indisponible" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
       {!engine && (
         <label>
           Taille de la texture
           <select
-            value={String(values.texture ?? "2048")}
+            value={String(values.texture)}
             onChange={(e) => set({ texture: e.target.value })}
           >
-            {headOptions.textures.map((n) => (
+            {textures.map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
         </label>
       )}
-      {engine && (
+      {!!engine?.presets.length && (
         <label>
           Preset
           <select
@@ -251,12 +243,48 @@ export function Generate({
           </label>
         );
       })}
+      <button className="primary">{action}</button>
+    </form>
+  );
+}
+/** Tous les moteurs, repliés : seulement quand une photo est choisie. */
+export function Engines({
+  bridge,
+  run,
+}: {
+  bridge: Bridge;
+  run: (id: string, values: Values) => void;
+}) {
+  const { textures } = bridge.headOptions,
+    ready = bridge.engines.filter((e) => e.pret),
+    missing = bridge.engines.filter((e) => !e.pret);
+  const fold = (id: string, name: string, engine?: Engine) => (
+    <details key={id} name="moteur">
+      <summary>{name}</summary>
+      <EngineForm
+        id={id}
+        engine={engine}
+        textures={textures}
+        action={"Générer avec " + name}
+        run={run}
+      />
+    </details>
+  );
+  return (
+    <>
+      <h3>Têtes en maillage</h3>
+      {fold("gnm", "GNM")}
+      {fold("p3d", "Pixel3DMM")}
+      <h3>Splats</h3>
+      {ready.map((e) => fold(e.cle, e.nom, e))}
+      {missing.length > 0 && (
+        <p>Pas installés · {missing.map((e) => e.nom).join(", ")}</p>
+      )}
       <small>
         Sortie brute du moteur, sans aucun fix. Les corrections se rajoutent
-        ensuite, une par une, dans l’onglet Fix du résultat.
+        ensuite sur le résultat, une par une.
       </small>
-      <button className="primary">Générer</button>
-    </form>
+    </>
   );
 }
 export function Conversion({
