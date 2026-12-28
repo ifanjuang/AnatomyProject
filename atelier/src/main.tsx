@@ -1,5 +1,6 @@
 import { useGeneration } from "./useGeneration";
 import { Fix, identity } from "./Fix";
+import { flat } from "./warp";
 import { bake } from "./splat";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -234,7 +235,7 @@ function App() {
   }
   const tools = Object.entries(catalog.tools);
   const [tab, turn] = useState(""),
-    [moved, move] = useState<{ id: string; pose: number[] }>(),
+    [moved, move] = useState<{ id: string; pose: number[]; warp: number[] }>(),
     [bare, strip] = useState(false),
     [mode, render] = useState(modes[0]),
     [stats, measured] = useState<Stats>();
@@ -288,6 +289,11 @@ function App() {
         (v) => v.parent === id && v.kind === "gs" && v.modifier && v.active,
       )?.id) ||
     id;
+  const warping = (id: string) => {
+    const item = items.find((v) => v.id === id),
+      values = current === "Fix" && moved?.id === id ? moved.warp : item?.warp;
+    return item?.axis && { axis: item.axis, values: values ?? flat };
+  };
   const names = x ? tabsFor(x) : [],
     current = names.includes(tab) ? tab : names[0];
   const photo = x?.kind === "photo" ? x : items.find((v) => v.id === x?.source),
@@ -444,22 +450,30 @@ function App() {
       />
     );
   }
-  function deform(item: Item, values: number[]) {
+  function deform(item: Item, values: number[], warp: number[]) {
     task(async () => {
       if (item.kind !== "gs") {
-        set(await request(root + "/pose/" + item.id, { values }));
+        set(await request(root + "/pose/" + item.id, { values, warp }));
         return;
       }
-      const response = await fetch(file(item.id));
+      // le splat affiché : la base, ou son fix actif
+      const shown = worn(item.id),
+        response = await fetch(file(shown));
       if (!response.ok) throw Error("Fichier indisponible");
       const form = new FormData();
       form.append(
         "file",
-        new Blob([bake(await response.arrayBuffer(), values)]),
+        new Blob([
+          bake(
+            await response.arrayBuffer(),
+            values,
+            item.axis && { axis: item.axis, values: warp },
+          ),
+        ]),
         "splat.splat",
       );
-      form.append("values", JSON.stringify(values));
-      const list: Item[] = await request(root + "/transform/" + item.id, form);
+      form.append("values", JSON.stringify([...values, ...warp]));
+      const list: Item[] = await request(root + "/transform/" + shown, form);
       set(list);
       move(undefined);
       pick(list[list.length - 1]);
@@ -642,6 +656,8 @@ function App() {
                         (current === "Fix" && moved?.id === id
                           ? moved.pose
                           : items.find((it) => it.id === id)?.pose) ?? identity,
+                      warp: warping(id),
+                      pivot: current === "Fix" && moved?.id === id,
                       parts: items
                         .filter(
                           (it) =>
@@ -874,9 +890,25 @@ function App() {
                   <Fix
                     key={x.id + "pose"}
                     pose={x.pose ?? identity}
+                    warp={x.warp ?? flat}
+                    axis={x.axis}
+                    find={
+                      x.kind === "gs" || (x.head && x.native)
+                        ? () =>
+                            task(async () => {
+                              await request(root + "/axis/" + x.id, {});
+                              set(await request(root));
+                              move({
+                                id: x.id,
+                                pose: x.pose ?? identity,
+                                warp: x.warp ?? flat,
+                              });
+                            })
+                        : undefined
+                    }
                     splat={x.kind === "gs"}
-                    live={(pose) => move({ id: x.id, pose })}
-                    apply={(values) => deform(x, values)}
+                    live={(pose, warp) => move({ id: x.id, pose, warp })}
+                    apply={(values, warp) => deform(x, values, warp)}
                   />
                 </>
               )}

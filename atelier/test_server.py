@@ -3,6 +3,7 @@ from io import BytesIO
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import json
 import server
 
 
@@ -502,3 +503,36 @@ def test_fix_par_topologie(tmp_path, monkeypatch):
     assert asked == [("/api/fix/atelier_sapiens1", dict(cle=k)) for k in ("completer_facelift", "completer_avatar")]
     assert api.post("/api/one/active/sapiens1", json=dict(ids=[v["id"] for v in mods.values()])).status_code == 422
     assert (d / "Output/a/0.splat").read_bytes() == b"base"
+
+
+def test_deformation_autour_du_visage(tmp_path, monkeypatch):
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    (d / "Output/a").mkdir(parents=True)
+    (d / "Output/a/0.splat").write_bytes(b"x"*32)
+    gs = dict(kind="gs", file="Output/a/0.splat")
+    server.commit(d, [dict(gs, id="base"), dict(gs, id="fix", parent="base", modifier="net", active=True),
+                      dict(kind="mesh", id="tete", file="Output/a/0.splat", head=True, native="atelier_a"),
+                      dict(kind="mesh", id="libre", file="Output/a/0.splat")])
+    asked = []
+    monkeypatch.setattr(native, "call", lambda route, data=None, output=None: asked.append((route, data)) or dict(centre=[0, 0, 0]))
+    pose = [0, 0, 0, 0, 0, 0, 1, 1, 1]
+    warp = [0.1, 0, 0, 0, 0, 30, 0]
+    assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=warp)).status_code == 422  # axe pas encore cherché
+    for key in ("base", "tete", "tete"):
+        assert api.post("/api/one/axis/"+key).json() == dict(centre=[0, 0, 0])
+    assert asked == [("/api/axe", b"x"*32), ("/api/axe/atelier_a", {})]  # gardé, donc demandé une seule fois
+    assert api.post("/api/one/axis/libre").status_code == 422
+    item = lambda key: next(x for x in api.get("/api/one").json() if x["id"] == key)
+    assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=warp)).status_code == 200 and item("tete")["warp"] == warp
+    api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0]*7))
+    assert "warp" not in item("tete")
+    assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0.6]+[0]*6)).status_code == 422
+    send = lambda v: api.post("/api/one/transform/fix", files={"file": ("s.splat", b"y"*32)}, data={"values": json.dumps(v)})
+    made = send(pose+warp).json()[-1]
+    assert made["parent"] == "base" and made["warp_of"] == warp and "modifier" not in made and "axis" not in made
+    assert send(pose+[0]).status_code == 422
+    assert (d / "Output/a/0.splat").read_bytes() == b"x"*32

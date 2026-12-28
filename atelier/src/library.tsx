@@ -43,6 +43,7 @@ export const engines: Record<string, [string, string]> = {
   match: ["MATCH", "#7fd1b9"],
 };
 import type { Hair } from "./hair";
+import type { Axis } from "./warp";
 import { tabName, type Side } from "./family";
 export type Item = {
   job?: string;
@@ -59,6 +60,11 @@ export type Item = {
   recipe?: { cle: string; nom: string; force: number }[];
   unloaded?: boolean;
   pose?: number[];
+  /** Splat enregistré après transformation ou déformation. */
+  transform?: number[];
+  /** Axe du visage trouvé, et déformation enregistrée autour de lui. */
+  axis?: Axis;
+  warp?: number[];
   native?: string;
   group?: string;
   source?: string;
@@ -296,10 +302,12 @@ export function Library({
       inner.length ? inner : undefined,
       x.version
         ? x.recipe?.map((r) => r.nom).join(", ") || "sans fix"
-        : x.generation && !x.generation.base
-          ? "base brute" +
-            (x.generation.focale ? " · " + x.generation.focale + " mm" : "")
-          : undefined,
+        : x.transform
+          ? "transformé, original conservé"
+          : x.generation && !x.generation.base
+            ? "base brute" +
+              (x.generation.focale ? " · " + x.generation.focale + " mm" : "")
+            : undefined,
     );
   }
   const alone = items.filter(

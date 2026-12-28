@@ -1,4 +1,5 @@
 import { Euler, MathUtils, Matrix4 } from "three";
+import { active, bend, local, type Warp } from "./warp.ts";
 
 /** Rotation et étirement de la vue, en 3 × 3 par lignes. */
 function linear(pose: number[]) {
@@ -9,20 +10,34 @@ function linear(pose: number[]) {
   return [0, 1, 2].map((r) => [0, 1, 2].map((c) => e[c * 4 + r] * pose[6 + c]));
 }
 /** Fichier .splat (32 octets par point) transformé, même avec un étirement différent par axe. */
-export function bake(source: ArrayBuffer, pose: number[]): ArrayBuffer {
+export function bake(
+  source: ArrayBuffer,
+  pose: number[],
+  warp?: Warp,
+): ArrayBuffer {
   if (!source.byteLength || source.byteLength % 32)
     throw Error("Fichier splat incomplet");
   const out = source.slice(0),
     f = new Float32Array(out),
     u = new Uint8Array(out),
-    m = linear(pose);
+    whole = linear(pose),
+    curved = active(warp) ? warp : undefined;
+  let m = whole;
   const a = new Float64Array(9), // axes du point, transformés
     c = new Float64Array(9), // covariance
     v = new Float64Array(9); // axes propres, en colonnes
   for (let i = 0, k = 0; k < f.length; i += 32, k += 8) {
-    const px = f[k],
+    let px = f[k],
       py = f[k + 1],
       pz = f[k + 2];
+    if (curved) {
+      const at = [px, py, pz],
+        j = local(at, curved);
+      [px, py, pz] = bend(at, curved);
+      m = whole.map((r) =>
+        [0, 1, 2].map((c) => r[0] * j[c] + r[1] * j[3 + c] + r[2] * j[6 + c]),
+      );
+    }
     let w = (u[i + 28] - 128) / 128,
       x = (u[i + 29] - 128) / 128,
       y = (u[i + 30] - 128) / 128,
@@ -43,8 +58,9 @@ export function bake(source: ArrayBuffer, pose: number[]): ArrayBuffer {
       r21 = 2 * (y * z + w * x) * s1,
       r22 = (1 - 2 * (x * x + y * y)) * s2;
     for (let r = 0; r < 3; r++) {
-      const q = m[r];
-      f[k + r] = q[0] * px + q[1] * py + q[2] * pz + pose[r];
+      const q = m[r],
+        l = whole[r];
+      f[k + r] = l[0] * px + l[1] * py + l[2] * pz + pose[r];
       a[r * 3] = q[0] * r00 + q[1] * r10 + q[2] * r20;
       a[r * 3 + 1] = q[0] * r01 + q[1] * r11 + q[2] * r21;
       a[r * 3 + 2] = q[0] * r02 + q[1] * r12 + q[2] * r22;

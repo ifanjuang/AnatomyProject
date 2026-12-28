@@ -553,7 +553,8 @@ def version(space: str, key: str, file: UploadFile):
             items.append(dict(id=uid(), name=f"Version {n}", kind="mesh", parent=key, group=uid(), native=base.get("native"),
                               source=base.get("source"), engine=base.get("engine"), focal=base.get("focal", 50),
                               file=(folder / "0.glb").relative_to(d).as_posix(), version=n,
-                              recipe=[dict(cle=x["modifier"], nom=x["name"].removeprefix("Fix · "), force=x.get("force", 100)) for x in mods]))
+                              recipe=[dict(cle=x["modifier"], nom=x["name"].removeprefix("Fix · "), force=x.get("force", 100)) for x in mods]
+                              + ([dict(cle="deformation", nom="Déformation du visage", force=100)] if base.get("warp") else [])))
             return commit(d, items)
         except Exception:
             shutil.rmtree(folder)
@@ -577,6 +578,36 @@ def unload(space: str, key: str, back: bool = False):
 
 class Pose(BaseModel):
     values: list[float] = Field(min_length=9, max_length=9)
+    warp: list[float] | None = Field(None, min_length=7, max_length=7)
+
+
+def warped(values):
+    """Trapèze (largeur, profondeur) puis angles : cisaillements et courbures. Mêmes bornes que l'interface."""
+    if values and not all(math.isfinite(v) and abs(v) <= m for v, m in zip(values, (0.5, 0.5, 45, 45, 45, 90, 90))):
+        raise HTTPException(422, "Déformation invalide")
+    return values if values and any(values) else None
+
+
+@app.post("/api/{space}/axis/{key}", tags=["Fix"])
+def axis(space: str, key: str):
+    """Axe du visage : menton-front, ligne des pupilles, centre entre les pupilles. Gardé avec l'élément."""
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if x["kind"] not in ("mesh", "gs"):
+            raise HTTPException(422, "Maillage ou splats requis")
+        if x.get("axis"):
+            return x["axis"]
+        if x["kind"] == "mesh" and not (x.get("head") and x.get("native")):
+            raise HTTPException(422, "Axe du visage connu seulement pour une tête générée ici ou des splats")
+        data = path(d, x).read_bytes() if x["kind"] == "gs" else {}
+        route = "/api/axe" if x["kind"] == "gs" else "/api/axe/" + x["native"]
+    found = native.call(route, data)
+    with lock:
+        d, items = project(space)
+        asset(items, key)["axis"] = found
+        commit(d, items)
+    return found
 
 
 @app.post("/api/{space}/pose/{key}", tags=["Fix"])
@@ -588,7 +619,13 @@ def pose(space: str, key: str, request: Pose):
         values = request.values
         if x["kind"] not in ("mesh", "cloud", "gs") or min(values[6:]) <= 0 or not all(math.isfinite(v) for v in values):
             raise HTTPException(422, "Transformation invalide")
+        warp = warped(request.warp)
+        if warp and (x["kind"] == "cloud" or not x.get("axis")):
+            raise HTTPException(422, "Axe du visage manquant")
         x["pose"] = values
+        x.pop("warp", None)
+        if warp:
+            x["warp"] = warp
         return commit(d, items)
 
 
@@ -596,8 +633,10 @@ def pose(space: str, key: str, request: Pose):
 def transform(space: str, key: str, file: UploadFile, values: str = Form(max_length=1000)):
     """Range un splat transformé par l'interface sous l'original, qui n'est jamais modifié."""
     try:
-        pose = Pose(values=json.loads(values)).values
-    except ValueError:
+        sent = json.loads(values)
+        pose = Pose(values=sent[:9]).values
+        warp = warped(Pose(values=pose, warp=sent[9:] or None).warp)
+    except (ValueError, TypeError):
         raise HTTPException(422, "Transformation invalide")
     if min(pose[6:]) <= 0 or not all(math.isfinite(v) for v in pose):
         raise HTTPException(422, "Transformation invalide")
@@ -615,8 +654,10 @@ def transform(space: str, key: str, file: UploadFile, values: str = Form(max_len
             with target.open("xb") as dest:
                 shutil.copyfileobj(file.file, dest)
             keep = {k: x[k] for k in ("source", "generation", "engine", "native", "focal") if k in x}
-            items.append(keep | dict(id=uid(), name="Fix · Transformation", kind="gs", group=uid(), parent=key,
-                                     file=target.relative_to(d).as_posix(), transform=pose))
+            # un fix affiché à la place de sa base : le résultat se range sous la base
+            items.append(keep | dict(id=uid(), name="Fix · Transformation", kind="gs", group=uid(), parent=x["parent"] if x.get("modifier") else key,
+                                     file=target.relative_to(d).as_posix(), transform=pose,
+                                     **({"warp_of": warp} if warp else {})))
             return commit(d, items)
         except Exception:
             shutil.rmtree(folder)

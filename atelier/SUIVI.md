@@ -38,6 +38,8 @@
 - [x] Mèches, grain et pores sortis de la génération : à la demande aussi. Barre du haut : journal refermable, moteurs relus automatiquement, anciens calculs repliés sous les générations.
 - [x] Transformation en direct (position, rotation, échelle par axe). Sur un splat, Appliquer crée un fichier modifié rangé sous l’original, jamais écrasé. Test du calcul : `node --test splat.test.ts`.
 - [ ] Même chose pour un maillage : aujourd’hui Appliquer ne change que sa place dans la scène.
+- [x] Déformation du visage en direct : trapèze, cisaillement, courbure autour de l’axe menton-front et de la ligne des pupilles (`tete/axe_visage.py`, `src/warp.ts`, `src/deform.ts`, tests `warp.test.ts` et `test_deformation_autour_du_visage`). Splat : Appliquer crée un fichier sous l’original. Tête : réglage gardé, écrit dans la version finale, cheveux compris.
+- [ ] La déformation ne suit pas la conversion MHR ou MetaHuman. Visage non reconnu (profil) : pivot pris au centre de l’objet, signalé.
 - [ ] Mesurer l’apport de chaque fix un par un face à la sortie brute, sur plusieurs sujets, puis décider lesquels garder.
 
 - [x] Corriger le rejet des sorties /nuages/{sujet}/{moteur}.splat. Tester une scène externe seule et refuser les routes d’un autre sujet.

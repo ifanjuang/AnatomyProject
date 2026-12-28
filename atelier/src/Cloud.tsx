@@ -4,12 +4,18 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Stack } from "./mods";
 import { comb, type Hair } from "./hair";
+import { curve, deform, flatten, guide } from "./deform";
+import type { Warp } from "./warp";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 
 type Layer = {
   url: string;
   kind: string;
   pose: number[];
+  /** Déformation autour de l’axe du visage, appliquée avant la pose. */
+  warp?: Warp;
+  /** Montre le pivot pendant le réglage. */
+  pivot?: boolean;
   maps: { role: string; url: string }[];
   parts?: string[];
   /** Fix actifs : différence avec la base, et pièces ajoutées (cils…). */
@@ -62,6 +68,7 @@ function groom(root: T.Object3D, hair: Hair) {
   root.traverse((o) => {
     if (!(o instanceof T.LineSegments)) return;
     const g: T.BufferGeometry = o.geometry;
+    flatten(g);
     if (!raw.has(g)) {
       const c = g.getAttribute("color"),
         colors = new Float32Array(c.count * 3);
@@ -208,6 +215,34 @@ export function Viewer({
   useEffect(() => {
     placed.current.forEach((o, i) => transform(o, poses.current[i]));
   }, [placing]);
+  const warps = useRef<Layer["warp"][]>([]),
+    pivots = useRef<(boolean | undefined)[]>([]),
+    curves = useRef<((w?: Warp) => void)[]>([]),
+    guides = useRef<T.LineSegments[]>([]);
+  warps.current = layers.map((l) => l.warp);
+  pivots.current = layers.map((l) => l.pivot);
+  function reshape(i: number) {
+    const warp = warps.current[i],
+      root = placed.current[i];
+    curves.current[i]?.(warp);
+    const old = guides.current[i];
+    if (old) {
+      old.removeFromParent();
+      old.geometry.dispose();
+      (old.material as T.Material).dispose();
+      delete guides.current[i];
+    }
+    if (root && warp && pivots.current[i])
+      root.add((guides.current[i] = guide(warp)));
+  }
+  const curving = JSON.stringify([warps.current, pivots.current]);
+  useEffect(() => {
+    // un pas de curseur par image, les maillages étant recalculés point par point
+    const frame = requestAnimationFrame(() =>
+      placed.current.forEach((_, i) => reshape(i)),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [curving]);
   const mods = useRef<Layer["mods"][]>([]),
     refit = useRef<(() => Promise<void>)[]>([]);
   mods.current = layers.map((l) => l.mods);
@@ -224,7 +259,13 @@ export function Viewer({
     return () => clearTimeout(timer);
   }, [fitted]);
   const key = JSON.stringify(
-    layers.map((l) => ({ ...l, pose: undefined, mods: undefined })),
+    layers.map((l) => ({
+      ...l,
+      pose: undefined,
+      mods: undefined,
+      warp: undefined,
+      pivot: undefined,
+    })),
   );
   useEffect(() => {
     const target = host.current!,
@@ -280,7 +321,7 @@ export function Viewer({
         const tint =
           layers.length === 2 ? [0x448cff, 0xff5555][index] : undefined;
         if (layer.kind === "gs") {
-          const { SparkRenderer, SplatMesh } =
+          const { SparkRenderer, SplatMesh, dyno } =
             await import("@sparkjsdev/spark");
           if (abort.signal.aborted) return;
           if (!spark) {
@@ -303,6 +344,8 @@ export function Viewer({
           }
           transform(gs, poses.current[index]);
           placed.current[index] = gs;
+          curves.current[index] = curve(gs, dyno);
+          reshape(index);
           scene.add(gs);
           bounds.union(gs.getBoundingBox(true).applyMatrix4(gs.matrixWorld));
           continue;
@@ -358,7 +401,7 @@ export function Viewer({
               extra = new Map<string, T.Object3D>(),
               body = object;
             let turn = 0;
-            const run = async () => {
+            const refresh = async () => {
               const mine = ++turn,
                 wanted = mods.current[index] ?? [],
                 stale = () => mine !== turn || abort.signal.aborted;
@@ -394,6 +437,10 @@ export function Viewer({
                     part.userData.hair = key;
                   }
             };
+            const run = async () => {
+              await refresh();
+              deform(body, warps.current[index]);
+            };
             refit.current[index] = run;
             await run();
             if (baker && layers.length === 1)
@@ -421,6 +468,8 @@ export function Viewer({
         group.add(object);
         transform(group, poses.current[index]);
         placed.current[index] = group;
+        curves.current[index] = (w) => deform(object, w);
+        reshape(index);
         scene.add(group);
         bounds.expandByObject(group);
       }
@@ -445,6 +494,8 @@ export function Viewer({
       stage.current = null;
       placed.current = [];
       refit.current = [];
+      curves.current = [];
+      guides.current = [];
       if (baker) baker.current = null;
       scene.overrideMaterial?.dispose();
       resize.disconnect();

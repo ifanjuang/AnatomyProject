@@ -4,7 +4,7 @@ GET  /api/personnes                  tetes finies, plus recente d'abord        G
 GET  /api/etat?depuis=n              calcul en cours, lignes du journal        GET /api/journal/<nom>    GET /api/vignette?chemin=
 POST /api/depot/<nom>/<fichier>      photo (octets bruts)                      POST /api/chemins {texte}
 POST /api/generer {nom, photos, options}   POST /api/arreter   POST /api/controle/<nom> {photo}   POST /api/metahuman/<nom>"""
-import sys, io, json, os, re, shutil, signal, subprocess, threading, time
+import sys, io, json, os, re, shutil, signal, subprocess, tempfile, threading, time
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
@@ -702,6 +702,19 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'fix_tete.py'), str(R), k], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'{k} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stderr or r.stdout).strip()[-300:] or 'calcul en échec')
                 return self.envoie(200, {'ok': True, 'url': f'/tetes/{R.name}/fix/{k}/'})
+            if s[:2] == ['api', 'axe'] and len(s) in (2, 3):      # pivot des deformations : une tete calculee, ou un nuage envoye tel quel
+                R = S.SORTIE / nom_ok(s[2]) if len(s) == 3 else None
+                if R and not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                with VC, tempfile.TemporaryDirectory() as d:
+                    f = R or Path(d) / 'nuage.splat'
+                    if not R:
+                        if not b or len(b) % 32: raise ValueError('splat incomplet')
+                        f.write_bytes(b)
+                    r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'axe_visage.py'), str(f)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                a = next((l[4:] for l in r.stdout.splitlines() if l.startswith('AXE=')), None)
+                if r.returncode or not a: raise ValueError((r.stderr or r.stdout).strip()[-300:] or 'calcul en échec')
+                return self.envoie(200, json.loads(a))
             if s[:2] == ['api', 'details'] and len(s) == 3:       # cheveux, iris : ranges a part, la tete ne change pas
                 import details_tete; R = S.SORTIE / nom_ok(s[2]); k, a = details_tete.valide(lit())
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
