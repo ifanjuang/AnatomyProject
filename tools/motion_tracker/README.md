@@ -55,6 +55,19 @@ En ligne de commande :
 python -m motion_tracker --project projet.json --out <nouveau_dossier> --pose-model pose_landmarker_heavy.task --auto-segments --engines ballottement rebond
 ```
 
+### Bilan par sujet
+
+Compare les prises d'un même geste et dit si elles concordent. Deux conditions : le **même sujet** et un nom qui ne change que par son numéro (`face_A1`, `face_A2`). Il se fait tout seul à la fin d'une file, ou par « Bilan par sujet (dossier) » sur un dossier d'exports, ou `--report <dossier>`. Sorties : `bilan.html` à lire, `bilan.csv` pour un tableur.
+
+| Mesure | Moteur à cocher | Écart accepté |
+|---|---|---|
+| Fréquence | `ballottement` | 0,5 Hz |
+| Amortissement | `ballottement` | 0,1 |
+| Creux à crête vertical | `amplitudes` | 15 % |
+| Déplacement pour 10° | `articulations` | 25 % (proposé) et même articulation |
+
+L'écart va de la plus petite à la plus grande prise. Seules des prises aux mêmes réglages sont comparées ; le même extrait analysé deux fois ne compte que pour une prise. Une mesure non exploitable donne « non mesurable », jamais un accord. Des prises qui concordent montrent que la mesure se répète, **pas qu'elle est exacte**.
+
 ## Repère sur trois marques
 
 Cocher « Orienter les axes avec 3 références » (projet : `"frame": "marques"`). La première référence est l'origine, l'axe vertical va vers le milieu des deux suivantes (orienté vers le bas de l'image). Les axes ne dépendent plus de la pose. Une rotation hors du plan de l'image n'est pas corrigée.

@@ -18,7 +18,18 @@ def main():
                         help=".mot/.trc files from Sports2D or OpenCap to include in the export")
     parser.add_argument("--curvature", type=Path, help=".npz of the workshop's Courbure analysis of the same video")
     parser.add_argument("--clip", help="name of one clip of the project (default: all of them, one folder each)")
+    parser.add_argument("--report", type=Path, help="folder of exports: compare the takes of each subject, then stop")
     args = parser.parse_args()
+    if args.report:
+        from . import takes
+        try:
+            lines, page = takes.report(args.report)
+        except ValueError as error:
+            parser.error(str(error))
+        for line in lines:
+            print(f"{line['sujet'] or '?'} {line['geste']} {line['repere']} {line['mesure']} : {line['verdict']}")
+        print(page)
+        return 0
     if args.out is None:
         if args.project and len(args.project) > 1:
             parser.error("several projects require --out")
@@ -43,6 +54,9 @@ def main():
         batch.run(tests[0], args.out)
         return 0
     failed = batch.run_all(tests, args.out, lambda i, state: print(f"{i + 1}/{len(tests)} {tests[i].name} : {state}", flush=True))[1]
+    if failed < len(tests):
+        from . import takes
+        takes.report(args.out)
     return 1 if failed else 0
 
 
