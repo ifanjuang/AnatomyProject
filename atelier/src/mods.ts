@@ -1,0 +1,190 @@
+import * as T from "three";
+
+/** Fix calculé à part, gardé comme une différence avec la base : on l'active ou on le coupe sans recalcul. */
+type Pixels = { index: Uint32Array; delta: Int16Array };
+type Part = {
+  position: Float32Array;
+  normal?: Float32Array;
+  maps: Record<string, Pixels>;
+};
+type Base = {
+  mesh: T.Mesh;
+  position: Float32Array;
+  normal?: Float32Array;
+  maps: Record<string, { texture: T.Texture; image: ImageData }>;
+};
+const slots = ["map", "normalMap", "roughnessMap"];
+
+function read(texture: T.Texture, width?: number, height?: number) {
+  const source = texture.image as ImageBitmap,
+    canvas = document.createElement("canvas");
+  canvas.width = width ?? source.width;
+  canvas.height = height ?? source.height;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+function meshes(root: T.Object3D) {
+  const found: T.Mesh[] = [];
+  root.traverse((o) => {
+    if (o instanceof T.Mesh) found.push(o);
+  });
+  return found;
+}
+const material = (mesh: T.Mesh) =>
+  [mesh.material].flat()[0] as unknown as Record<string, T.Texture | null>;
+const floats = (mesh: T.Mesh, name: string) => {
+  const a = mesh.geometry.getAttribute(name);
+  return a ? new Float32Array(a.array) : undefined;
+};
+
+export function subtract(base: ArrayLike<number>, other: ArrayLike<number>) {
+  const out = new Float32Array(base.length);
+  for (let i = 0; i < out.length; i++) out[i] = other[i] - base[i];
+  return out;
+}
+/** Seuls les pixels qui changent sont gardés : quelques Mo par fix au lieu de 50. */
+export function changes(
+  base: Uint8ClampedArray,
+  other: Uint8ClampedArray,
+): Pixels {
+  let n = 0;
+  const differ = (i: number) =>
+    Math.abs(base[i] - other[i]) > 1 ||
+    Math.abs(base[i + 1] - other[i + 1]) > 1 ||
+    Math.abs(base[i + 2] - other[i + 2]) > 1;
+  for (let i = 0; i < base.length; i += 4) if (differ(i)) n++;
+  const index = new Uint32Array(n),
+    delta = new Int16Array(n * 3);
+  for (let i = 0, k = 0; i < base.length; i += 4)
+    if (differ(i)) {
+      index[k] = i;
+      for (let c = 0; c < 3; c++) delta[k * 3 + c] = other[i + c] - base[i + c];
+      k++;
+    }
+  return { index, delta };
+}
+/** Base + somme des différences ; l'arrondi à 0-255 se fait une seule fois, à la fin. */
+export function blend(base: Uint8ClampedArray, layers: Pixels[]) {
+  const sum = new Int16Array(base);
+  for (const { index, delta } of layers)
+    for (let k = 0; k < index.length; k++)
+      for (let c = 0; c < 3; c++) sum[index[k] + c] += delta[k * 3 + c];
+  return new Uint8ClampedArray(sum);
+}
+
+export class Stack {
+  private bases: Base[];
+  private load: (url: string) => Promise<T.Object3D>;
+  private made: T.Texture[] = [];
+  private cache = new Map<string, Promise<Part[]>>();
+  constructor(
+    root: T.Object3D,
+    load: (url: string) => Promise<T.Object3D>,
+  ) {
+    this.load = load;
+    this.bases = meshes(root).map((mesh) => ({
+      mesh,
+      position: floats(mesh, "position")!,
+      normal: floats(mesh, "normal"),
+      maps: {},
+    }));
+  }
+  private async parts(url: string): Promise<Part[]> {
+    const root = await this.load(url),
+      others = meshes(root);
+    if (
+      others.length !== this.bases.length ||
+      others.some(
+        (m, i) =>
+          m.geometry.getAttribute("position").array.length !==
+          this.bases[i].position.length,
+      )
+    )
+      throw Error("Ce fix n’a pas les mêmes points que la base");
+    return others.map((mesh, i) => {
+      const base = this.bases[i],
+        maps: Part["maps"] = {},
+        normal = floats(mesh, "normal");
+      for (const slot of slots) {
+        const mine = material(base.mesh)[slot],
+          theirs = material(mesh)[slot];
+        if (!theirs || !(base.maps[slot] || mine)) continue;
+        base.maps[slot] ??= { texture: mine!, image: read(mine!) };
+        const { image } = base.maps[slot];
+        maps[slot] = changes(
+          image.data,
+          read(theirs, image.width, image.height).data,
+        );
+        theirs.dispose();
+      }
+      const part = {
+        position: subtract(base.position, floats(mesh, "position")!),
+        normal: normal && base.normal && subtract(base.normal, normal),
+        maps,
+      };
+      mesh.geometry.dispose();
+      for (const m of [mesh.material].flat()) m.dispose();
+      return part;
+    });
+  }
+  /** Fix actifs, dans l'ordre ; une liste vide rend la base d'origine. */
+  async apply(urls: string[], stale: () => boolean) {
+    const loaded = await Promise.all(
+      urls.map((url) => {
+        if (!this.cache.has(url)) {
+          const pending = this.parts(url);
+          pending.catch(() => this.cache.delete(url));
+          this.cache.set(url, pending);
+        }
+        return this.cache.get(url)!;
+      }),
+    );
+    if (stale()) return;
+    this.made.splice(0).forEach((t) => t.dispose());
+    this.bases.forEach((base, i) => {
+      for (const name of ["position", "normal"] as const) {
+        const from = base[name];
+        if (!from) continue;
+        const attribute = base.mesh.geometry.getAttribute(name),
+          to = attribute.array;
+        to.set(from);
+        for (const part of loaded) {
+          const d = part[i][name];
+          if (d) for (let k = 0; k < d.length; k++) to[k] += d[k];
+        }
+        attribute.needsUpdate = true;
+      }
+      base.mesh.geometry.computeBoundingSphere();
+      const m = material(base.mesh);
+      for (const [slot, { texture, image }] of Object.entries(base.maps)) {
+        const layers = loaded
+          .map((part) => part[i].maps[slot])
+          .filter((l) => l?.index.length);
+        let next = texture;
+        if (layers.length) {
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          canvas
+            .getContext("2d")!
+            .putImageData(
+              new ImageData(
+                blend(image.data, layers),
+                image.width,
+                image.height,
+              ),
+              0,
+              0,
+            );
+          next = texture.clone();
+          next.source = new T.Source(canvas);
+          next.needsUpdate = true;
+          this.made.push(next);
+        }
+        m[slot] = next;
+        if (slot === "roughnessMap" && m.metalnessMap) m.metalnessMap = next;
+      }
+    });
+  }
+}

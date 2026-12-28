@@ -47,6 +47,18 @@ def start(root, space, key, image, name, request):
         return {**result, "ticket": ticket}
 
 
+def waiting(root):
+    path = root / ".queue.json"
+    return json.loads(path.read_text("utf8")) if path.exists() else []
+
+
+def enqueue(root, entries):
+    """Remplace la file des fix, gardée sur disque : elle survit à la fermeture de la page."""
+    tmp = root / ".queue.tmp"
+    tmp.write_text(json.dumps(entries), "utf8")
+    tmp.replace(root / ".queue.json")
+
+
 def synchronize(root, name, import_result):
     with exclusive():
         ticket = read(root)

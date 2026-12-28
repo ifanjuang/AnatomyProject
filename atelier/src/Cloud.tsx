@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { Stack } from "./mods";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 
 type Layer = {
@@ -10,6 +11,8 @@ type Layer = {
   pose: number[];
   maps: { role: string; url: string }[];
   parts?: string[];
+  /** Fix actifs : différence avec la base, et pièces ajoutées (cils…). */
+  mods?: { url: string; parts: string[] }[];
 };
 function transform(o: T.Object3D, p: number[]) {
   o.position.fromArray(p);
@@ -129,7 +132,18 @@ export function Viewer({
   useEffect(() => {
     placed.current.forEach((o, i) => transform(o, poses.current[i]));
   }, [placing]);
-  const key = JSON.stringify(layers.map((l) => ({ ...l, pose: undefined })));
+  const mods = useRef<Layer["mods"][]>([]),
+    refit = useRef<(() => Promise<void>)[]>([]);
+  mods.current = layers.map((l) => l.mods);
+  const fitted = JSON.stringify(mods.current);
+  useEffect(() => {
+    Promise.all(refit.current.map((run) => run?.())).catch((e) =>
+      setError(String(e)),
+    );
+  }, [fitted]);
+  const key = JSON.stringify(
+    layers.map((l) => ({ ...l, pose: undefined, mods: undefined })),
+  );
   useEffect(() => {
     const target = host.current!,
       abort = new AbortController();
@@ -224,7 +238,9 @@ export function Viewer({
             if (!/^(blob:|data:)/.test(url)) throw Error("GLB autonome requis");
             return url;
           });
-          object = (await new GLTFLoader(manager).parseAsync(data, "")).scene;
+          const head = (await new GLTFLoader(manager).parseAsync(data, ""))
+            .scene;
+          object = new T.Group().add(head);
           await materials(object, layer.maps);
           if (layer.kind === "mesh" && layers.length === 1)
             measured?.(inspect(object));
@@ -239,6 +255,45 @@ export function Viewer({
                 )
               ).scene,
             );
+          }
+          if (layer.mods) {
+            const load = async (url: string) => {
+              const r = await fetch(url, { signal: abort.signal });
+              if (!r.ok) throw Error("Fix indisponible");
+              return (
+                await new GLTFLoader(manager).parseAsync(
+                  await r.arrayBuffer(),
+                  "",
+                )
+              ).scene;
+            };
+            const stack = new Stack(head, load),
+              extra = new Map<string, T.Object3D>(),
+              body = object;
+            let turn = 0;
+            const run = async () => {
+              const mine = ++turn,
+                wanted = mods.current[index] ?? [],
+                stale = () => mine !== turn || abort.signal.aborted;
+              setError("");
+              await stack.apply(
+                wanted.map((m) => m.url),
+                stale,
+              );
+              const pieces = wanted.flatMap((m) => m.parts);
+              for (const url of pieces)
+                if (!extra.has(url)) {
+                  const part = await load(url);
+                  if (stale() || extra.has(url)) return;
+                  extra.set(url, part);
+                  body.add(part);
+                }
+              if (stale()) return;
+              for (const [url, part] of extra)
+                part.visible = pieces.includes(url);
+            };
+            refit.current[index] = run;
+            await run();
           }
           if (tint)
             object.traverse((o) => {
@@ -277,6 +332,7 @@ export function Viewer({
       abort.abort();
       stage.current = null;
       placed.current = [];
+      refit.current = [];
       scene.overrideMaterial?.dispose();
       resize.disconnect();
       controls.dispose();

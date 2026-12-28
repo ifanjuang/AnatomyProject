@@ -15,8 +15,15 @@ import {
   type Values,
 } from "./Native";
 import { Viewer, modes, type Stats } from "./Cloud";
-import { Tabs, Recalculate, Recipe, fixesOf } from "./Panel";
+import { Tabs, Recalculate, Modifiers, Recipe, fixesOf } from "./Panel";
 import "./style.css";
+/** Sans les générations retirées ni ce qui est rangé dessous. */
+function shown(all: Item[]) {
+  const gone = new Set(all.filter((v) => v.unloaded).map((v) => v.id));
+  // un parent est toujours enregistré avant ses enfants
+  for (const v of all) if (v.parent && gone.has(v.parent)) gone.add(v.id);
+  return all.filter((v) => !gone.has(v.id));
+}
 /** Onglets de droite selon l'objet choisi. */
 function tabsFor(item: Item) {
   if (item.kind === "mesh")
@@ -68,7 +75,7 @@ async function request(path: string, body?: FormData | object) {
 function App() {
   const [catalog, update] = useState<Catalog>({ spaces: [], tools: {} }),
     [space, open] = useState(""),
-    [items, set] = useState<Item[]>([]),
+    [all, set] = useState<Item[]>([]),
     [ids, choose] = useState<string[]>([]),
     [status, note] = useState(""),
     [busy, lock] = useState(false);
@@ -78,6 +85,8 @@ function App() {
   const input = useRef<HTMLInputElement>(null);
   const root = "/" + encodeURIComponent(space),
     file = (id: string) => "/api" + root + "/file/" + id;
+  const items = shown(all),
+    removed = all.filter((v) => v.unloaded);
   const x = items.find((v) => v.id === ids[0]);
   const source = items.find((v) => v.id === (x?.parent ?? x?.source));
   function pick(item: Item, add = false) {
@@ -131,7 +140,7 @@ function App() {
   function upload(files: File[]) {
     if (!space || busy) return;
     void task(async () => {
-      let list = items;
+      let list = all;
       for (const f of files) {
         const body = new FormData();
         body.append("file", f);
@@ -177,7 +186,7 @@ function App() {
     [editor, selectEditor] = useState(
       localStorage.getItem("atelier.editor") || "",
     );
-  const { job, progress, paused, resume, detach } = useGeneration(
+  const { job, progress, paused, resume, detach, queue, empty } = useGeneration(
     space,
     busy,
     set,
@@ -213,7 +222,7 @@ function App() {
       const data = await response.json();
       if (!response.ok) throw Error(data.detail);
       set(data);
-      pick(data[items.length]);
+      pick(data[all.length]);
     });
   }
   const tools = Object.entries(catalog.tools);
@@ -221,6 +230,33 @@ function App() {
     [moved, move] = useState<{ id: string; pose: number[] }>(),
     [mode, render] = useState(modes[0]),
     [stats, measured] = useState<Stats>();
+  /** Fix actifs d'une tête, avec les pièces qu'ils ajoutent. */
+  function mods(id: string) {
+    const parts = (parent: string) =>
+      items.filter(
+        (v) =>
+          v.parent === parent &&
+          v.kind === "mesh" &&
+          !v.modifier &&
+          !v.generation?.base ===
+            !items.find((p) => p.id === parent)?.generation?.base,
+      );
+    if (!items.find((v) => v.id === id)?.head) return undefined;
+    const own = parts(id).map((v) => v.name);
+    return items
+      .filter((v) => v.parent === id && v.modifier && v.active)
+      .map((v) => ({
+        url: file(v.id),
+        parts: parts(v.id)
+          .filter(
+            (p) =>
+              !own.includes(p.name) &&
+              !p.name.includes("larme") &&
+              !p.name.startsWith("GNM (Google)"),
+          )
+          .map((p) => file(p.id)),
+      }));
+  }
   const names = x ? tabsFor(x) : [],
     current = names.includes(tab) ? tab : names[0];
   const photo = x?.kind === "photo" ? x : items.find((v) => v.id === x?.source),
@@ -252,6 +288,66 @@ function App() {
       resume();
       note("Calcul · " + r.nom);
     });
+  }
+  function unload(item: Item, back = false) {
+    task(async () => {
+      const list: Item[] = await request(
+        root + "/unload/" + item.id + (back ? "?back=true" : ""),
+        {},
+      );
+      set(list);
+      const left = shown(list);
+      choose((old) => old.filter((id) => left.some((v) => v.id === id)));
+      note(
+        back
+          ? item.name + " remis dans le workspace"
+          : item.name + " retiré, fichiers gardés",
+      );
+    });
+  }
+  // tête qui porte les fix : la base brute, même depuis l'un de ses fix
+  const holder =
+    x?.head &&
+    (x.generation?.moteur === "gnm" || x.generation?.moteur === "p3d")
+      ? (items.find((v) => v.id === x.generation?.base) ?? x)
+      : undefined;
+  function stack(tab: "fix" | "details") {
+    return (
+      <Modifiers
+        key={holder!.id + tab}
+        base={holder!}
+        items={items}
+        bridge={bridge!}
+        tab={tab}
+        running={
+          job?.request?.base === holder!.id
+            ? bridge!.headOptions.fixes.find(
+                (f) =>
+                  job.request!.valeurs?.[f.cle] === true &&
+                  !holder!.generation?.valeurs?.[f.cle],
+              )?.cle
+            : undefined
+        }
+        queue={queue.filter((q) => q.base === holder!.id).map((q) => q.cle)}
+        blocked={stop}
+        compute={(cles) =>
+          task(async () => {
+            await request(root + "/fixes/" + holder!.id, { cles });
+            resume();
+            if (x!.id !== holder!.id) pick(holder!);
+          })
+        }
+        activate={(ids) =>
+          task(async () => {
+            set(await request(root + "/active/" + holder!.id, { ids }));
+            if (x!.id !== holder!.id) pick(holder!);
+          })
+        }
+        together={(v) => generate(holder!.generation!.moteur, v, holder!.id)}
+        open={(v) => pick(v)}
+        empty={() => task(empty)}
+      />
+    );
   }
   function deform(item: Item, values: number[]) {
     task(async () => {
@@ -342,11 +438,28 @@ function App() {
       </header>
       {journal && <Diagnostics close={() => show(false)} />}
       <div className="layout">
-        <Library key={space} items={items} selected={ids} pick={pick}>
+        <Library
+          key={space}
+          items={items}
+          selected={ids}
+          pick={pick}
+          unload={unload}
+        >
+          {removed.length > 0 && (
+            <details>
+              <summary>Générations retirées ({removed.length})</summary>
+              {removed.map((v) => (
+                <div className="mod" key={v.id}>
+                  <span>{v.name}</span>
+                  <button onClick={() => unload(v, true)}>Remettre</button>
+                </div>
+              ))}
+            </details>
+          )}
           {space && bridge && (
             <Earlier
               names={bridge.heads.filter(
-                (n) => n !== job?.nom && !items.some((v) => v.job === n),
+                (n) => n !== job?.nom && !all.some((v) => v.job === n),
               )}
               disabled={!!job}
               load={collect}
@@ -393,6 +506,8 @@ function App() {
                             it.kind === "mesh" &&
                             // couche translucide, opaque sans rendu spécial
                             !it.name.includes("larme") &&
+                            // autre version de la tête entière
+                            !it.name.startsWith("GNM (Google)") &&
                             it.group === items.find((v) => v.id === id)?.group,
                         )
                         .map((it) => file(it.id)),
@@ -408,6 +523,7 @@ function App() {
                           url: file(it.id) + "?v=" + it.versions?.length,
                         })),
                       kind: items.find((it) => it.id === id)!.kind,
+                      mods: mods(id),
                     }))}
                   />
                   <small>Three.js · rotation, zoom et déplacement</small>
@@ -572,7 +688,9 @@ function App() {
               )}
               {current === "Fix" && (
                 <>
-                  {bridge ? (
+                  {bridge && holder ? (
+                    stack("fix")
+                  ) : bridge ? (
                     <Recalculate
                       key={x.id}
                       item={x}
@@ -625,16 +743,19 @@ function App() {
                     ))}
                   </div>
                   {!maps.length && <p>Aucune carte rattachée à cette pièce.</p>}
-                  {bridge && fixesOf(x, bridge, "details").length > 0 && (
-                    <Recalculate
-                      key={x.id + "details"}
-                      item={x}
-                      bridge={bridge}
-                      tab="details"
-                      blocked={stop}
-                      run={(v) => generate(x.generation!.moteur, v, x.id)}
-                    />
-                  )}
+                  {bridge && holder && stack("details")}
+                  {bridge &&
+                    !holder &&
+                    fixesOf(x, bridge, "details").length > 0 && (
+                      <Recalculate
+                        key={x.id + "details"}
+                        item={x}
+                        bridge={bridge}
+                        tab="details"
+                        blocked={stop}
+                        run={(v) => generate(x.generation!.moteur, v, x.id)}
+                      />
+                    )}
                 </>
               )}
               {current === "Convert" &&

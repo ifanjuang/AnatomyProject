@@ -268,3 +268,72 @@ def test_splat_transforme_sous_l_original(tmp_path, monkeypatch):
     for bad in ("[1]", "pas du json", "[0,0,0,0,0,0,0,1,1]", "[NaN,0,0,0,0,0,1,1,1]"):
         assert send(b"b" * 64, bad).status_code == 422, bad
     assert len(list((d / "Output").iterdir())) == 2
+
+
+def test_fix_isoles_activables_et_retrait(tmp_path, monkeypatch):
+    """Plusieurs fix cochés : un calcul chacun, à la suite, puis activation sans recalcul."""
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png")])
+    sent = []
+    monkeypatch.setattr(native, "generate", lambda name, image, req: sent.append(req) or {"nom": name})
+
+    def files(n, conversion, folder):
+        (folder / "t.glb").write_bytes(b"glTF")
+        return [("maillage", folder / "t.glb", "mesh", True), ("cils", folder / "t.glb", "mesh", False)]
+    monkeypatch.setattr(native, "collect", files)
+
+    def finish(code=0):
+        name = api.get("/native/job").json()["nom"]
+        monkeypatch.setattr(native, "call", lambda url: dict(nom=name, fini=True, code=code))
+        return api.post("/native/job/"+name).json()
+    items = lambda: api.get("/api/one").json()
+    api.post("/api/one/generate/p", json=dict(moteur="gnm", focale=50))
+    base = finish()["assets"][0]
+    job = api.post("/api/one/fixes/"+base["id"], json=dict(cles=["menton", "cils", "levres", "menton"])).json()
+    assert job["nom"] and job["waiting"] == 2 and [e["cle"] for e in job["fixes"]] == ["cils", "levres"]
+    assert finish()["phase"] == "done"
+    assert api.get("/native/job").json()["request"]["valeurs"]["cils"]  # le suivant part seul
+    assert finish(code=1)["phase"] == "failed"  # un échec n'arrête pas les autres
+    assert finish()["phase"] == "done"
+    assert api.get("/native/job").json() is None
+    for req in sent[1:]:  # chacun seul face à la base
+        assert sum(req.valeurs[k] for k in native.FIXES) == 1 and req.base == base["id"]
+    mods = [x for x in items() if x.get("modifier")]
+    assert [(x["modifier"], x["active"]) for x in mods] == [("menton", True), ("levres", True)]
+    assert api.post("/api/one/active/"+base["id"], json=dict(ids=[mods[1]["id"]])).status_code == 200
+    assert [x["active"] for x in items() if x.get("modifier")] == [False, True]
+    assert api.post("/api/one/active/"+base["id"], json=dict(ids=["autre"])).status_code == 422
+    assert api.post("/api/one/fixes/"+base["id"], json=dict(cles=["inconnu"])).status_code == 422
+    assert next(x for x in items() if x["id"] == base["id"]) == base  # la base ne change pas
+    # retrait : rien n'est effacé, et on peut remettre
+    n, disk = len(items()), sorted(p.name for p in (d / "Output").rglob("*"))
+    api.post("/api/one/unload/"+base["id"])
+    assert [x["id"] for x in items() if x.get("unloaded")] == [base["id"]] and len(items()) == n
+    assert sorted(p.name for p in (d / "Output").rglob("*")) == disk
+    api.post("/api/one/unload/"+base["id"]+"?back=true")
+    assert not any(x.get("unloaded") for x in items())
+    assert api.post("/api/one/unload/p").status_code == 422
+
+
+def test_file_attend_si_atelier_occupe(tmp_path, monkeypatch):
+    import jobs
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    made = dict(moteur="gnm", focale=50, valeurs=native.head_options({}), base=None)
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png"),
+                      dict(kind="mesh", id="b", file="Output/a/0.glb", source="p", generation=made)])
+
+    def refuse(*_):
+        raise native.HTTPException(409, "occupé")
+    monkeypatch.setattr(native, "generate", refuse)
+    assert api.post("/api/one/fixes/b", json=dict(cles=["cils"])).json()["waiting"] == 1
+    assert "nom" not in api.get("/native/job").json() and len(jobs.waiting(tmp_path)) == 1
+    api.delete("/native/queue")
+    assert api.get("/native/job").json() is None

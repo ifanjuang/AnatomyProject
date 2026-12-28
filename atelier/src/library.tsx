@@ -37,6 +37,9 @@ export type Item = {
   job?: string;
   id: string;
   file: string;
+  modifier?: string | null;
+  active?: boolean;
+  unloaded?: boolean;
   pose?: number[];
   native?: string;
   group?: string;
@@ -68,11 +71,13 @@ export function Library({
   selected,
   pick,
   children,
+  unload,
 }: {
   items: Item[];
   selected: string[];
   pick: (x: Item, add: boolean) => void;
   children?: React.ReactNode;
+  unload: (x: Item) => void;
 }) {
   const [fold, setFold] = useState<string[]>([]),
     [opened, setOpened] = useState<string[]>([]);
@@ -112,7 +117,12 @@ export function Library({
             <Icon aria-label={x.kind} />
             <span>
               {x.name}
-              {engine && <small>{engine[0]}</small>}
+              {engine && (
+                <small>
+                  {engine[0]}
+                  {x.modifier && (x.active ? " · actif" : " · coupé")}
+                </small>
+              )}
             </span>
           </button>
           {generated(x) &&
@@ -121,6 +131,16 @@ export function Library({
             ) && (
               <button aria-label="Comparer" onClick={() => pick(x, true)}>
                 {index >= 0 ? "AB"[index] : "+"}
+              </button>
+            )}
+          {generated(x) &&
+            !items.some((v) => v.id === x.parent && piece(v, x)) && (
+              <button
+                aria-label={"Retirer " + x.name}
+                title="Retirer du workspace (les fichiers sont gardés)"
+                onClick={() => unload(x)}
+              >
+                ✕
               </button>
             )}
         </div>

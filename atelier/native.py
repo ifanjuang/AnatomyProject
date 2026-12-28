@@ -108,6 +108,13 @@ def effective(req):
     return {**dict.fromkeys(m["fixes"], False), **req.valeurs} if m else req.valeurs
 
 
+def single(base, item):
+    """Clé du seul fix qui sépare un résultat de sa base, sinon rien."""
+    before, after = ((x.get("generation") or {}).get("valeurs") or {} for x in (base, item))
+    changed = [k for k in after if after[k] != before.get(k, False)]
+    return changed[0] if len(changed) == 1 and changed[0] in FIXES and after[changed[0]] is True else None
+
+
 def fix_name(request):
     """« Fix · Contours du visage, Cils » : ce que contient un résultat corrigé."""
     active = [k for k, v in request["valeurs"].items() if v is True]

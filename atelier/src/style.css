@@ -379,3 +379,31 @@ dialog pre {
   padding: 4px;
   width: 100%;
 }
+.mod {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.mod span {
+  flex: 1;
+  min-width: 0;
+}
+.mod button {
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.mod[data-on="true"] [role="switch"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.asset > button[aria-label^="Retirer"] {
+  opacity: 0.45;
+}
+.asset > button[aria-label^="Retirer"]:hover,
+.asset > button[aria-label^="Retirer"]:focus-visible {
+  opacity: 1;
+}

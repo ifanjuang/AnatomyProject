@@ -17,6 +17,11 @@
 ## Moteurs et paramètres
 
 - [x] Sortie brute : une génération n’applique aucun fix. Un fix se lance depuis l’onglet Fix, refait un résultat séparé et se range sous la génération de base, jamais modifiée. Réglages effectifs enregistrés avec chaque résultat. Tests : `test_fix_goes_under_its_base`, `test_sortie_brute.py`.
+- [x] Fix isolés, comme des modificateurs : plusieurs fix cochés donnent un calcul chacun, seul face à la base, à la suite (file gardée sur disque dans `.queue.json`). Ensuite chaque fix s’active ou se coupe dans l’onglet Fix sans recalcul : la vue additionne les écarts de points et de pixels avec la base. Aucun fichier modifié. Tests `test_fix_isoles_activables_et_retrait` et `mods.test.ts`.
+- [ ] Onglet Fix en deux blocs (maquette proposée, à valider) : pile des fix calculés avec interrupteur, force et calcul en cours ; dessous, les fix à ajouter avec durée estimée. Colonne gauche : photo, génération de base, puis Fix, Versions finales et Fichiers repliés.
+- [ ] La somme des fix est une approximation quand deux fix touchent la même zone ; mesurer l’écart avec « Calculer l’ensemble en une fois ». L’export prend la base ou un calcul d’ensemble, pas la somme affichée. Un splat change de nombre de points : ses fix restent des versions séparées.
+- [ ] La file avance quand l’interface est ouverte ; page fermée, elle attend.
+- [x] Retirer une génération du workspace et la remettre. Les fichiers restent sur le disque.
 - [x] Mèches, grain et pores sortis de la génération : à la demande aussi. Barre du haut : journal refermable, moteurs relus automatiquement, anciens calculs repliés sous les générations.
 - [x] Transformation en direct (position, rotation, échelle par axe). Sur un splat, Appliquer crée un fichier modifié rangé sous l’original, jamais écrasé. Test du calcul : `node --test splat.test.ts`.
 - [ ] Même chose pour un maillage : aujourd’hui Appliquer ne change que sa place dans la scène.

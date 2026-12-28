@@ -2,7 +2,16 @@ import { useEffect, useState } from "react";
 import type { Item } from "./library";
 import { read } from "./Native";
 
-type Ticket = { nom: string; space: string; source: string };
+type Waiting = { space: string; base: string; cle: string };
+type Ticket = {
+  nom: string;
+  space: string;
+  source: string;
+  request?: {
+    base?: string | null;
+    valeurs?: Record<string, string | number | boolean>;
+  };
+};
 export function useGeneration(
   space: string,
   busy: boolean,
@@ -13,6 +22,7 @@ export function useGeneration(
   const [progress, report] = useState("");
   const [paused, pause] = useState(false);
   const [retry, check] = useState(0);
+  const [queue, line] = useState<Waiting[]>([]);
   useEffect(() => {
     if (busy || paused) return;
     let stopped = false,
@@ -21,7 +31,11 @@ export function useGeneration(
       try {
         if (!job) {
           const pending = await read("/native/job");
-          if (!stopped && pending) track(pending);
+          if (stopped) return;
+          line(pending?.fixes ?? []);
+          if (pending?.nom) track(pending);
+          // atelier occupé ailleurs : la file attend
+          else if (pending) timer = window.setTimeout(poll, 5000);
           return;
         }
         const response = await fetch(
@@ -54,13 +68,12 @@ export function useGeneration(
         if (state.phase === "unknown")
           throw Error("Résultat introuvable sur le worker");
         if (state.phase === "done") {
-          if (space === job.space)
-            set((old) => [
-              ...old,
-              ...state.assets.filter(
-                (a: Item) => !old.some((x) => x.id === a.id),
-              ),
-            ]);
+          if (space === job.space) {
+            const items: Item[] = await read(
+              "/api/" + encodeURIComponent(space),
+            );
+            if (!stopped) set(items);
+          }
           note("Résultat enregistré dans " + job.space + " · " + job.nom);
         } else note("Échec du calcul · " + job.nom + " · consulter le journal");
         report("");
@@ -83,6 +96,11 @@ export function useGeneration(
     report("");
     check((n) => n + 1);
   }
+  async function empty() {
+    await fetch("/native/queue", { method: "DELETE" });
+    line([]);
+    resume();
+  }
   async function detach() {
     if (
       !job ||
@@ -101,5 +119,5 @@ export function useGeneration(
       report(String(e));
     }
   }
-  return { job, progress, paused, resume, detach };
+  return { job, progress, paused, resume, detach, queue, empty };
 }

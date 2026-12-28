@@ -50,7 +50,13 @@ def project(name):
     d = ROOT / valid(name)
     if not (d / "workspace.json").is_file():
         raise HTTPException(404, "Espace introuvable")
-    return d, json.loads((d / "workspace.json").read_text("utf8"))
+    items = json.loads((d / "workspace.json").read_text("utf8"))
+    heads = {x["id"]: x for x in items if x.get("generation")}
+    for x in heads.values():  # fix seul face à sa base : modificateur activable
+        base = heads.get(x["generation"].get("base"))
+        if base and x.get("parent") == base["id"] and "transform" not in x:
+            x["modifier"] = native.single(base, x)
+    return d, items
 
 
 def commit(d, items):
@@ -254,9 +260,59 @@ def generate(space: str, key: str, req: native.Generation):
     return jobs.start(ROOT, space, key, path(d, x), "atelier_"+uid()[:12], req)
 
 
+class Fixes(BaseModel):
+    cles: list[str] = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/{space}/fixes/{key}", tags=["Fix"])
+def fixes(space: str, key: str, req: Fixes):
+    """Un calcul par fix coché, chacun seul face à la base : ils restent isolés et activables."""
+    with lock:
+        _, items = project(space)
+        base = _root(items, asset(items, key))
+        made = base.get("generation") or {}
+        if made.get("moteur") not in ("gnm", "p3d") or not base.get("source"):
+            raise HTTPException(422, "Il faut une tête calculée ici")
+        if set(req.cles) - native.FIXES.keys():
+            raise HTTPException(422, "Fix inconnu")
+        asset(items, base["source"])
+        queue = jobs.waiting(ROOT)
+        known = [(e["base"], e["cle"]) for e in queue]
+        queue += [dict(space=space, base=base["id"], cle=k) for k in dict.fromkeys(req.cles)
+                  if (base["id"], k) not in known]
+        jobs.enqueue(ROOT, queue)
+    return pending()
+
+
+@app.delete("/native/queue", tags=["Fix"])
+def empty():
+    """Vide l'attente ; le calcul en cours continue."""
+    with lock:
+        jobs.enqueue(ROOT, [])
+
+
 @app.get("/native/job")
 def pending():
-    return jobs.read(ROOT)
+    """Calcul suivi. S'il n'y en a pas, démarre le prochain fix en attente."""
+    with lock:
+        queue = jobs.waiting(ROOT)
+        if queue and not jobs.read(ROOT):
+            entry = queue[0]
+            try:
+                _, items = project(entry["space"])
+                base = asset(items, entry["base"])
+                made = base["generation"]
+                generate(entry["space"], base["source"], native.Generation(
+                    moteur=made["moteur"], focale=made["focale"], base=base["id"],
+                    valeurs={**made["valeurs"], entry["cle"]: True}))
+            except HTTPException as error:
+                if error.status_code in (409, 503):  # atelier occupé ou fermé : nouvel essai plus tard
+                    return dict(waiting=len(queue), fixes=queue)
+            queue = queue[1:]
+            jobs.enqueue(ROOT, queue)
+        ticket = jobs.read(ROOT)
+        if ticket or queue:
+            return dict(ticket or {}, waiting=len(queue), fixes=queue)
 
 
 @app.delete("/native/job/{name}")
@@ -312,8 +368,11 @@ def _collect(space, name, conversion, ticket=None):
         base = ticket and ticket["request"].get("base")
         if base:
             additions[0].update(name=native.fix_name(ticket["request"]))
-            if any(x["id"] == base for x in project(space)[1]):
+            found = next((x for x in project(space)[1] if x["id"] == base), None)
+            if found:
                 additions[0]["parent"] = base
+                if native.single(found, additions[0]):  # modificateur, actif dès son arrivée
+                    additions[0]["active"] = True
         with lock:
             items = commit(d, project(space)[1]+additions)
             return additions if ticket else items
@@ -369,6 +428,39 @@ def launch(space: str, key: str, editor: str = ""):
     subprocess.Popen([program, str(source)], shell=False)
     return {"file":source.name}
 
+
+
+class Active(BaseModel):
+    ids: list[str] = Field(max_length=100)
+
+
+@app.post("/api/{space}/active/{key}", tags=["Fix"])
+def activate(space: str, key: str, req: Active):
+    """Fix actifs sur une base. Seul l'affichage change : aucun fichier n'est touché."""
+    with lock:
+        d, items = project(space)
+        asset(items, key)
+        mods = [x for x in items if x.get("parent") == key and x.get("modifier")]
+        if set(req.ids) - {x["id"] for x in mods}:
+            raise HTTPException(422, "Fix absent de cette base")
+        for x in mods:
+            x["active"] = x["id"] in req.ids
+        return commit(d, items)
+
+
+@app.post("/api/{space}/unload/{key}", tags=["Workspace"])
+def unload(space: str, key: str, back: bool = False):
+    """Retire une génération du workspace, ou la remet. Les fichiers restent sur le disque."""
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if not x["file"].startswith("Output/"):
+            raise HTTPException(422, "Seule une génération se retire")
+        if back:
+            x.pop("unloaded", None)
+        else:
+            x["unloaded"] = True
+        return commit(d, items)
 
 
 class Pose(BaseModel):
