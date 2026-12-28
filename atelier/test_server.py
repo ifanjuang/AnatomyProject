@@ -226,3 +226,23 @@ def test_fix_goes_under_its_base(tmp_path, monkeypatch):
     assert api.get("/api/one/file/"+base["id"]).content == content
     assert api.get("/api/one").json()[1] == base
     assert api.post("/api/one/generate/p", json=dict(moteur="p3d", focale=50, base=base["id"])).status_code == 422
+
+
+def test_import_accepte_tous_les_noms(tmp_path, monkeypatch):
+    """Un nom long, accentué ou avec des signes est nettoyé, jamais refusé."""
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/demo")
+    photo = BytesIO()
+    Image.new("RGB", (8, 8), "gray").save(photo, "PNG")
+    noms = {"l'été, à la mer & co.PNG": "l_été_ à la mer _ co.png", "x" * 180 + ".png": "x" * 80 + ".png",
+            "[1] photo+😀.png": "1_ photo.png", "con.png": "photo_con.png", "(2).png": "photo_(2).png",
+            "😀.png": "photo.png", "..\\..\\dehors.png": "dehors.png", "fin .png": "fin.png"}
+    for nom, attendu in noms.items():
+        r = api.post("/api/demo/import", files={"file": (nom, photo.getvalue())})
+        assert r.status_code == 200, (nom, r.text)
+        x = r.json()[-1]
+        assert x["name"] == attendu
+        assert api.get("/api/demo/file/" + x["id"]).content == photo.getvalue()
+    assert {p.name for p in tmp_path.iterdir() if p.is_dir()} == {"demo"}
+    assert len(list((tmp_path / "demo/Input").iterdir())) == len(noms)

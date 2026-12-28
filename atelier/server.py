@@ -4,6 +4,7 @@ import math
 import json
 import os
 import re
+import unicodedata
 import shutil
 from threading import RLock
 from uuid import uuid4
@@ -32,6 +33,17 @@ def valid(name):
             or re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", name.split(".")[0])):
         raise HTTPException(422, "Nom invalide ou réservé")
     return name
+
+
+def cleaned(name):
+    """Nom de dossier et de fichier sûr, tiré du nom d'origine : l'import ne refuse jamais une photo pour son nom."""
+    name = Path(unicodedata.normalize("NFC", name).replace("\\", "/")).name
+    stem, ext = Path(name).stem, Path(name).suffix.lower()
+    stem = re.sub(r"[^\w .()-]+", "_", stem)[:80].strip(" ._") or "photo"
+    try:
+        return valid(stem), ext
+    except HTTPException:  # nom réservé par Windows ou premier caractère refusé
+        return valid("photo_" + stem), ext
 
 
 def project(name):
@@ -91,8 +103,7 @@ def media(space: str, key: str):
 
 @app.post("/api/{space}/import")
 def add(space: str, file: UploadFile, rename: bool = False):
-    name = valid(file.filename or "")
-    ext = Path(name).suffix.lower()
+    base, ext = cleaned(file.filename or "")
     video = ext in (".mp4", ".webm", ".mov")
     if not video:
         if ext not in (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"):
@@ -105,7 +116,6 @@ def add(space: str, file: UploadFile, rename: bool = False):
             raise HTTPException(422, "Image illisible")
     with lock:
         d, items = project(space)
-        base = valid(Path(name).stem)
         folder = d / "Input" / base
         n = 1
         while folder.exists():
