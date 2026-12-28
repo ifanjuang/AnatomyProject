@@ -14,16 +14,21 @@ NOEUDS = {'seedvr2': NOEUD, 'seedvr2_7b': NOEUD, 'kandinsky': 'ComfyUI-Kandinsky
 _web = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
+def racines():
+    """dossiers de modeles : celui de l'outil, puis celui que ComfyUI declare a Windows"""
+    return [Path(x) for x in dict.fromkeys((CH['COMFY_MODELES'], os.environ.get('COMFYUI_DOWNLOAD_MODEL_BASE'))) if x and Path(x).is_dir()]
+
+
 def absents():
     m = [t for k, f, t in (('COMFY', 'main.py', 'dossier de ComfyUI (TETE_COMFY)'), ('COMFY_PYTHON', '', 'Python de ComfyUI (TETE_COMFY_PYTHON)')) if not CH[k] or not (Path(CH[k]) / f).exists()]
-    return m + ([] if CH['COMFY_MODELES'] and Path(CH['COMFY_MODELES']).is_dir() else ['dossier des modèles (TETE_COMFY_MODELES)'])
+    return m + ([] if racines() else ['dossier des modèles (TETE_COMFY_MODELES)'])
 
 
 def etat():
     a = absents(); L = []
     for k, (n, t, d, f) in MODELES.items():
         noeud = Path(CH['COMFY'] or '.') / 'custom_nodes' / NOEUDS.get(k, ''); veut = [f'{d}/{f}'] * bool(f) + [f'SEEDVR2/{VAE}'] * (d == 'SEEDVR2') + ['vae/ae.safetensors'] * (k == 'kandinsky')
-        m = list(a) or [x for x in veut if not (Path(CH['COMFY_MODELES']) / x).is_file()] + ([] if noeud.is_dir() else [f'nœud ComfyUI {noeud.name}']) + ([] if k != 'dlss5' or (noeud / 'runtime/nvngx_dlssnr.dll').is_file() else ['fichiers NVIDIA de DLSS 5'])
+        m = list(a) or [x for x in veut if not any((r / x).is_file() for r in racines())] + ([] if noeud.is_dir() else [f'nœud ComfyUI {noeud.name}']) + ([] if k != 'dlss5' or (noeud / 'runtime/nvngx_dlssnr.dll').is_file() else ['fichiers NVIDIA de DLSS 5'])
         L.append({'cle': k, 'nom': n, 'texte': t, 'manque': m})
     return L
 
@@ -59,7 +64,7 @@ class Comfy:
         if a: raise ValueError('ComfyUI : il manque ' + ', '.join(a))
         self.D = Path(os.environ.get('TEMP') or RAC + '/tmp') / f'comfy-{uuid.uuid4().hex[:8]}'
         for x in ('entree', 'sortie', 'temp', 'user'): (self.D / x).mkdir(parents=True)
-        m = Path(CH['COMFY_MODELES']).as_posix(); (self.D / 'modeles.yaml').write_text(f"atelier:\n  base_path: '{m}'\n  upscale_models: 'upscale_models/'\n  diffusion_models: 'diffusion_models/'\n  vae: 'vae/'\n  seedvr2: 'SEEDVR2/'\n", encoding='utf-8')
+        (self.D / 'modeles.yaml').write_text(''.join(f"atelier{i}:\n  base_path: '{m.as_posix()}'\n  upscale_models: 'upscale_models/'\n  diffusion_models: 'diffusion_models/'\n  vae: 'vae/'\n  seedvr2: 'SEEDVR2/'\n" for i, m in enumerate(racines())), encoding='utf-8')
         with socket.socket() as s: s.bind(('127.0.0.1', 0)); self.port = s.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if k not in ('SSLKEYLOGFILE', 'PYTHONHOME')}      # SSLKEYLOGFILE fait planter leur Python au demarrage
         env |= {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': CH['COMFY_PAQUETS']}

@@ -31,6 +31,10 @@ export type Bridge = {
       /** Moteurs sur lesquels ce fix agit ; vide s'il faut d'autres photos. */
       moteurs: string[];
       manque: string | null;
+      /** Ce que le fix corrige, quel que soit le moteur. */
+      topologie: "tete" | "splats";
+      /** Vrai s'il dépend des données d'un moteur précis. */
+      propre: boolean;
     }[];
     /** Fix qui remplissent les mêmes zones vides : un seul actif. */
     empty: string[];

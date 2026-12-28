@@ -269,9 +269,11 @@ def fixes(space: str, key: str, req: Fixes):
     """Un calcul par fix coché, chacun seul face à la base : ils restent isolés et activables."""
     with lock:
         _, items = project(space)
-        base = _root(items, asset(items, key))
+        base = asset(items, key)
+        if base["kind"] != "gs" or base.get("modifier"):
+            base = _root(items, base)
         made = base.get("generation") or {}
-        if made.get("moteur") not in ("gnm", "p3d") or not base.get("source"):
+        if not made.get("moteur") or not base.get("source"):
             raise HTTPException(422, "Il faut une tête calculée ici")
         if not all(native.known(k) for k in req.cles):
             raise HTTPException(422, "Fix inconnu")
@@ -466,7 +468,7 @@ def activate(space: str, key: str, req: Active):
             raise HTTPException(422, "Force entre 0 et 150 %")
         families = [f for x in mods if x["id"] in req.ids and (f := native.family(x["modifier"]))]
         if len(families) != len(set(families)):
-            raise HTTPException(422, "Un seul remplissage, une seule coiffure et un seul iris à la fois")
+            raise HTTPException(422, "Un seul fix de splats, un seul remplissage, une seule coiffure et un seul iris à la fois")
         for x in mods:
             x["active"] = x["id"] in req.ids
             if x["id"] in req.forces:

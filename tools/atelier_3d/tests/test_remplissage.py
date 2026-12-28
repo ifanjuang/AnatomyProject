@@ -35,4 +35,4 @@ def test_melange_garde_la_photo_et_ecarte_les_cheveux():
 
 def test_route_ouverte():
     s = (Path(r.__file__).parent / 'atelier.py').read_text(encoding='utf-8')
-    assert "['api', 'remplir']" in s and "'remplissage', 'details')" in s
+    assert "['api', 'remplir']" in s and "'remplissage', 'details', 'fix')" in s and "['api', 'fix']" in s

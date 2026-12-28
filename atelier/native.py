@@ -81,6 +81,28 @@ FILLS = {
     "remplir_avatar": ("avatar", "Prises sur FlexAvatar"),
     "remplir_facelift": ("facelift", "Prises sur FaceLift"),
 }
+# Fix de topologie (tete/fix_tete.py) : ils agissent sur le résultat, quel que soit le moteur qui l'a fait.
+# Sur une tête en maillage, mêmes points et même UV que la base : (onglet, groupe, nom, minutes).
+HEADS = {
+    "sapiens_forme": ("fix", "Forme", "Relief du visage (Sapiens2)", 1),
+    "crane": ("fix", "Forme", "Hauteur du crâne sous les cheveux", 1),
+    "balance": ("fix", "Couleur", "Balance des blancs de la photo", 1),
+    "levres_teinte": ("fix", "Couleur", "Couleur des lèvres de la photo", 1),
+    "peau_photo": ("fix", "Couleur", "Couleur de la photo, lumière comprise", 1),
+    "peau_avatar": ("fix", "Couleur", "Détail de peau pris sur FlexAvatar (deviné)", 5),
+    "kandinsky": ("materiaux", "Finesse de la peau", "Finition Kandinsky (détail deviné)", 2),
+}
+# Sur des splats : le résultat prend la place de la base à l'écran. (groupe, nom, bases, moteur à créer s'il manque, minutes)
+_FULL, _FACE = ("facelift", "avatar", "match"), ("sapiens", "sapiens1", "sharp_natif")
+SPLATS = {
+    "completer_facelift": ("Compléter la tête", "Côtés et arrière pris sur FaceLift", _FACE, "facelift", 4),
+    "completer_avatar": ("Compléter la tête", "Côtés et arrière pris sur FlexAvatar", _FACE, "avatar", 5),
+    "visage_sapiens": ("Visage plus fidèle", "Visage pris sur Sapiens2", _FULL, "sapiens1", 3),
+    "visage_sharp": ("Visage plus fidèle", "Visage pris sur SHARP", _FULL, "sharp_natif", 3),
+    "net": ("Netteté", "Splats plus nets (détail deviné)", (*_FULL, "sapiens", "sapiens1"), None, 4),
+}
+# Propres à un moteur : ils s'appuient sur ses données à lui, pas sur la topologie.
+ENGINE = ("cornee",)
 EMPTY = ("freeuv", *FILLS)  # trois façons de remplir les mêmes zones : une seule active à la fois
 # Cheveux et iris choisis à la demande : la clé porte le choix, un seul actif par famille.
 HAIR = re.compile(r"cheveux_(photo|\d{1,8})")
@@ -98,17 +120,19 @@ SPLAT_FIXES = {
 
 
 def known(key):
-    return key in FIXES or key in FILLS or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key))
+    return key in FIXES or key in FILLS or key in HEADS or key in SPLATS or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key))
 
 
 def fits(key, engine):
     """Le fix agit-il sur une tête faite par ce moteur avec une seule photo ?"""
+    if key in SPLATS:
+        return engine in SPLATS[key][2]
     return known(key) and key not in PHOTOS and engine in ONLY.get(key, ("gnm",) if IRIS.fullmatch(key) else ("gnm", "p3d"))
 
 
 def family(key):
     """Fix qui se remplacent au lieu de s'additionner."""
-    return "vide" if key in EMPTY else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
+    return "vide" if key in EMPTY else "splats" if key in SPLATS else "couleur" if key in ("peau_photo", "peau_avatar") else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
 
 
 def side(key, head):
@@ -117,6 +141,9 @@ def side(key, head):
         engine = FILLS[key][0]
         return dict(tete=head, route="remplir", demande=dict(moteur=engine), dossier="remplissage/"+engine,
                     fichiers=[["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]])
+    if key in HEADS or key in SPLATS:
+        files = [["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]] if key in HEADS else [["splats", "resultat.splat", "gs"]]
+        return dict(tete=head, route="fix", demande=dict(cle=key), dossier="fix/"+key, fichiers=files)
     if found := HAIR.fullmatch(key):
         return dict(tete=head, route="details", demande=dict(quoi="cheveux", source=found[1]), dossier="details/"+key,
                     fichiers=[["cheveux", "meches.glb", "mesh"]])
@@ -129,6 +156,10 @@ def side(key, head):
 def label(key):
     if key in FIXES:
         return FIXES[key][2]
+    if key in HEADS:
+        return HEADS[key][2]
+    if key in SPLATS:
+        return SPLATS[key][1]
     if key in FILLS:
         return "Zones vides p" + FILLS[key][1][1:]
     if found := HAIR.fullmatch(key):
@@ -187,20 +218,25 @@ def fix_name(request):
     if request["moteur"] in ("gnm", "p3d"):
         names = [label(k) for k in active if known(k)]
     else:
-        names = [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
+        names = [label(k) for k in active if k in SPLATS] or [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
     if len(names) > 3:
         names = [f"{len(names)} corrections"]
     return "Fix · " + (", ".join(names) or f"texture {request['valeurs'].get('texture', '')}".strip())
 
 
 def offered():
-    """Fix de tête proposés, avec une durée en minutes pour prévenir avant de lancer."""
-    fixes = [dict(cle=k, onglet=t, groupe=g, nom=n, minutes=6, moteurs=[m for m in ("gnm", "p3d") if fits(k, m)],
+    """Fix proposés : topologie visée, propre au moteur ou non, durée en minutes pour prévenir avant de lancer."""
+    fixes = [dict(cle=k, onglet=t, topologie="tete", propre=k in ENGINE, groupe=g, nom=n, minutes=6, moteurs=[m for m in ("gnm", "p3d") if fits(k, m)],
                   manque=PHOTOS.get(k)) for k, (t, g, n) in FIXES.items()]
     ready = {m["cle"] for m in engines() if m["pret"]}
-    return fixes[:1] + [dict(cle=k, onglet="fix", groupe="Zones vides", nom=n, minutes=2,
+    more = [dict(cle=k, onglet=t, topologie="tete", propre=False, groupe=g, nom=n, minutes=m, moteurs=["gnm", "p3d"], manque=None)
+            for k, (t, g, n, m) in HEADS.items() if k != "peau_avatar" or "avatar" in ready]
+    sharper = any(not m["manque"] for m in call("/api/agrandir") if m["cle"] != "dlss5")
+    more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe=g, nom=n, minutes=m, moteurs=list(b), manque=None)
+             for k, (g, n, b, need, m) in SPLATS.items() if (need in ready if need else sharper)]
+    return fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Zones vides", nom=n, minutes=2,
                              moteurs=["gnm", "p3d"], manque=None)
-                        for k, (m, n) in FILLS.items() if m in ready] + fixes[1:]
+                        for k, (m, n) in FILLS.items() if m in ready] + fixes[1:] + more
 
 
 def filled(fill, folder):

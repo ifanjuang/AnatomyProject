@@ -281,6 +281,13 @@ function App() {
         };
       });
   }
+  /** Splats : le fix actif s'affiche à la place de la base. */
+  const worn = (id: string) =>
+    (!bare &&
+      items.find(
+        (v) => v.parent === id && v.kind === "gs" && v.modifier && v.active,
+      )?.id) ||
+    id;
   const names = x ? tabsFor(x) : [],
     current = names.includes(tab) ? tab : names[0];
   const photo = x?.kind === "photo" ? x : items.find((v) => v.id === x?.source),
@@ -332,10 +339,14 @@ function App() {
   }
   // tête qui porte les fix : la base brute, même depuis l'un de ses fix
   const holder =
-    (x?.head || x?.modifier) &&
-    (x.generation?.moteur === "gnm" || x.generation?.moteur === "p3d")
-      ? (items.find((v) => v.id === x.generation?.base) ?? x)
-      : undefined;
+    x?.kind === "gs" && x.generation
+      ? x.modifier
+        ? (items.find((v) => v.id === x.generation?.base) ?? x)
+        : x
+      : (x?.head || x?.modifier) &&
+          (x.generation?.moteur === "gnm" || x.generation?.moteur === "p3d")
+        ? (items.find((v) => v.id === x.generation?.base) ?? x)
+        : undefined;
   const upstream = (id: string) => items.find((v) => v.id === id);
   function activate(base: string, ids: string[]) {
     task(async () => {
@@ -626,7 +637,7 @@ function App() {
                     measured={measured}
                     baker={baker}
                     layers={ids.map((id) => ({
-                      url: file(id),
+                      url: file(worn(id)),
                       pose:
                         (current === "Fix" && moved?.id === id
                           ? moved.pose
@@ -816,7 +827,30 @@ function App() {
               {current === "Fix" && (
                 <>
                   {bridge && holder ? (
-                    stack("fix")
+                    <>
+                      {stack("fix")}
+                      {holder.kind === "gs" && (
+                        <>
+                          <h3>
+                            Fix du moteur · {engine?.nom ?? holder.engine}
+                          </h3>
+                          <small>
+                            Propres à ce moteur, refaits depuis la photo. Le
+                            résultat est une autre génération, rangée dessous.
+                          </small>
+                          <Recalculate
+                            key={holder.id}
+                            item={holder}
+                            bridge={bridge}
+                            tab="fix"
+                            blocked={stop}
+                            run={(v) =>
+                              generate(holder.generation!.moteur, v, holder.id)
+                            }
+                          />
+                        </>
+                      )}
+                    </>
                   ) : x.version ? (
                     <>
                       <Recipe item={x} />

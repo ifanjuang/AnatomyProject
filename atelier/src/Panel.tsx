@@ -42,7 +42,10 @@ const head = (engine?: string) => engine === "gnm" || engine === "p3d";
 /** Corrections du moteur qui a produit l'objet, pour un onglet. */
 export function fixesOf(item: Item, bridge: Bridge, tab: string): Fixable[] {
   const id = item.generation?.moteur;
-  if (head(id)) return bridge.headOptions.fixes.filter((f) => f.onglet === tab);
+  if (head(id))
+    return bridge.headOptions.fixes.filter(
+      (f) => f.onglet === tab && f.topologie === "tete",
+    );
   const engine = bridge.engines.find((e) => e.cle === id);
   if (!engine || tab !== "fix") return [];
   return engine.parametres
@@ -214,6 +217,9 @@ export function Modifiers({
     );
   const { fixes, empty } = bridge.headOptions,
     name = (key: string) => fixes.find((f) => f.cle === key)?.nom ?? key,
+    swap = base.kind === "gs",
+    engine =
+      { gnm: "GNM", p3d: "Pixel3DMM" }[base.generation?.moteur ?? ""] ?? "",
     all = items.filter((v) => v.parent === base.id && v.modifier),
     here = (key: string) => tabOf(key, bridge) === side,
     mods = all.filter((v) => here(v.modifier!)),
@@ -222,6 +228,7 @@ export function Modifiers({
     free = fixes.filter(
       (f) =>
         f.onglet === side &&
+        f.topologie === (swap ? "splats" : "tete") &&
         f.moteurs.includes(base.generation?.moteur ?? "") &&
         !mods.some((v) => v.modifier === f.cle) &&
         running !== f.cle &&
@@ -236,7 +243,9 @@ export function Modifiers({
         <h3>
           {
             {
-              fix: "Fix de cette tête",
+              fix: swap
+                ? "Fix de la topologie · splats"
+                : "Fix de la topologie · tête",
               details: "Détails de cette tête",
               materiaux: "Peau de cette tête",
             }[side]
@@ -249,12 +258,19 @@ export function Modifiers({
                 : "aucun pour l’instant"}
           </small>
         </h3>
-        {lit.length > 0 && (
+        {lit.length > 0 && !(swap && !on.length) && (
           <button aria-pressed={bare} onClick={() => strip(!bare)}>
             {bare ? "Revoir les fix" : "Voir la base"}
           </button>
         )}
       </div>
+      {side === "fix" && (
+        <small>
+          {swap
+            ? "Valables pour des splats de n’importe quel moteur. Le résultat s’affiche à la place de la base ; un seul actif à la fois."
+            : "Valables pour une tête GNM ou Pixel3DMM : mêmes points, mêmes UV. Ils s’additionnent."}
+        </small>
+      )}
       {mods.map((mod) => (
         <div className="row" key={mod.id}>
           <div className="mod" data-on={!!mod.active}>
@@ -274,22 +290,24 @@ export function Modifiers({
               <button onClick={() => open(mod)}>Voir seul</button>
             )}
           </div>
-          {mod.active && family(mod.modifier!, empty) !== "cheveux" && (
-            <label className="force">
-              Force
-              <input
-                type="range"
-                min={0}
-                max={150}
-                step={5}
-                value={mod.force ?? 100}
-                onChange={(e) => force(mod, +e.target.value, false)}
-                onPointerUp={(e) => force(mod, +e.currentTarget.value, true)}
-                onKeyUp={(e) => force(mod, +e.currentTarget.value, true)}
-              />
-              <output>{mod.force ?? 100} %</output>
-            </label>
-          )}
+          {mod.active &&
+            !swap &&
+            family(mod.modifier!, empty) !== "cheveux" && (
+              <label className="force">
+                Force
+                <input
+                  type="range"
+                  min={0}
+                  max={150}
+                  step={5}
+                  value={mod.force ?? 100}
+                  onChange={(e) => force(mod, +e.target.value, false)}
+                  onPointerUp={(e) => force(mod, +e.currentTarget.value, true)}
+                  onKeyUp={(e) => force(mod, +e.currentTarget.value, true)}
+                />
+                <output>{mod.force ?? 100} %</output>
+              </label>
+            )}
         </div>
       ))}
       {running && here(running) && (
@@ -311,7 +329,7 @@ export function Modifiers({
         </div>
       ))}
       {children}
-      {side === "fix" && lit.length > 0 && (
+      {side === "fix" && !swap && lit.length > 0 && (
         <>
           <button className="primary" disabled={bare} onClick={finish}>
             Créer la version finale
@@ -343,7 +361,10 @@ export function Modifiers({
                     )
                   }
                 />
-                <span>{f.nom}</span>
+                <span>
+                  {f.nom}
+                  {f.propre && <small>propre à {engine}</small>}
+                </span>
               </label>
             ))}
           {group === "Zones vides" && (
@@ -354,7 +375,7 @@ export function Modifiers({
           )}
         </details>
       ))}
-      {fixes.some((f) => f.onglet === side && f.manque) && (
+      {!swap && fixes.some((f) => f.onglet === side && f.manque) && (
         <small>
           Pas proposés avec une seule photo :{" "}
           {fixes
@@ -377,6 +398,16 @@ export function Modifiers({
             ? `Calculer ${chosen.length} fix · environ ${minutes} min`
             : "Cocher des fix à calculer"}
         </button>
+      )}
+      {side === "fix" && !swap && (
+        <>
+          <h3>Fix du moteur · {engine}</h3>
+          <small>
+            {engine === "GNM"
+              ? "Cornée et iris, propres à GNM, sont dans l’onglet Détails."
+              : "Aucun fix propre à ce moteur."}
+          </small>
+        </>
       )}
       {side === "materiaux" && (
         <details>
@@ -445,7 +476,10 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
         .filter((f) => item.generation!.valeurs?.[f.cle])
         .map((f) => f.nom)
     : [];
-  if (item.modifier && /^(cheveux|iris)_/.test(item.modifier))
+  if (
+    item.modifier &&
+    (item.kind === "gs" || /^(cheveux|iris)_/.test(item.modifier))
+  )
     active.push(titleOf(item));
   return (
     <>

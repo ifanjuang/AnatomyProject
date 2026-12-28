@@ -454,3 +454,51 @@ def test_details_cheveux_et_iris(tmp_path, monkeypatch):
     assert api.get("/native/iris/3.jpg").content == b"/iris/3.jpg"
     assert api.get("/native/iris/x.jpg").status_code == 404
     assert (d / "Output/a/0.glb").read_bytes() == b"base"
+
+
+def test_fix_par_topologie(tmp_path, monkeypatch):
+    """Un fix de topologie vaut pour tous les moteurs de la même famille ; ceux des splats remplacent la base, un à la fois."""
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    (d / "Output/a").mkdir(parents=True)
+    (d / "Output/a/0.splat").write_bytes(b"base")
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png")] + [
+        dict(kind="gs", id=m, file="Output/a/0.splat", source="p", native="atelier_"+m, engine=m,
+             generation=dict(moteur=m, focale=50, valeurs=dict(caler=True, combler=True, limiter_etirement=True), base=None)) for m in ("sapiens1", "facelift")])
+    asked = []
+
+    def call(route, data=None, output=None):
+        if output:
+            output.write_bytes(route.encode())
+        elif data:
+            asked.append((route, data))
+        if route == "/api/agrandir":
+            return [dict(cle="dlss5", manque=[]), dict(cle="seedvr2", manque=["poids"])]
+        if route == "/api/moteurs_splats":
+            return [dict(cle=m, seul=True, pret=m != "match", parametres=[], valeurs={}) for m in ("sapiens1", "sharp_natif", "facelift", "avatar", "match")]
+        return dict(fini=True)
+    monkeypatch.setattr(native, "call", call)
+    fixes = {f["cle"]: f for f in native.offered()}
+    assert "visage_sapiens" in fixes and "net" not in fixes  # moteur ou modèle absent
+    assert fixes["completer_facelift"]["topologie"] == "splats" and fixes["crane"]["moteurs"] == ["gnm", "p3d"]
+    assert [k for k, f in fixes.items() if f["propre"]] == ["cornee"]
+    for base, key in (("sapiens1", "visage_sapiens"), ("facelift", "completer_facelift"), ("facelift", "menton")):
+        assert api.post("/api/one/fixes/"+base, json=dict(cles=[key])).status_code == 422
+    assert not native.fits("completer_facelift", "gnm") and not native.fits("crane", "sapiens1")
+    assert native.family("visage_contour") is None
+    api.post("/api/one/fixes/sapiens1", json=dict(cles=["completer_facelift", "completer_avatar"]))
+    for _ in range(2):
+        name = api.get("/native/job").json()["nom"]
+        while (state := api.post("/native/job/"+name).json())["phase"] == "running":
+            pass
+        assert state["phase"] == "done", state
+    mods = {x["modifier"]: x for x in api.get("/api/one").json() if x.get("modifier")}
+    assert {k: v["active"] for k, v in mods.items()} == dict(completer_facelift=False, completer_avatar=True)
+    assert all(v["kind"] == "gs" and v["parent"] == "sapiens1" for v in mods.values())
+    assert mods["completer_avatar"]["name"] == "Fix · Côtés et arrière pris sur FlexAvatar"
+    assert asked == [("/api/fix/atelier_sapiens1", dict(cle=k)) for k in ("completer_facelift", "completer_avatar")]
+    assert api.post("/api/one/active/sapiens1", json=dict(ids=[v["id"] for v in mods.values()])).status_code == 422
+    assert (d / "Output/a/0.splat").read_bytes() == b"base"

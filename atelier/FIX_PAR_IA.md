@@ -9,13 +9,13 @@ Tout passe par le serveur local `http://127.0.0.1:8000`. Une IA fait exactement 
 - Lancer un fix à la fois, regarder le résultat, puis décider du suivant.
 - Demander à l'utilisateur avant de lancer un calcul, de créer une version finale ou de retirer un élément.
 - Ne rien envoyer hors du poste : ni photo, ni rendu, ni nom de fichier.
-- Un fix qui invente (`freeuv`, `remplir_*`, `sr_photos`) doit être annoncé comme tel. Aucun résultat n'est une mesure.
+- Un fix qui invente (`freeuv`, `remplir_*`, `completer_*`, `peau_avatar`, `kandinsky`, `net`, `sr_photos`) doit être annoncé comme tel. Aucun résultat n'est une mesure.
 
 ## Marche à suivre
 
 | Étape | Appel | À lire dans la réponse |
 |---|---|---|
-| 1. Trouver la tête | `GET /api/{space}` | l'élément avec `head: true`, `generation.moteur` à `gnm` ou `p3d`, sans `modifier` ni `version` : son `id` est la base |
+| 1. Trouver la tête | `GET /api/{space}` | l'élément avec `head: true`, `generation.moteur` à `gnm` ou `p3d` (tête en maillage), ou `kind: "gs"` avec `generation` (splats), sans `modifier` ni `version` : son `id` est la base |
 | 2. Lister les fix possibles | `GET /native` | `headOptions.fixes` : garder ceux dont `moteurs` contient le moteur de la tête ; `manque` dit pourquoi un fix n'est pas possible |
 | 3. Lancer | `POST /api/{space}/fixes/{base}` avec `{"cles": ["menton"]}` | `nom` : le calcul en cours ; `waiting` : nombre en attente |
 | 4. Suivre et ranger | `POST /native/job/{nom}` toutes les 5 s | `phase` : `running`, puis `done` ; `failed` ou `unknown` est un échec, raison dans `code` |
@@ -64,7 +64,13 @@ Les fix simples sont dans `headOptions.fixes`. Deux familles portent leur choix 
 - `cheveux_photo` ou `cheveux_<numéro>` : numéros dans `GET /native/coiffures`. Réglages ensuite avec `POST /api/{space}/hair/{id}`.
 - `iris_<auto ou 0 à 7>_<photo ou iris>_<pupille 20 à 60>` : par exemple `iris_3_iris_38`. Tête GNM seulement.
 
-Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `remplir_avatar`, `remplir_facelift`), cheveux, iris.
+## Topologie ou moteur
+
+Chaque fix de `headOptions.fixes` dit ce qu'il corrige : `topologie` vaut `tete` (tête en maillage, GNM ou Pixel3DMM : mêmes points, mêmes UV, les fix s'additionnent) ou `splats` (n'importe quel nuage de splats : le résultat prend la place de la base, un seul actif). `propre: true` signale un fix qui dépend des données d'un moteur précis.
+
+Les fix du moteur de splats sont ailleurs : `engines[].fixes`. Ils refont une génération, avec `POST /api/{space}/generate/{photo}` et `base`.
+
+Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `remplir_avatar`, `remplir_facelift`), cheveux, iris, couleur (`peau_photo`, `peau_avatar`), splats.
 
 ## Quel fix pour quel défaut
 
@@ -76,7 +82,11 @@ Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `r
 | Yeux mal ouverts | `paupieres` |
 | Bouche, nez ou menton mal placés | `levres_forme`, `nez_forme`, `menton` |
 | Joues ou front trop larges ou étroits | `visage_contour` |
-| Peau lisse, plastique | `pores`, `grain`, `peau` |
+| Peau lisse, plastique | `pores`, `grain`, `peau`, puis `kandinsky` |
+| Peau trop jaune, trop bleue | `balance` |
+| Crâne trop haut sous les cheveux | `crane` |
+| Splats vides sur les côtés ou derrière | `completer_facelift`, puis `completer_avatar` |
+| Splats complets mais visage flou ou peu ressemblant | `visage_sapiens`, puis `visage_sharp`, puis `net` |
 
 C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids` vide).
 

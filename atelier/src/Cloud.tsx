@@ -107,6 +107,19 @@ async function materials(root: T.Object3D, maps: Layer["maps"]) {
     });
   }
 }
+/** Des centaines de splats presque transparents s’additionnent : sur 8 bits, les arrondis virent au vert et au rose. */
+function precise(renderer: T.WebGLRenderer) {
+  const gl = renderer.getContext() as WebGL2RenderingContext & {
+    drawingBufferStorage?(f: number, w: number, h: number): void;
+  };
+  if (!gl.drawingBufferStorage) return; // navigateur ancien
+  if (!gl.getExtension("EXT_color_buffer_float")) return;
+  gl.drawingBufferStorage(
+    gl.RGBA16F,
+    gl.drawingBufferWidth,
+    gl.drawingBufferHeight,
+  );
+}
 export const modes = ["Texturé", "Argile", "Fil de fer", "Normales"];
 export type Stats = {
   vertices: number;
@@ -273,6 +286,7 @@ export function Viewer({
           if (!spark) {
             // covariances : un étirement par axe reste juste à l’écran
             const s = new SparkRenderer({ renderer, covSplats: true });
+            precise(renderer);
             scene.add(s);
             spark = s;
           }
