@@ -65,9 +65,9 @@ def chemin_photo(rg, vue, nom=''):
     if p and Path(p).exists(): return Path(p)
     import hashlib                                  # tetes anciennes : on retrouve la photo par son nom, verifiee par l'empreinte de la vue (chemin|taille|date)
     for n in rg.get('photos', []):
-        for c in [*(F / 'ui_photos' / nom).glob(n), *Path((RAC + '/TESTS/Input')).rglob(n)]:
+        for c in [*(Path(_ch.PHOTOS) / nom).glob(n), *Path((RAC + '/TESTS/Input')).rglob(n)]:
             st = c.stat()
-            if any('p' + hashlib.sha1(f'{x}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:8] == vue for x in (str(c), c.as_posix())): return c
+            if any('p' + hashlib.sha1(f'{x}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:8] == vue for x in (str(c), c.as_posix(), *([p, p.replace('\\', '/'), p.replace('/', '\\')] if p else []))): return c      # p : photo deplacee depuis, meme taille et meme date
     return None
 
 

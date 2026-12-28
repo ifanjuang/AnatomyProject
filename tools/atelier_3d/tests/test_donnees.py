@@ -51,3 +51,30 @@ def test_import_local_ne_masque_pas_le_module():
                             dedans = {id(x) for c in corps for x in ast.walk(c)}
                             fautes += [f'{p.name}:{x.lineno} {x.id}' for x in ast.walk(f) if isinstance(x, ast.Name) and x.id in noms(n) & haut and (id(x) not in dedans or x.lineno < n.lineno)]
     assert not fautes, fautes
+
+
+def valeur(code, racine, **env):
+    e = {k: v for k, v in os.environ.items() if k not in ('TETE_PHOTOS', 'TETE_SORTIE')}; e.update(env, ATELIER_RACINE=str(racine))
+    return subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', "import sys; sys.path.append(sys.argv[1]); " + code, str(TETE)], env=e, capture_output=True, text=True, encoding='utf-8', check=True).stdout.strip()
+
+
+def test_photos_communes_aux_versions(tmp_path):
+    lit = 'import chemins; print(chemins.PHOTOS)'
+    assert Path(valeur(lit, tmp_path)) == TETE.parent / 'ui_photos'
+    (tmp_path / 'Face3D').mkdir()
+    assert Path(valeur(lit, tmp_path)) == tmp_path / 'Face3D/ui_photos'
+    assert Path(valeur(lit, tmp_path, TETE_PHOTOS=str(tmp_path / 'p'))) == tmp_path / 'p'
+
+
+def test_photo_retrouvee_apres_rangement(tmp_path):
+    """photo copiee dans le dossier commun, ancienne version effacee : retrouvee si taille et date sont les memes, refusee sinon"""
+    import pickle, zipfile
+    z = tmp_path / 'FLAME/zips'; z.mkdir(parents=True)
+    with zipfile.ZipFile(z / 'FLAME_masks.zip', 'w') as f: f.writestr('m.pkl', pickle.dumps({}))
+    d = tmp_path / 'Face3D/ui_photos/essai'; d.mkdir(parents=True); (d / 'source.bin').write_bytes(b'abc')
+    code = """
+import hashlib, os; from pathlib import Path; import studio_serveur as S
+c = Path(S._ch.PHOTOS) / 'essai/source.bin'; st = c.stat(); vieux = 'V:/ancienne/source.bin'
+cle = 'p' + hashlib.sha1(f'{vieux}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:8]; rg = {'vues': {cle: vieux}, 'photos': ['source.bin']}
+print(S.chemin_photo(rg, cle, 'essai') == c); c.write_bytes(b'autre photo'); print(S.chemin_photo(rg, cle, 'essai'))"""
+    assert valeur(code.strip().replace(chr(10), '; '), tmp_path).split() == ['True', 'None']

@@ -63,6 +63,8 @@ _D.update({k + '_PYTHON': os.environ.get('TETE_WORKER_PYTHON', _D['WORKER_PYTHON
 CH = {k: os.environ.get('TETE_' + k, v) for k, v in _D.items()}
 WORKER = CH['WORKER_PYTHON']
 SORTIE = os.environ.get('TETE_SORTIE', RAC + '/TESTS/Outputs/tetes')
+# photos deposees, videos et reglages de chaque tete : communs aux versions installees, sinon a cote du code
+PHOTOS = os.environ.get('TETE_PHOTOS') or (RAC + '/Face3D' if Path(RAC, 'Face3D').is_dir() else CODE) + '/ui_photos'
 
 
 def donnee(nom):

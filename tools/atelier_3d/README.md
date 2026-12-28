@@ -158,7 +158,7 @@ MATCH attend en plus, dans `Essais3D/` : `match/` (dépôt et poids), `libs/`, `
 ## À fournir soi-même
 
 Absents du dépôt : poids des modèles (FLAME, GNM, Pixel3DMM, Sapiens2, SAM-3D-Body, SAFE-Hair, face-alignment…), leurs environnements Python,
-et les données qui en sont tirées. Les placer dans `Face3D/tete/` sous la racine des outils (variable `TETE_DONNEES` pour un autre dossier) : elles servent alors à toutes les versions installées. Un fichier posé dans `tete/`, à côté du code, passe avant. Sans `gnm_mp.npz`, la correspondance GNM → FLAME est refaite moins précise, le journal le signale :
+et les données qui en sont tirées. Les placer dans `Face3D/tete/` sous la racine des outils (variable `TETE_DONNEES` pour un autre dossier) : elles servent alors à toutes les versions installées. Un fichier posé dans `tete/`, à côté du code, passe avant. Les photos déposées et les réglages de chaque tête vont de même dans `Face3D/ui_photos/` (variable `TETE_PHOTOS`). Sans `gnm_mp.npz`, la correspondance GNM → FLAME est refaite moins précise, le journal le signale :
 
 | Fichier | Origine |
 |---|---|
