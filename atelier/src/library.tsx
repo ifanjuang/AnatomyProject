@@ -34,6 +34,7 @@ export const engines: Record<string, [string, string]> = {
   sapiens: ["Sapiens2", "#de799e"],
 };
 export type Item = {
+  job?: string;
   id: string;
   file: string;
   pose?: number[];
@@ -66,10 +67,12 @@ export function Library({
   items,
   selected,
   pick,
+  children,
 }: {
   items: Item[];
   selected: string[];
   pick: (x: Item, add: boolean) => void;
+  children?: React.ReactNode;
 }) {
   const [fold, setFold] = useState<string[]>([]),
     [opened, setOpened] = useState<string[]>([]);
@@ -171,6 +174,7 @@ export function Library({
                 : !x.parent && !generated(x),
             )
             .map(row)}
+          {out && children}
         </section>
       ))}
     </aside>

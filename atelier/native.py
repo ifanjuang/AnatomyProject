@@ -45,6 +45,7 @@ FIXES = {
     "nez_dos": ("fix", "Forme", "Dos du nez (photos de profil)"),
     "paupieres": ("fix", "Forme", "Contour des yeux"),
     "levres_forme": ("fix", "Forme", "Forme des lèvres"),
+    "meches": ("fix", "Peau", "Cheveux retirés de la peau"),
     "freeuv": ("fix", "Peau", "Zones jamais vues (FreeUV, inventées)"),
     "peau_commune": ("fix", "Peau", "Peau commune à toutes les photos (4 au moins)"),
     "peau_visage": ("fix", "Peau", "Lumière colorée et mèches retirées"),
@@ -57,6 +58,8 @@ FIXES = {
     "cils": ("fix", "Yeux et poils", "Cils"),
     "sourcils": ("fix", "Yeux et poils", "Sourcils"),
     "peau": ("details", "Détail", "Peau détaillée (relief fin)"),
+    "grain": ("details", "Détail", "Grain de peau renforcé"),
+    "pores": ("details", "Détail", "Relief des pores"),
     "sr_photos": ("details", "Détail", "Super-résolution des photos (détail deviné)"),
 }
 TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")

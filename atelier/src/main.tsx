@@ -8,6 +8,7 @@ import {
   Generate,
   Conversion,
   Diagnostics,
+  Earlier,
   read,
   type Bridge,
   type Values,
@@ -172,7 +173,6 @@ function App() {
   }
   const [bridge, connect] = useState<Bridge>(),
     [journal, show] = useState(false),
-    [head, selectHead] = useState(""),
     [editor, selectEditor] = useState(
       localStorage.getItem("atelier.editor") || "",
     );
@@ -182,14 +182,23 @@ function App() {
     set,
     note,
   );
-  async function refresh() {
-    const b: Bridge = await read("/native");
-    connect(b);
-    selectHead(b.heads[0] || "");
-  }
+  // moteurs et résultats relus seuls : à l'ouverture, au retour sur la page, après un calcul
+  const joined = !!bridge;
   useEffect(() => {
-    refresh().catch(() => connect(undefined));
-  }, []);
+    let alive = true;
+    const refresh = () =>
+      read("/native")
+        .then((b: Bridge) => alive && connect(b))
+        .catch(() => alive && connect(undefined));
+    if (!job) void refresh();
+    const timer = joined ? 0 : window.setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [joined, job]);
   function collect(name: string, values?: object) {
     task(async () => {
       const response = await fetch(
@@ -225,7 +234,7 @@ function App() {
         (!v.parent || v.generation?.base === v.parent),
     );
   const blocked = !bridge
-      ? "Serveur de calcul non joint : Actualiser Atelier."
+      ? "Serveur de calcul non joint, nouvel essai automatique toutes les 5 secondes."
       : job
         ? "Un calcul est en cours, attendre sa fin."
         : "",
@@ -270,23 +279,6 @@ function App() {
         <strong>ANATOMY</strong>
         <small>ATELIER</small>
         <button onClick={() => show(true)}>Journal</button>
-        <button onClick={() => task(refresh)}>Actualiser Atelier</button>
-        {space && bridge && bridge.heads.length > 0 && (
-          <>
-            <select
-              aria-label="Résultat Atelier"
-              value={head}
-              onChange={(e) => selectHead(e.target.value)}
-            >
-              {bridge.heads.map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-            <button disabled={!!job} onClick={() => collect(head)}>
-              Charger la scène
-            </button>
-          </>
-        )}
         <span className="spacer" />
         {space && (
           <>
@@ -326,7 +318,17 @@ function App() {
       </header>
       {journal && <Diagnostics close={() => show(false)} />}
       <div className="layout">
-        <Library key={space} items={items} selected={ids} pick={pick} />
+        <Library key={space} items={items} selected={ids} pick={pick}>
+          {space && bridge && (
+            <Earlier
+              names={bridge.heads.filter(
+                (n) => n !== job?.nom && !items.some((v) => v.job === n),
+              )}
+              disabled={!!job}
+              load={collect}
+            />
+          )}
+        </Library>
         <article>
           {!x ? (
             <div className="empty">

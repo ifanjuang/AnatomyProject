@@ -16,7 +16,7 @@ import comfy_local, photos_outils, pile, file_calcul
 
 PHOTOS = Path(S._ch.PHOTOS); IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
-CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme', 'pli_paupiere', 'nez_peau', 'peau_yeux', 'peau_visage', 'peau_commune')},
+CLES = {**{k: bool for k in ('mediane', 'peau', 'sr_photos', 'freeuv', 'corps', 'corps_echelle', 'cils', 'sourcils', 'humide', 'cornee', 'paupieres', 'levres', 'groom', 'cheveux', 'sharp', 'splats_sapiens', 'combler', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme', 'pli_paupiere', 'nez_peau', 'peau_yeux', 'peau_visage', 'peau_commune', 'grain', 'meches', 'pores')},
         **{k: float for k in ('relief', 'kandinsky', 'coque_cheveux_mm')}, 'forme': ('gnm', 'p3d', 'aucune'), 'splats_moteur': splats_choix.A_LA_CREATION, 'splats_plus': list, 'mesh_plus': list, 'splats_reglages': dict, 'corps_moteur': ('sam3d', 'gnm', 'anny'), **{k: float for k in anny_corps.CURSEURS}, 'texture': ('1024', '2048', '4096', '8192', '16384', 'auto'), 'couleur_photos': ('non', 'peau', 'hvd', 'hvd+peau')}
 COUL = {'temperature': (3000, 10000), 'dominante': (0, 1), 'saturation': (0, 2), 'exposition': (-2, 2), 'teinte': (-100, 100), 'gamma': (.5, 2)}
 EXTERNE = {'p': None, 'nom': None, 'moteur': None, 'lignes': [], 'fini': True, 'code': None, 'debut': 0, 'arret': False}   # moteur externe en cours (des heures possibles)
@@ -100,6 +100,9 @@ def personne(nom):
             'avatar': (R / 'splats' / 'avatar_photo.ply').exists(), 'methodes_splats': splats_choix.etat(R), 'ressemblance': splats_choix.notes(R), 'moteurs_externes': moteurs.externes(R), 'mesures': mesures.etat(R), 'banc': banc.dernier(R), 'fondu': formes.fondu(R), 'juge_auto': juge_auto(R), 'versions': versions.liste(R), 'p3d': any(R.glob('travail/9F-maps-*/*/pixel3dmm.npz')), 'controle_yeux': f'/tetes/{nom}/controle/controle_yeux.jpg' if (R / 'controle/controle_yeux.jpg').exists() else None}
 
 
+FORCES = {'meches': .05, 'pores': .7}
+
+
 def valide(j):
     """options de la page -> config de tete.py ; tout ce qui n'est pas dans la liste est refuse"""
     o = {}
@@ -109,6 +112,7 @@ def valide(j):
         elif k == 'splats_plus': o[k] = ','.join(m for m in splats_choix.A_LA_CREATION[1:] if m in str(v).split(','))
         elif k == 'mesh_plus': o[k] = ','.join(splats_choix.mesh_demandes({k: v}))
         elif k == 'splats_reglages': o[k] = splats_choix.reglages_creation(v or {})
+        elif k in FORCES: o[k] = FORCES[k] if v else 0.      # oui ou non dans l'interface, une force dans tete.py
         elif CLES[k] is bool: o[k] = bool(v)
         elif k in anny_corps.CURSEURS: o[k] = min(max(float(v), anny_corps.CURSEURS[k][1]), anny_corps.CURSEURS[k][2])
         elif CLES[k] is float: o[k] = min(max(float(v), 0.), 20. if k == 'coque_cheveux_mm' else 2.)

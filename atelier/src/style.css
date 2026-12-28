@@ -243,8 +243,8 @@ a {
   flex: 1;
 }
 dialog {
-  z-index: 5;
-  top: 10%;
+  padding: 0 16px 16px;
+  margin: auto;
   width: min(90vw, 850px);
   max-height: 80vh;
   overflow: auto;
@@ -351,4 +351,20 @@ dd {
   background: transparent;
   color: var(--mute);
   padding: 5px;
+}
+dialog::backdrop {
+  background: #000a;
+}
+dialog .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

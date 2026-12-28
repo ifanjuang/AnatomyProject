@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { Item } from "./library";
 
 export type Values = Record<string, string | number | boolean>;
@@ -35,6 +36,8 @@ export async function read(route: string) {
 }
 export function Diagnostics({ close }: { close: () => void }) {
   const [lines, set] = useState<string[]>([]);
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => box.current?.showModal(), []);
   useEffect(() => {
     let alive = true;
     Promise.all([
@@ -51,15 +54,61 @@ export function Diagnostics({ close }: { close: () => void }) {
       alive = false;
     };
   }, []);
-  return (
-    <dialog open>
-      <button onClick={close}>Fermer</button>
-      <h3>Requêtes et calculs récents</h3>
+  // hors de la page : reste fermable pendant une opération
+  return createPortal(
+    <dialog
+      ref={box}
+      aria-label="Journal"
+      onClose={close}
+      onClick={(e) => e.target === box.current && close()}
+    >
+      <div className="bar">
+        <h3>Journal · requêtes et calculs récents</h3>
+        <button className="primary" onClick={close}>
+          ✕ Fermer
+        </button>
+      </div>
       <pre>{lines.join("\n")}</pre>
       <a href="/docs" target="_blank" rel="noreferrer">
         Documentation OpenAPI
       </a>
-    </dialog>
+    </dialog>,
+    document.body,
+  );
+}
+/** Têtes calculées hors de ce workspace (ancienne page, autre projet). */
+export function Earlier({
+  names,
+  disabled,
+  load,
+}: {
+  names: string[];
+  disabled: boolean;
+  load: (name: string) => void;
+}) {
+  const [name, choose] = useState("");
+  const value = names.includes(name) ? name : names[0];
+  if (!names.length) return null;
+  return (
+    <details>
+      <summary>Récupérer un ancien calcul ({names.length})</summary>
+      <p>
+        Têtes calculées ailleurs que dans ce workspace. Une copie est ajoutée
+        ici.
+      </p>
+      <select
+        aria-label="Ancien calcul"
+        value={value}
+        onChange={(e) => choose(e.target.value)}
+      >
+        {names.map((n) => (
+          <option key={n}>{n}</option>
+        ))}
+      </select>
+      <button disabled={disabled} onClick={() => load(value)}>
+        Ajouter à ce workspace
+      </button>
+    </details>
   );
 }
 export function Generate({
