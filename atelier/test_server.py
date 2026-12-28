@@ -1,0 +1,88 @@
+from io import BytesIO
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import server
+
+
+def test_workflow(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    assert api.post("/api/demo").json() == []
+    assert api.post("/api/demo").status_code == 409
+    photo = BytesIO()
+    Image.new("RGB", (80, 40), "gray").save(photo, "PNG")
+    files = {"file": ("sample.png", photo.getvalue())}
+    post = lambda url: api.post("/api/demo/import"+url, files=files)
+    src = post("").json()[0]
+    assert post("").status_code == 409
+    assert post("?rename=true").json()[1]["name"] == "sample_2.png"
+
+    def run(x, tool):
+        return api.post("/api/demo/run/"+x["id"], json={"tool":tool,"focal":50}).json()[-1]
+
+    variant = run(src, "crop")
+    assert variant["focal"] > 50
+    assert run(variant, "edges")["parent"] == variant["id"]
+    cloud = run(variant, "cloud")
+    assert api.get("/api/demo/file/"+cloud["id"]).content.startswith(b"ply")
+    assert api.get("/api/demo/file/"+src["id"]).content == photo.getvalue()
+    assert len(api.get("/api/demo").json()) == 5
+    assert api.post("/api/CON").status_code == 422
+
+
+def test_native(tmp_path, monkeypatch):
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    assert api.post("/api/bad", headers={"origin":"http://example.org"}).status_code==403
+    api.post("/api/photo")
+    png = BytesIO()
+    Image.new("RGB",(4,3),"green").save(png,"PNG")
+    files = {"file":("a.png",png.getvalue())}
+    src = api.post("/api/photo/import", files=files).json()[0]
+    def worker(route, data=None, output=None):
+        if output:
+            output.write_bytes(png.getvalue() if output.suffix == ".png" else b"glTF")
+            return
+        if route.startswith("/api/depot/"):
+            return {"chemin":"source.png"}
+        if route == "/api/generer":
+            assert data["photos"][0]["focale"]=="50.0mm"
+            assert data["options"]["forme"]=="gnm"
+            return {"ok":True,"nom":data["nom"]}
+        if route == "/api/tete/T":
+            return {"couches":[{"nom":"T","url":"/tetes/T/studio/T.glb"}]}
+        if route == "/api/topologie/T":
+            assert data["source"]=="mesh" and data["vers"]=="mhr"
+            return {"fichiers":[{"nom":f,"url":"/tetes/T/topologie/mhr/"+f} for f in ["mhr.glb","albedo.png"]]}
+        raise AssertionError(route)
+    monkeypatch.setattr(native,"call",worker)
+    assert api.post("/api/photo/generate/"+src["id"],json={"moteur":"gnm","focale":50}).json()["ok"]
+    route="/api/photo/collect/T"
+    assert api.post(route).json()[-1]["head"]
+    assert api.post(route,json={"vers":"absent"}).status_code==422
+    mesh,tex=api.post(route,json={"vers":"mhr"}).json()[-2:]
+    assert tex["parent"]==mesh["id"]
+    key=tex["id"]
+    assert api.post("/api/photo/replace/"+key, files=files).json()[-1]["versions"]==[tex["file"]]
+    assert api.post("/api/photo/restore/"+key).json()[-1]["file"]==tex["file"]
+    assert api.post("/api/photo/open/"+key+"?editor=unknown").status_code==422
+    assert "/api/{space}/collect/{name}" in api.get("/openapi.json").json()["paths"]
+    assert key not in api.get("/diagnostics").text
+
+
+def test_suggestions(tmp_path, monkeypatch):
+    monkeypatch.setattr(server,"ROOT",tmp_path)
+    api=TestClient(server.app,base_url="http://127.0.0.1:8000")
+    api.post("/api/x")
+    d,_=server.project("x")
+    server.commit(d,[dict(kind="mesh",head=True,id="t",file="private.glb")])
+    url="/api/x/pose/t"
+    assert api.post(url,json={"values":[0]*9}).status_code==422
+    values=[1,2,3,4,5,6,1,1,1]
+    assert api.post(url,json={"values":values}).status_code==200
+    data=api.get("/assistant/x/t").json()
+    assert data["pose"]==values and data["actions"]==["pose","topologie"]
+    assert "private" not in str(data)

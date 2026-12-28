@@ -1,0 +1,285 @@
+:root {
+  color-scheme: dark;
+  --base: #14181e;
+  --panel: #1b2028;
+  --line: #303843;
+  --soft: #252c36;
+  --text: #e2e8f0;
+  --mute: #a3afbf;
+  --accent: #78e1c4;
+  font: 14px/1.5 system-ui;
+  color: var(--text);
+  background: var(--base);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+header,
+footer,
+.asset,
+button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header,
+footer {
+  padding: 12px 17px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex-wrap: wrap;
+}
+header > svg:first-child,
+.empty svg {
+  color: var(--accent);
+}
+.spacer {
+  flex: 1;
+}
+small,
+footer,
+label,
+p {
+  color: var(--mute);
+}
+small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+footer {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  padding: 8px 18px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--soft);
+  padding: 8px;
+  max-width: 100%;
+  accent-color: var(--accent);
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button:hover {
+  background: #374351;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.primary,
+.primary:hover {
+  color: #102f26;
+  background: var(--accent);
+  font-weight: 600;
+}
+svg {
+  flex: none;
+}
+button svg {
+  width: 18px;
+  height: 18px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: clamp(225px, 23%, 350px) 1fr clamp(260px, 25%, 390px);
+  flex: 1;
+  min-height: 0;
+}
+aside {
+  display: grid;
+  grid-template-rows: 55% 45%;
+}
+section {
+  padding: 12px;
+  background: var(--panel);
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.55px;
+  color: var(--mute);
+  margin: 6px 0 16px;
+}
+.asset {
+  border-left: 4px solid transparent;
+  border-radius: 0;
+  margin: 4px 0;
+  gap: 2px;
+}
+.asset[data-selected="true"] {
+  outline: 1px solid var(--accent);
+  background: #193935;
+  color: var(--accent);
+}
+.asset button {
+  background: transparent;
+  border: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 8px 5px;
+}
+.asset button:hover {
+  background: #ffffff0b;
+}
+.pick {
+  flex: 1;
+}
+.children {
+  margin-left: 11px;
+  border-left: 1px solid var(--line);
+  padding-left: 6px;
+}
+article {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  position: relative;
+  background:
+    radial-gradient(#bbcbe415 1px, transparent 1px) 0 0/19px 19px,
+    radial-gradient(ellipse, #293342, #11161e);
+  padding: 54px 15px;
+  min-height: 0;
+}
+article b {
+  position: absolute;
+  top: 15px;
+  max-width: 94%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+article img,
+video,
+canvas {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.empty {
+  text-align: center;
+  color: var(--mute);
+}
+h1 {
+  font-size: 21px;
+  color: var(--text);
+  font-weight: 500;
+}
+.inspector {
+  padding: 18px;
+}
+details {
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+}
+summary {
+  padding: 12px 0;
+  font-weight: 600;
+}
+label,
+a {
+  display: block;
+  font-size: 13px;
+  margin: 12px 0;
+}
+input:not([type="checkbox"]),
+.inspector button {
+  width: 100%;
+  margin-top: 6px;
+}
+.inspector button {
+  justify-content: center;
+}
+a {
+  color: var(--accent);
+}
+@media (max-width: 780px) {
+  main {
+    height: auto;
+  }
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    grid-template-rows: auto;
+    grid-template-columns: 1fr 1fr;
+  }
+  article {
+    height: 50vh;
+  }
+  header select {
+    max-width: 45%;
+  }
+}
+.viewer {
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+}
+dialog {
+  z-index: 5;
+  top: 10%;
+  width: min(90vw, 850px);
+  max-height: 80vh;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+header,
+footer {
+  padding: 6px 10px;
+}
+button,
+input,
+select {
+  border-radius: 0;
+  max-width: 100%;
+}
+:root {
+  font-size: 13px;
+}
+form {
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+fieldset {
+  border: 1px solid var(--line);
+  margin: 4px 0;
+  padding: 5px;
+}
+.axes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.axes input {
+  width: 100%;
+}

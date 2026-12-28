@@ -1,0 +1,108 @@
+"""Client du serveur Atelier existant. Aucune URL arbitraire ou redirection."""
+from http.client import HTTPConnection, HTTPException as ProtocolError
+import json
+from pathlib import Path
+import re
+import shutil
+from urllib.parse import quote, urlsplit, unquote
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+from typing import Literal
+
+
+def call(route, data=None, output=None):
+    client = HTTPConnection("127.0.0.1", 8780, timeout=3600 if data is not None or output else 60)
+    try:
+        binary = isinstance(data, bytes)
+        body = data if binary or data is None else json.dumps(data).encode()
+        client.request("GET" if data is None else "POST", route, body,
+                       {"Content-Type": "application/octet-stream" if binary else "application/json"})
+        response = client.getresponse()
+        if response.status != 200:
+            error = response.read(65536)
+            raise HTTPException(502, json.loads(error).get("erreur", "Erreur Atelier"))
+        if output:
+            with output.open("xb") as f:
+                shutil.copyfileobj(response, f)
+            if response.length or not output.stat().st_size:
+                raise HTTPException(502, "Asset incomplet")
+        else:
+            return json.loads(response.read())
+    except (OSError, ValueError, ProtocolError) as err:
+        raise HTTPException(503, "Atelier indisponible sur 127.0.0.1:8780") from err
+    finally:
+        client.close()
+
+
+def engines():
+    return [m for m in call("/api/moteurs_splats") if m["seul"]]
+
+
+class Generation(BaseModel):
+    moteur: str
+    focale: float = Field(gt=0, le=2000)
+    valeurs: dict[str, bool | str | float] = Field(default_factory=dict)
+
+
+def generate(name, image, req):
+    options = {"forme": req.moteur}
+    if req.moteur not in ("gnm", "p3d"):
+        m = next((v for v in engines() if v["cle"] == req.moteur and v["pret"]), None)
+        if not m:
+            raise HTTPException(422, "Moteur indisponible")
+        keys = {p["cle"] for p in m["parametres"] if p["type"] != "chemin"}
+        if req.valeurs.keys() - keys:
+            raise HTTPException(422, "Réglage non autorisé")
+        options = dict(forme="aucune", splats_moteur=req.moteur,
+                       splats_reglages={req.moteur: req.valeurs})
+    if image.stat().st_size > 200_000_000:
+        raise HTTPException(413, "Photo trop volumineuse")
+    photo = call(f"/api/depot/{name}/source{image.suffix.lower()}", image.read_bytes())
+    result = call("/api/generer", dict(nom=name, options=options, photos=[
+        dict(chemin=photo["chemin"], role="Tête", focale=f"{req.focale}mm", principale=True)]))
+    if not result.get("ok"):
+        raise HTTPException(409, "Génération refusée, vérifier le serveur Atelier")
+    return result
+
+
+class Conversion(BaseModel):
+    vers: Literal["mhr", "metahuman"]
+    photos: bool = True
+    sss: bool = True
+    visage: bool = True
+    grain: float = Field(default=.6, ge=0, le=1)
+    relief: float = Field(default=.5, ge=0, le=1)
+
+
+def files(name, conversion):
+    n = quote(name, safe="")
+    if conversion:
+        target = conversion.vers
+        result = call("/api/topologie/"+n, dict(source="mesh", vers=target,
+                      valeurs=conversion.model_dump(exclude={"vers"})))
+        return [(f["nom"], f["url"]) for f in result["fichiers"]]
+    scene = call("/api/tete/"+n)
+    layers = [(c["nom"], c["url"]) for c in scene["couches"] if c.get("url")]
+    for group in scene.get("liste_maps", []):
+        if group["groupe"] == "textures":
+            layers.extend((f["nom"], f["url"]) for f in group["fichiers"] if f["image"])
+    return layers
+
+
+def collect(name, conversion, folder):
+    if not re.fullmatch(r"[\w-]{1,60}", name):
+        raise HTTPException(422, "Identifiant Atelier invalide")
+    kinds = {".glb":"mesh", ".ply":"cloud", ".splat":"gs", ".png":"map", ".jpg":"map", ".jpeg":"map"}
+    result = []
+    for label, url in files(name, conversion):
+        path = unquote(urlsplit(url).path)
+        ext = Path(path).suffix.lower()
+        if ext not in kinds or not path.startswith(f"/tetes/{name}/") or ".." in path or "\\" in path:
+            continue
+        file = folder / (str(len(result))+ext)
+        call(quote(path), output=file)
+        result.append((label, file, kinds[ext], path.endswith("/studio/"+name+".glb")))
+    if not any(k in ("mesh","gs","cloud") for _,_,k,_ in result):
+        raise HTTPException(422, "Pas de sortie 3D compatible")
+    return sorted(result, key=lambda a: (not a[3], a[2]=="map"))

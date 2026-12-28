@@ -1,0 +1,340 @@
+"""Atelier local. Lancer un seul processus uvicorn."""
+from pathlib import Path
+import math
+import json
+import os
+import re
+import shutil
+from threading import RLock
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image, ImageFilter, ImageOps, PngImagePlugin
+from pydantic import BaseModel, Field
+
+ROOT = Path(os.getenv("ANATOMY_WORKSPACES", Path.home() / "AnatomyWorkspaces"))
+app = FastAPI(title="Anatomy Atelier", version="0.1.0")
+lock = RLock()
+uid = lambda: uuid4().hex
+TOOLS = {
+    "crop": ("Modifier", "Recadrage centré", "photo", "atelier"),
+    "scale": ("Modifier", "Agrandir ×2 · Lanczos", "photo", "pillow"),
+    "edges": ("Analyser", "Contours", "analysis", "pillow"),
+    "focus": ("Analyser", "Test de focale", "test", "atelier"),
+    "cloud": ("Générer", "Nuage depuis une carte de profondeur", "cloud", "projection"),
+}
+
+
+def valid(name):
+    if (not re.fullmatch(r"[\w -][\w .()-]{0,99}", name) or name.endswith((".", " "))
+            or re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", name.split(".")[0])):
+        raise HTTPException(422, "Nom invalide ou réservé")
+    return name
+
+
+def project(name):
+    d = ROOT / valid(name)
+    if not (d / "workspace.json").is_file():
+        raise HTTPException(404, "Espace introuvable")
+    return d, json.loads((d / "workspace.json").read_text("utf8"))
+
+
+def commit(d, items):
+    tmp = d / "workspace.tmp"
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=2), "utf8")
+    tmp.replace(d / "workspace.json")
+    return items
+
+
+def asset(items, key):
+    for x in items:
+        if x["id"] == key:
+            return x
+    raise HTTPException(404, "Élément introuvable")
+
+
+def path(d, item):
+    p = (d / item["file"]).resolve()
+    if not p.is_relative_to(d.resolve()):
+        raise HTTPException(400)
+    return p
+
+
+@app.get("/api")
+def catalog():
+    return dict(editors=list(editors),ue=bool(ue),spaces=sorted(p.parent.name for p in ROOT.glob("*/workspace.json")), tools=TOOLS)
+
+
+@app.post("/api/{space}")
+def create(space: str):
+    with lock:
+        d = ROOT / valid(space)
+        if d.exists():
+            raise HTTPException(409, "Nom déjà utilisé")
+        for folder in ("Input", "Output", "Exports"):
+            (d / folder).mkdir(parents=True)
+        return commit(d, [])
+
+
+@app.get("/api/{space}")
+def load(space: str):
+    return project(space)[1]
+
+
+@app.get("/api/{space}/file/{key}")
+def media(space: str, key: str):
+    d, items = project(space)
+    return FileResponse(path(d, asset(items, key)), headers={"X-Content-Type-Options": "nosniff", "Cache-Control":"no-store"})
+
+
+@app.post("/api/{space}/import")
+def add(space: str, file: UploadFile, rename: bool = False):
+    name = valid(file.filename or "")
+    ext = Path(name).suffix.lower()
+    video = ext in (".mp4", ".webm", ".mov")
+    if not video:
+        if ext not in (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"):
+            raise HTTPException(415, "Format non pris en charge")
+        try:
+            with Image.open(file.file) as im:
+                im.verify()
+            file.file.seek(0)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise HTTPException(422, "Image illisible")
+    with lock:
+        d, items = project(space)
+        base = valid(Path(name).stem)
+        folder = d / "Input" / base
+        n = 1
+        while folder.exists():
+            if not rename:
+                raise HTTPException(409, "Dossier déjà présent")
+            n += 1
+            folder = d / "Input" / f"{base}_{n}"
+        folder.mkdir()
+        target = folder / (folder.name + ext)
+        try:
+            with target.open("xb") as dest:
+                shutil.copyfileobj(file.file, dest)
+            items.append(dict(id=uid(), name=target.name, file=target.relative_to(d).as_posix(),
+                              kind="video" if video else "photo", focal=50))
+            return commit(d, items)
+        except Exception:
+            shutil.rmtree(folder)
+            raise
+
+
+class Request(BaseModel):
+    tool: str
+    focal: float = Field(ge=1, le=2000)
+    crop: int = Field(default=75, ge=10, le=99)
+
+
+def project_depth(im, out, focal):
+    # Convention locale : blanc = profondeur 1, noir = mesure manquante.
+    gray = im.convert("L")
+    gray.thumbnail((320, 320))
+    w, h = gray.size
+    f = focal * (w*w + h*h)**.5 / 43.27
+    points = []
+    for y in range(h):
+        for x in range(w):
+            z = gray.getpixel((x, y)) / 255
+            if z:
+                points.append(((x-(w-1)/2)*z/f, ((h-1)/2-y)*z/f, z))
+    if not points:
+        raise HTTPException(422, "Carte vide")
+    with out.open("w") as stream:
+        print("ply", "format ascii 1.0", "comment relative depth", f"element vertex {len(points)}",
+              "property float x", "property float y", "property float z", "end_header", sep=chr(10), file=stream)
+        for point in points:
+            print(*point, file=stream)
+
+
+@app.post("/api/{space}/run/{key}")
+def run(space: str, key: str, req: Request):
+    with lock:
+        d, items = project(space)
+        src = asset(items, key)
+        if src["kind"] != "photo" or req.tool not in TOOLS:
+            raise HTTPException(422, "Source incompatible")
+        _, title, kind, engine = TOOLS[req.tool]
+        ident = uid()
+        folder = d / ("Output" if kind == "cloud" else Path(*Path(src["file"]).parts[:2]) / "Analyse") / ident
+        out = folder / (req.tool + (".ply" if kind == "cloud" else ".png"))
+        item = dict(id=ident, parent=key, name=title, file=out.relative_to(d).as_posix(),
+                    kind=kind, engine=engine, settings=req.model_dump(), focal=req.focal)
+        with Image.open(path(d, src)) as raw:
+            im = ImageOps.exif_transpose(raw).convert("RGBA")
+        w, h = im.size
+        if req.tool == "crop":
+            x, y = round(w*(100-req.crop)/200), round(h*(100-req.crop)/200)
+            im = im.crop((x, y, w-x, h-y))
+            item["focal"] = round(req.focal * (w*w+h*h)**.5 / (im.width**2+im.height**2)**.5, 2)
+        elif req.tool == "scale":
+            if w*h > 16000000:
+                raise HTTPException(422, "Agrandissement limité à 16 Mpx en entrée")
+            im = im.resize((2*w, 2*h), Image.Resampling.LANCZOS)
+        elif req.tool == "edges":
+            im = ImageOps.grayscale(im).filter(ImageFilter.FIND_EDGES)
+        elif req.tool == "focus":
+            item["name"] += f" · {req.focal:g} mm"
+            item["fov"] = round(2*math.degrees(math.atan(43.27/(2*req.focal))), 2)
+        folder.mkdir(parents=True)
+        try:
+            if kind == "cloud":
+                project_depth(im, out, req.focal)
+            else:
+                meta = PngImagePlugin.PngInfo()
+                meta.add_text("Anatomy", json.dumps(item))
+                im.save(out, pnginfo=meta)
+            return commit(d, items+[item])
+        except Exception:
+            shutil.rmtree(folder)
+            raise
+
+
+import debug
+import native
+import subprocess
+
+debug.install(app, lambda: ROOT)
+editors = json.loads(os.getenv("ANATOMY_EDITORS", "{}"))
+ue = os.getenv("ANATOMY_UE_VIEWER")
+
+
+@app.get("/native", tags=["Atelier"])
+def capabilities():
+    """Capacités réellement annoncées par le serveur de calcul."""
+    return dict(heads=native.call("/api/personnes"), engines=native.engines())
+
+
+@app.get("/native/state", tags=["Atelier"])
+def state():
+    result = native.call("/api/etat")
+    result["lignes"] = result["lignes"][-30:]
+    return result
+
+
+@app.post("/api/{space}/generate/{key}", tags=["Atelier"])
+def generate(space: str, key: str, req: native.Generation):
+    d, items = project(space)
+    x = asset(items, key)
+    if x["kind"] != "photo":
+        raise HTTPException(422, "Photo requise")
+    return native.generate("atelier_"+uid()[:12], path(d, x), req)
+
+
+@app.post("/api/{space}/collect/{name}", tags=["Atelier"])
+def collect(space: str, name: str, conversion: native.Conversion | None = None):
+    """Copie une scène. Avec un corps JSON, lance d'abord la conversion native."""
+    d, _ = project(space)
+    folder = d / "Output" / uid()
+    folder.mkdir()
+    try:
+        files = native.collect(name, conversion, folder)
+        group = uid()
+        additions = []
+        for label, file, kind, head in files:
+            additions.append(dict(id=uid(), file=file.relative_to(d).as_posix(), kind=kind,
+                                  name=label, native=name, group=group, head=head,
+                                  engine=conversion.vers if conversion else "atelier", focal=50,
+                                  conversion=conversion.model_dump() if conversion else None))
+        for x in additions[1:]:
+            x["parent"] = additions[0]["id"]
+        with lock:
+            return commit(d, project(space)[1]+additions)
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+
+
+@app.post("/api/{space}/replace/{key}", tags=["Maps"])
+def replace(space: str, key: str, file: UploadFile):
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if x["kind"] != "map":
+            raise HTTPException(422, "Carte requise")
+        dest = d / "Output" / (uid()+".png")
+        try:
+            with Image.open(file.file) as im, Image.open(path(d, x)) as original:
+                if im.format not in ("PNG","JPEG") or im.size != original.size or im.mode != original.mode:
+                    raise HTTPException(422, "Conserver dimensions et canaux de la carte")
+                im.save(dest, "PNG")
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise HTTPException(422, "Image illisible")
+        x.setdefault("versions", []).append(x["file"])
+        x["file"] = dest.relative_to(d).as_posix()
+        return commit(d, items)
+
+
+@app.post("/api/{space}/restore/{key}", tags=["Maps"])
+def restore(space: str, key: str):
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if x["kind"] != "map" or not x.get("versions"):
+            raise HTTPException(409, "Aucune version précédente")
+        x["file"] = x["versions"].pop()
+        return commit(d, items)
+
+
+@app.post("/api/{space}/open/{key}", tags=["Desktop"])
+def launch(space: str, key: str, editor: str = ""):
+    """Uniquement les applications autorisées au démarrage par l'utilisateur."""
+    d, items = project(space)
+    x = asset(items, key)
+    program = editors.get(editor) if x["kind"]=="map" else ue if x["kind"]=="mesh" else None
+    if not program or not Path(program).is_absolute() or not Path(program).is_file():
+        raise HTTPException(422, "Application non configurée")
+    source = path(d, x)
+    if x["kind"]=="map":
+        copy = d / "Exports" / (uid()+source.suffix)
+        shutil.copyfile(source, copy)
+        source = copy
+    subprocess.Popen([program, str(source)], shell=False)
+    return {"file":source.name}
+
+
+
+class Pose(BaseModel):
+    values: list[float] = Field(min_length=9, max_length=9)
+
+
+@app.post("/api/{space}/pose/{key}", tags=["Fix"])
+def pose(space: str, key: str, request: Pose):
+    """Transformation locale XYZ, angles en degrés et facteurs positifs."""
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        values = request.values
+        if x["kind"] not in ("mesh", "cloud", "gs") or min(values[6:]) <= 0 or not all(math.isfinite(v) for v in values):
+            raise HTTPException(422, "Transformation invalide")
+        x["pose"] = values
+        return commit(d, items)
+
+
+@app.get("/assistant/{space}/{key}", tags=["Assistant"])
+def context(space: str, key: str):
+    """Décrit les opérations compatibles, sans média, chemin local ni commande."""
+    _, items = project(space)
+    x = asset(items, key)
+    actions = []
+    if x["kind"] in ("mesh","cloud","gs"):
+        actions.append("pose")
+    if x.get("head"):
+        actions.append("topologie")
+    if x["kind"]=="map":
+        actions.append("replace")
+        if x.get("versions"):
+            actions.append("restore")
+    if x["kind"]=="photo":
+        actions.extend(TOOLS)
+    return dict(kind=x["kind"], engine=x.get("engine"), actions=actions,
+                pose=x.get("pose"), topology= native.Conversion.model_json_schema() if x.get("head") else None)
+
+
+app.mount("/", StaticFiles(directory=Path(__file__).parent / "dist", html=True, check_dir=False))
