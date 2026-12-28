@@ -337,3 +337,66 @@ def test_file_attend_si_atelier_occupe(tmp_path, monkeypatch):
     assert "nom" not in api.get("/native/job").json() and len(jobs.waiting(tmp_path)) == 1
     api.delete("/native/queue")
     assert api.get("/native/job").json() is None
+
+
+def test_remplissage_force_et_version(tmp_path, monkeypatch):
+    """Zones vides prises sur un autre moteur, une seule source active, force gardée, version finale à part."""
+    import jobs
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    made = dict(moteur="gnm", focale=50, valeurs=native.head_options({}), base=None)
+    (d / "Output/a").mkdir(parents=True)
+    (d / "Output/a/0.glb").write_bytes(b"base")
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png"),
+                      dict(kind="mesh", id="b", file="Output/a/0.glb", source="p", native="atelier_x", generation=made,
+                           focal=50, engine="gnm", head=True)])
+    asked = []
+
+    def call(route, data=None, output=None):
+        if output:
+            output.write_bytes(b"glTF")
+        elif route.startswith("/api/remplir/"):
+            asked.append((route, data))
+            if data["moteur"] == "facelift" and len(asked) == 3:
+                raise native.HTTPException(502, "panne")
+        return dict(fini=True)
+    monkeypatch.setattr(native, "call", call)
+
+    def finish():
+        name = api.get("/native/job").json()["nom"]
+        while (state := api.post("/native/job/"+name).json())["phase"] == "running":
+            pass
+        return state
+    items = lambda: api.get("/api/one").json()
+    active = lambda: [(x["modifier"], x["active"]) for x in items() if x.get("modifier")]
+    api.post("/api/one/fixes/b", json=dict(cles=["remplir_avatar", "remplir_facelift"]))
+    jobs._fills.clear()  # serveur relancé pendant le calcul : la demande repart
+    assert finish()["phase"] == "done"
+    assert active() == [("remplir_avatar", True)]
+    assert finish()["phase"] == "failed" and api.get("/native/job").json() is None
+    api.post("/api/one/fixes/b", json=dict(cles=["remplir_facelift"]))
+    assert finish()["phase"] == "done"
+    assert active() == [("remplir_avatar", False), ("remplir_facelift", True)]
+    assert asked[0] == ("/api/remplir/atelier_x", dict(moteur="avatar"))
+    ids = [x["id"] for x in items() if x.get("modifier")]
+    url = "/api/one/active/b"
+    assert api.post(url, json=dict(ids=ids)).status_code == 422
+    assert api.post(url, json=dict(ids=ids[1:], forces={ids[1]: 151})).status_code == 422
+    api.post(url, json=dict(ids=ids[1:], forces={ids[1]: 60}))
+    glb = b"glTF" + (2).to_bytes(4, "little") + (12).to_bytes(4, "little")
+    send = lambda data: api.post("/api/one/version/b", files=dict(file=("v.glb", data)))
+    assert send(glb + b"x").status_code == 422
+    made = send(glb).json()[-1]
+    assert made["name"] == "Version 1" and made["parent"] == "b" and "generation" not in made
+    assert made["recipe"] == [dict(cle="remplir_facelift", nom="Zones vides prises sur FaceLift", force=60)]
+    assert send(glb).json()[-1]["version"] == 2
+    assert (d / "Output/a/0.glb").read_bytes() == b"base"
+    api.post("/api/one/fixes/b", json=dict(cles=["menton"]))
+    monkeypatch.setattr(jobs, "waiting", lambda root: [dict(base="b", cle="cils"), dict(base="b", cle="levres")])
+    kept = []
+    monkeypatch.setattr(jobs, "enqueue", lambda root, entries: kept.extend(entries))
+    api.delete("/native/queue?base=b&cle=cils")
+    assert kept == [dict(base="b", cle="levres")]

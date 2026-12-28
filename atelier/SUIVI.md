@@ -18,8 +18,11 @@
 
 - [x] Sortie brute : une génération n’applique aucun fix. Un fix se lance depuis l’onglet Fix, refait un résultat séparé et se range sous la génération de base, jamais modifiée. Réglages effectifs enregistrés avec chaque résultat. Tests : `test_fix_goes_under_its_base`, `test_sortie_brute.py`.
 - [x] Fix isolés, comme des modificateurs : plusieurs fix cochés donnent un calcul chacun, seul face à la base, à la suite (file gardée sur disque dans `.queue.json`). Ensuite chaque fix s’active ou se coupe dans l’onglet Fix sans recalcul : la vue additionne les écarts de points et de pixels avec la base. Aucun fichier modifié. Tests `test_fix_isoles_activables_et_retrait` et `mods.test.ts`.
-- [ ] Onglet Fix en deux blocs (maquette proposée, à valider) : pile des fix calculés avec interrupteur, force et calcul en cours ; dessous, les fix à ajouter avec durée estimée. Colonne gauche : photo, génération de base, puis Fix, Versions finales et Fichiers repliés.
-- [ ] La somme des fix est une approximation quand deux fix touchent la même zone ; mesurer l’écart avec « Calculer l’ensemble en une fois ». L’export prend la base ou un calcul d’ensemble, pas la somme affichée. Un splat change de nombre de points : ses fix restent des versions séparées.
+- [x] Onglet Fix en deux blocs : pile des fix calculés (interrupteur, force 0 à 150 %, calcul en cours, attente), puis fix à ajouter avec durée estimée. Colonne gauche rangée par photo : tête de base, puis Fix, Versions finales et Fichiers.
+- [x] Zones vides remplies par FlexAvatar ou FaceLift : l’autre tête est créée d’abord si elle manque, puis reprise. Un seul remplissage actif à la fois, il recouvre les autres fix. `tete/remplir_texture.py`, tests `test_remplissage.py` et `test_remplissage_force_et_version`.
+- [x] Version finale : le maillage affiché, fix et forces compris, enregistré en un GLB sous la base.
+- [ ] Remplissage : seule la couleur est remplie, pas la normale ni la rugosité. Mesurer sur photos nettes multi-angles avec une photo cachée. La conversion MHR ou MetaHuman part encore de la tête de calcul, sans ce remplissage.
+- [ ] La somme des fix est une approximation quand deux fix touchent la même zone ; mesurer l’écart avec « Recalculer avec les fix actifs ». Un splat change de nombre de points : ses fix restent des versions séparées.
 - [ ] La file avance quand l’interface est ouverte ; page fermée, elle attend.
 - [x] Retirer une génération du workspace et la remettre. Les fichiers restent sur le disque.
 - [x] Mèches, grain et pores sortis de la génération : à la demande aussi. Barre du haut : journal refermable, moteurs relus automatiquement, anciens calculs repliés sous les générations.

@@ -33,3 +33,26 @@ test("points", () => {
   const d = subtract([1, 2, 3], [1.5, 2, 1]);
   assert.deepEqual([...d], [0.5, 0, -2]);
 });
+test("force", () => {
+  const base = new Uint8ClampedArray([100, 100, 100, 255]),
+    fix = new Uint8ClampedArray([140, 100, 60, 255]),
+    d = changes(base, fix);
+  assert.deepEqual(
+    [...blend(base, [{ ...d, force: 0.5 }])],
+    [120, 100, 80, 255],
+  );
+  assert.deepEqual(blend(base, [{ ...d, force: 0 }]), base);
+});
+test("le remplissage recouvre les trous des autres fix", () => {
+  const px = (...v: number[]) =>
+      new Uint8ClampedArray(v.flatMap((n) => [n, n, n, 255])),
+    base = px(0, 200, 200),
+    other = { ...changes(base, px(90, 5, 180)) }, // trou noir et retouche légère
+    fill = { ...changes(base, px(150, 200, 200)), cover: true };
+  for (const layers of [
+    [other, fill],
+    [fill, other],
+  ])
+    assert.deepEqual(blend(base, layers), px(150, 200, 180));
+  assert.deepEqual(blend(base, [other]), px(90, 5, 180));
+});

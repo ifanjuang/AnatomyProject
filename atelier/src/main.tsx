@@ -4,7 +4,7 @@ import { bake } from "./splat";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Plus, FolderOpen, ImagePlus, Boxes } from "lucide-react";
-import { Library, generated, type Item } from "./library";
+import { Library, generated, titled, type Item } from "./library";
 import {
   Generate,
   Conversion,
@@ -15,14 +15,14 @@ import {
   type Values,
 } from "./Native";
 import { Viewer, modes, type Stats } from "./Cloud";
-import { Tabs, Recalculate, Modifiers, Recipe, fixesOf } from "./Panel";
+import { Tabs, Recalculate, Modifiers, Recipe, toggled } from "./Panel";
 import "./style.css";
 /** Sans les générations retirées ni ce qui est rangé dessous. */
 function shown(all: Item[]) {
   const gone = new Set(all.filter((v) => v.unloaded).map((v) => v.id));
   // un parent est toujours enregistré avant ses enfants
   for (const v of all) if (v.parent && gone.has(v.parent)) gone.add(v.id);
-  return all.filter((v) => !gone.has(v.id));
+  return titled(all).filter((v) => !gone.has(v.id));
 }
 /** Onglets de droite selon l'objet choisi. */
 function tabsFor(item: Item) {
@@ -86,7 +86,7 @@ function App() {
   const root = "/" + encodeURIComponent(space),
     file = (id: string) => "/api" + root + "/file/" + id;
   const items = shown(all),
-    removed = all.filter((v) => v.unloaded);
+    removed = titled(all).filter((v) => v.unloaded);
   const x = items.find((v) => v.id === ids[0]);
   const source = items.find((v) => v.id === (x?.parent ?? x?.source));
   function pick(item: Item, add = false) {
@@ -228,8 +228,10 @@ function App() {
   const tools = Object.entries(catalog.tools);
   const [tab, turn] = useState(""),
     [moved, move] = useState<{ id: string; pose: number[] }>(),
+    [bare, strip] = useState(false),
     [mode, render] = useState(modes[0]),
     [stats, measured] = useState<Stats>();
+  const baker = useRef<() => Promise<ArrayBuffer>>(null);
   /** Fix actifs d'une tête, avec les pièces qu'ils ajoutent. */
   function mods(id: string) {
     const parts = (parent: string) =>
@@ -238,15 +240,19 @@ function App() {
           v.parent === parent &&
           v.kind === "mesh" &&
           !v.modifier &&
+          !v.version &&
           !v.generation?.base ===
             !items.find((p) => p.id === parent)?.generation?.base,
       );
     if (!items.find((v) => v.id === id)?.head) return undefined;
+    if (bare) return [];
     const own = parts(id).map((v) => v.name);
     return items
       .filter((v) => v.parent === id && v.modifier && v.active)
       .map((v) => ({
         url: file(v.id),
+        force: v.force ?? 100,
+        cover: !!bridge?.headOptions.empty.includes(v.modifier!),
         parts: parts(v.id)
           .filter(
             (p) =>
@@ -269,7 +275,7 @@ function App() {
       (v) =>
         v.kind === "mesh" &&
         v.id !== x?.id &&
-        (!v.parent || v.generation?.base === v.parent),
+        (!v.parent || v.version || v.generation?.base === v.parent),
     );
   const blocked = !bridge
       ? "Serveur de calcul non joint, nouvel essai automatique toutes les 5 secondes."
@@ -307,18 +313,49 @@ function App() {
   }
   // tête qui porte les fix : la base brute, même depuis l'un de ses fix
   const holder =
-    x?.head &&
+    (x?.head || x?.modifier) &&
     (x.generation?.moteur === "gnm" || x.generation?.moteur === "p3d")
       ? (items.find((v) => v.id === x.generation?.base) ?? x)
       : undefined;
-  function stack(tab: "fix" | "details") {
+  const upstream = (id: string) => items.find((v) => v.id === id);
+  function activate(base: string, ids: string[]) {
+    task(async () => {
+      set(await request(root + "/active/" + base, { ids }));
+      if (x?.id !== base && upstream(base)) pick(upstream(base)!);
+    });
+  }
+  /** Le curseur bouge l'image tout de suite ; la valeur est gardée quand on le lâche. */
+  function force(item: Item, value: number, done: boolean) {
+    set((old) =>
+      old.map((v) => (v.id === item.id ? { ...v, force: value } : v)),
+    );
+    if (done)
+      request(root + "/active/" + item.parent, {
+        ids: all
+          .filter((v) => v.parent === item.parent && v.modifier && v.active)
+          .map((v) => v.id),
+        forces: { [item.id]: value },
+      }).catch((e) => note(String(e.message)));
+  }
+  function finish() {
+    task(async () => {
+      if (!baker.current) throw Error("Attendre la fin du chargement");
+      note("Création de la version finale…");
+      const form = new FormData();
+      form.append("file", new Blob([await baker.current()]), "version.glb");
+      const list: Item[] = await request(root + "/version/" + holder!.id, form);
+      set(list);
+      pick(list[list.length - 1]);
+      note(list[list.length - 1].name + " créée, à exporter");
+    });
+  }
+  function stack() {
     return (
       <Modifiers
-        key={holder!.id + tab}
+        key={holder!.id}
         base={holder!}
         items={items}
         bridge={bridge!}
-        tab={tab}
         running={
           job?.request?.base === holder!.id
             ? bridge!.headOptions.fixes.find(
@@ -328,8 +365,11 @@ function App() {
               )?.cle
             : undefined
         }
+        progress={progress}
         queue={queue.filter((q) => q.base === holder!.id).map((q) => q.cle)}
         blocked={stop}
+        bare={bare}
+        strip={strip}
         compute={(cles) =>
           task(async () => {
             await request(root + "/fixes/" + holder!.id, { cles });
@@ -337,15 +377,18 @@ function App() {
             if (x!.id !== holder!.id) pick(holder!);
           })
         }
-        activate={(ids) =>
-          task(async () => {
-            set(await request(root + "/active/" + holder!.id, { ids }));
-            if (x!.id !== holder!.id) pick(holder!);
-          })
-        }
+        activate={(ids) => activate(holder!.id, ids)}
+        force={force}
+        finish={() => {
+          if (x!.id === holder!.id) finish();
+          else {
+            pick(holder!);
+            note("Tête affichée avec ses fix : appuyer à nouveau");
+          }
+        }}
         together={(v) => generate(holder!.generation!.moteur, v, holder!.id)}
         open={(v) => pick(v)}
-        empty={() => task(empty)}
+        cancel={(cle) => task(() => empty(holder!.id, cle))}
       />
     );
   }
@@ -444,6 +487,17 @@ function App() {
           selected={ids}
           pick={pick}
           unload={unload}
+          toggle={(mod) => {
+            strip(false);
+            activate(
+              mod.parent!,
+              toggled(
+                items.filter((v) => v.parent === mod.parent && v.modifier),
+                mod,
+                bridge?.headOptions.empty ?? [],
+              ),
+            );
+          }}
         >
           {removed.length > 0 && (
             <details>
@@ -493,6 +547,7 @@ function App() {
                       x.kind === "mesh" && ids.length === 1 ? mode : undefined
                     }
                     measured={measured}
+                    baker={baker}
                     layers={ids.map((id) => ({
                       url: file(id),
                       pose:
@@ -616,7 +671,7 @@ function App() {
                       </button>
                     </div>
                   ))}
-              {current === "Génération" && x.generation && (
+              {current === "Génération" && (x.generation || x.version) && (
                 <Recipe item={x} bridge={bridge} />
               )}
               {["Génération", "Générer"].includes(current) &&
@@ -689,7 +744,15 @@ function App() {
               {current === "Fix" && (
                 <>
                   {bridge && holder ? (
-                    stack("fix")
+                    stack()
+                  ) : x.version ? (
+                    <>
+                      <Recipe item={x} />
+                      <p>
+                        Pour changer les fix, revenir à la tête de base et créer
+                        une autre version.
+                      </p>
+                    </>
                   ) : bridge ? (
                     <Recalculate
                       key={x.id}
@@ -743,19 +806,6 @@ function App() {
                     ))}
                   </div>
                   {!maps.length && <p>Aucune carte rattachée à cette pièce.</p>}
-                  {bridge && holder && stack("details")}
-                  {bridge &&
-                    !holder &&
-                    fixesOf(x, bridge, "details").length > 0 && (
-                      <Recalculate
-                        key={x.id + "details"}
-                        item={x}
-                        bridge={bridge}
-                        tab="details"
-                        blocked={stop}
-                        run={(v) => generate(x.generation!.moteur, v, x.id)}
-                      />
-                    )}
                 </>
               )}
               {current === "Convert" &&
@@ -777,8 +827,9 @@ function App() {
                   ))}
                   {x.kind === "mesh" && (
                     <small>
-                      Fichiers d’origine : la transformation de l’onglet Fix n’y
-                      est pas appliquée.
+                      {x.version
+                        ? "Contient les fix de cette version."
+                        : "Fichier d’origine, sans les fix. Pour les exporter : onglet Fix, Créer la version finale."}
                     </small>
                   )}
                   {x.kind === "mesh" && catalog.ue && (

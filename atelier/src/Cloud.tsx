@@ -12,7 +12,7 @@ type Layer = {
   maps: { role: string; url: string }[];
   parts?: string[];
   /** Fix actifs : différence avec la base, et pièces ajoutées (cils…). */
-  mods?: { url: string; parts: string[] }[];
+  mods?: { url: string; force: number; cover: boolean; parts: string[] }[];
 };
 function transform(o: T.Object3D, p: number[]) {
   o.position.fromArray(p);
@@ -111,10 +111,13 @@ export function Viewer({
   layers,
   mode = modes[0],
   measured,
+  baker,
 }: {
   layers: Layer[];
   mode?: string;
   measured?: (stats: Stats | undefined) => void;
+  /** Donne le maillage affiché, fix actifs compris, en un seul GLB. */
+  baker?: React.RefObject<(() => Promise<ArrayBuffer>) | null>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<T.Scene>(null),
@@ -137,9 +140,15 @@ export function Viewer({
   mods.current = layers.map((l) => l.mods);
   const fitted = JSON.stringify(mods.current);
   useEffect(() => {
-    Promise.all(refit.current.map((run) => run?.())).catch((e) =>
-      setError(String(e)),
+    // regroupe les pas du curseur de force
+    const timer = window.setTimeout(
+      () =>
+        Promise.all(refit.current.map((run) => run?.())).catch((e) =>
+          setError(String(e)),
+        ),
+      40,
     );
+    return () => clearTimeout(timer);
   }, [fitted]);
   const key = JSON.stringify(
     layers.map((l) => ({ ...l, pose: undefined, mods: undefined })),
@@ -277,7 +286,11 @@ export function Viewer({
                 stale = () => mine !== turn || abort.signal.aborted;
               setError("");
               await stack.apply(
-                wanted.map((m) => m.url),
+                wanted.map((m) => ({
+                  url: m.url,
+                  force: m.force / 100,
+                  cover: m.cover,
+                })),
                 stale,
               );
               const pieces = wanted.flatMap((m) => m.parts);
@@ -294,6 +307,16 @@ export function Viewer({
             };
             refit.current[index] = run;
             await run();
+            if (baker && layers.length === 1)
+              baker.current = async () => {
+                await run();
+                const { GLTFExporter } =
+                  await import("three/addons/exporters/GLTFExporter.js");
+                return (await new GLTFExporter().parseAsync(body.children, {
+                  binary: true,
+                  maxTextureSize: 16384,
+                })) as ArrayBuffer;
+              };
           }
           if (tint)
             object.traverse((o) => {
@@ -333,6 +356,7 @@ export function Viewer({
       stage.current = null;
       placed.current = [];
       refit.current = [];
+      if (baker) baker.current = null;
       scene.overrideMaterial?.dispose();
       resize.disconnect();
       controls.dispose();

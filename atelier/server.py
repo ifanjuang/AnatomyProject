@@ -226,8 +226,7 @@ ue = os.getenv("ANATOMY_UE_VIEWER")
 def capabilities():
     """Capacités réellement annoncées par le serveur de calcul."""
     return dict(heads=native.call("/api/personnes"), engines=native.engines(),
-                headOptions=dict(textures=native.TEXTURES, fixes=[
-                    dict(cle=k, onglet=t, groupe=g, nom=n) for k, (t, g, n) in native.FIXES.items()]))
+                headOptions=dict(textures=native.TEXTURES, fixes=native.offered(), empty=native.EMPTY))
 
 
 @app.get("/native/state", tags=["Atelier"])
@@ -273,7 +272,7 @@ def fixes(space: str, key: str, req: Fixes):
         made = base.get("generation") or {}
         if made.get("moteur") not in ("gnm", "p3d") or not base.get("source"):
             raise HTTPException(422, "Il faut une tête calculée ici")
-        if set(req.cles) - native.FIXES.keys():
+        if set(req.cles) - {*native.FIXES, *native.FILLS}:
             raise HTTPException(422, "Fix inconnu")
         asset(items, base["source"])
         queue = jobs.waiting(ROOT)
@@ -285,10 +284,10 @@ def fixes(space: str, key: str, req: Fixes):
 
 
 @app.delete("/native/queue", tags=["Fix"])
-def empty():
-    """Vide l'attente ; le calcul en cours continue."""
+def empty(base: str = "", cle: str = ""):
+    """Vide l'attente, ou n'en retire qu'un fix ; le calcul en cours continue."""
     with lock:
-        jobs.enqueue(ROOT, [])
+        jobs.enqueue(ROOT, [e for e in jobs.waiting(ROOT) if cle and (e["base"], e["cle"]) != (base, cle)])
 
 
 @app.get("/native/job")
@@ -302,9 +301,13 @@ def pending():
                 _, items = project(entry["space"])
                 base = asset(items, entry["base"])
                 made = base["generation"]
-                generate(entry["space"], base["source"], native.Generation(
-                    moteur=made["moteur"], focale=made["focale"], base=base["id"],
-                    valeurs={**made["valeurs"], entry["cle"]: True}))
+                values = {**made["valeurs"], entry["cle"]: True}
+                if entry["cle"] in native.FILLS:
+                    jobs.start_fill(ROOT, entry["space"], base["source"], "remplir_"+uid()[:12], base["native"],
+                                    native.FILLS[entry["cle"]][0], dict(made, base=base["id"], valeurs=values))
+                else:
+                    generate(entry["space"], base["source"], native.Generation(
+                        moteur=made["moteur"], focale=made["focale"], base=base["id"], valeurs=values))
             except HTTPException as error:
                 if error.status_code in (409, 503):  # atelier occupé ou fermé : nouvel essai plus tard
                     return dict(waiting=len(queue), fixes=queue)
@@ -346,12 +349,21 @@ def collect(space: str, name: str, conversion: native.Conversion | None = None):
     return _collect(space, name, conversion)
 
 
+def _alone(items, item, key):
+    """Un seul remplissage des zones vides à la fois : deux s'additionneraient."""
+    if key in native.EMPTY:
+        for x in items:
+            if x.get("parent") == item["parent"] and x.get("modifier") in native.EMPTY and x["id"] != item["id"]:
+                x["active"] = False
+
+
 def _collect(space, name, conversion, ticket=None):
     d, _ = project(space)
     folder = d / "Output" / uid()
     folder.mkdir()
     try:
-        files = native.collect(name, conversion, folder)
+        fill = ticket and ticket.get("fill")
+        files = native.filled(fill["tete"], fill["moteur"], folder) if fill else native.collect(name, conversion, folder)
         group = uid()
         additions = []
         for label, file, kind, head in files:
@@ -374,7 +386,10 @@ def _collect(space, name, conversion, ticket=None):
                 if native.single(found, additions[0]):  # modificateur, actif dès son arrivée
                     additions[0]["active"] = True
         with lock:
-            items = commit(d, project(space)[1]+additions)
+            known = project(space)[1]
+            if additions[0].get("active"):
+                _alone(known, additions[0], native.single(found, additions[0]))
+            items = commit(d, known+additions)
             return additions if ticket else items
     except Exception:
         shutil.rmtree(folder)
@@ -432,6 +447,7 @@ def launch(space: str, key: str, editor: str = ""):
 
 class Active(BaseModel):
     ids: list[str] = Field(max_length=100)
+    forces: dict[str, int] = Field(default_factory=dict)  # en %, 100 = le fix tel que calculé
 
 
 @app.post("/api/{space}/active/{key}", tags=["Fix"])
@@ -443,9 +459,44 @@ def activate(space: str, key: str, req: Active):
         mods = [x for x in items if x.get("parent") == key and x.get("modifier")]
         if set(req.ids) - {x["id"] for x in mods}:
             raise HTTPException(422, "Fix absent de cette base")
+        if any(not 0 <= v <= 150 for v in req.forces.values()):
+            raise HTTPException(422, "Force entre 0 et 150 %")
+        if sum(x["modifier"] in native.EMPTY and x["id"] in req.ids for x in mods) > 1:
+            raise HTTPException(422, "Un seul remplissage des zones vides à la fois")
         for x in mods:
             x["active"] = x["id"] in req.ids
+            if x["id"] in req.forces:
+                x["force"] = req.forces[x["id"]]
         return commit(d, items)
+
+
+@app.post("/api/{space}/version/{key}", tags=["Fix"])
+def version(space: str, key: str, file: UploadFile):
+    """Range le maillage affiché, fix actifs compris, comme version finale. La base ne change pas."""
+    with lock:
+        d, items = project(space)
+        base = asset(items, key)
+        if base["kind"] != "mesh" or not base.get("generation"):
+            raise HTTPException(422, "Il faut une tête calculée ici")
+        head = file.file.read(12)
+        file.file.seek(0)
+        if head[:4] != b"glTF" or int.from_bytes(head[8:12], "little") != file.size:
+            raise HTTPException(422, "Fichier 3D incomplet")
+        mods = [x for x in items if x.get("parent") == key and x.get("modifier") and x.get("active")]
+        folder = d / "Output" / uid()
+        folder.mkdir()
+        try:
+            with (folder / "0.glb").open("xb") as dest:
+                shutil.copyfileobj(file.file, dest)
+            n = 1 + max([x["version"] for x in items if x.get("parent") == key and x.get("version")], default=0)
+            items.append(dict(id=uid(), name=f"Version {n}", kind="mesh", parent=key, group=uid(), native=base.get("native"),
+                              source=base.get("source"), engine=base.get("engine"), focal=base.get("focal", 50),
+                              file=(folder / "0.glb").relative_to(d).as_posix(), version=n,
+                              recipe=[dict(cle=x["modifier"], nom=x["name"].removeprefix("Fix · "), force=x.get("force", 100)) for x in mods]))
+            return commit(d, items)
+        except Exception:
+            shutil.rmtree(folder)
+            raise
 
 
 @app.post("/api/{space}/unload/{key}", tags=["Workspace"])

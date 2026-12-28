@@ -107,7 +107,7 @@ button svg {
 }
 aside {
   display: grid;
-  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 section {
@@ -406,4 +406,50 @@ dialog pre {
 .asset > button[aria-label^="Retirer"]:hover,
 .asset > button[aria-label^="Retirer"]:focus-visible {
   opacity: 1;
+}
+.mod h3 {
+  flex: 1;
+  margin: 0;
+}
+.mod h3 small {
+  display: block;
+  font-weight: 400;
+}
+.row {
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+}
+.force {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.force input {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+}
+.force output {
+  min-width: 48px;
+  text-align: right;
+}
+.inspector .stick {
+  position: sticky;
+  bottom: 0;
+}
+.inspector .stick:disabled,
+.inspector .stick:disabled:hover {
+  opacity: 1;
+  color: var(--mute);
+  background: var(--soft);
+}
+.asset.fix {
+  color: var(--mute);
+}
+.asset.fix[data-on="true"] {
+  color: var(--text);
+}
+.asset.fix[data-on="true"] [role="switch"] {
+  color: var(--accent);
 }

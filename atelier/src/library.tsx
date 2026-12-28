@@ -10,6 +10,8 @@ import {
   ScatterChart,
   ChevronDown,
   ChevronRight,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useState } from "react";
 export const icons = {
@@ -32,6 +34,13 @@ export const engines: Record<string, [string, string]> = {
   projection: ["Projection", "#edab49"],
   sharp: ["SHARP", "#56c2e6"],
   sapiens: ["Sapiens2", "#de799e"],
+  sapiens1: ["Sapiens2", "#de799e"],
+  sharp_natif: ["SHARP", "#56c2e6"],
+  gnm: ["GNM", "#81b5eb"],
+  p3d: ["Pixel3DMM", "#9fd08a"],
+  avatar: ["FlexAvatar", "#f0a35e"],
+  facelift: ["FaceLift", "#e8c65a"],
+  match: ["MATCH", "#7fd1b9"],
 };
 export type Item = {
   job?: string;
@@ -39,6 +48,11 @@ export type Item = {
   file: string;
   modifier?: string | null;
   active?: boolean;
+  /** Force du fix en %, 100 = tel que calculé. */
+  force?: number;
+  /** Version finale : maillage enregistré avec ses fix. */
+  version?: number;
+  recipe?: { cle: string; nom: string; force: number }[];
   unloaded?: boolean;
   pose?: number[];
   native?: string;
@@ -61,34 +75,81 @@ export type Item = {
   settings?: { focal: number; crop: number; tool: string };
 };
 const groups = { mesh: "Pièces", gs: "Splats", cloud: "Points", map: "Cartes" };
-/** Pièce ou carte livrée avec x, par opposition à un fix rangé sous x. */
-const piece = (x: Item, y: Item) =>
-  !!x.native && y.group === x.group && y.kind in groups;
 export const generated = (item: Item) =>
   ["gs", "mesh", "cloud"].includes(item.kind);
+const root = (x: Item) => generated(x) && !(x.native && x.parent);
+
+/** « Tête GNM 2 », « Splat FaceLift 1 » : un nom clair et stable pour chaque génération. */
+export function titled(all: Item[]) {
+  const count = new Map<string, number>();
+  return all.map((x) => {
+    if (!x.native || x.parent || !generated(x)) return x;
+    const kind = x.head
+        ? "Tête"
+        : { mesh: "Maillage", gs: "Splat", cloud: "Points" }[x.kind as "gs"],
+      label = kind + " " + (engines[x.engine ?? ""]?.[0] ?? x.engine ?? ""),
+      n = (count.get(label) ?? 0) + 1;
+    count.set(label, n);
+    return { ...x, name: label + " " + n };
+  });
+}
+
 export function Library({
   items,
   selected,
   pick,
   children,
   unload,
+  toggle,
 }: {
   items: Item[];
   selected: string[];
   pick: (x: Item, add: boolean) => void;
   children?: React.ReactNode;
   unload: (x: Item) => void;
+  toggle: (x: Item) => void;
 }) {
-  const [fold, setFold] = useState<string[]>([]),
-    [opened, setOpened] = useState<string[]>([]);
-  function row(x: Item) {
-    const children = items.filter(
-        (y) => y.parent === x.id && (!generated(y) || !!y.native),
-      ),
-      closed = fold.includes(x.id);
+  // plis changés à la main ; sinon chaque groupe garde son état de départ
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const chosen = items.filter((v) => selected.includes(v.id));
+  /** Vrai si l'objet choisi est rangé quelque part sous x. */
+  function holds(x: Item): boolean {
+    return items.some(
+      (y) =>
+        (y.parent === x.id || (!y.parent && y.source === x.id)) &&
+        (selected.includes(y.id) || holds(y)),
+    );
+  }
+  function group(
+    key: string,
+    title: string,
+    list: Item[],
+    start: boolean,
+    show: (x: Item) => React.ReactNode = row,
+  ) {
+    if (!list.length) return null;
+    const open =
+      folds[key] ??
+      (start || list.some((y) => selected.includes(y.id) || holds(y)));
+    return (
+      <div key={key}>
+        <button
+          className="fold"
+          aria-expanded={open}
+          onClick={() => setFolds({ ...folds, [key]: !open })}
+        >
+          {open ? <ChevronDown /> : <ChevronRight />}
+          {title}
+        </button>
+        {open && <div className="children">{list.map(show)}</div>}
+      </div>
+    );
+  }
+  function line(x: Item, inner?: React.ReactNode, note?: string) {
     const Icon = icons[x.kind] ?? ScanLine,
       engine = x.engine && (engines[x.engine] ?? [x.engine, "#81b5eb"]),
-      index = selected.indexOf(x.id);
+      index = selected.indexOf(x.id),
+      closed = folds[x.id] === false;
     return (
       <div key={x.id}>
         <div
@@ -96,15 +157,11 @@ export function Library({
           style={{ borderLeftColor: engine ? engine[1] : "transparent" }}
           data-selected={index >= 0}
         >
-          {children.length > 0 && (
+          {inner && (
             <button
               aria-label={closed ? "Déplier" : "Replier"}
               aria-expanded={!closed}
-              onClick={() =>
-                setFold(
-                  closed ? fold.filter((v) => v !== x.id) : [...fold, x.id],
-                )
-              }
+              onClick={() => setFolds({ ...folds, [x.id]: closed })}
             >
               {closed ? <ChevronRight /> : <ChevronDown />}
             </button>
@@ -117,24 +174,22 @@ export function Library({
             <Icon aria-label={x.kind} />
             <span>
               {x.name}
-              {engine && (
-                <small>
-                  {engine[0]}
-                  {x.modifier && (x.active ? " · actif" : " · coupé")}
-                </small>
-              )}
+              {(note ?? engine) && <small>{note ?? engine![0]}</small>}
             </span>
           </button>
+          {generated(x) && chosen.some(generated) && (
+            <button
+              aria-label={"Comparer " + x.name}
+              title="Comparer côte à côte"
+              onClick={() => pick(x, true)}
+            >
+              {index >= 0 ? "AB"[index] : "+"}
+            </button>
+          )}
           {generated(x) &&
-            selected.some((id) =>
-              items.some((v) => v.id === id && generated(v)),
+            !items.some(
+              (v) => v.id === x.parent && x.native && v.group === x.group,
             ) && (
-              <button aria-label="Comparer" onClick={() => pick(x, true)}>
-                {index >= 0 ? "AB"[index] : "+"}
-              </button>
-            )}
-          {generated(x) &&
-            !items.some((v) => v.id === x.parent && piece(v, x)) && (
               <button
                 aria-label={"Retirer " + x.name}
                 title="Retirer du workspace (les fichiers sont gardés)"
@@ -144,59 +199,112 @@ export function Library({
               </button>
             )}
         </div>
-        {!closed && children.length > 0 && (
-          <div className="children">
-            {children.filter((y) => !piece(x, y)).map(row)}
-            {(["mesh", "gs", "cloud", "map"] as const).map((kind) => {
-              const group = children.filter(
-                  (y) => y.kind === kind && piece(x, y),
-                ),
-                key = x.id + kind,
-                shown =
-                  opened.includes(key) ||
-                  group.some((y) => selected.includes(y.id));
-              return (
-                group.length > 0 && (
-                  <div key={kind}>
-                    <button
-                      className="fold"
-                      aria-expanded={shown}
-                      onClick={() =>
-                        setOpened(
-                          opened.includes(key)
-                            ? opened.filter((v) => v !== key)
-                            : [...opened, key],
-                        )
-                      }
-                    >
-                      {shown ? <ChevronDown /> : <ChevronRight />}
-                      {groups[kind]} ({group.length})
-                    </button>
-                    {shown && group.map(row)}
-                  </div>
-                )
-              );
-            })}
-          </div>
-        )}
+        {inner && !closed && <div className="children">{inner}</div>}
       </div>
     );
   }
+  function fix(x: Item) {
+    return (
+      <div
+        key={x.id}
+        className="asset fix"
+        data-selected={selected.includes(x.id)}
+        data-on={!!x.active}
+      >
+        <button
+          role="switch"
+          aria-checked={!!x.active}
+          aria-label={x.name}
+          title={x.active ? "Couper ce fix" : "Activer ce fix"}
+          onClick={() => toggle(x)}
+        >
+          {x.active ? <Eye /> : <EyeOff />}
+        </button>
+        <button className="pick" onClick={() => pick(x, false)}>
+          {x.name.replace("Fix · ", "")}
+          {x.active && (x.force ?? 100) !== 100 && ` · ${x.force} %`}
+        </button>
+        <button
+          aria-label={"Retirer " + x.name}
+          title="Retirer du workspace (les fichiers sont gardés)"
+          onClick={() => unload(x)}
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
+  function row(x: Item): React.ReactNode {
+    const under = items.filter((y) => y.parent === x.id);
+    if (!generated(x)) {
+      const made = items.filter(
+          (y) => root(y) && !y.parent && y.source === x.id,
+        ),
+        parts = [
+          ...made.map(row),
+          ...under.filter(generated).map(row),
+          group(
+            x.id + "analyses",
+            "Analyses et variantes (" +
+              under.filter((y) => !generated(y)).length +
+              ")",
+            under.filter((y) => !generated(y)),
+            false,
+          ),
+        ].filter(Boolean);
+      return line(x, parts.length ? parts : undefined);
+    }
+    const mods = under.filter((y) => y.modifier),
+      on = mods.filter((y) => y.active).length,
+      own = under.filter(
+        (y) => y.group === x.group && y.kind in groups && !!y.native,
+      ),
+      rest = under.filter((y) => !mods.includes(y) && !own.includes(y));
+    const inner = [
+      group(
+        x.id + "fix",
+        `Fix (${on} actif${on > 1 ? "s" : ""} sur ${mods.length})`,
+        mods,
+        true,
+        fix,
+      ),
+      group(
+        x.id + "versions",
+        `Versions finales (${rest.filter((y) => y.version).length})`,
+        rest.filter((y) => y.version),
+        true,
+      ),
+      group(
+        x.id + "autres",
+        `Autres calculs (${rest.filter((y) => !y.version).length})`,
+        rest.filter((y) => !y.version),
+        true,
+      ),
+      group(x.id + "fichiers", `Fichiers (${own.length})`, own, false),
+    ].filter(Boolean);
+    return line(
+      x,
+      inner.length ? inner : undefined,
+      x.version
+        ? x.recipe?.map((r) => r.nom).join(", ") || "sans fix"
+        : x.generation && !x.generation.base
+          ? "base brute" +
+            (x.generation.focale ? " · " + x.generation.focale + " mm" : "")
+          : undefined,
+    );
+  }
+  const alone = items.filter(
+    (x) => root(x) && !x.parent && !items.some((v) => v.id === x.source),
+  );
   return (
     <aside>
-      {[false, true].map((out) => (
-        <section key={String(out)}>
-          <h2>{out ? "Générations" : "Inputs"}</h2>
-          {items
-            .filter((x) =>
-              out
-                ? generated(x) && !(x.native && x.parent)
-                : !x.parent && !generated(x),
-            )
-            .map(row)}
-          {out && children}
-        </section>
-      ))}
+      <section>
+        <h2>Photos</h2>
+        {items.filter((x) => !x.parent && !generated(x)).map(row)}
+        {alone.length > 0 && <h2>Sans photo</h2>}
+        {alone.map(row)}
+        {children}
+      </section>
     </aside>
   );
 }

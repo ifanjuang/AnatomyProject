@@ -64,12 +64,30 @@ export function changes(
     }
   return { index, delta };
 }
+type Paint = Pixels & {
+  force?: number;
+  /** Remplissage des zones vides : il recouvre, il ne s'additionne pas. */
+  cover?: boolean;
+};
 /** Base + somme des différences ; l'arrondi à 0-255 se fait une seule fois, à la fin. */
-export function blend(base: Uint8ClampedArray, layers: Pixels[]) {
-  const sum = new Int16Array(base);
-  for (const { index, delta } of layers)
-    for (let k = 0; k < index.length; k++)
-      for (let c = 0; c < 3; c++) sum[index[k] + c] += delta[k * 3 + c];
+export function blend(base: Uint8ClampedArray, layers: Paint[]) {
+  const sum = new Int16Array(base),
+    covers = layers.filter((l) => l.cover && l.force !== 0),
+    filled = covers.length ? new Uint8Array(base.length / 4) : undefined;
+  for (const { index } of covers) for (const i of index) filled![i / 4] = 1;
+  for (const { index, delta, force = 1, cover } of layers)
+    for (let k = 0; k < index.length; k++) {
+      const i = index[k];
+      if (filled && !cover) {
+        // les trous noirs d'un autre fix ne doivent pas revenir sur la peau remplie
+        if (filled[i / 4]) continue;
+        const before = base[i] + base[i + 1] + base[i + 2],
+          change = delta[k * 3] + delta[k * 3 + 1] + delta[k * 3 + 2];
+        if (change < -0.45 * before) continue;
+      }
+      for (let c = 0; c < 3; c++)
+        sum[i + c] += Math.round(delta[k * 3 + c] * force);
+    }
   return new Uint8ClampedArray(sum);
 }
 
@@ -78,10 +96,7 @@ export class Stack {
   private load: (url: string) => Promise<T.Object3D>;
   private made: T.Texture[] = [];
   private cache = new Map<string, Promise<Part[]>>();
-  constructor(
-    root: T.Object3D,
-    load: (url: string) => Promise<T.Object3D>,
-  ) {
+  constructor(root: T.Object3D, load: (url: string) => Promise<T.Object3D>) {
     this.load = load;
     this.bases = meshes(root).map((mesh) => ({
       mesh,
@@ -129,9 +144,12 @@ export class Stack {
     });
   }
   /** Fix actifs, dans l'ordre ; une liste vide rend la base d'origine. */
-  async apply(urls: string[], stale: () => boolean) {
+  async apply(
+    active: { url: string; force: number; cover?: boolean }[],
+    stale: () => boolean,
+  ) {
     const loaded = await Promise.all(
-      urls.map((url) => {
+      active.map(({ url }) => {
         if (!this.cache.has(url)) {
           const pending = this.parts(url);
           pending.catch(() => this.cache.delete(url));
@@ -149,18 +167,23 @@ export class Stack {
         const attribute = base.mesh.geometry.getAttribute(name),
           to = attribute.array;
         to.set(from);
-        for (const part of loaded) {
-          const d = part[i][name];
-          if (d) for (let k = 0; k < d.length; k++) to[k] += d[k];
-        }
+        loaded.forEach((part, n) => {
+          const d = part[i][name],
+            force = active[n].force;
+          if (d) for (let k = 0; k < d.length; k++) to[k] += d[k] * force;
+        });
         attribute.needsUpdate = true;
       }
       base.mesh.geometry.computeBoundingSphere();
       const m = material(base.mesh);
       for (const [slot, { texture, image }] of Object.entries(base.maps)) {
         const layers = loaded
-          .map((part) => part[i].maps[slot])
-          .filter((l) => l?.index.length);
+          .map((part, n) => ({
+            ...part[i].maps[slot],
+            force: active[n].force,
+            cover: active[n].cover,
+          }))
+          .filter((l) => l.index?.length && l.force);
         let next = texture;
         if (layers.length) {
           const canvas = document.createElement("canvas");

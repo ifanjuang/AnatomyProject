@@ -22,7 +22,15 @@ type Engine = {
 };
 export type Bridge = {
   headOptions: {
-    fixes: { cle: string; onglet: string; groupe: string; nom: string }[];
+    fixes: {
+      cle: string;
+      onglet: string;
+      groupe: string;
+      nom: string;
+      minutes: number;
+    }[];
+    /** Fix qui remplissent les mêmes zones vides : un seul actif. */
+    empty: string[];
     textures: string[];
   };
   heads: string[];

@@ -38,6 +38,7 @@ def call(route, data=None, output=None):
 # Corrections de tete/atelier.py pour GNM et Pixel3DMM : (onglet, groupe, nom).
 # Toutes coupées à la génération : le moteur sort tel quel, chaque fix se rajoute ensuite.
 FIXES = {
+    "freeuv": ("fix", "Zones vides", "Inventées par FreeUV"),
     "relief": ("fix", "Forme", "Relief du visage (Face Anything)"),
     "visage_contour": ("fix", "Forme", "Contours du visage"),
     "menton": ("fix", "Forme", "Hauteur du menton"),
@@ -46,7 +47,6 @@ FIXES = {
     "paupieres": ("fix", "Forme", "Contour des yeux"),
     "levres_forme": ("fix", "Forme", "Forme des lèvres"),
     "meches": ("fix", "Peau", "Cheveux retirés de la peau"),
-    "freeuv": ("fix", "Peau", "Zones jamais vues (FreeUV, inventées)"),
     "peau_commune": ("fix", "Peau", "Peau commune à toutes les photos (4 au moins)"),
     "peau_visage": ("fix", "Peau", "Lumière colorée et mèches retirées"),
     "peau_yeux": ("fix", "Peau", "Peau autour des yeux"),
@@ -62,6 +62,12 @@ FIXES = {
     "pores": ("details", "Détail", "Relief des pores"),
     "sr_photos": ("details", "Détail", "Super-résolution des photos (détail deviné)"),
 }
+# Zones vides de la peau prises sur une autre tête, créée d'abord si elle manque : (moteur, nom).
+FILLS = {
+    "remplir_avatar": ("avatar", "Prises sur FlexAvatar"),
+    "remplir_facelift": ("facelift", "Prises sur FaceLift"),
+}
+EMPTY = ("freeuv", *FILLS)  # trois façons de remplir les mêmes zones : une seule active à la fois
 TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")
 # Mêmes corrections, côté moteurs de splats : réglages à cocher coupés par défaut.
 SPLAT_FIXES = {
@@ -112,7 +118,7 @@ def single(base, item):
     """Clé du seul fix qui sépare un résultat de sa base, sinon rien."""
     before, after = ((x.get("generation") or {}).get("valeurs") or {} for x in (base, item))
     changed = [k for k in after if after[k] != before.get(k, False)]
-    return changed[0] if len(changed) == 1 and changed[0] in FIXES and after[changed[0]] is True else None
+    return changed[0] if len(changed) == 1 and changed[0] in (*FIXES, *FILLS) and after[changed[0]] is True else None
 
 
 def fix_name(request):
@@ -120,11 +126,31 @@ def fix_name(request):
     active = [k for k, v in request["valeurs"].items() if v is True]
     if request["moteur"] in ("gnm", "p3d"):
         names = [FIXES[k][2] for k in active if k in FIXES]
+        names += ["Zones vides " + FILLS[k][1].lower().replace("flexavatar", "FlexAvatar").replace("facelift", "FaceLift")
+                  for k in active if k in FILLS]
     else:
         names = [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
     if len(names) > 3:
         names = [f"{len(names)} corrections"]
     return "Fix · " + (", ".join(names) or f"texture {request['valeurs'].get('texture', '')}".strip())
+
+
+def offered():
+    """Fix de tête proposés, avec une durée en minutes pour prévenir avant de lancer."""
+    fixes = [dict(cle=k, onglet=t, groupe=g, nom=n, minutes=6) for k, (t, g, n) in FIXES.items()]
+    ready = {m["cle"] for m in engines() if m["pret"]}
+    return fixes[:1] + [dict(cle=k, onglet="fix", groupe="Zones vides", nom=n, minutes=2)
+                        for k, (m, n) in FILLS.items() if m in ready] + fixes[1:]
+
+
+def filled(name, engine, folder):
+    """Tête remplie et sa couleur, une fois le calcul fait."""
+    result = []
+    for label, file, kind in (("maillage", "tete.glb", "mesh"), ("albedo.png", "albedo.png", "map")):
+        dest = folder / file
+        call(f"/tetes/{quote(name)}/remplissage/{engine}/{file}", output=dest)
+        result.append((label, dest, kind, False))
+    return result
 
 
 def generate(name, image, req):

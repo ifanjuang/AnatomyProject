@@ -534,7 +534,7 @@ class A(S.H):
             if s[:2] == ['api', 'topologie_cartes'] and len(s) == 4:           # adresses des cartes d'une topologie, par role (apercu WebGPU)
                 if s[3] not in topologie.NOMS: raise ValueError('topologie inconnue')
                 R = S.SORTIE / nom_ok(s[2]); F = topologie.fichiers(R / 'topologie' / s[3], s[3]); return self.envoie(200, {k: f'/tetes/{R.name}/topologie/{s[3]}/{p.name}?{int(p.stat().st_mtime)}' for k, p in F.items()}) if F else self.envoie(404, {'erreur': 'introuvable'})
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and (s[2] == 'banc' or s[2] == 'topologie' and s[3] in topologie.NOMS):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage') or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -686,6 +686,14 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / c[0]), *map(str, c[1:])], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'{s[1]} {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr)
                 return self.envoie(200, {'ok': not r.returncode, 'texte': (r.stdout + r.stderr).strip()[-300:]})
+            if s[:2] == ['api', 'remplir'] and len(s) == 3:       # zones vides de la peau prises sur un autre moteur, cree d'abord s'il manque
+                R = S.SORTIE / nom_ok(s[2]); m = lit().get('moteur')
+                if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+                if m not in ('avatar', 'facelift'): raise ValueError('moteur inconnu')
+                if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+                with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'remplir_texture.py'), str(R), m], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+                if r.returncode: erreurs.note('erreur', f'remplissage {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stdout + r.stderr).strip()[-300:] or 'calcul en échec')
+                return self.envoie(200, {'ok': True, 'url': f'/tetes/{R.name}/remplissage/{m}/', 'texte': r.stdout.strip()[-300:]})
             if s[:2] == ['api', 'fusion_direct'] and len(s) == 3:       # ingredients de la fusion, pour les curseurs et le pinceau de la page
                 R = S.SORTIE / nom_ok(s[2])
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')

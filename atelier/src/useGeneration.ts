@@ -96,9 +96,12 @@ export function useGeneration(
     report("");
     check((n) => n + 1);
   }
-  async function empty() {
-    await fetch("/native/queue", { method: "DELETE" });
-    line([]);
+  /** Retire un fix de l'attente. */
+  async function empty(base: string, cle: string) {
+    await fetch("/native/queue?" + new URLSearchParams({ base, cle }), {
+      method: "DELETE",
+    });
+    line((old) => old.filter((q) => q.base !== base || q.cle !== cle));
     resume();
   }
   async function detach() {
