@@ -1,5 +1,7 @@
 # Anatomy Atelier desktop
 
+[Plan de corrections et propositions pour Atelier](PLAN.md) · parcours, compatibilités et critères de vérification.
+
 L’application locale associe React, Three.js et FastAPI. React est la seule interface Atelier. Aucun service du poste n’est accessible depuis GitHub Pages par ce raccordement.
 
 ## Démarrage
