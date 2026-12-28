@@ -9,7 +9,7 @@ import shutil
 from threading import RLock
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi import FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageFilter, ImageOps, PngImagePlugin
@@ -386,6 +386,37 @@ def pose(space: str, key: str, request: Pose):
             raise HTTPException(422, "Transformation invalide")
         x["pose"] = values
         return commit(d, items)
+
+
+@app.post("/api/{space}/transform/{key}", tags=["Fix"])
+def transform(space: str, key: str, file: UploadFile, values: str = Form(max_length=1000)):
+    """Range un splat transformé par l'interface sous l'original, qui n'est jamais modifié."""
+    try:
+        pose = Pose(values=json.loads(values)).values
+    except ValueError:
+        raise HTTPException(422, "Transformation invalide")
+    if min(pose[6:]) <= 0 or not all(math.isfinite(v) for v in pose):
+        raise HTTPException(422, "Transformation invalide")
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if x["kind"] != "gs":
+            raise HTTPException(422, "Splat requis")
+        if not file.size or file.size != path(d, x).stat().st_size:
+            raise HTTPException(422, "Le splat reçu n’a pas la taille de l’original")
+        folder = d / "Output" / uid()
+        folder.mkdir()
+        target = folder / "0.splat"
+        try:
+            with target.open("xb") as dest:
+                shutil.copyfileobj(file.file, dest)
+            keep = {k: x[k] for k in ("source", "generation", "engine", "native", "focal") if k in x}
+            items.append(keep | dict(id=uid(), name="Fix · Transformation", kind="gs", group=uid(), parent=key,
+                                     file=target.relative_to(d).as_posix(), transform=pose))
+            return commit(d, items)
+        except Exception:
+            shutil.rmtree(folder)
+            raise
 
 
 @app.get("/assistant/{space}/{key}", tags=["Assistant"])

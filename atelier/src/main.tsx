@@ -1,5 +1,6 @@
 import { useGeneration } from "./useGeneration";
 import { Fix, identity } from "./Fix";
+import { bake } from "./splat";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Plus, FolderOpen, ImagePlus, Boxes } from "lucide-react";
@@ -217,6 +218,7 @@ function App() {
   }
   const tools = Object.entries(catalog.tools);
   const [tab, turn] = useState(""),
+    [moved, move] = useState<{ id: string; pose: number[] }>(),
     [mode, render] = useState(modes[0]),
     [stats, measured] = useState<Stats>();
   const names = x ? tabsFor(x) : [],
@@ -249,6 +251,28 @@ function App() {
       });
       resume();
       note("Calcul · " + r.nom);
+    });
+  }
+  function deform(item: Item, values: number[]) {
+    task(async () => {
+      if (item.kind !== "gs") {
+        set(await request(root + "/pose/" + item.id, { values }));
+        return;
+      }
+      const response = await fetch(file(item.id));
+      if (!response.ok) throw Error("Fichier indisponible");
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([bake(await response.arrayBuffer(), values)]),
+        "splat.splat",
+      );
+      form.append("values", JSON.stringify(values));
+      const list: Item[] = await request(root + "/transform/" + item.id, form);
+      set(list);
+      move(undefined);
+      pick(list[list.length - 1]);
+      note("Splat modifié créé, l’original est conservé");
     });
   }
   const download = x && (
@@ -358,7 +382,10 @@ function App() {
                     measured={measured}
                     layers={ids.map((id) => ({
                       url: file(id),
-                      pose: items.find((it) => it.id === id)?.pose ?? identity,
+                      pose:
+                        (current === "Fix" && moved?.id === id
+                          ? moved.pose
+                          : items.find((it) => it.id === id)?.pose) ?? identity,
                       parts: items
                         .filter(
                           (it) =>
@@ -460,8 +487,9 @@ function App() {
                             checked={confirmed}
                             onChange={(e) => confirmDepth(e.target.checked)}
                           />{" "}
-                          Carte de profondeur 8 bits, blanc = 1, noir ignoré.
-                          Échelle relative.
+                          Cette image est déjà une carte de profondeur en gris
+                          (clair = loin, noir = vide), pas une photo normale.
+                          Les tailles obtenues ne sont pas des mètres.
                         </label>
                       )}
                       <button
@@ -559,11 +587,9 @@ function App() {
                   <Fix
                     key={x.id + "pose"}
                     pose={x.pose ?? identity}
-                    save={(values) =>
-                      task(async () =>
-                        set(await request(root + "/pose/" + x.id, { values })),
-                      )
-                    }
+                    splat={x.kind === "gs"}
+                    live={(pose) => move({ id: x.id, pose })}
+                    apply={(values) => deform(x, values)}
                   />
                 </>
               )}

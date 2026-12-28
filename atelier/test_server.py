@@ -246,3 +246,25 @@ def test_import_accepte_tous_les_noms(tmp_path, monkeypatch):
         assert api.get("/api/demo/file/" + x["id"]).content == photo.getvalue()
     assert {p.name for p in tmp_path.iterdir() if p.is_dir()} == {"demo"}
     assert len(list((tmp_path / "demo/Input").iterdir())) == len(noms)
+
+
+def test_splat_transforme_sous_l_original(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/demo")
+    d = tmp_path / "demo"
+    (d / "Output/a").mkdir(parents=True)
+    (d / "Output/a/0.splat").write_bytes(b"a" * 64)
+    server.commit(d, [dict(id="base", name="tête", kind="gs", file="Output/a/0.splat", native="x", group="g",
+                           focal=50, job="j", generation={"moteur": "sapiens1"})])
+    pose = "[0,0,0,0,10,0,1.2,1,1]"
+    send = lambda data, values=pose, key="base": api.post(
+        f"/api/demo/transform/{key}", files={"file": ("s.splat", data)}, data={"values": values})
+    base, new = send(b"b" * 64).json()
+    assert new["parent"] == "base" and new["transform"][4] == 10 and "job" not in new and "pose" not in new
+    assert api.get("/api/demo/file/" + new["id"]).content == b"b" * 64
+    assert api.get("/api/demo/file/base").content == b"a" * 64
+    assert send(b"b" * 32).status_code == 422
+    for bad in ("[1]", "pas du json", "[0,0,0,0,0,0,0,1,1]", "[NaN,0,0,0,0,0,1,1,1]"):
+        assert send(b"b" * 64, bad).status_code == 422, bad
+    assert len(list((d / "Output").iterdir())) == 2

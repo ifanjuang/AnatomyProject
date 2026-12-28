@@ -18,6 +18,8 @@
 
 - [x] Sortie brute : une génération n’applique aucun fix. Un fix se lance depuis l’onglet Fix, refait un résultat séparé et se range sous la génération de base, jamais modifiée. Réglages effectifs enregistrés avec chaque résultat. Tests : `test_fix_goes_under_its_base`, `test_sortie_brute.py`.
 - [x] Mèches, grain et pores sortis de la génération : à la demande aussi. Barre du haut : journal refermable, moteurs relus automatiquement, anciens calculs repliés sous les générations.
+- [x] Transformation en direct (position, rotation, échelle par axe). Sur un splat, Appliquer crée un fichier modifié rangé sous l’original, jamais écrasé. Test du calcul : `node --test splat.test.ts`.
+- [ ] Même chose pour un maillage : aujourd’hui Appliquer ne change que sa place dans la scène.
 - [ ] Mesurer l’apport de chaque fix un par un face à la sortie brute, sur plusieurs sujets, puis décider lesquels garder.
 
 - [x] Corriger le rejet des sorties /nuages/{sujet}/{moteur}.splat. Tester une scène externe seule et refuser les routes d’un autre sujet.

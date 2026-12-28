@@ -121,7 +121,15 @@ export function Viewer({
     if (stage.current) look(stage.current, mode);
   }, [mode]);
   const [error, setError] = useState("");
-  const key = JSON.stringify(layers);
+  // les poses changent en direct, sans recharger les fichiers
+  const placed = useRef<T.Object3D[]>([]),
+    poses = useRef<number[][]>([]);
+  poses.current = layers.map((l) => l.pose);
+  const placing = JSON.stringify(poses.current);
+  useEffect(() => {
+    placed.current.forEach((o, i) => transform(o, poses.current[i]));
+  }, [placing]);
+  const key = JSON.stringify(layers.map((l) => ({ ...l, pose: undefined })));
   useEffect(() => {
     const target = host.current!,
       abort = new AbortController();
@@ -176,20 +184,24 @@ export function Viewer({
             await import("@sparkjsdev/spark");
           if (abort.signal.aborted) return;
           if (!spark) {
-            const s = new SparkRenderer({ renderer });
+            // covariances : un étirement par axe reste juste à l’écran
+            const s = new SparkRenderer({ renderer, covSplats: true });
             scene.add(s);
             spark = s;
           }
           const gs = new SplatMesh({
             fileBytes: data,
             fileName: "scene.splat",
+            extSplats: true,
+            covSplats: true,
           });
           await gs.initialized;
           if (abort.signal.aborted) {
             gs.dispose();
             return;
           }
-          transform(gs, layer.pose);
+          transform(gs, poses.current[index]);
+          placed.current[index] = gs;
           scene.add(gs);
           bounds.union(gs.getBoundingBox(true).applyMatrix4(gs.matrixWorld));
           continue;
@@ -240,7 +252,8 @@ export function Viewer({
         }
         const group = new T.Group();
         group.add(object);
-        transform(group, layer.pose);
+        transform(group, poses.current[index]);
+        placed.current[index] = group;
         scene.add(group);
         bounds.expandByObject(group);
       }
@@ -263,6 +276,7 @@ export function Viewer({
     return () => {
       abort.abort();
       stage.current = null;
+      placed.current = [];
       scene.overrideMaterial?.dispose();
       resize.disconnect();
       controls.dispose();

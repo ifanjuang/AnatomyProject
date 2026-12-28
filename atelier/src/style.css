@@ -368,3 +368,14 @@ dialog pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.slide {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 74px;
+  align-items: center;
+  gap: 8px;
+}
+.slide input {
+  margin: 2px 0;
+  padding: 4px;
+  width: 100%;
+}
