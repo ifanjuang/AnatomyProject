@@ -212,6 +212,7 @@ Presets : **Défaut**.
 |---|---|---|---|
 | UIKA | [ant-research/UIKA](https://github.com/ant-research/UIKA) | voir `LICENSE` et `LICENSES/` du dépôt ; FLAME et DINOv3 à obtenir à part | `TETE_UIKA`, `TETE_UIKA_PYTHON` |
 | FaceLift | [weijielyu/FaceLift](https://github.com/weijielyu/FaceLift) | Apache 2.0 et *Adobe Research License* | `TETE_FACELIFT`, `TETE_FACELIFT_PYTHON` |
+| Orbite 360 | [zju3dv/InfiniSplat](https://github.com/zju3dv/InfiniSplat) (v3), MiniMax H3 et son LoRA ORB360 par ComfyUI | voir `LICENSE` du dépôt et les fiches des modèles | `TETE_ORBITE360`, `TETE_ORBITE360_PYTHON`, `TETE_COMFY`, `TETE_COMFY_MODELES` |
 | CAP4D | [felixtaubner/cap4d](https://github.com/felixtaubner/cap4d) | CC BY-NC 4.0 | `TETE_CAP4D`, `TETE_CAP4D_PYTHON`, `TETE_PIXEL3DMM`, `TETE_BASH` |
 | Face Anything | [kocasariumut/FaceAnything](https://github.com/kocasariumut/FaceAnything) | CC BY-NC 4.0 | `TETE_FACEANYTHING`, `TETE_FACEANYTHING_PYTHON` |
 | UVFaceFusion | [grignarder/UVFaceFusion](https://github.com/grignarder/UVFaceFusion) | GPL v3 ; VGGT et Pixel3DMM sous leurs propres licences | `TETE_UVFACEFUSION`, `TETE_UVFACEFUSION_PYTHON` |
@@ -283,6 +284,24 @@ Presets : **Défaut**, **Tour en orbite** (`camera_path`=orbit), **Peu de mémoi
 Presets : **Défaut**, **Aperçu** (`step_2D`=20), **Poussé** (`step_2D`=75).
 
 `facelift_tete.py` détoure la photo avec le masque Sapiens2 (le détourage de FaceLift garde aussi les personnes derrière), puis pose tout le nuage sur la tête : une rotation, une échelle, une position, par les repères du visage. Le résultat devient une couche du studio, exportable et notée comme les autres splats. Les côtés et l’arrière sont inventés par le modèle. Essayé sous Windows avec une RTX 4090 : environ 1 minute et 16 Go de mémoire vidéo. Au premier lancement, FaceLift télécharge ses poids (9,3 Go) et un fichier VGG19 (0,5 Go), rangés dans son dossier.
+
+### Orbite 360
+
+- **Entrées** : Une photo de face, ComfyUI local avec MiniMax H3
+- **Sorties** : tete_orbite360.ply, vues/ (images générées)
+- **Durée** : 4 à 6 min
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | principale | principale |
+| Graine (`seed`) | 4 | 0 à 2147483647 |
+| Étapes de diffusion (`etapes`) | 20 | 8 à 50 |
+| Vues gardées pour les splats (`vues`) | 16 | 10 à 24 ; au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup |
+| Force du LoRA d’orbite (`force`) | 1.0 | 0.0 à 1.5 |
+
+Presets : **Défaut**, **Aperçu** (`etapes`=12, `vues`=12).
+
+`orbite360.py` recadre la photo sur la tête, demande un tour complet à MiniMax H3 (LoRA `minimax_h3_orb360_step1500`, 124 images de 768 px) dans un ComfyUI à part, détoure les vues gardées avec Sapiens2, lance InfiniSplat v3 sans lui donner de caméras, retire les splats qui tombent sur le fond, puis pose la tête comme FaceLift. Seule la vue de face est une vraie photo : **les côtés et l’arrière sont inventés**. InfiniSplat v3 ne sert pas avec 2 ou 3 photos éloignées : ses caméras sont alors fausses et le visage se dédouble. Un seul sujet a servi aux essais.
 
 ### CAP4D
 

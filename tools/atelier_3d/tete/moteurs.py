@@ -2,7 +2,7 @@
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier, sauf celles de POSES (FaceLift, facelift_tete.py)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC, WORKER; import mesures; import generations as registre_generations; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC, WORKER; import mesures; import orbite360; import generations as registre_generations; _sys.path.pop()
 import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading, uuid
 from pathlib import Path
 
@@ -85,6 +85,9 @@ MOTEURS = {
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'principale'), entier('seed', 'Graine', 4, 0, 2**31 - 1), nombre('guidance_scale_2D', 'Guidage des vues générées', 3., 0., 20.),
         entier('step_2D', 'Étapes de diffusion', 50, 1, 200),
         case('detourage', 'Détourer avec Sapiens2', True, 'le détourage de FaceLift garde aussi les personnes derrière'), case('poser', 'Poser sur la tête', True, 'en bloc : une rotation, une échelle, une position ; décoché, pas d’affichage ni de note')], {'Aperçu': {'step_2D': 20}, 'Poussé': {'step_2D': 75}}, externe=True),
+    'orbite360': moteur('Orbite 360', 'Tour complet généré depuis une photo (H3), puis tête en splats (InfiniSplat v3). Côtés et arrière inventés.', 'Une photo de face, ComfyUI local avec MiniMax H3', 'tete_orbite360.ply, vues/ (images générées)', '4 à 6 min', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), entier('seed', 'Graine', 4, 0, 2**31 - 1), entier('etapes', 'Étapes de diffusion', 20, 8, 50),
+        entier('vues', 'Vues gardées pour les splats', 16, 10, 24, 'au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup'), nombre('force', 'Force du LoRA d’orbite', 1., 0., 1.5)], {'Aperçu': {'etapes': 12, 'vues': 12}}, externe=True),
     'cap4d': moteur('CAP4D', 'Vues générées puis avatar animable. Long.', '1 à 100 photos ; suivi FLAME par Pixel3DMM', 'images générées, modèle d’avatar, animation et exported_animation.ply', 'des heures (annoncé par le dépôt)', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'),
         choix('generation', 'Vues générées', ('debug', 'low_quality', 'medium_quality', 'default'), 'default', '28, 210, 420 ou 840 images de 512 px'),
@@ -302,6 +305,8 @@ def manque(m):
     d, py = installation(m); L = [f'TETE_{m.upper()} : dossier absent ({d.as_posix()})'] if not d.is_dir() else []
     if not py.exists(): L.append(f'TETE_{m.upper()}_PYTHON : introuvable ({py.as_posix()})')
     elif environnement_vide(py): L.append(f'Environnement Python vide ({py.parent.parent.as_posix()}) : ses dépendances ne sont pas installées')
+    if m == 'orbite360':
+        L += orbite360.manque()
     if m == 'cap4d':
         if not Path(CH['PIXEL3DMM']).is_dir(): L.append(f'TETE_PIXEL3DMM : dossier absent ({CH["PIXEL3DMM"]})')
         if not shutil.which(CH['BASH']): L.append(f'TETE_BASH : {CH["BASH"]} introuvable (le suivi FLAME de CAP4D est un script bash)')
@@ -360,6 +365,11 @@ def commandes(m, v, entrees, sortie, tete=None):
         env = {'USERPROFILE': str(c), 'HOME': str(c), 'U2NET_HOME': str(d / 'u2net'), 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch')}
         seul = bool(R) and sans_maillage(R); pose = ['redresse', S, d.as_posix()] if seul else ['pose', R, S, d.as_posix()]      # sans maillage : ni masque Sapiens2, ni tete sur laquelle poser
         return ([('detourage', [*t, 'detoure', R, E], ici, {})] if R and not seul and v.get('detourage') else []) + [('facelift', [P, 'inference.py', '--input_dir', E, '--output_dir', S, '--seed', str(v['seed']), '--guidance_scale_2D', str(v['guidance_scale_2D']), '--step_2D', str(v['step_2D'])], d, env)] + ([('pose droite' if seul else 'pose sur la tete', [*t, *pose], ici, {})] if R and (seul or v.get('poser')) else [])
+    if m == 'orbite360':
+        t = [sys.executable, '-I', '-u', '-X', 'utf8', (Path(__file__).parent / 'orbite360.py').as_posix()]; ici = Path(__file__).parent; c = d / 'cache'
+        env = {'PYTHONUTF8': '1', 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch'), 'HF_HUB_OFFLINE': '1'}; pose = ['redresse', S, d.as_posix()] if tete and sans_maillage(tete) else ['pose', Path(tete).as_posix(), S, d.as_posix()] if tete else None
+        return [('tour généré (H3)', [*t, 'tour', E, S, json.dumps({k: v[k] for k in ('seed', 'etapes', 'force')})], ici, {}), ('détourage', [*t, 'detoure', S, str(v['vues'])], ici, {}),
+                ('splats (InfiniSplat v3)', [P, 'inference.py', '--input_path', f'{S}/scene', '--mode', 'rgb', '--output_path', f'{S}/brut', '--no_depth_rgb'], d, env), ('fond retiré', [*t, 'nettoie', S], ici, {})] + ([('pose', [*t, *pose], ici, {})] if pose else [])
     if m == 'faceanything':
         o = ['--outputs', v['outputs'], '--process-mode', v['process_mode'], '--process-res', str(v['process_res']), '--render-size', str(v['render_size']), '--orbit', v['orbit'],
              '--orbit-amplitude', str(v['orbit_amplitude']), '--orbit-frames', str(v['orbit_frames']), '--conf-percentile', str(v['conf_percentile'])]
@@ -524,7 +534,8 @@ def prepare_photos(photos, dossier):
 
 
 # moteurs externes poses sur la tete : fichier de splats/ et couche du studio
-POSES = {'facelift': ('tete_facelift', 'splats FaceLift')}
+POSES = {'facelift': ('tete_facelift', 'splats FaceLift'), 'orbite360': ('tete_orbite360', 'splats Orbite 360')}
+POSEURS = {'facelift': 'facelift_tete.py', 'orbite360': 'orbite360.py'}      # script qui pose : pose <tete> <sortie> <depot> [nom]
 
 
 def retire_pose(R, m):
@@ -549,6 +560,7 @@ def capacites(m):
         'match': ['gs_statique'], 'fusion': ['gs_statique'], 'net': ['gs_statique'], 'tete_corps': ['gs_statique'],
         'uika': ['video', 'images_rgba', 'metadata'],
         'facelift': ['gs_statique', 'images_multivues', 'video'],
+        'orbite360': ['gs_statique', 'images_multivues'],
         'cap4d': ['modele_avatar', 'gs_anime', 'images_generees'],
         'faceanything': ['nuage_points', 'coordonnees_canoniques', 'suivi', 'cameras', 'cartes', 'video'],
         'uvfacefusion': ['maillage', 'cartes_uv', 'masques'],

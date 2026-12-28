@@ -9,7 +9,7 @@ import json, os, re, shutil, stat, subprocess, sys, tarfile, urllib.request
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent)); import chemins, moteurs
 
-# moteur : (dépôt GitHub, commit relevé le 24 décembre 2026, sous-modules). Orbite H3 et Multi-vues : scripts de ce dépôt.
+# moteur : (dépôt GitHub, commit relevé le 24 décembre 2026, sous-modules). Orbite H3, Orbite 360 (InfiniSplat et ComfyUI déposés à part) et Multi-vues : scripts de ce dépôt.
 DEPOTS = {
     'uika': ('ant-research/UIKA', 'c539f41df842ff21faba49cd60e65e73774e8fbd', False),
     'facelift': ('weijielyu/FaceLift', '0a9420c1480db1e22daa6dee192b76a013295992', False),

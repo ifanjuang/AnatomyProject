@@ -488,6 +488,7 @@ def test_fix_par_topologie(tmp_path, monkeypatch):
     assert [k for k, f in fixes.items() if f["propre"]] == ["cornee"]
     for base, key in (("sapiens1", "visage_sapiens"), ("facelift", "completer_facelift"), ("facelift", "menton")):
         assert api.post("/api/one/fixes/"+base, json=dict(cles=[key])).status_code == 422
+    assert native.fits("visage_sapiens", "orbite360") and not native.fits("completer_orbite360", "orbite360") and native.family("completer_orbite360") == "splats"
     assert not native.fits("completer_facelift", "gnm") and not native.fits("crane", "sapiens1")
     assert native.family("visage_contour") is None
     api.post("/api/one/fixes/sapiens1", json=dict(cles=["completer_facelift", "completer_avatar"]))

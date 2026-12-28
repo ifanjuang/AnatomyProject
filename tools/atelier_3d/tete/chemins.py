@@ -42,7 +42,9 @@ _D = {
     # moteurs de tete externes (moteurs.py) : un depot et un python chacun, installes a part
     'UIKA': (RAC + '/UIKA'), 'UIKA_PYTHON': (RAC + '/UIKA/venv/Scripts/python.exe'),
     'GSAVATAR': (RAC + '/GaussianAvatar/code'), 'GSAVATAR_PYTHON': (RAC + '/GaussianAvatar/venv/Scripts/python.exe'),
+    'ORBITE360': (RAC + '/InfiniSplat/code/InfiniSplat_v3'), 'ORBITE360_PYTHON': (RAC + '/InfiniSplat/venv/Scripts/python.exe'),      # orbite MiniMax H3 puis InfiniSplat v3
     'FACELIFT': (RAC + '/FaceLift'), 'FACELIFT_PYTHON': (RAC + '/FaceLift/venv/Scripts/python.exe'),
+    'METAHUMAN_DNA': '', 'GNM_TETE': (RAC + '/models/gnm/v4_0/gnm_head.npz'),      # expressions_mh.py : SKM_Face.dna d'Unreal (Plugins/MetaHuman/MetaHumanCoreTechLib/Content/ArchetypeDNA)
     'CAP4D': (RAC + '/cap4d'), 'CAP4D_PYTHON': (RAC + '/cap4d/venv/Scripts/python.exe'),
     'PIXEL3DMM': (RAC + '/pixel3dmm'), 'BASH': 'bash',
     'FACEANYTHING': (RAC + '/FaceAnything/src'), 'FACEANYTHING_PYTHON': (RAC + '/FaceAnything/venv/Scripts/python.exe'),   # installation que tete.py utilise deja

@@ -421,7 +421,7 @@ def sources(R, P, c):
         u = next((u for u in c['utilise'] if u['role'] == k), None); a, r = entree(P, u) if u else (None, None)
         if not r: raise ValueError(f'« {a["nom"] if a else k} » n’a pas encore de résultat')
         if a['sorte'] == 'mesh': S[k] = (r['id'], None); continue
-        f = r['fichiers'].get('camera') if seul and r['moteur'] == 'facelift' else r['fichiers'].get('nuage'); p = chemin(R, f) if f else None
+        f = r['fichiers'].get('camera') if seul and r['moteur'] in moteurs.POSES else r['fichiers'].get('nuage'); p = chemin(R, f) if f else None
         if not p: raise ValueError(f'les splats de « {a["nom"]} » manquent : relance ce calque')
         S[k] = (r['id'], p)
     return S

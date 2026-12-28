@@ -93,10 +93,11 @@ HEADS = {
     "kandinsky": ("materiaux", "Finesse de la peau", "Finition Kandinsky (détail deviné)", 2),
 }
 # Sur des splats : le résultat prend la place de la base à l'écran. (groupe, nom, bases, moteur à créer s'il manque, minutes)
-_FULL, _FACE = ("facelift", "avatar", "match"), ("sapiens", "sapiens1", "sharp_natif")
+_FULL, _FACE = ("facelift", "orbite360", "avatar", "match"), ("sapiens", "sapiens1", "sharp_natif")
 SPLATS = {
     "completer_facelift": ("Compléter la tête", "Côtés et arrière pris sur FaceLift", _FACE, "facelift", 4),
     "completer_avatar": ("Compléter la tête", "Côtés et arrière pris sur FlexAvatar", _FACE, "avatar", 5),
+    "completer_orbite360": ("Compléter la tête", "Côtés et arrière pris sur Orbite 360 (générés)", _FACE, "orbite360", 8),
     "visage_sapiens": ("Visage plus fidèle", "Visage pris sur Sapiens2", _FULL, "sapiens1", 3),
     "visage_sharp": ("Visage plus fidèle", "Visage pris sur SHARP", _FULL, "sharp_natif", 3),
     "net": ("Netteté", "Splats plus nets (détail deviné)", (*_FULL, "sapiens", "sapiens1"), None, 4),

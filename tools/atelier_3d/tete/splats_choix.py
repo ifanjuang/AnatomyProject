@@ -10,20 +10,20 @@ T = Path(__file__).parent; W = sys.executable
 _F = {'avatar': (['avatar_photo'], 'avatar photo'), 'sapiens': (['tete_sapiens', 'comble_flame'], 'splats Sapiens2'), 'sapiens1': (['tete_sapiens', 'comble_flame'], 'splats Sapiens2'), 'sharp': (['tete_sharp'], 'splats SHARP'),
       'hybride': (['tete_hybride'], 'splats hybrides'), 'match': (['tete_match'], 'splats MATCH'), 'fusion': (['tete_fusion'], 'splats fusion'), 'net': (['tete_net'], 'splats nets'), 'tete_corps': (['tete_corps'], 'tete et corps en splats')}
 MIX = ('fusion', 'net', 'tete_corps')                                  # partent d'autres splats deja faits
-SOURCES = {'avatar': 'avatar_photo', 'sapiens': 'tete_sapiens', 'sharp': 'tete_sharp', 'match': 'tete_match', 'facelift': 'tete_facelift', 'fusion': 'tete_fusion', 'net': 'tete_net'}
+SOURCES = {'avatar': 'avatar_photo', 'sapiens': 'tete_sapiens', 'sharp': 'tete_sharp', 'match': 'tete_match', 'facelift': 'tete_facelift', 'orbite360': 'tete_orbite360', 'fusion': 'tete_fusion', 'net': 'tete_net'}
 
 
 def source(R, m):
     """nuage deja fait, dans la camera de la photo principale"""
     f = Path(R) / 'splats' / f'{SOURCES[m]}.ply'
     if not f.is_file(): raise ValueError(f'{moteurs.MOTEURS[m]["nom"]} n’est pas encore créé pour cette personne')
-    if m != 'facelift' or not moteurs.sans_maillage(R): return f
-    S = Path(R) / 'splats/externe/facelift/sortie'; g = S / 'tete_facelift_camera.ply'      # sans mesh, FaceLift est montre redresse : pose ici sur la photo
-    if not g.is_file() or g.stat().st_mtime < f.stat().st_mtime: lance(T / 'facelift_tete.py', 'pose', R, S, moteurs.installation('facelift')[0], g.name)
+    if m not in moteurs.POSES or not moteurs.sans_maillage(R): return f
+    S = Path(R) / 'splats/externe' / m / 'sortie'; g = S / f'{SOURCES[m]}_camera.ply'      # sans mesh, ces nuages sont montres redresses : pose ici sur la photo
+    if not g.is_file() or g.stat().st_mtime < f.stat().st_mtime: lance(T / moteurs.POSEURS[m], 'pose', R, S, moteurs.installation(m)[0], g.name)
     return g
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
-A_LA_CREATION = ('non', 'avatar', 'facelift', 'sapiens', 'sapiens1', 'sharp_natif', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'lhmpp', 'disco4d', 'persona')      # moteurs de la tete en splats, choisis avant de creer la tete
+A_LA_CREATION = ('non', 'avatar', 'facelift', 'orbite360', 'sapiens', 'sapiens1', 'sharp_natif', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'lhmpp', 'disco4d', 'persona')      # moteurs de la tete en splats, choisis avant de creer la tete
 AVEC_MAILLAGE = ('hybride',)                                          # sa peau vient du maillage texture
 
 

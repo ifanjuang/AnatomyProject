@@ -1,16 +1,16 @@
 """Fix de topologie : ils agissent sur le resultat (tete FLAME en maillage, ou splats), quel que soit le moteur qui l'a fait. worker, -I.
 usage : fix_tete.py <dossier tete> <cle>
 Tete  : crane, sapiens_forme, balance, levres_teinte, peau_photo, peau_avatar, kandinsky         -> fix/<cle>/tete.glb, albedo.png
-Splats : visage_sapiens, visage_sharp, completer_facelift, completer_avatar, net                  -> fix/<cle>/resultat.splat, resultat.ply
+Splats : visage_sapiens, visage_sharp, completer_facelift, completer_avatar, completer_orbite360, net                  -> fix/<cle>/resultat.splat, resultat.ply
 La tete de base n'est jamais modifiee. L'autre moteur est cree d'abord s'il manque. Un fix sans effet s'arrete en le disant."""
 import json, os, shutil, subprocess, sys
 from pathlib import Path
 import numpy as np
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 TETE = ('crane', 'sapiens_forme', 'balance', 'levres_teinte', 'peau_photo', 'peau_avatar', 'kandinsky')
-FUSION = {'visage_sapiens': (None, 'sapiens1'), 'visage_sharp': (None, 'sharp'), **{f'completer_{m}': (m, None) for m in ('facelift', 'avatar')}}      # (tete complete, visage) ; None : la base
+FUSION = {'visage_sapiens': (None, 'sapiens1'), 'visage_sharp': (None, 'sharp'), **{f'completer_{m}': (m, None) for m in ('facelift', 'avatar', 'orbite360')}}      # (tete complete, visage) ; None : la base
 SPLATS = (*FUSION, 'net')
-FICHIERS = {'sapiens': 'tete_sapiens.ply', 'sapiens1': 'tete_sapiens.ply', 'sharp': 'tete_sharp.ply', 'avatar': 'avatar_photo.ply', 'facelift': 'tete_facelift.ply', 'match': 'tete_match.ply'}
+FICHIERS = {'sapiens': 'tete_sapiens.ply', 'sapiens1': 'tete_sapiens.ply', 'sharp': 'tete_sharp.ply', 'avatar': 'avatar_photo.ply', 'facelift': 'tete_facelift.ply', 'orbite360': 'tete_orbite360.ply', 'match': 'tete_match.ply'}
 
 
 def lance(*a, py=sys.executable, **env):
@@ -150,13 +150,13 @@ def appui(R):
 
 def dans_camera(R, H, m):
     """nuage du moteur m dans la camera de la photo principale"""
-    import nuage_libre, splats_choix
+    import moteurs, nuage_libre, splats_choix
     if m == 'sharp_natif':
         f = nuage_libre.trouve(R, m)
         if not f: sys.exit('splats SHARP introuvables')
         return f
-    if m == 'facelift' and H != R and (R / 'splats/externe/facelift/sortie').is_dir() and not (H / 'splats' / FICHIERS[m]).is_file():
-        shutil.copytree(R / 'splats/externe/facelift/sortie', H / 'splats/externe/facelift/sortie', dirs_exist_ok=True); shutil.copy2(R / 'splats' / FICHIERS[m], H / 'splats' / FICHIERS[m])
+    if m in moteurs.POSES and H != R and (R / 'splats/externe' / m / 'sortie').is_dir() and not (H / 'splats' / FICHIERS[m]).is_file():
+        shutil.copytree(R / 'splats/externe' / m / 'sortie', H / 'splats/externe' / m / 'sortie', dirs_exist_ok=True); shutil.copy2(R / 'splats' / FICHIERS[m], H / 'splats' / FICHIERS[m])
     cree(H, m); return splats_choix.source(H, 'sapiens' if m == 'sapiens1' else m)      # les deux Sapiens2 ecrivent le meme fichier
 
 
@@ -167,7 +167,8 @@ def points(f):
 
 def vers_ecran(R, H, m, echelle=1.):
     """(s, Q, t) : camera de la photo -> repere ou la base est affichee"""
-    if m == 'facelift':                                                   # memes points dans les deux fichiers
+    import moteurs
+    if m in moteurs.POSES:                                                # memes points dans les deux fichiers
         from facelift_tete import semblable
         a, b = points(dans_camera(R, H, m)), points(R / 'splats' / FICHIERS[m]); return semblable(a, b)
     if m == 'sharp_natif':
@@ -200,14 +201,14 @@ def splats(R, O, cle):
         if cle == 'net':
             k = agrandisseur()
             if not k: sys.exit('Aucun modèle d’agrandissement local n’est prêt.')
-            if base == 'facelift': f, tour = O / 'droit.ply', np.diag([1., -1., -1.]); tourne(R / 'splats' / FICHIERS[base], f, tour); S = (1., tour, np.zeros(3))      # y vers le bas, comme une camera
+            if base in ('facelift', 'orbite360'): f, tour = O / 'droit.ply', np.diag([1., -1., -1.]); tourne(R / 'splats' / FICHIERS[base], f, tour); S = (1., tour, np.zeros(3))      # y vers le bas, comme une camera
             else: f = dans_camera(R, R, base); S = vers_ecran(R, R, base)
             info = {'modele': k, 'texte': lance(T / 'splats_net.py', f, tmp, json.dumps({'modele': k}))[-300:]}
         else:
             complet, visage = (x or base for x in FUSION[cle]); H = appui(R); E = [dans_camera(R, H, m) for m in (complet, visage)]
             x = lance(T / 'splats_fusion.py', H, *E, tmp, json.dumps({'zone': 'visage' if FUSION[cle][0] is None else 'visage et cheveux'})); info = json.loads(x[x.rindex('OK fusion ') + 10:].splitlines()[0]); superpose(info); S = vers_ecran(R, H, base, info['echelle'] if base == 'sharp_natif' else 1.); info['base'], info['visage'] = complet, visage
         info['points'] = ecrit(tmp, O, *S); return info
-    finally: tmp.unlink(missing_ok=True); (O / 'droit.ply').unlink(missing_ok=True)
+    finally: tmp.unlink(missing_ok=True); Path(str(tmp) + '.json').unlink(missing_ok=True); (O / 'droit.ply').unlink(missing_ok=True)
 
 
 ECART = 30                                                               # sur 255 ; mesure : 5 a 13 quand les deux tetes se superposent, 55 quand l'une est mal calee

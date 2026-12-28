@@ -63,13 +63,18 @@ def detoure(R, E):
 
 def visage(S, depot):
     """nuage de FaceLift dans la camera de la photo d'entree, et profondeur du nuage sous chaque repere du visage"""
+    D = S / 'photo_000'; q = json.loads((depot / 'utils_folder/opencv_cameras.json').read_text(encoding='utf-8'))['frames'][2]      # camera de la photo d'entree
+    return leve(S, D / 'input.png', D / 'gaussians.ply', np.array(q['w2c']), np.array([q['fx'], q['fy']]), np.array([q['cx'], q['cy']]))
+
+
+def leve(S, image, ply, M, f, ct):
+    """reperes de l'image d'entree portes a la profondeur du nuage ; M : monde -> camera, f et ct en pixels de cette image"""
     from plyfile import PlyData
-    D = S / 'photo_000'; j = S / 'reperes.json'
-    j.write_text(json.dumps({'entree': {'photo': (D / 'input.png').as_posix(), 'dossier': S.as_posix()}}), encoding='utf-8'); r = subprocess.run([RAC + '/Face3D/venv-mp/Scripts/python.exe', '-I', str(T / 'mp_vue.py'), str(j)], capture_output=True, text=True, errors='replace')
+    j = S / 'reperes.json'
+    j.write_text(json.dumps({'entree': {'photo': Path(image).as_posix(), 'dossier': S.as_posix()}}), encoding='utf-8'); r = subprocess.run([RAC + '/Face3D/venv-mp/Scripts/python.exe', '-I', str(T / 'mp_vue.py'), str(j)], capture_output=True, text=True, errors='replace')
     if not (S / 'mp.json').exists(): raise ValueError('visage non repere sur la photo recadree : ' + (r.stdout + r.stderr)[-200:])
     a2 = reperes(S / 'mp.json')
-    P = PlyData.read(str(D / 'gaussians.ply')); v = P['vertex'].data.copy(); X = np.c_[v['x'], v['y'], v['z']].astype(float); opaque = v['opacity'] > np.log(.3 / .7)
-    q = json.loads((depot / 'utils_folder/opencv_cameras.json').read_text(encoding='utf-8'))['frames'][2]; M = np.array(q['w2c']); f, ct = np.array([q['fx'], q['fy']]), np.array([q['cx'], q['cy']])      # camera de la photo d'entree
+    P = PlyData.read(str(ply)); v = P['vertex'].data.copy(); X = np.c_[v['x'], v['y'], v['z']].astype(float); opaque = v['opacity'] > np.log(.3 / .7)
     C = X @ M[:3, :3].T + M[:3, 3]; u = C[:, :2] / C[:, 2:] * f + ct; z = np.full(len(a2), np.nan)
     for i, p in enumerate(a2):
         m = opaque & (np.linalg.norm(u - p, axis=1) < 2.5)
@@ -105,22 +110,22 @@ def droit(L):
     return s, Q, -s * Q @ ((m + b) / 2)
 
 
-def redresse(S, depot):
-    P, v, C, M, L = visage(S, depot); s, Q, t = droit(L)
+def redresse(S, depot, lit=visage, nom='tete_facelift', moteur='FaceLift'):
+    P, v, C, M, L = lit(S, depot); s, Q, t = droit(L)
     if any(n.startswith('f_rest_') for n in v.dtype.names):              # couleurs selon l'angle : fausses une fois le nuage tourne, et grain a l'ecran
         from numpy.lib.recfunctions import drop_fields
         from plyfile import PlyData, PlyElement
         v = drop_fields(v, [n for n in v.dtype.names if n.startswith('f_rest_')], usemask=False); P = PlyData([PlyElement.describe(v, 'vertex')])
-    ecrit(P, v, C, M, s, Q, t, S); ecrit_splat(v, S / 'tete_facelift.splat'); print(f'OK FaceLift seul : {len(v)} points')
+    ecrit(P, v, C, M, s, Q, t, S, nom + '.ply'); ecrit_splat(v, S / (nom + '.splat')); print(f'OK {moteur} seul : {len(v)} points')
 
 
-def pose(R, S, depot, nom='tete_facelift.ply'):
+def pose(R, S, depot, nom='tete_facelift.ply', lit=visage, moteur='FaceLift'):
     from calage_rayons import TeteFlame
-    raw, fo = travail(R); vue = raw / fo['principale']; P, v, C, M, A = visage(S, depot); b2 = reperes(vue / 'mp.json'); c = np.load(vue / 'cam_tete_repos.npz'); tete = TeteFlame(c['Xc'], c['uv'])
+    raw, fo = travail(R); vue = raw / fo['principale']; P, v, C, M, A = lit(S, depot); b2 = reperes(vue / 'mp.json'); c = np.load(vue / 'cam_tete_repos.npz'); tete = TeteFlame(c['Xc'], c['uv'])
     z2 = tete.zF(b2); g = np.isfinite(A[:, 2]) & np.isfinite(z2)
     a = A[g]; b = (np.c_[b2, np.ones(len(b2))] @ np.linalg.inv(c['K']).T * z2[:, None])[g]
     if len(a) < 40: raise ValueError(f'trop peu de reperes ({len(a)})')
-    s, Q, t, e, k = semblable_robuste(a, b); ecrit(P, v, C, M, s, Q, t, S, nom); print(f'OK FaceLift pose : {len(v)} points, {int(k.sum())}/{len(a)} reperes, ecart median {np.median(e[k]) * 1000:.1f} mm')
+    s, Q, t, e, k = semblable_robuste(a, b); ecrit(P, v, C, M, s, Q, t, S, nom); print(f'OK {moteur} pose : {len(v)} points, {int(k.sum())}/{len(a)} reperes, ecart median {np.median(e[k]) * 1000:.1f} mm')
 
 
 if __name__ == '__main__':

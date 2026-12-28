@@ -40,6 +40,7 @@ export const engines: Record<string, [string, string]> = {
   p3d: ["Pixel3DMM", "#9fd08a"],
   avatar: ["FlexAvatar", "#f0a35e"],
   facelift: ["FaceLift", "#e8c65a"],
+  orbite360: ["Orbite 360", "#79c98f"],
   match: ["MATCH", "#7fd1b9"],
 };
 import type { Hair } from "./hair";

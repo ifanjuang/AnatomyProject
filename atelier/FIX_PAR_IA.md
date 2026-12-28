@@ -85,7 +85,8 @@ Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `r
 | Peau lisse, plastique | `pores`, `grain`, `peau`, puis `kandinsky` |
 | Peau trop jaune, trop bleue | `balance` |
 | Crâne trop haut sous les cheveux | `crane` |
-| Splats vides sur les côtés ou derrière | `completer_facelift`, puis `completer_avatar` |
+| Splats vides sur les côtés ou derrière | `completer_facelift`, puis `completer_avatar`, puis `completer_orbite360` (le plus long, tout est généré) |
+| Tête en splats complète mais visage peu ressemblant | `visage_sapiens` |
 | Splats complets mais visage flou ou peu ressemblant | `visage_sapiens`, puis `visage_sharp`, puis `net` |
 
 C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids` vide).

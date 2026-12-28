@@ -1,0 +1,45 @@
+"""Orbite 360 : cadrage, vues gardees, fond retire, commandes. Sans carte graphique ni modele."""
+import json, sys
+from pathlib import Path
+import numpy as np, pytest
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tete'))
+import comfy_local, moteurs, orbite360 as o, splats_choix
+
+
+def test_le_cadre_reste_carre_et_dans_la_photo():
+    for l, h, x, y in ((1000, 1500, 500, 400), (1000, 1500, 60, 80), (400, 300, 390, 290)):
+        L = np.array([[x - 80, y - 100], [x + 80, y + 100]], float); x0, y0, c = o.cadre(L, l, h)
+        assert 0 <= x0 and 0 <= y0 and x0 + c <= l and y0 + c <= h and c <= 600
+
+
+def test_les_vues_gardees_font_le_tour_sans_doubler_la_premiere():
+    F = o.choisies(124, 20); assert len(set(F)) == 20 and F[0] == 0 and F[-1] < 120 and np.ptp(np.diff(F)) <= 1
+
+
+def test_un_splat_sur_le_fond_est_compte_un_splat_cache_ou_hors_cadre_non():
+    K = np.array([[100., 0, 50], [0, 100, 50], [0, 0, 1]]); C = {0: (np.eye(4), K)}; m = np.zeros((100, 100), np.uint8); m[30:70, 30:70] = 255
+    X = np.array([[0, 0, 1], [.4, 0, 1], [3, 0, 1], [0, 0, -1.]]); n, vu = o.dehors(X, C, [0], [m]); assert n.tolist() == [0, 1, 0, 0] and vu.tolist() == [1, 0, 0, 0]
+
+
+def test_cameras_relues_dans_le_bon_sens():
+    E = np.eye(4); E[:3, 3] = 1, 2, 3; C = o.cameras({'extrinsics': [{'camera_id': '7', 'matrix': E.tolist()}], 'intrinsics': [{'camera_id': '7', 'matrix': np.eye(3).tolist()}]})
+    assert np.allclose(C[7][0] @ [1, 2, 3, 1], [0, 0, 0, 1])
+
+
+def test_etapes_avec_et_sans_maillage(tmp_path):
+    v = moteurs.valeurs('orbite360')
+    for forme, fin in (('aucune', 'redresse'), ('gnm', 'pose')):
+        R = tmp_path / forme; R.mkdir(); (R / 'reglages.json').write_text(json.dumps({'forme': forme}), encoding='utf-8'); C = moteurs.commandes('orbite360', v, 'e', 's', R)
+        assert [n for n, *_ in C] == ['tour généré (H3)', 'détourage', 'splats (InfiniSplat v3)', 'fond retiré', 'pose'] and fin in C[-1][1]
+    assert set(moteurs.POSEURS) == set(moteurs.POSES) and 'orbite360' in splats_choix.A_LA_CREATION
+
+
+def test_modele_range_dans_un_sous_dossier(tmp_path, monkeypatch):
+    monkeypatch.setattr(comfy_local, 'racines', lambda: [tmp_path]); monkeypatch.setattr(comfy_local, '_TROUVES', {}); monkeypatch.setattr(comfy_local, 'absents', lambda: [])
+    f = o.MODELES['loras']; p = tmp_path / 'loras/a' / f; p.parent.mkdir(parents=True); assert any(f in x for x in o.manque())
+    p.write_bytes(b'x'); assert Path(comfy_local.cherche('loras', f)) == Path('a') / f and not any(f in x for x in o.manque())
+    p.unlink(); assert comfy_local.cherche('loras', f) is None
+
+
+def test_le_graphe_prend_les_reglages():
+    g = o.graphe({'seed': 9, 'etapes': 12, 'force': .8}, 'p.png', {d: d for d in o.MODELES}); assert g['10']['inputs']['steps'] == 12 and g['7']['inputs']['noise_seed'] == 9 and g['6']['inputs']['strength_model'] == .8 and g['5']['inputs']['length'] == 124

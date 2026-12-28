@@ -19,6 +19,18 @@ def racines():
     return [Path(x) for x in dict.fromkeys((CH['COMFY_MODELES'], os.environ.get('COMFYUI_DOWNLOAD_MODEL_BASE'))) if x and Path(x).is_dir()]
 
 
+_TROUVES = {}
+
+
+def cherche(dossier, fichier):
+    """nom d'un modele tel que ComfyUI l'attend, meme range dans un sous-dossier ; None s'il manque"""
+    f = _TROUVES.get((dossier, fichier))                                  # la liste des moteurs le demande souvent
+    if f and f[0].is_file(): return f[1]
+    for r in racines():
+        if p := next((r / dossier).rglob(fichier), None): _TROUVES[dossier, fichier] = p, str(p.relative_to(r / dossier)); return str(p.relative_to(r / dossier))
+    return None
+
+
 def absents():
     m = [t for k, f, t in (('COMFY', 'main.py', 'dossier de ComfyUI (TETE_COMFY)'), ('COMFY_PYTHON', '', 'Python de ComfyUI (TETE_COMFY_PYTHON)')) if not CH[k] or not (Path(CH[k]) / f).exists()]
     return m + ([] if racines() else ['dossier des modèles (TETE_COMFY_MODELES)'])
@@ -57,20 +69,20 @@ def graphe(modele, entree, l, h, k=2):
 
 
 class Comfy:
-    def __init__(self, *modeles): self.noeuds = list(dict.fromkeys(NOEUDS[m] for m in modeles or MODELES if m in NOEUDS and (Path(CH['COMFY']) / 'custom_nodes' / NOEUDS[m]).is_dir())) or [NOEUD]      # seulement ceux qui servent
+    def __init__(self, *modeles, options=()): self.options = options; self.noeuds = list(dict.fromkeys(NOEUDS[m] for m in modeles or MODELES if m in NOEUDS and (Path(CH['COMFY']) / 'custom_nodes' / NOEUDS[m]).is_dir())) or [NOEUD]      # seulement ceux qui servent
 
     def __enter__(self):
         a = absents()
         if a: raise ValueError('ComfyUI : il manque ' + ', '.join(a))
         self.D = Path(os.environ.get('TEMP') or RAC + '/tmp') / f'comfy-{uuid.uuid4().hex[:8]}'
         for x in ('entree', 'sortie', 'temp', 'user'): (self.D / x).mkdir(parents=True)
-        (self.D / 'modeles.yaml').write_text(''.join(f"atelier{i}:\n  base_path: '{m.as_posix()}'\n  upscale_models: 'upscale_models/'\n  diffusion_models: 'diffusion_models/'\n  vae: 'vae/'\n  seedvr2: 'SEEDVR2/'\n" for i, m in enumerate(racines())), encoding='utf-8')
+        (self.D / 'modeles.yaml').write_text(''.join(f"atelier{i}:\n  base_path: '{m.as_posix()}'\n  upscale_models: 'upscale_models/'\n  diffusion_models: 'diffusion_models/'\n  vae: 'vae/'\n  seedvr2: 'SEEDVR2/'\n  loras: 'loras/'\n  text_encoders: 'text_encoders/'\n" for i, m in enumerate(racines())), encoding='utf-8')
         with socket.socket() as s: s.bind(('127.0.0.1', 0)); self.port = s.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if k not in ('SSLKEYLOGFILE', 'PYTHONHOME')}      # SSLKEYLOGFILE fait planter leur Python au demarrage
         env |= {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': CH['COMFY_PAQUETS']}
         d = self.D.as_posix(); self.j = (self.D / 'journal.txt').open('w', encoding='utf-8')
         self.p = subprocess.Popen([CH['COMFY_PYTHON'], '-s', f"{CH['COMFY']}/main.py", '--listen', '127.0.0.1', '--port', str(self.port), '--disable-auto-launch', '--offline', '--disable-all-custom-nodes', '--whitelist-custom-nodes', *self.noeuds, '--input-directory', d + '/entree', '--output-directory', d + '/sortie',
-                                   '--temp-directory', d + '/temp', '--user-directory', d + '/user', '--database-url', 'sqlite:///:memory:', '--extra-model-paths-config', d + '/modeles.yaml'], stdout=self.j, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, cwd=CH['COMFY'], creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                                   '--temp-directory', d + '/temp', '--user-directory', d + '/user', '--database-url', 'sqlite:///:memory:', '--extra-model-paths-config', d + '/modeles.yaml', *self.options], stdout=self.j, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, cwd=CH['COMFY'], creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         try:
             for _ in range(180):
                 if self.p.poll() is not None: raise ValueError('ComfyUI ne démarre pas : ' + self.fin())
@@ -104,15 +116,18 @@ class Comfy:
         """image PIL -> image PIL agrandie, memes proportions"""
         from PIL import Image
         l, h = taille(*im.size, facteur, cote_max); n = uuid.uuid4().hex + '.png'; im.convert('RGB').save(self.D / 'entree' / n)
-        g = self.complete(graphe(modele, n, l, h, l / im.width))
+        f = self.execute(self.complete(graphe(modele, n, l, h, l / im.width)), '6')[0]
+        with Image.open(f) as o: o = o.convert('RGB')
+        f.unlink(); (self.D / 'entree' / n).unlink(); return o
+
+    def execute(self, g, sortie, veille=lambda: None):
+        """lance un travail et rend les images du noeud `sortie` ; veille : appelee pendant l'attente, peut lever une erreur"""
         try: i = self.lit('/prompt', {'prompt': g})['prompt_id']
         except urllib.error.HTTPError as e: raise ValueError('ComfyUI refuse le travail : ' + e.read().decode('utf-8', 'replace')[:400])
         while not (r := self.lit(f'/history/{i}')).get(i, {}).get('status', {}).get('completed'):
             if self.p.poll() is not None or r.get(i, {}).get('status', {}).get('status_str') == 'error': raise ValueError('ComfyUI : ' + (next((x[1].get('exception_message', '') for x in r.get(i, {}).get('status', {}).get('messages', []) if x[0] == 'execution_error'), '') or self.fin()))
-            time.sleep(.5)
-        s = r[i]['outputs']['6']['images'][0]; f = self.D / 'sortie' / s['subfolder'] / s['filename']
-        with Image.open(f) as o: o = o.convert('RGB')
-        f.unlink(); (self.D / 'entree' / n).unlink(); return o
+            veille(); time.sleep(.5)
+        return [self.D / 'sortie' / s['subfolder'] / s['filename'] for s in r[i]['outputs'][sortie]['images']]
 
 
 def principal(j):
