@@ -208,7 +208,8 @@ ue = os.getenv("ANATOMY_UE_VIEWER")
 @app.get("/native", tags=["Atelier"])
 def capabilities():
     """Capacités réellement annoncées par le serveur de calcul."""
-    return dict(heads=native.call("/api/personnes"), engines=native.engines())
+    return dict(heads=native.call("/api/personnes"), engines=native.engines(),
+                headOptions=dict(flags=native.HEAD_FLAGS, textures=native.TEXTURES))
 
 
 @app.get("/native/state", tags=["Atelier"])

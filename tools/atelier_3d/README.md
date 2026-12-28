@@ -5,6 +5,7 @@ Prototype : les tailles sont relatives, rien n'est validé comme mesure métriqu
 
 ## Lancer
 
+Avant ui.bat, installer et compiler [Atelier React](../../atelier/README.md). Le lanceur ouvre React et démarre les deux serveurs locaux.
 ```bat
 set ATELIER_RACINE=D:\outils
 ui.bat

@@ -1,7 +1,7 @@
 """Studio 3D local : tete (maillage + splats) avec poignees de transformation, photos superposees dans leur camera, export.
 usage : studio_serveur.py [port=8770]   (worker, -I)  puis http://127.0.0.1:8770/
 Ecoute seulement 127.0.0.1. Lit les tetes de config.json["sortie"], three.js et Spark de <racine>/web3d (rien d'Internet).
-GET  /                         page du studio (studio.html)
+Rendu du studio réservé aux diagnostics internes
 GET  /api/tetes                liste des tetes
 GET  /api/tete/<nom>           prepare <tete>/studio/ (export sans transformation) puis decrit couches, vues photo, transformation
 GET  /api/photo/<nom>/<vue>    photo de la vue (orientation EXIF appliquee, 2048 px max)
@@ -268,14 +268,12 @@ class H(BaseHTTPRequestHandler):
         if not self.local(): return self.envoie(403, {'erreur': 'acces local seulement'})
         u = unquote(self.path.split('?')[0]); s = u.strip('/').split('/')
         try:
-            if u in ('/', '/studio.html'): return self.envoie(200, (T / 'studio.html').read_bytes(), TYPES['.html'])
             if u in ('/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png') and not (T / u[1:]).is_file(): return self.envoie(404, b'', 'image/png')      # cartes facultatives, hors depot
             if u in ('/teint_lut.bin', '/teint_yeux.png', '/grain_peau.png', '/grain_couleur.png'): return self.envoie(200, (T / u[1:]).read_bytes(), 'image/png' if u.endswith('png') else 'application/octet-stream')
             if u == '/eau.png':
                 with EAU:
                     if not (T / 'eau.png').is_file(): import eau; eau.fabrique()
                 return self.envoie(200, (T / 'eau.png').read_bytes(), 'image/png')
-            if u == '/pbr_webgpu.html': return self.envoie(200, (T / u[1:]).read_bytes(), TYPES['.html'])
             if u in ('/calques.js', '/comparer.js', '/zones3d.js', '/teint.js', '/matieres.js', '/division.js', '/poils.js', '/eclairages.js', '/peau_geo.js', '/fusion.js'): return self.envoie(200, (T / u[1:]).read_bytes(), 'text/javascript')
             if u == '/api/version': return self.envoie(200, {'version': VERSION_S})
             if s[:2] == ['api', 'fichiers'] and len(s) == 3:

@@ -1,6 +1,6 @@
 # Anatomy Atelier desktop
 
-L’application locale associe React, Three.js et FastAPI. La page statique dans docs/maquettes reste une démonstration isolée. Aucun service du poste n’est accessible depuis GitHub Pages par ce raccordement.
+L’application locale associe React, Three.js et FastAPI. React est la seule interface Atelier. Aucun service du poste n’est accessible depuis GitHub Pages par ce raccordement.
 
 ## Démarrage
 
@@ -20,7 +20,7 @@ Configurer les dépendances décrites dans [Atelier 3D](../tools/atelier_3d/READ
 
     & $env:TETE_WORKER_PYTHON -I -u tools/atelier_3d/tete/atelier.py 8780
 
-Puis cliquer sur Actualiser Atelier. Une photo ou variante peut lancer GNM, Pixel3DMM ou les moteurs autonomes prêts annoncés par /api/moteurs_splats. Les paramètres de type chemin restent côté moteur. Chaque envoi dépose une copie sous un nouvel identifiant. Le calcul se poursuit sur le serveur historique. Après succès, Charger la scène copie les fichiers disponibles dans Output. La génération multi-photo, les morphs, les raccords, les traitements avancés et la file restent accessibles par Atelier avancé.
+Puis cliquer sur Actualiser Atelier. Une photo ou variante peut lancer GNM, Pixel3DMM ou les moteurs autonomes prêts annoncés par /api/moteurs_splats. Les paramètres de type chemin restent côté moteur. Chaque envoi dépose une copie sous un nouvel identifiant. Le calcul se poursuit sur le serveur historique. Après succès, Charger la scène copie les fichiers disponibles dans Output. La génération multi-photo, les morphs, les raccords, les traitements avancés et la file restent à migrer depuis les scripts.
 
 Le viewer charge les GLB autonomes, PLY de points et fichiers .splat avec Spark. Les repères ne sont pas recalés entre deux sujets. Fix enregistre la transformation de scène dans le workspace. Cette transformation ne modifie ni le maillage ni les entrées natives. Le rendu GS conserve ses couleurs.
 
@@ -45,3 +45,5 @@ La documentation interactive est sur http://127.0.0.1:8000/docs et le contrat JS
 > Propose une correction parmi les actions compatibles. Pour chaque changement, donne le paramètre, la valeur actuelle si connue, la valeur proposée, la raison et le contrôle visuel. Indique les données manquantes. L’utilisateur valide les modifications dans Atelier.
 
 Le serveur complet comporte aussi des routes d’écriture et de lancement local. Il ne faut pas le publier ni le connecter intégralement à un agent distant. Aucun envoi vers une IA n’est automatique.
+
+[Suivi consolidé des chantiers et critères de validation](SUIVI.md)

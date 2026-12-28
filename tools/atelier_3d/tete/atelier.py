@@ -474,9 +474,11 @@ class A(S.H):
         u = urlparse(self.path); s = unquote(u.path).strip('/').split('/'); q = parse_qs(u.query)
         try:
             if u.path == '/favicon.ico': return self.envoie(200, b'', 'image/x-icon')           # demandée par tous les navigateurs : pas une erreur
-            if u.path == '/': return self.envoie(200, (T / 'atelier.html').read_bytes(), S.TYPES['.html'])
-            if u.path == '/apercu_rig.html': return self.envoie(200, (T / 'apercu_rig.html').read_bytes(), S.TYPES['.html'])
-            if u.path in ('/atelier.js', '/atelier.css', '/focale_viewer.html'): return self.envoie(200, (T / u.path[1:]).read_bytes(), S.TYPES[Path(u.path).suffix])
+            if u.path in ('/', '/studio.html', '/pbr_webgpu.html'):
+                self.send_response(302)
+                self.send_header('Location', 'http://127.0.0.1:8000/')
+                self.end_headers()
+                return
             if s == ['api', 'coiffures']: f = coiffure.VIG / 'index.json'; return self.envoie(200, {'liste': json.loads(f.read_text()) if f.exists() else [], 'defaut': coiffure.DEFAUT})
             if s[0] == 'coiffures' and len(s) == 2 and re.fullmatch(r'\d+\.jpg', s[1]): return self.envoie(200, (coiffure.VIG / s[1]).read_bytes(), 'image/jpeg')
             if s[0] == 'iris' and len(s) == 2 and re.fullmatch(r'[0-7]\.jpg', s[1]): return self.envoie(200, (T / 'iris_refs' / s[1]).read_bytes(), 'image/jpeg')

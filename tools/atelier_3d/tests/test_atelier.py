@@ -172,8 +172,6 @@ def test_post_ne_masque_pas_les_imports_image():
 
 def test_essai_focale_unique():
     """Le navigateur transmet la focale et le worker ne lance plus de balayage."""
-    js = (RACINE / 'tete/atelier.js').read_text(encoding='utf-8')
-    assert "photo: p.chemin, focale: p.focale || 'auto'" in js
     for nom in ('atelier.py', 'photos_outils.py'):
         code = (RACINE / 'tete' / nom).read_text(encoding='utf-8')
         assert 'len(F) > 1' in code
@@ -219,13 +217,6 @@ def test_focale_mm_equivalente():
 
 def test_generation_separee_et_navigation():
     def lit(p): return (RACINE / 'tete' / p).read_text(encoding='utf-8')
-    js = lit('atelier.js')
-    assert "['Analyser', [10]]" in js and '() => analysePanneau()' in js
-    assert '+ reprendre() + workflowsPhotos()' in js
-    assert 'etape === 10 && !occupe()' in js
-    assert "if (etape === 0) etape = 7; await choisir(j.nom)" in js
-    assert 'Génération multiple' in js and '3px solid #68aaff' in js
-    assert "['deux', 'Les deux']" not in js
     tree = ast.parse(lit('splats_choix.py'))
     a = next(n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'A_LA_CREATION' for t in n.targets))
     assert 'sharp_natif' in ast.literal_eval(a.value) and 'sharp' not in ast.literal_eval(a.value)

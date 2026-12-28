@@ -18,7 +18,11 @@ type Engine = {
     aide?: string;
   }[];
 };
-export type Bridge = { heads: string[]; engines: Engine[] };
+export type Bridge = {
+  headOptions: { flags: Record<string, string>; textures: string[] };
+  heads: string[];
+  engines: Engine[];
+};
 export async function read(route: string) {
   const response = await fetch(route);
   const body = await response.json();
@@ -55,9 +59,11 @@ export function Diagnostics({ close }: { close: () => void }) {
   );
 }
 export function Generate({
+  headOptions,
   engines,
   run,
 }: {
+  headOptions: Bridge["headOptions"];
   engines: Engine[];
   run: (id: string, values: Values) => void;
 }) {
@@ -71,7 +77,12 @@ export function Generate({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        run(id, Object.fromEntries(params.map((p) => [p.cle, current[p.cle]])));
+        run(
+          id,
+          !engine
+            ? values
+            : Object.fromEntries(params.map((p) => [p.cle, current[p.cle]])),
+        );
       }}
     >
       <label>
@@ -94,6 +105,34 @@ export function Generate({
           ))}
         </select>
       </label>
+      {!engine &&
+        Object.entries({ texture: "Texture", ...headOptions.flags }).map(
+          ([key, title]) => (
+            <label key={key}>
+              {title}
+              <select
+                value={String(values[key] ?? "")}
+                onChange={(e) => {
+                  const next = { ...values },
+                    v = e.target.value;
+                  if (!v) delete next[key];
+                  else next[key] = key === "texture" ? v : v === "true";
+                  set(next);
+                }}
+              >
+                <option value="">Défaut Atelier</option>
+                {key === "texture" ? (
+                  headOptions.textures.map((n) => <option key={n}>{n}</option>)
+                ) : (
+                  <>
+                    <option value="true">Oui</option>
+                    <option value="false">Non</option>
+                  </>
+                )}
+              </select>
+            </label>
+          ),
+        )}
       {engine && (
         <label>
           Preset

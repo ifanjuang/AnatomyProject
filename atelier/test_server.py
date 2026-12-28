@@ -86,3 +86,47 @@ def test_suggestions(tmp_path, monkeypatch):
     data=api.get("/assistant/x/t").json()
     assert data["pose"]==values and data["actions"]==["pose","topologie"]
     assert "private" not in str(data)
+
+
+def test_external_splats(tmp_path, monkeypatch):
+    import native
+    calls = []
+
+    def worker(route, output=None):
+        if output is None:
+            urls = ["/nuages/Test/lam.splat?123", "/nuages/Other/lam.splat",
+                    "/nuages/Test/a/b.splat", "/nuages/Test/a.png",
+                    "https://example.org/nuages/Test/lam.splat"]
+            return {"couches": [{"nom": "LAM", "url": url} for url in urls]}
+        calls.append(route)
+        output.write_bytes(bytes(32))
+
+    monkeypatch.setattr(native, "call", worker)
+    layers = native.collect("Test", None, tmp_path)
+    assert calls == ["/nuages/Test/lam.splat"]
+    assert len(layers) == 1 and layers[0][2] == "gs"
+
+
+def test_head_parameters(tmp_path, monkeypatch):
+    import native
+    import pytest
+    image = tmp_path / "input.png"
+    image.touch()
+    calls = []
+
+    def worker(route, data):
+        calls.append(data)
+        return {"chemin": "source.png", "ok": True}
+
+    monkeypatch.setattr(native, "call", worker)
+    for moteur in ("gnm", "p3d"):
+        req = native.Generation(moteur=moteur, focale=50, valeurs={
+            "texture": "4096", "peau": True, "menton": False})
+        native.generate("Test", image, req)
+        assert calls[-1]["options"] == dict(forme=moteur, texture=4096, peau=True, menton=False)
+    assert native.head_options({"texture": 4096}) == {"texture": 4096}
+    assert native.head_options({"texture": "auto"}) == {"texture": "auto"}
+    for bad in [{"forme": "gnm"}, {"texture": 1200}, {"peau": "false"}]:
+        with pytest.raises(native.HTTPException) as exc:
+            native.head_options(bad)
+        assert exc.value.status_code == 422

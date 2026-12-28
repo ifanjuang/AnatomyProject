@@ -35,6 +35,28 @@ def call(route, data=None, output=None):
         client.close()
 
 
+# Sous-ensemble mono-photo de CLES et valide() dans tete/atelier.py.
+HEAD_FLAGS = {
+    "peau": "Peau détaillée", "sr_photos": "Super-résolution des photos",
+    "visage_contour": "Contours du visage", "menton": "Hauteur du menton",
+    "nez_forme": "Forme du nez", "paupieres": "Contour des yeux",
+    "levres_forme": "Forme des lèvres", "levres": "Lèvres réalistes",
+}
+TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")
+
+
+def head_options(values):
+    result = {}
+    for key, value in values.items():
+        if key == "texture" and value in (*TEXTURES, 1024, 2048, 4096, 8192, 16384):
+            result[key] = "auto" if value == "auto" else int(value)
+        elif key in HEAD_FLAGS and isinstance(value, bool):
+            result[key] = value
+        else:
+            raise HTTPException(422, f"Réglage de tête invalide : {key}")
+    return result
+
+
 def engines():
     return [m for m in call("/api/moteurs_splats") if m["seul"]]
 
@@ -47,7 +69,9 @@ class Generation(BaseModel):
 
 def generate(name, image, req):
     options = {"forme": req.moteur}
-    if req.moteur not in ("gnm", "p3d"):
+    if req.moteur in ("gnm", "p3d"):
+        options.update(head_options(req.valeurs))
+    else:
         m = next((v for v in engines() if v["cle"] == req.moteur and v["pret"]), None)
         if not m:
             raise HTTPException(422, "Moteur indisponible")
@@ -96,9 +120,13 @@ def collect(name, conversion, folder):
     kinds = {".glb":"mesh", ".ply":"cloud", ".splat":"gs", ".png":"map", ".jpg":"map", ".jpeg":"map"}
     result = []
     for label, url in files(name, conversion):
-        path = unquote(urlsplit(url).path)
+        parts = urlsplit(url)
+        if parts.scheme or parts.netloc:
+            continue
+        path = unquote(parts.path)
+        external = re.fullmatch(rf"/nuages/{re.escape(name)}/[a-zA-Z0-9_-]+[.]splat", path)
         ext = Path(path).suffix.lower()
-        if ext not in kinds or not path.startswith(f"/tetes/{name}/") or ".." in path or "\\" in path:
+        if ext not in kinds or not (external or path.startswith(f"/tetes/{name}/")) or ".." in path or "\\" in path:
             continue
         file = folder / (str(len(result))+ext)
         call(quote(path), output=file)

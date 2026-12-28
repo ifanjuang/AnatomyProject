@@ -32,4 +32,3 @@ def test_le_moteur_de_corps_est_un_reglage():
     import json
     assert json.loads((T / 'config.json').read_text(encoding='utf-8'))['corps_moteur'] == 'sam3d'
     assert "'corps_moteur': ('sam3d', 'gnm', 'anny')" in (T / 'atelier.py').read_text(encoding='utf-8')
-    assert "opt.corps_moteur = v" in (T / 'atelier.js').read_text(encoding='utf-8')

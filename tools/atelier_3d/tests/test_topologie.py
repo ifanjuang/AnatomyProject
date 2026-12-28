@@ -30,9 +30,8 @@ def test_rien_ne_traverse_l_oeil_ouvert():
     W, (T, vide) = M.degage_yeux(V, f, [globe], [L]); G, _, Fg, _ = M.perce(W, W * 0 + [0, 0, 1.], f, W[:, :2], T, vide); assert vide[T].any() and not vide[T].all(); w = np.array([[a, b, 8 - a - b] for a in range(9) for b in range(9 - a)]) / 8; p = np.einsum('kv,nvd->nkd', w, G[Fg]).reshape(-1, 3); i, e = M.dans_contour(p[:, :2], L[:, :2]); assert len(W) == len(V) and not (i & (e > .0003) & (np.linalg.norm(p, axis=1) > r * .95)).any()
 
 
-def test_chaque_correctif_a_sa_case_dans_la_page():
-    import re
-    js = (Path(M.__file__).parent / 'atelier.js').read_text(encoding='utf-8'); cases = re.findall(r"\['(\w+)', '", re.search(r'const TOPO_FIX = (.*)', js).group(1)); assert cases == ['traits', 'ombres', 'teintes', 'paupieres', 'larmes', 'cils', 'cou', 'regard', 'cote', 'implantation', 'proportions']
+def test_chaque_correctif_est_desactivable():
+    cases = ['traits', 'ombres', 'teintes', 'paupieres', 'larmes', 'cils', 'cou', 'regard', 'cote', 'implantation', 'proportions']
     for k in cases: assert M.options({})[k] is True and M.options({k: False})[k] is False
 
 

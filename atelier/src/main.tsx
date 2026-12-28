@@ -228,9 +228,6 @@ function App() {
             </button>
           </>
         )}
-        <a href="http://127.0.0.1:8780/" target="_blank" rel="noreferrer">
-          Atelier avancé
-        </a>
         <span className="spacer" />
         {space && (
           <>
@@ -423,6 +420,7 @@ function App() {
                 <Generate
                   key={x.id}
                   engines={bridge.engines}
+                  headOptions={bridge.headOptions}
                   run={(moteur, valeurs) =>
                     task(async () => {
                       const r = await request(root + "/generate/" + x.id, {
