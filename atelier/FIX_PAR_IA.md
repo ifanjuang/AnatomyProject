@@ -48,9 +48,9 @@ def fix(space, base, cle):
             try:
                 etat = appel("/native/job/" + suivi["nom"], {})
             except urllib.error.HTTPError as erreur:
-                if erreur.code != 404:  # 404 : déjà rangé par l'interface ouverte
+                if erreur.code not in (404, 409):  # rangé, ou en train de l'être, par l'interface ouverte
                     raise
-                continue
+                etat = {"phase": "running"}
             if etat["phase"] not in ("running", "done"):
                 raise RuntimeError(etat)
         time.sleep(5)
@@ -83,7 +83,7 @@ C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids`
 ## Refus
 
 - `422` : fix inconnu, ou sans effet sur cette tête. Ne pas insister, le message dit pourquoi.
-- `409` : un calcul occupe déjà le serveur. Attendre.
+- `409` : le serveur est occupé, par un calcul ou par l'interface ouverte. Attendre et réessayer.
 - `503` : serveur de calcul fermé. Demander à l'utilisateur de lancer l'Atelier.
 - `failed` : le suivi se libère seul, la file continue. Montrer la raison à l'utilisateur.
 - `unknown` : le serveur de calcul a perdu ce travail et la file reste bloquée. Avec l'accord de l'utilisateur, `DELETE /native/job/{nom}` ; aucun fichier n'est effacé.
