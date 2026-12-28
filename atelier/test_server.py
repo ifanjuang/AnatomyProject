@@ -130,3 +130,49 @@ def test_head_parameters(tmp_path, monkeypatch):
         with pytest.raises(native.HTTPException) as exc:
             native.head_options(bad)
         assert exc.value.status_code == 422
+
+
+def test_job_recovery(tmp_path, monkeypatch):
+    import native
+    import jobs
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    for space in ("one", "two"):
+        api.post("/api/"+space)
+    d, _ = server.project("one")
+    server.commit(d, [dict(kind="photo", id="input", file="Input/image.png")])
+    monkeypatch.setattr(native, "generate", lambda name, *_: {"nom": name})
+    route = "/api/one/generate/input"
+    req = dict(moteur="gnm", focale=42, valeurs={"peau": True})
+    name = api.post(route, json=req).json()["nom"]
+    assert api.post(route, json=req).status_code == 409
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    ticket = api.get("/native/job").json()
+    assert ticket["space"] == "one" and ticket["source"] == "input"
+    state = dict(nom=name, fini=False, secondes=8)
+    monkeypatch.setattr(native, "call", lambda url: state if url=="/api/etat" else [])
+    url = "/native/job/"+name
+    assert api.post(url).json() == {"phase":"running", "seconds":8}
+    state.update(nom="other")
+    assert api.post(url).json()["phase"] == "unknown"
+    state.update(nom=name, fini=True, code=0)
+    def collect(n, conversion, folder):
+        f = folder / "test.glb"
+        f.write_bytes(b"glTF")
+        return [("mesh",f,"mesh",True)]
+    monkeypatch.setattr(native, "collect", collect)
+    item = api.post(url).json()["assets"][0]
+    assert item["source"]=="input" and item["generation"]==req and item["focal"]==42
+    assert api.get("/api/two").json()==[]
+    jobs.write(tmp_path, ticket)  # interruption entre commit et acquittement
+    assert api.post(url).json()["assets"] == [item]
+    assert len(api.get("/api/one").json())==2
+    assert api.get("/native/job").json() is None
+    jobs.write(tmp_path, ticket)
+    state.update(code=1)
+    assert api.post(url).json()["phase"]=="failed"
+    assert api.get("/native/job").json() is None
+    jobs.write(tmp_path,ticket)
+    api.delete(url)
+    assert api.get("/native/job").json() is None
+    assert len(api.get("/api/one").json())==2

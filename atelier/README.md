@@ -20,7 +20,9 @@ Configurer les dépendances décrites dans [Atelier 3D](../tools/atelier_3d/READ
 
     & $env:TETE_WORKER_PYTHON -I -u tools/atelier_3d/tete/atelier.py 8780
 
-Puis cliquer sur Actualiser Atelier. Une photo ou variante peut lancer GNM, Pixel3DMM ou les moteurs autonomes prêts annoncés par /api/moteurs_splats. Les paramètres de type chemin restent côté moteur. Chaque envoi dépose une copie sous un nouvel identifiant. Le calcul se poursuit sur le serveur historique. Après succès, Charger la scène copie les fichiers disponibles dans Output. La génération multi-photo, les morphs, les raccords, les traitements avancés et la file restent à migrer depuis les scripts.
+Puis cliquer sur Actualiser Atelier. Une photo ou variante peut lancer GNM, Pixel3DMM ou les moteurs autonomes prêts annoncés par /api/moteurs_splats. Les paramètres de type chemin restent côté moteur. Chaque envoi dépose une copie sous un nouvel identifiant. Le calcul se poursuit sur le serveur historique. Une génération à la fois est suivie dans .generation.json à la racine des workspaces. React synchronise le résultat dans Output du workspace de départ, même après changement de workspace. Si le navigateur est fermé, la synchronisation reprend au prochain démarrage de l’interface. Les paramètres archivés sont ceux demandés. Le bouton Charger la scène permet aussi une copie manuelle de résultats antérieurs.
+
+En cas d’interruption, Réessayer reprend la synchronisation sans relancer le calcul. Retirer le suivi conserve les fichiers et ne stoppe pas le worker. Le serveur historique expose un seul état global. Si celui-ci a changé, le suivi recherche le nom exact de la scène terminée dans /api/personnes. La génération multi-photo, les morphs, les raccords, les traitements avancés et la file restent à migrer depuis les scripts.
 
 Le viewer charge les GLB autonomes, PLY de points et fichiers .splat avec Spark. Les repères ne sont pas recalés entre deux sujets. Fix enregistre la transformation de scène dans le workspace. Cette transformation ne modifie ni le maillage ni les entrées natives. Le rendu GS conserve ses couleurs.
 

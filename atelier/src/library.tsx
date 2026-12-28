@@ -38,6 +38,8 @@ export type Item = {
   file: string;
   pose?: number[];
   native?: string;
+  source?: string;
+  generation?: { moteur: string };
   head?: boolean;
   versions?: string[];
   parent?: string;
@@ -66,7 +68,7 @@ export function Library({
       ),
       closed = fold.includes(x.id);
     const Icon = icons[x.kind] ?? ScanLine,
-      engine = x.engine && engines[x.engine],
+      engine = x.engine && (engines[x.engine] ?? [x.engine, "#81b5eb"]),
       index = selected.indexOf(x.id);
     return (
       <div key={x.id}>

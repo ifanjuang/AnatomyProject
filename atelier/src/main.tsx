@@ -1,3 +1,4 @@
+import { useGeneration } from "./useGeneration";
 import { Fix, identity } from "./Fix";
 import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -50,6 +51,7 @@ function App() {
   const root = "/" + encodeURIComponent(space),
     file = (id: string) => "/api" + root + "/file/" + id;
   const x = items.find((v) => v.id === ids[0]);
+  const source = items.find((v) => v.id === (x?.parent ?? x?.source));
   function pick(item: Item, add = false) {
     if (add && x && generated(item) && generated(x)) {
       choose(
@@ -148,7 +150,12 @@ function App() {
     [editor, selectEditor] = useState(
       localStorage.getItem("atelier.editor") || "",
     );
-  const [job, track] = useState("");
+  const { job, progress, paused, resume, detach } = useGeneration(
+    space,
+    busy,
+    set,
+    note,
+  );
   async function refresh() {
     const b: Bridge = await read("/native");
     connect(b);
@@ -157,29 +164,6 @@ function App() {
   useEffect(() => {
     refresh().catch(() => connect(undefined));
   }, []);
-  useEffect(() => {
-    if (!job) return;
-    const timer = setInterval(async () => {
-      try {
-        const state = await read("/native/state");
-        if (state.nom !== job || state.fini) {
-          clearInterval(timer);
-          track("");
-          if (state.nom !== job || state.code !== 0) {
-            note("Vérifiez le journal Atelier · " + job);
-            return;
-          }
-          await refresh();
-          selectHead(job);
-          note("Calcul terminé · charger " + job);
-        } else note(job + " · " + state.secondes + " s");
-      } catch (e) {
-        track("");
-        note(String(e));
-      }
-    }, 2500);
-    return () => clearInterval(timer);
-  }, [job]);
   function collect(name: string, values?: object) {
     task(async () => {
       const response = await fetch(
@@ -344,12 +328,16 @@ function App() {
                   }
                 />
               )}
-              {x.parent && (
-                <button
-                  onClick={() => pick(items.find((v) => v.id === x.parent)!)}
-                >
-                  ← Source · {items.find((v) => v.id === x.parent)?.name}
+              {source && (
+                <button onClick={() => pick(source)}>
+                  ← Source · {source.name}
                 </button>
+              )}
+              {x.generation && (
+                <details>
+                  <summary>Paramètres demandés</summary>
+                  <pre>{JSON.stringify(x.generation, null, 2)}</pre>
+                </details>
               )}
               {x.fov && <p>Champ diagonal · {x.fov}°</p>}
               {x.settings && (
@@ -428,7 +416,7 @@ function App() {
                         valeurs,
                         focale: focal,
                       });
-                      track(r.nom);
+                      resume();
                       note("Calcul · " + r.nom);
                     })
                   }
@@ -544,6 +532,14 @@ function App() {
         </section>
       </div>
       <footer role="status">
+        {job && (
+          <span>
+            {job.space} · {job.nom}
+          </span>
+        )}
+        {progress && <span>{progress}</span>}
+        {paused && <button onClick={resume}>Réessayer</button>}
+        {paused && job && <button onClick={detach}>Retirer le suivi</button>}
         {busy
           ? "Traitement…"
           : status ||

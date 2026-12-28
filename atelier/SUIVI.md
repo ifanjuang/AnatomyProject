@@ -54,6 +54,7 @@
 
 ## Calculs, rendu et ressources
 
+- [x] Suivi persistant d’une génération native, rattachement au workspace source et reprise sans duplication après réouverture. Test API sur worker simulé.
 - [ ] Tâches persistantes par workspace et identifiant, file, dépendances, progression, annulation et reprise après coupure. Garder l’UI disponible pendant la conversion. Rattacher automatiquement le bon résultat après changement de workspace.
 - [ ] Réserver la VRAM avant lancement, suspendre ou décharger les viewers, gérer workers et OOM, restaurer la scène. Mesurer mémoire avant et après répétitions et minimisation.
 - [ ] Conserver renderer, géométrie et caméra lors des changements de matrices. Rendu à la demande au repos, en tenant compte du tri asynchrone des GS. Tester navigation prolongée et perte du contexte WebGL.

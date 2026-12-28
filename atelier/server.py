@@ -198,6 +198,7 @@ def run(space: str, key: str, req: Request):
 
 import debug
 import native
+import jobs
 import subprocess
 
 debug.install(app, lambda: ROOT)
@@ -225,12 +226,46 @@ def generate(space: str, key: str, req: native.Generation):
     x = asset(items, key)
     if x["kind"] != "photo":
         raise HTTPException(422, "Photo requise")
-    return native.generate("atelier_"+uid()[:12], path(d, x), req)
+    return jobs.start(ROOT, space, key, path(d, x), "atelier_"+uid()[:12], req)
+
+
+@app.get("/native/job")
+def pending():
+    return jobs.read(ROOT)
+
+
+@app.delete("/native/job/{name}")
+def detach(name: str):
+    """Abandonne le suivi, jamais le calcul ni ses fichiers."""
+    with jobs.exclusive():
+        ticket = jobs.read(ROOT)
+        if ticket and ticket["nom"] == name:
+            jobs.write(ROOT, None)
+
+
+@app.post("/native/job/{name}")
+def synchronize(name: str):
+    def attach(ticket):
+        space = ticket["space"]
+        _, items = project(space)
+        asset(items, ticket["source"])
+        existing = [x for x in items if x.get("job") == name]
+        if existing:
+            return existing
+        return _collect(space, name, None, ticket)
+    return jobs.synchronize(ROOT, name, attach)
 
 
 @app.post("/api/{space}/collect/{name}", tags=["Atelier"])
 def collect(space: str, name: str, conversion: native.Conversion | None = None):
     """Copie une scène. Avec un corps JSON, lance d'abord la conversion native."""
+    ticket = jobs.read(ROOT)
+    if ticket and ticket["nom"] == name:
+        raise HTTPException(409, "Cette scène est en cours de synchronisation")
+    return _collect(space, name, conversion)
+
+
+def _collect(space, name, conversion, ticket=None):
     d, _ = project(space)
     folder = d / "Output" / uid()
     folder.mkdir()
@@ -243,10 +278,15 @@ def collect(space: str, name: str, conversion: native.Conversion | None = None):
                                   name=label, native=name, group=group, head=head,
                                   engine=conversion.vers if conversion else "atelier", focal=50,
                                   conversion=conversion.model_dump() if conversion else None))
+        if ticket:
+            for x in additions:
+                x.update(job=name, source=ticket["source"], generation=ticket["request"],
+                         engine=ticket["request"]["moteur"], focal=ticket["request"]["focale"])
         for x in additions[1:]:
             x["parent"] = additions[0]["id"]
         with lock:
-            return commit(d, project(space)[1]+additions)
+            items = commit(d, project(space)[1]+additions)
+            return additions if ticket else items
     except Exception:
         shutil.rmtree(folder)
         raise
