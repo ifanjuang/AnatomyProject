@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from motion_tracker import analysis, batch, body, cadence, engine, engines, export, external, joints, relief, selftest  # noqa: E402
+from motion_tracker import analysis, batch, body, cadence, engine, engines, export, external, joints, relief, selftest, takes  # noqa: E402
 
 FPS = 60.0
 
@@ -407,6 +407,59 @@ class CadenceTests(unittest.TestCase):
         self.assertIn("incertain", ask())
 
 
+def exported(name, subject="S01", frequency=5.5, damping=.3, height=50.0, good=True, joint="epaule_g", **more):
+    """The parts of an export that the subject report reads."""
+    return dict(dict(schema=export.SCHEMA, video="v.mp4", fps=120.0, frames=900, scale=dict(source="mesuree"), settings="r",
+                     clip=dict(name=name, subject=subject, first=0, last=900),
+                     tracks=dict(os=dict(role="reference"), mou=dict(role="point")),
+                     analysis=dict(moteurs=dict(
+                         ballottement=dict(mou=dict(exploitable=good, reason="trop faible", frequence_Hz=frequency,
+                                                    amortissement=damping)),
+                         amplitudes=dict(points=dict(mou=dict(SI=dict(creux_a_crete_mm=height)))),
+                         articulations=dict(mou=dict(vertical_mm=dict(exploitable=True, par_10_deg=-2.0, articulation=joint)),
+                                            note="x")))), **more)
+
+
+class TakeTests(unittest.TestCase):
+    def verdicts(self, *exports):
+        return {line["mesure"]: line["verdict"] for line in takes.compare(exports)}
+
+    def test_gesture(self):
+        for name, move in (("face_A1", "face_A"), ("Saut 12", "Saut"), ("cuisse_relache2", "cuisse_relache"), ("Repos", "Repos"), ("3", "3")):
+            self.assertEqual(takes.gesture(name), move)
+
+    def test_agreement_and_disagreement(self):
+        same = self.verdicts(exported("A1"), exported("A2", frequency=6.0, damping=.4, height=57, video="w.mp4"))
+        self.assertEqual(set(same.values()), {"concordent"})
+        other = self.verdicts(exported("A1"), exported("A2", frequency=6.25, damping=.45, height=60, joint="epaule_d", video="w.mp4"))
+        self.assertEqual(set(other.values()), {"désaccord"})
+
+    def test_what_is_not_a_repeat_is_never_judged(self):
+        second = dict(video="w.mp4")
+        self.assertEqual(self.verdicts(exported("A1"), exported("A2", good=False, **second))["frequence"], "non mesurable")
+        for pair in ((exported("A1"), exported("A1")),  # the same clip twice
+                     (exported("A1"), exported("B1", **second)), (exported("A1"), exported("A2", "S02", **second)),
+                     (exported("A1"), exported("A2", settings="autre", **second)),
+                     (exported("A1", ""), exported("A2", "", **second))):
+            self.assertEqual(set(self.verdicts(*pair).values()), {"à compléter"})
+        line = takes.compare([exported("A1"), exported("A2", fps=30.0, scale=dict(source="estimee"), **second)])[2]
+        for words in ("cadences différentes", "moins de 60", "échelle non mesurée"):
+            self.assertIn(words, line["remarque"])
+
+    def test_page_and_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):
+                takes.report(folder)
+            for i, data in enumerate((exported("<b>A1"), exported("<b>A2", height=55.0, video="w.mp4"))):
+                export.write_json(Path(folder) / f"{i}.json", data)
+            (Path(folder) / "autre.json").write_text("[1]", encoding="utf-8")
+            lines, page = takes.report(folder)
+            self.assertEqual(len(lines), 4)
+            self.assertNotIn("<b>", page.read_text(encoding="utf-8"))
+            self.assertIn("5 (9,5 %)", page.read_text(encoding="utf-8"))
+            self.assertIn("concordent", (Path(folder) / "bilan.csv").read_text(encoding="utf-8-sig"))
+
+
 class ClipTests(unittest.TestCase):
     """A clip is tracked exactly like a video cut to the same frames."""
 
@@ -483,6 +536,18 @@ class ClipTests(unittest.TestCase):
                                             start_s=1.5, end_s=3.5))
         self.assertEqual((data["frames"], len(data["tracks"]["mou"]["position_px"])), (120, 120))
         self.assertTrue((out / "02_Repos" / "tracks.csv").is_file())
+
+    def test_two_simulated_takes_agree(self):
+        project, _ = self.project()
+        project.segments = []
+        out = Path(self.folder.name) / "prises"
+        out.mkdir()
+        clips = [engine.Clip("Saut 1", 0, 120, "S01"), engine.Clip("Saut 2", 90, 240, "S01")]
+        batch.run_all([batch.Test(project, c, ["ballottement", "amplitudes"], camera="fixe") for c in clips], out)
+        found = {line["mesure"]: line for line in takes.report(out)[0] if line["repere"] == "mou"}
+        self.assertEqual({k: v["verdict"] for k, v in found.items()},
+                         dict(frequence="concordent", amortissement="concordent", amplitude="concordent"), found)
+        self.assertAlmostEqual(found["frequence"]["moyenne"], 4.5, delta=.5)
 
     def test_queue_compares_settings_and_survives_a_failure(self):
         project, _ = self.project()
@@ -653,6 +718,8 @@ class ClipTests(unittest.TestCase):
             window.worker.wait()
             app.processEvents()
             self.assertTrue((window.queue_folder / "comparaison.csv").is_file())
+            self.assertTrue((window.queue_folder / "bilan.html").is_file())
+            self.assertIn("Bilan :", window.info.text())
             self.assertEqual(len(list(window.queue_folder.glob("*/tracks.json"))), 3)
         self.assertTrue(window.panel.isEnabled())
         self.assertIn("[terminé]", window.queue_list.item(2).text())

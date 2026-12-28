@@ -92,7 +92,7 @@ Option : « Lancer Sports2D » demande `pip install sports2d` dans un environnem
 
 ## 5. Critères (proposés, à ajuster après le premier essai)
 
-Entre deux prises identiques, pour un même point :
+Entre deux prises identiques, pour un même point (calculé par « Bilan par sujet », voir le [README](README.md)) :
 
 | Grandeur | Écart acceptable |
 |---|---|

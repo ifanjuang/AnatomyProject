@@ -10,13 +10,13 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF
+from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QScrollArea,
                                QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSlider,
                                QVBoxLayout, QWidget, QTabWidget)
 
-from . import analysis, batch, body, cadence, engine, engines, export, external, relief
+from . import analysis, batch, body, cadence, engine, engines, export, external, relief, takes
 
 COLORS = ("#ff4040", "#40ff40", "#40a0ff", "#ffe040", "#ff40ff", "#40ffff", "#ffa040", "#ffffff")
 
@@ -366,7 +366,8 @@ class Window(QMainWindow):
         side.addWidget(self.queue_list)
         for label, slot in (("Ajouter à la file", self.queue_current), ("Ajouter tous les extraits", self.queue_clips),
                             ("Ajouter d'autres projets", self.queue_projects), ("Retirer de la file", self.unqueue),
-                            ("Lancer la file", self.run_queue)):
+                            ("Lancer la file", self.run_queue),
+                            ("Bilan par sujet (dossier)", self.compare_takes)):
             side.addWidget(self.button(label, slot))
         self.panel.setMinimumWidth(330)
         main = QVBoxLayout()
@@ -1123,6 +1124,21 @@ class Window(QMainWindow):
         self.worker.stop = True
         self.stop_button.setText("Arrêt demandé : le test en cours se termine")
 
+    def compare_takes(self):
+        folder = QFileDialog.getExistingDirectory(self, "Dossier contenant les exports à comparer")
+        if folder:
+            try:
+                lines, page = takes.report(folder)
+            except (ValueError, KeyError, OSError) as error:
+                return self.fail(str(error))
+            self.info.setText(self.verdicts(lines) + f" Page : {page.name}, dans le dossier choisi.")
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(page)))
+
+    @staticmethod
+    def verdicts(lines):
+        count = {v: sum(line["verdict"] == v for line in lines) for v in ("concordent", "désaccord", "non mesurable", "à compléter")}
+        return "Bilan : " + ", ".join(f"{n} {v}" for v, n in count.items() if n) + "." if lines else "Bilan : rien à comparer."
+
     def queue_done(self, answer, error):
         self.stop_button.hide()
         if error:
@@ -1132,6 +1148,11 @@ class Window(QMainWindow):
         self.report.setPlainText("\n".join(["\t".join(shown)] + [
             "\t".join("" if line.get(k) is None else str(line[k]) for k in shown) for line in lines]))
         self.info.setText(f"File terminée, {failed} échec(s). Tableau : {self.queue_folder.name}/comparaison.csv")
+        if failed < len(self.queue):
+            try:
+                self.info.setText(self.info.text() + " " + self.verdicts(takes.report(self.queue_folder)[0]))
+            except (ValueError, KeyError, OSError):
+                pass  # nothing was run: the table above already says why
 
     def report_data(self):
         chosen = self.chosen_engines()
