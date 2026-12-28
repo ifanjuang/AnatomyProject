@@ -210,7 +210,8 @@ ue = os.getenv("ANATOMY_UE_VIEWER")
 def capabilities():
     """Capacités réellement annoncées par le serveur de calcul."""
     return dict(heads=native.call("/api/personnes"), engines=native.engines(),
-                headOptions=dict(flags=native.HEAD_FLAGS, textures=native.TEXTURES))
+                headOptions=dict(textures=native.TEXTURES, fixes=[
+                    dict(cle=k, onglet=t, groupe=g, nom=n) for k, (t, g, n) in native.FIXES.items()]))
 
 
 @app.get("/native/state", tags=["Atelier"])
@@ -220,12 +221,26 @@ def state():
     return result
 
 
+def _root(items, x):
+    """Génération brute dont vient un objet, un fix ou une pièce."""
+    while x.get("parent"):
+        x = asset(items, x["parent"])
+    return x
+
+
 @app.post("/api/{space}/generate/{key}", tags=["Atelier"])
 def generate(space: str, key: str, req: native.Generation):
     d, items = project(space)
     x = asset(items, key)
     if x["kind"] != "photo":
         raise HTTPException(422, "Photo requise")
+    base = req.base
+    if base:
+        found = asset(items, base)
+        if found.get("source") != key or (found.get("generation") or {}).get("moteur") != req.moteur:
+            raise HTTPException(422, "Génération de base incompatible")
+        base = _root(items, found)["id"]
+    req = req.model_copy(update=dict(valeurs=native.effective(req), base=base))
     return jobs.start(ROOT, space, key, path(d, x), "atelier_"+uid()[:12], req)
 
 
@@ -284,6 +299,11 @@ def _collect(space, name, conversion, ticket=None):
                          engine=ticket["request"]["moteur"], focal=ticket["request"]["focale"])
         for x in additions[1:]:
             x["parent"] = additions[0]["id"]
+        base = ticket and ticket["request"].get("base")
+        if base:
+            additions[0].update(name=native.fix_name(ticket["request"]))
+            if any(x["id"] == base for x in project(space)[1]):
+                additions[0]["parent"] = base
         with lock:
             items = commit(d, project(space)[1]+additions)
             return additions if ticket else items

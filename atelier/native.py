@@ -35,22 +35,46 @@ def call(route, data=None, output=None):
         client.close()
 
 
-# Sous-ensemble mono-photo de CLES et valide() dans tete/atelier.py.
-HEAD_FLAGS = {
-    "peau": "Peau détaillée", "sr_photos": "Super-résolution des photos",
-    "visage_contour": "Contours du visage", "menton": "Hauteur du menton",
-    "nez_forme": "Forme du nez", "paupieres": "Contour des yeux",
-    "levres_forme": "Forme des lèvres", "levres": "Lèvres réalistes",
+# Corrections de tete/atelier.py pour GNM et Pixel3DMM : (onglet, groupe, nom).
+# Toutes coupées à la génération : le moteur sort tel quel, chaque fix se rajoute ensuite.
+FIXES = {
+    "relief": ("fix", "Forme", "Relief du visage (Face Anything)"),
+    "visage_contour": ("fix", "Forme", "Contours du visage"),
+    "menton": ("fix", "Forme", "Hauteur du menton"),
+    "nez_forme": ("fix", "Forme", "Forme du nez"),
+    "nez_dos": ("fix", "Forme", "Dos du nez (photos de profil)"),
+    "paupieres": ("fix", "Forme", "Contour des yeux"),
+    "levres_forme": ("fix", "Forme", "Forme des lèvres"),
+    "freeuv": ("fix", "Peau", "Zones jamais vues (FreeUV, inventées)"),
+    "peau_commune": ("fix", "Peau", "Peau commune à toutes les photos (4 au moins)"),
+    "peau_visage": ("fix", "Peau", "Lumière colorée et mèches retirées"),
+    "peau_yeux": ("fix", "Peau", "Peau autour des yeux"),
+    "nez_peau": ("fix", "Peau", "Ombre du pli du nez"),
+    "pli_paupiere": ("fix", "Peau", "Pli de la paupière"),
+    "levres": ("fix", "Peau", "Matière des lèvres"),
+    "cornee": ("fix", "Yeux et poils", "Cornée, reflet de la photo retiré"),
+    "humide": ("fix", "Yeux et poils", "Bord humide des paupières"),
+    "cils": ("fix", "Yeux et poils", "Cils"),
+    "sourcils": ("fix", "Yeux et poils", "Sourcils"),
+    "peau": ("details", "Détail", "Peau détaillée (relief fin)"),
+    "sr_photos": ("details", "Détail", "Super-résolution des photos (détail deviné)"),
 }
 TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")
+# Mêmes corrections, côté moteurs de splats : réglages à cocher coupés par défaut.
+SPLAT_FIXES = {
+    "avatar": ("detail", "agrandir"),
+    "sapiens": ("affiner", "image", "contredit", "couleur", "miroir", "fentes", "definition"),
+    "sapiens1": ("caler", "combler", "conformer_peau_seule", "limiter_etirement"),
+}
 
 
 def head_options(values):
-    result = {}
+    """Réglages complets et effectifs : ce qui n'est pas demandé est coupé."""
+    result = {"texture": 2048, **dict.fromkeys(FIXES, False)}
     for key, value in values.items():
         if key == "texture" and value in (*TEXTURES, 1024, 2048, 4096, 8192, 16384):
             result[key] = "auto" if value == "auto" else int(value)
-        elif key in HEAD_FLAGS and isinstance(value, bool):
+        elif key in FIXES and isinstance(value, bool):
             result[key] = value
         else:
             raise HTTPException(422, f"Réglage de tête invalide : {key}")
@@ -58,19 +82,46 @@ def head_options(values):
 
 
 def engines():
-    return [m for m in call("/api/moteurs_splats") if m["seul"]]
+    found = [m for m in call("/api/moteurs_splats") if m["seul"]]
+    for m in found:
+        m["fixes"] = [p["cle"] for p in m["parametres"]
+                      if p["cle"] in SPLAT_FIXES.get(m["cle"], ()) and p["type"] == "case"]
+        m["valeurs"] = {**m["valeurs"], **dict.fromkeys(m["fixes"], False)}
+    return found
 
 
 class Generation(BaseModel):
     moteur: str
     focale: float = Field(gt=0, le=2000)
-    valeurs: dict[str, bool | str | float] = Field(default_factory=dict)
+    valeurs: dict[str, bool | int | str | float] = Field(default_factory=dict)
+    base: str | None = None  # génération corrigée : le résultat se range dessous, sans la remplacer
+
+
+def effective(req):
+    """Réglages complets enregistrés avec le résultat, pour savoir quels fix il contient."""
+    if req.moteur in ("gnm", "p3d"):
+        return head_options(req.valeurs)
+    m = next((v for v in engines() if v["cle"] == req.moteur), None)
+    return {**dict.fromkeys(m["fixes"], False), **req.valeurs} if m else req.valeurs
+
+
+def fix_name(request):
+    """« Fix · Contours du visage, Cils » : ce que contient un résultat corrigé."""
+    active = [k for k, v in request["valeurs"].items() if v is True]
+    if request["moteur"] in ("gnm", "p3d"):
+        names = [FIXES[k][2] for k in active if k in FIXES]
+    else:
+        names = [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
+    if len(names) > 3:
+        names = [f"{len(names)} corrections"]
+    return "Fix · " + (", ".join(names) or f"texture {request['valeurs'].get('texture', '')}".strip())
 
 
 def generate(name, image, req):
     options = {"forme": req.moteur}
     if req.moteur in ("gnm", "p3d"):
         options.update(head_options(req.valeurs))
+        options["relief"] = float(options["relief"])
     else:
         m = next((v for v in engines() if v["cle"] == req.moteur and v["pret"]), None)
         if not m:

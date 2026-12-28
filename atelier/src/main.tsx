@@ -4,9 +4,35 @@ import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { Plus, FolderOpen, ImagePlus, Boxes } from "lucide-react";
 import { Library, generated, type Item } from "./library";
-import { Generate, Conversion, Diagnostics, read, type Bridge } from "./Native";
-import { Viewer } from "./Cloud";
+import {
+  Generate,
+  Conversion,
+  Diagnostics,
+  read,
+  type Bridge,
+  type Values,
+} from "./Native";
+import { Viewer, modes, type Stats } from "./Cloud";
+import { Tabs, Recalculate, Recipe, fixesOf } from "./Panel";
 import "./style.css";
+/** Onglets de droite selon l'objet choisi. */
+function tabsFor(item: Item) {
+  if (item.kind === "mesh")
+    return [
+      "Génération",
+      "Inspect",
+      "Fix",
+      "Mix",
+      "Détails",
+      "Convert",
+      "Export",
+    ];
+  if (generated(item)) return ["Génération", "Inspect", "Fix", "Export"];
+  if (item.kind === "map") return ["Carte"];
+  if (item.kind === "photo")
+    return ["Définition", "Modifier", "Analyser", "Générer"];
+  return ["Définition"];
+}
 type Catalog = {
   spaces: string[];
   editors?: string[];
@@ -181,6 +207,55 @@ function App() {
     });
   }
   const tools = Object.entries(catalog.tools);
+  const [tab, turn] = useState(""),
+    [mode, render] = useState(modes[0]),
+    [stats, measured] = useState<Stats>();
+  const names = x ? tabsFor(x) : [],
+    current = names.includes(tab) ? tab : names[0];
+  const photo = x?.kind === "photo" ? x : items.find((v) => v.id === x?.source),
+    children = items.filter(
+      (v) => x && v.parent === x.id && v.group === x.group,
+    ),
+    maps = children.filter((v) => v.kind === "map"),
+    parts = children.filter((v) => v.kind === "mesh"),
+    others = items.filter(
+      (v) =>
+        v.kind === "mesh" &&
+        v.id !== x?.id &&
+        (!v.parent || v.generation?.base === v.parent),
+    );
+  const blocked = !bridge
+      ? "Serveur de calcul non joint : Actualiser Atelier."
+      : job
+        ? "Un calcul est en cours, attendre sa fin."
+        : "",
+    stop = blocked || (photo ? "" : "Photo source introuvable.");
+  function generate(moteur: string, valeurs: Values, base?: string) {
+    task(async () => {
+      const r = await request(root + "/generate/" + photo!.id, {
+        moteur,
+        valeurs,
+        base,
+        focale: x!.generation?.focale ?? focal,
+      });
+      resume();
+      note("Calcul · " + r.nom);
+    });
+  }
+  const download = x && (
+      <a href={file(x.id)} download>
+        Télécharger {x.kind === "cloud" ? "le PLY" : "le fichier"}
+      </a>
+    ),
+    assistant = x && (
+      <a
+        href={"/assistant" + root + "/" + x.id}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Contexte IA · lecture seule
+      </a>
+    );
   return (
     <main
       inert={busy}
@@ -275,9 +350,23 @@ function App() {
               {generated(x) ? (
                 <>
                   <Viewer
+                    mode={
+                      x.kind === "mesh" && ids.length === 1 ? mode : undefined
+                    }
+                    measured={measured}
                     layers={ids.map((id) => ({
                       url: file(id),
                       pose: items.find((it) => it.id === id)?.pose ?? identity,
+                      parts: items
+                        .filter(
+                          (it) =>
+                            it.parent === id &&
+                            it.kind === "mesh" &&
+                            // couche translucide, opaque sans rendu spécial
+                            !it.name.includes("larme") &&
+                            it.group === items.find((v) => v.id === id)?.group,
+                        )
+                        .map((it) => file(it.id)),
                       maps: items
                         .filter(
                           (it) =>
@@ -306,135 +395,255 @@ function App() {
           )}
         </article>
         <section className="inspector">
-          <h2>Paramètres</h2>
           {x && ids.length === 1 && (
             <>
               <h3>{x.name}</h3>
-              <a
-                href={"/assistant" + root + "/" + x.id}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Contexte IA · lecture seule
-              </a>
-              {generated(x) && (
-                <Fix
-                  key={x.id}
-                  pose={x.pose ?? identity}
-                  save={(values) =>
-                    task(async () =>
-                      set(await request(root + "/pose/" + x.id, { values })),
-                    )
-                  }
-                />
-              )}
+              <Tabs names={names} value={current} change={turn} />
               {source && (
                 <button onClick={() => pick(source)}>
-                  ← Source · {source.name}
+                  ←{" "}
+                  {x.generation?.base && source.id === x.generation.base
+                    ? "Génération de base"
+                    : "Source"}{" "}
+                  · {source.name}
                 </button>
               )}
-              {x.generation && (
-                <details>
-                  <summary>Paramètres demandés</summary>
-                  <pre>{JSON.stringify(x.generation, null, 2)}</pre>
-                </details>
-              )}
-              {x.fov && <p>Champ diagonal · {x.fov}°</p>}
-              {x.settings && (
-                <p>
-                  {x.settings.focal} mm équiv. 35 mm{" "}
-                  {x.settings.tool === "crop" && " · " + x.settings.crop + " %"}
-                </p>
-              )}
-              {x.kind === "photo" && (
+              {current === "Définition" && (
                 <>
-                  <label>
-                    Focale équiv. 35 mm · hypothèse
-                    <input
-                      type="number"
-                      min={1}
-                      max={2000}
-                      value={focal}
-                      onChange={(e) => focus(+e.target.value)}
+                  {x.fov && <p>Champ diagonal · {x.fov}°</p>}
+                  {x.settings && (
+                    <p>
+                      {x.settings.focal} mm équiv. 35 mm{" "}
+                      {x.settings.tool === "crop" &&
+                        " · " + x.settings.crop + " %"}
+                    </p>
+                  )}
+                  {x.kind === "photo" && (
+                    <label>
+                      Focale équiv. 35 mm · hypothèse
+                      <input
+                        type="number"
+                        min={1}
+                        max={2000}
+                        value={focal}
+                        onChange={(e) => focus(+e.target.value)}
+                      />
+                    </label>
+                  )}
+                  {download}
+                  {assistant}
+                </>
+              )}
+              {x.kind === "photo" &&
+                tools
+                  .filter(([, v]) => v[0] === current)
+                  .map(([id, [, title]]) => (
+                    <div key={id}>
+                      {id === "crop" && (
+                        <label>
+                          Zone conservée · {crop} %
+                          <input
+                            type="range"
+                            min="10"
+                            max="99"
+                            value={crop}
+                            onChange={(e) => percent(+e.target.value)}
+                          />
+                        </label>
+                      )}
+                      {id === "cloud" && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={confirmed}
+                            onChange={(e) => confirmDepth(e.target.checked)}
+                          />{" "}
+                          Carte de profondeur 8 bits, blanc = 1, noir ignoré.
+                          Échelle relative.
+                        </label>
+                      )}
+                      <button
+                        disabled={id === "cloud" && !confirmed}
+                        onClick={() => task(() => run(id))}
+                      >
+                        {title}
+                      </button>
+                    </div>
+                  ))}
+              {current === "Génération" && x.generation && (
+                <Recipe item={x} bridge={bridge} />
+              )}
+              {["Génération", "Générer"].includes(current) &&
+                (!photo ? (
+                  <p>Aucune photo source rattachée à cet objet.</p>
+                ) : blocked ? (
+                  <p>{blocked}</p>
+                ) : (
+                  <>
+                    {x !== photo && <h3>Nouvelle génération · {photo.name}</h3>}
+                    <Generate
+                      key={photo.id}
+                      initial={x.generation?.moteur}
+                      engines={bridge!.engines}
+                      headOptions={bridge!.headOptions}
+                      run={(moteur, valeurs) => generate(moteur, valeurs)}
                     />
-                  </label>
-                  {Array.from(new Set(tools.map(([, v]) => v[0]))).map(
-                    (group) => (
-                      <details key={group} open={group === "Modifier"}>
-                        <summary>{group}</summary>
-                        {tools
-                          .filter(([, v]) => v[0] === group)
-                          .map(([id, [, title]]) => (
-                            <div key={id}>
-                              {id === "crop" && (
-                                <label>
-                                  Zone conservée · {crop} %
-                                  <input
-                                    type="range"
-                                    min="10"
-                                    max="99"
-                                    value={crop}
-                                    onChange={(e) => percent(+e.target.value)}
-                                  />
-                                </label>
-                              )}
-                              {id === "cloud" && (
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    checked={confirmed}
-                                    onChange={(e) =>
-                                      confirmDepth(e.target.checked)
-                                    }
-                                  />{" "}
-                                  Carte de profondeur 8 bits, blanc = 1, noir
-                                  ignoré. Échelle relative.
-                                </label>
-                              )}
-                              <button
-                                disabled={id === "cloud" && !confirmed}
-                                onClick={() => task(() => run(id))}
-                              >
-                                {title}
-                              </button>
-                            </div>
-                          ))}
-                      </details>
-                    ),
+                  </>
+                ))}
+              {current === "Inspect" && (
+                <>
+                  {x.kind === "mesh" && (
+                    <label>
+                      Affichage
+                      <select
+                        value={mode}
+                        onChange={(e) => render(e.target.value)}
+                      >
+                        {modes.map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {x.kind === "mesh" && !stats && <p>Mesure du maillage…</p>}
+                  {x.kind === "mesh" && stats && (
+                    <dl>
+                      <dt>Sommets</dt>
+                      <dd>{stats.vertices.toLocaleString("fr")}</dd>
+                      <dt>Triangles</dt>
+                      <dd>{stats.triangles.toLocaleString("fr")}</dd>
+                      <dt>Triangles aplatis</dt>
+                      <dd>{stats.flat.toLocaleString("fr")}</dd>
+                      <dt>Arêtes au bord d’un trou</dt>
+                      <dd>{stats.open.toLocaleString("fr")}</dd>
+                      <dt>UV</dt>
+                      <dd>{stats.uv ? "présentes" : "absentes"}</dd>
+                      <dt>Taille du fichier (sans unité)</dt>
+                      <dd>
+                        {stats.size
+                          .map((v) => +v.toPrecision(3))
+                          .join(" × ")
+                          .replaceAll(".", ",")}
+                      </dd>
+                    </dl>
+                  )}
+                  {parts.length > 0 && (
+                    <>
+                      <h3>Pièces</h3>
+                      {parts.map((p) => (
+                        <button key={p.id} onClick={() => pick(p)}>
+                          {p.name}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {assistant}
+                </>
+              )}
+              {current === "Fix" && (
+                <>
+                  {bridge ? (
+                    <Recalculate
+                      key={x.id}
+                      item={x}
+                      bridge={bridge}
+                      tab="fix"
+                      blocked={stop}
+                      run={(v) => generate(x.generation!.moteur, v, x.id)}
+                    />
+                  ) : (
+                    <p>{blocked}</p>
+                  )}
+                  <Fix
+                    key={x.id + "pose"}
+                    pose={x.pose ?? identity}
+                    save={(values) =>
+                      task(async () =>
+                        set(await request(root + "/pose/" + x.id, { values })),
+                      )
+                    }
+                  />
+                </>
+              )}
+              {current === "Mix" && (
+                <>
+                  <p>
+                    Le mélange de deux maillages n’est pas encore raccordé ici.
+                    La comparaison côte à côte, elle, fonctionne :
+                  </p>
+                  {others.map((o) => (
+                    <button key={o.id} onClick={() => pick(o, true)}>
+                      Comparer avec {o.name} · {o.engine}
+                    </button>
+                  ))}
+                  {!others.length && (
+                    <p>Aucun autre maillage dans le projet.</p>
                   )}
                 </>
               )}
-              {x.kind === "photo" && bridge && !job && (
-                <Generate
-                  key={x.id}
-                  engines={bridge.engines}
-                  headOptions={bridge.headOptions}
-                  run={(moteur, valeurs) =>
-                    task(async () => {
-                      const r = await request(root + "/generate/" + x.id, {
-                        moteur,
-                        valeurs,
-                        focale: focal,
-                      });
-                      resume();
-                      note("Calcul · " + r.nom);
-                    })
-                  }
-                />
+              {current === "Détails" && (
+                <>
+                  <h3>Cartes</h3>
+                  <div className="maps">
+                    {maps.map((m) => (
+                      <button key={m.id} onClick={() => pick(m)}>
+                        <img
+                          alt=""
+                          loading="lazy"
+                          src={file(m.id) + "?v=" + (m.versions?.length || 0)}
+                        />
+                        {m.name.split(".")[0]}
+                      </button>
+                    ))}
+                  </div>
+                  {!maps.length && <p>Aucune carte rattachée à cette pièce.</p>}
+                  {bridge && fixesOf(x, bridge, "details").length > 0 && (
+                    <Recalculate
+                      key={x.id + "details"}
+                      item={x}
+                      bridge={bridge}
+                      tab="details"
+                      blocked={stop}
+                      run={(v) => generate(x.generation!.moteur, v, x.id)}
+                    />
+                  )}
+                </>
               )}
-              {x.head && (
-                <Conversion item={x} run={(v) => collect(x.native!, v)} />
-              )}
-              {x.kind === "mesh" && catalog.ue && (
-                <button
-                  onClick={() =>
-                    task(async () => {
-                      await request(root + "/open/" + x.id, {});
-                    })
-                  }
-                >
-                  Preview UE5
-                </button>
+              {current === "Convert" &&
+                (x.head ? (
+                  <Conversion item={x} run={(v) => collect(x.native!, v)} />
+                ) : (
+                  <p>
+                    Seul le maillage principal de la tête se convertit, pas ses
+                    pièces ni un résultat déjà converti.
+                  </p>
+                ))}
+              {["Export", "Carte"].includes(current) && (
+                <>
+                  {download}
+                  {maps.map((m) => (
+                    <a key={m.id} href={file(m.id)} download>
+                      Télécharger {m.name}
+                    </a>
+                  ))}
+                  {x.kind === "mesh" && (
+                    <small>
+                      Fichiers d’origine : la transformation de l’onglet Fix n’y
+                      est pas appliquée.
+                    </small>
+                  )}
+                  {x.kind === "mesh" && catalog.ue && (
+                    <button
+                      onClick={() =>
+                        task(async () => {
+                          await request(root + "/open/" + x.id, {});
+                        })
+                      }
+                    >
+                      Preview UE5
+                    </button>
+                  )}
+                </>
               )}
               {x.kind === "map" && (
                 <>
@@ -516,9 +725,6 @@ function App() {
                   )}
                 </>
               )}
-              <a href={file(x.id)} download>
-                Télécharger {x.kind === "cloud" ? "le PLY" : "le fichier"}
-              </a>
             </>
           )}
           {ids.length === 2 && (

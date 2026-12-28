@@ -9,6 +9,7 @@ type Layer = {
   kind: string;
   pose: number[];
   maps: { role: string; url: string }[];
+  parts?: string[];
 };
 function transform(o: T.Object3D, p: number[]) {
   o.position.fromArray(p);
@@ -43,8 +44,82 @@ async function materials(root: T.Object3D, maps: Layer["maps"]) {
     });
   }
 }
-export function Viewer({ layers }: { layers: Layer[] }) {
+export const modes = ["Texturé", "Argile", "Fil de fer", "Normales"];
+export type Stats = {
+  vertices: number;
+  triangles: number;
+  flat: number;
+  open: number;
+  uv: boolean;
+  size: number[];
+};
+function look(scene: T.Scene, mode: string) {
+  scene.overrideMaterial?.dispose();
+  scene.overrideMaterial =
+    mode === "Argile"
+      ? new T.MeshStandardMaterial({ color: 0xb8b2aa, roughness: 0.85 })
+      : mode === "Fil de fer"
+        ? new T.MeshBasicMaterial({ color: 0x78e1c4, wireframe: true })
+        : mode === "Normales"
+          ? new T.MeshNormalMaterial()
+          : null;
+}
+/** Contrôle du maillage. Les sommets de même position sont confondus (coutures UV). */
+export function inspect(root: T.Object3D): Stats {
+  const out = { vertices: 0, triangles: 0, flat: 0, open: 0, uv: true };
+  const size = new T.Box3().setFromObject(root).getSize(new T.Vector3());
+  const step = Math.max(size.length(), 1e-9) * 1e-7;
+  root.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    const p = o.geometry.getAttribute("position"),
+      index = o.geometry.index,
+      n = index ? index.count : p.count;
+    out.vertices += p.count;
+    out.triangles += n / 3;
+    out.uv &&= o.geometry.hasAttribute("uv");
+    const ids = new Map<string, number>(),
+      weld = new Uint32Array(p.count),
+      edges = new Map<number, number>();
+    for (let i = 0; i < p.count; i++) {
+      const key = [p.getX(i), p.getY(i), p.getZ(i)]
+        .map((v) => Math.round(v / step))
+        .join();
+      if (!ids.has(key)) ids.set(key, ids.size);
+      weld[i] = ids.get(key)!;
+    }
+    for (let i = 0; i < n; i += 3) {
+      const t = [0, 1, 2].map((k) => weld[index ? index.getX(i + k) : i + k]);
+      if (new Set(t).size < 3) {
+        out.flat++;
+        continue;
+      }
+      for (let k = 0; k < 3; k++) {
+        const a = t[k],
+          b = t[(k + 1) % 3],
+          e = Math.min(a, b) * ids.size + Math.max(a, b);
+        edges.set(e, (edges.get(e) ?? 0) + 1);
+      }
+    }
+    for (const count of edges.values()) if (count === 1) out.open++;
+  });
+  return { ...out, size: size.toArray() };
+}
+export function Viewer({
+  layers,
+  mode = modes[0],
+  measured,
+}: {
+  layers: Layer[];
+  mode?: string;
+  measured?: (stats: Stats | undefined) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
+  const stage = useRef<T.Scene>(null),
+    wanted = useRef(mode);
+  wanted.current = mode;
+  useEffect(() => {
+    if (stage.current) look(stage.current, mode);
+  }, [mode]);
   const [error, setError] = useState("");
   const key = JSON.stringify(layers);
   useEffect(() => {
@@ -59,8 +134,11 @@ export function Viewer({ layers }: { layers: Layer[] }) {
     }
     setError("");
     target.append(renderer.domElement);
+    measured?.(undefined);
     const scene = new T.Scene(),
       camera = new T.PerspectiveCamera(45, 1, 0.001, 10000);
+    stage.current = scene;
+    look(scene, wanted.current);
     const controls = new OrbitControls(camera, renderer.domElement);
     scene.add(new T.HemisphereLight(0xffffff, 0x8090af, 2));
     const light = new T.DirectionalLight(0xffffff, 2);
@@ -136,6 +214,20 @@ export function Viewer({ layers }: { layers: Layer[] }) {
           });
           object = (await new GLTFLoader(manager).parseAsync(data, "")).scene;
           await materials(object, layer.maps);
+          if (layer.kind === "mesh" && layers.length === 1)
+            measured?.(inspect(object));
+          for (const url of layer.parts ?? []) {
+            const part = await fetch(url, { signal: abort.signal });
+            if (!part.ok) throw Error("Pièce indisponible");
+            object.add(
+              (
+                await new GLTFLoader(manager).parseAsync(
+                  await part.arrayBuffer(),
+                  "",
+                )
+              ).scene,
+            );
+          }
           if (tint)
             object.traverse((o) => {
               if (o instanceof T.Mesh)
@@ -170,6 +262,8 @@ export function Viewer({ layers }: { layers: Layer[] }) {
     });
     return () => {
       abort.abort();
+      stage.current = null;
+      scene.overrideMaterial?.dispose();
       resize.disconnect();
       controls.dispose();
       renderer.setAnimationLoop(null);

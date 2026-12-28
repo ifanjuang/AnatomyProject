@@ -123,9 +123,13 @@ def test_head_parameters(tmp_path, monkeypatch):
         req = native.Generation(moteur=moteur, focale=50, valeurs={
             "texture": "4096", "peau": True, "menton": False})
         native.generate("Test", image, req)
-        assert calls[-1]["options"] == dict(forme=moteur, texture=4096, peau=True, menton=False)
-    assert native.head_options({"texture": 4096}) == {"texture": 4096}
-    assert native.head_options({"texture": "auto"}) == {"texture": "auto"}
+        assert calls[-1]["options"] == {**dict.fromkeys(native.FIXES, False), "forme": moteur,
+                                        "texture": 4096, "peau": True, "relief": 0.0}
+    native.generate("Test", image, native.Generation(moteur="gnm", focale=50, valeurs={"relief": True}))
+    assert calls[-1]["options"]["relief"] == 1.0
+    assert not any(native.head_options({})[k] for k in native.FIXES)  # sortie brute sans rien demander
+    assert native.head_options({"texture": 4096})["texture"] == 4096
+    assert native.head_options({"texture": "auto"})["texture"] == "auto"
     for bad in [{"forme": "gnm"}, {"texture": 1200}, {"peau": "false"}]:
         with pytest.raises(native.HTTPException) as exc:
             native.head_options(bad)
@@ -162,7 +166,7 @@ def test_job_recovery(tmp_path, monkeypatch):
         return [("mesh",f,"mesh",True)]
     monkeypatch.setattr(native, "collect", collect)
     item = api.post(url).json()["assets"][0]
-    assert item["source"]=="input" and item["generation"]==req and item["focal"]==42
+    assert item["source"]=="input" and item["generation"]=={**req,"valeurs":native.head_options(req["valeurs"]),"base":None} and item["focal"]==42
     assert api.get("/api/two").json()==[]
     jobs.write(tmp_path, ticket)  # interruption entre commit et acquittement
     assert api.post(url).json()["assets"] == [item]
@@ -176,3 +180,49 @@ def test_job_recovery(tmp_path, monkeypatch):
     api.delete(url)
     assert api.get("/native/job").json() is None
     assert len(api.get("/api/one").json())==2
+
+
+def test_raw_splats(monkeypatch):
+    import native
+    engine = dict(cle="sapiens", nom="Sapiens2", seul=True, pret=True, valeurs={"affiner": True, "normales": True},
+                  parametres=[dict(cle="affiner", nom="Caler", type="case"), dict(cle="normales", nom="Normales", type="case")])
+    monkeypatch.setattr(native, "call", lambda route: [engine])
+    found = native.engines()[0]
+    assert found["fixes"] == ["affiner"] and found["valeurs"] == {"affiner": False, "normales": True}
+    ask = lambda **v: native.effective(native.Generation(moteur="sapiens", focale=50, valeurs=v))
+    assert ask(normales=True) == {"affiner": False, "normales": True}
+    assert ask(affiner=True) == {"affiner": True}
+
+
+def test_fix_goes_under_its_base(tmp_path, monkeypatch):
+    """Un fix refait un résultat à part, rangé sous la génération brute, qui reste intacte."""
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png")])
+    monkeypatch.setattr(native, "generate", lambda name, *_: {"nom": name})
+    count = iter(range(9))
+
+    def files(n, conversion, folder):
+        f = folder / "t.glb"
+        f.write_bytes(b"glTF%d" % next(count))
+        return [("maillage", f, "mesh", True), ("cils", f, "mesh", False)]
+    monkeypatch.setattr(native, "collect", files)
+
+    def make(**more):
+        name = api.post("/api/one/generate/p", json=dict(moteur="gnm", focale=50, **more)).json()["nom"]
+        monkeypatch.setattr(native, "call", lambda url: dict(nom=name, fini=True, code=0))
+        return api.post("/native/job/"+name).json()["assets"]
+    base = make()[0]
+    content = api.get("/api/one/file/"+base["id"]).content
+    assert not any(base["generation"]["valeurs"][k] for k in native.FIXES)
+    fixed = make(valeurs={"menton": True}, base=base["id"])
+    assert fixed[0]["parent"] == base["id"] and fixed[0]["name"] == "Fix · Hauteur du menton"
+    assert fixed[1]["parent"] == fixed[0]["id"]
+    again = make(valeurs={"menton": True, "cils": True}, base=fixed[1]["id"])[0]
+    assert again["parent"] == base["id"]  # un fix de fix reste sous la base
+    assert api.get("/api/one/file/"+base["id"]).content == content
+    assert api.get("/api/one").json()[1] == base
+    assert api.post("/api/one/generate/p", json=dict(moteur="p3d", focale=50, base=base["id"])).status_code == 422

@@ -38,8 +38,14 @@ export type Item = {
   file: string;
   pose?: number[];
   native?: string;
+  group?: string;
   source?: string;
-  generation?: { moteur: string };
+  generation?: {
+    moteur: string;
+    focale?: number;
+    base?: string | null;
+    valeurs?: Record<string, string | number | boolean>;
+  };
   head?: boolean;
   versions?: string[];
   parent?: string;
@@ -50,6 +56,10 @@ export type Item = {
   fov?: number;
   settings?: { focal: number; crop: number; tool: string };
 };
+const groups = { mesh: "Pièces", gs: "Splats", cloud: "Points", map: "Cartes" };
+/** Pièce ou carte livrée avec x, par opposition à un fix rangé sous x. */
+const piece = (x: Item, y: Item) =>
+  !!x.native && y.group === x.group && y.kind in groups;
 export const generated = (item: Item) =>
   ["gs", "mesh", "cloud"].includes(item.kind);
 export function Library({
@@ -61,7 +71,8 @@ export function Library({
   selected: string[];
   pick: (x: Item, add: boolean) => void;
 }) {
-  const [fold, setFold] = useState<string[]>([]);
+  const [fold, setFold] = useState<string[]>([]),
+    [opened, setOpened] = useState<string[]>([]);
   function row(x: Item) {
     const children = items.filter(
         (y) => y.parent === x.id && (!generated(y) || !!y.native),
@@ -111,7 +122,39 @@ export function Library({
             )}
         </div>
         {!closed && children.length > 0 && (
-          <div className="children">{children.map(row)}</div>
+          <div className="children">
+            {children.filter((y) => !piece(x, y)).map(row)}
+            {(["mesh", "gs", "cloud", "map"] as const).map((kind) => {
+              const group = children.filter(
+                  (y) => y.kind === kind && piece(x, y),
+                ),
+                key = x.id + kind,
+                shown =
+                  opened.includes(key) ||
+                  group.some((y) => selected.includes(y.id));
+              return (
+                group.length > 0 && (
+                  <div key={kind}>
+                    <button
+                      className="fold"
+                      aria-expanded={shown}
+                      onClick={() =>
+                        setOpened(
+                          opened.includes(key)
+                            ? opened.filter((v) => v !== key)
+                            : [...opened, key],
+                        )
+                      }
+                    >
+                      {shown ? <ChevronDown /> : <ChevronRight />}
+                      {groups[kind]} ({group.length})
+                    </button>
+                    {shown && group.map(row)}
+                  </div>
+                )
+              );
+            })}
+          </div>
         )}
       </div>
     );

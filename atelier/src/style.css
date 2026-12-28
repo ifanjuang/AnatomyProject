@@ -101,12 +101,14 @@ button svg {
 .layout {
   display: grid;
   grid-template-columns: clamp(225px, 23%, 350px) 1fr clamp(260px, 25%, 390px);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
 aside {
   display: grid;
-  grid-template-rows: 55% 45%;
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+  min-height: 0;
 }
 section {
   padding: 12px;
@@ -221,6 +223,7 @@ a {
     height: auto;
   }
   .layout {
+    grid-template-rows: none;
     grid-template-columns: 1fr;
   }
   aside {
@@ -282,4 +285,70 @@ fieldset {
 }
 .axes input {
   width: 100%;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.inspector .tabs button {
+  width: auto;
+  flex: 1 0 auto;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+}
+.inspector .tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pair,
+.maps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.maps button {
+  flex-direction: column;
+}
+.maps img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+  color: var(--text);
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+}
+dt {
+  color: var(--mute);
+}
+dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.inspector button.primary,
+.inspector button.primary:hover {
+  color: #102f26;
+  background: var(--accent);
+}
+.fold {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  padding: 5px;
 }

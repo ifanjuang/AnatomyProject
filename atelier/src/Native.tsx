@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
 import type { Item } from "./library";
 
-type Values = Record<string, string | number | boolean>;
+export type Values = Record<string, string | number | boolean>;
 type Engine = {
   cle: string;
   nom: string;
   pret: boolean;
   valeurs: Values;
+  fixes: string[];
   presets: { nom: string; valeurs: Values }[];
   parametres: {
     cle: string;
@@ -19,7 +20,10 @@ type Engine = {
   }[];
 };
 export type Bridge = {
-  headOptions: { flags: Record<string, string>; textures: string[] };
+  headOptions: {
+    fixes: { cle: string; onglet: string; groupe: string; nom: string }[];
+    textures: string[];
+  };
   heads: string[];
   engines: Engine[];
 };
@@ -61,17 +65,22 @@ export function Diagnostics({ close }: { close: () => void }) {
 export function Generate({
   headOptions,
   engines,
+  initial,
   run,
 }: {
   headOptions: Bridge["headOptions"];
+  initial?: string;
   engines: Engine[];
   run: (id: string, values: Values) => void;
 }) {
-  const [id, select] = useState("gnm"),
+  const [id, select] = useState(initial || "gnm"),
     [values, set] = useState<Values>({}),
     [preset, choose] = useState("");
   const engine = engines.find((e) => e.cle === id);
-  const params = engine?.parametres.filter((p) => p.type !== "chemin") ?? [];
+  const params =
+    engine?.parametres.filter(
+      (p) => p.type !== "chemin" && !engine.fixes.includes(p.cle),
+    ) ?? [];
   const current = { ...engine?.valeurs, ...values };
   return (
     <form
@@ -81,7 +90,10 @@ export function Generate({
           id,
           !engine
             ? values
-            : Object.fromEntries(params.map((p) => [p.cle, current[p.cle]])),
+            : Object.fromEntries([
+                ...params.map((p) => [p.cle, current[p.cle]]),
+                ...engine.fixes.map((k) => [k, false]),
+              ]),
         );
       }}
     >
@@ -105,34 +117,19 @@ export function Generate({
           ))}
         </select>
       </label>
-      {!engine &&
-        Object.entries({ texture: "Texture", ...headOptions.flags }).map(
-          ([key, title]) => (
-            <label key={key}>
-              {title}
-              <select
-                value={String(values[key] ?? "")}
-                onChange={(e) => {
-                  const next = { ...values },
-                    v = e.target.value;
-                  if (!v) delete next[key];
-                  else next[key] = key === "texture" ? v : v === "true";
-                  set(next);
-                }}
-              >
-                <option value="">Défaut Atelier</option>
-                {key === "texture" ? (
-                  headOptions.textures.map((n) => <option key={n}>{n}</option>)
-                ) : (
-                  <>
-                    <option value="true">Oui</option>
-                    <option value="false">Non</option>
-                  </>
-                )}
-              </select>
-            </label>
-          ),
-        )}
+      {!engine && (
+        <label>
+          Taille de la texture
+          <select
+            value={String(values.texture ?? "2048")}
+            onChange={(e) => set({ texture: e.target.value })}
+          >
+            {headOptions.textures.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {engine && (
         <label>
           Preset
@@ -197,7 +194,11 @@ export function Generate({
           </label>
         );
       })}
-      <button>Générer avec Atelier</button>
+      <small>
+        Sortie brute du moteur, sans aucun fix. Les corrections se rajoutent
+        ensuite, une par une, dans l’onglet Fix du résultat.
+      </small>
+      <button className="primary">Générer</button>
     </form>
   );
 }
@@ -233,7 +234,7 @@ export function Conversion({
           });
       }}
     >
-      <h3>Fix · Topologie</h3>
+      <h3>Changer de topologie</h3>
       <label>
         Cible
         <select value={target} onChange={(e) => set(e.target.value)}>

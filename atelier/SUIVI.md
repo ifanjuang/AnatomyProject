@@ -9,11 +9,15 @@
 - [ ] Reprendre les commandes retirées via les contrats Python. Comparer les parcours à la référence Git 58990ed, notamment corps Anny/GNM, contrôle focale, analyse, expressions, corrections, coiffure, file et export. Signaler toute fonction indisponible.
 - [ ] Conserver deux listes à gauche, actions à droite, centre dédié au rendu. Icônes par type, bordure moteur 4 px, nom, miniature et états distincts de sélection, visibilité et participation au calcul.
 - [ ] Afficher les assets à plat sous chaque génération. Pour les inputs, parent = source, variations analysables, tests sous Analyses. Ne pas imposer de rôles portrait/profil.
+- [x] Colonne droite en onglets. Maillage : Génération, Inspect, Fix, Mix, Détails, Convert, Export. Splats et points : Génération, Inspect, Fix, Export. Photo : Définition, Modifier, Analyser, Générer. Mix de deux maillages : comparaison seulement, calcul non raccordé.
 - [ ] Onglets contextuels sans doublons pour zéro, une ou deux sélections. Vérifier clavier, DPI 4K, panneaux réduits, navigation sans souris, focus après changement et raccourcis personnalisables.
 - [ ] Remplacer les dialogues navigateur, ajouter annulation/rétablissement, recherche Ctrl+K, favoris, FR/EN, fenêtres détachables et mémorisation multi-écrans.
 - [ ] Distinguer réglages globaux, workspace et asset. Couvrir unités, viewers, calcul, cache, éditeurs, chemins, profils import/export, diagnostic, confidentialité et permissions.
 
 ## Moteurs et paramètres
+
+- [x] Sortie brute : une génération n’applique aucun fix. Un fix se lance depuis l’onglet Fix, refait un résultat séparé et se range sous la génération de base, jamais modifiée. Réglages effectifs enregistrés avec chaque résultat. Tests : `test_fix_goes_under_its_base`, `test_sortie_brute.py`.
+- [ ] Mesurer l’apport de chaque fix un par un face à la sortie brute, sur plusieurs sujets, puis décider lesquels garder.
 
 - [x] Corriger le rejet des sorties /nuages/{sujet}/{moteur}.splat. Tester une scène externe seule et refuser les routes d’un autre sujet.
 - [x] Transmettre texture, peau, super-résolution et corrections mono-photo exposées pour GNM et Pixel3DMM. Tester absent, faux, vrai, auto et valeur invalide avant envoi. Validation du contrat HTTP uniquement.
