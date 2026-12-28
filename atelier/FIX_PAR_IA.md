@@ -23,12 +23,14 @@ Tout passe par le serveur local `http://127.0.0.1:8000`. Une IA fait exactement 
 | 6. Retrouver le résultat | `GET /api/{space}` | l'élément avec `parent` = base et `modifier` = la clé |
 | 7. Choisir les fix actifs | `POST /api/{space}/active/{base}` avec `{"ids": ["..."], "forces": {"...": 60}}` | la liste remplace la précédente ; vide : base seule ; force de 0 à 150 %, facultative |
 
+Dans l'interface, « Tête GNM 1 » est la première tête GNM de cette liste pour sa photo, « Tête GNM 2 » la suivante.
+
 L'étape 4 est obligatoire : c'est elle qui copie le résultat dans le workspace. L'interface ouverte dans le navigateur la fait aussi.
 
 Exemple en Python, sans dépendance :
 
 ```python
-import json, time, urllib.request
+import json, time, urllib.error, urllib.request
 
 def appel(route, corps=None):
     d = None if corps is None else json.dumps(corps).encode()
@@ -43,7 +45,12 @@ def fix(space, base, cle):
     appel(f"/api/{space}/fixes/{base}", {"cles": [cle]})
     while suivi := appel("/native/job"):
         if "nom" in suivi:
-            etat = appel("/native/job/" + suivi["nom"], {})
+            try:
+                etat = appel("/native/job/" + suivi["nom"], {})
+            except urllib.error.HTTPError as erreur:
+                if erreur.code != 404:  # 404 : déjà rangé par l'interface ouverte
+                    raise
+                continue
             if etat["phase"] not in ("running", "done"):
                 raise RuntimeError(etat)
         time.sleep(5)
@@ -78,7 +85,9 @@ C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids`
 - `422` : fix inconnu, ou sans effet sur cette tête. Ne pas insister, le message dit pourquoi.
 - `409` : un calcul occupe déjà le serveur. Attendre.
 - `503` : serveur de calcul fermé. Demander à l'utilisateur de lancer l'Atelier.
-- Calcul en échec : il bloque la file tant qu'il est suivi. Montrer la raison à l'utilisateur, puis `DELETE /native/job/{nom}` avec son accord ; aucun fichier n'est effacé.
+- `failed` : le suivi se libère seul, la file continue. Montrer la raison à l'utilisateur.
+- `unknown` : le serveur de calcul a perdu ce travail et la file reste bloquée. Avec l'accord de l'utilisateur, `DELETE /native/job/{nom}` ; aucun fichier n'est effacé.
+- `404` à l'étape 4 : l'interface ouverte a déjà rangé le résultat. Continuer à l'étape 5.
 - `403` : appel qui ne vient pas du poste.
 
 ## Outils à exposer dans un serveur MCP
