@@ -1189,6 +1189,7 @@ function App() {
                       offers={offers}
                       bridge={bridge}
                       blocked={stop}
+                      running={!!job}
                       generate={(engine) => generate(engine, {})}
                       run={(v) => side("/stack", v)}
                     />

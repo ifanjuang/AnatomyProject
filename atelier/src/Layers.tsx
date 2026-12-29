@@ -35,7 +35,12 @@ type Layer = Saved & {
   key: string;
   on: boolean;
   /** Being generated: the engine, and the results that were already there. */
-  wait?: { engine: string; before: string[] };
+  wait?: {
+    engine: string;
+    before: string[];
+    seen?: boolean;
+    failed?: boolean;
+  };
   past: { zones: string[]; focus: Part }[];
 };
 /** Type of the data carried when a result is dragged from the left list. */
@@ -145,6 +150,7 @@ export function Layers({
   offers,
   bridge,
   blocked,
+  running,
   generate,
   run,
 }: {
@@ -155,6 +161,7 @@ export function Layers({
   offers?: Offer[];
   bridge: Bridge;
   blocked: string;
+  running: boolean;
   generate: (engine: string) => void;
   run: (values: object) => void;
 }) {
@@ -195,6 +202,27 @@ export function Layers({
       }),
     );
   }, [offers]);
+  // calcul vu en cours, puis fini sans résultat : il a échoué ou a été arrêté
+  useEffect(() => {
+    if (running)
+      return set((old) =>
+        old.map((l) =>
+          l.wait && !l.wait.seen
+            ? { ...l, wait: { ...l.wait, seen: true } }
+            : l,
+        ),
+      );
+    const timer = window.setTimeout(
+      () =>
+        set((old) =>
+          old.map((l) =>
+            l.wait?.seen ? { ...l, wait: { ...l.wait, failed: true } } : l,
+          ),
+        ),
+      6000,
+    );
+    return () => clearTimeout(timer);
+  }, [running]);
   const change = (n: number, more: Partial<Layer>) =>
     set((old) => old.map((l, i) => (i === n ? { ...l, ...more } : l)));
   const pick = (zones: string[], to: Part = focus) => {
@@ -580,7 +608,9 @@ export function Layers({
                     {title}
                     <small>
                       {l.wait
-                        ? "computing…"
+                        ? l.wait.failed
+                          ? "no result, see the Log; remove this layer"
+                          : "computing…"
                         : v
                           ? wording(l.zones, usable(l))
                           : "remove this layer"}
