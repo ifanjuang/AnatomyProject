@@ -613,7 +613,7 @@ if C['corps'] and C.get('corps_moteur') == 'gnm':                           # GN
         for l_ in o_.splitlines():
             if ' : vise ' in l_: say('  ' + l_)
 elif C['corps'] and C.get('corps_moteur') == 'anny':                        # Anny : curseurs de la page, sans photo
-    import anny_corps
+    import anny_corps, mesures
     say('corps : Anny regle par les curseurs'); o_, rc = 'Anny n’est pas installe : bouton « Installer Anny » a l’etape Corps', 1
     if anny_corps.pret():
         cfa = O / 'corps_anny.json'; cfa.parent.mkdir(exist_ok=True); cfa.write_text(json.dumps({k: C[k] for k in anny_corps.CURSEURS}), encoding='utf-8'); st_ = mesures.lire(R).get('stature_cm')
