@@ -727,13 +727,6 @@ const recipes: Record<
   string,
   { title: string; a: string; b: string; note: string; zones: string[] }
 > = {
-  splats: {
-    title: "Full head + closer face",
-    a: "Full head",
-    b: "Face",
-    note: "Keeps the full head of A and puts the face of B on it.",
-    zones: ["face", "hair"],
-  },
   mesh: {
     title: "Two mesh heads",
     a: "Head",
@@ -751,7 +744,6 @@ const recipes: Record<
 };
 const zoneName: Record<string, string> = {
   face: "Face",
-  hair: "Face and hair",
   head: "Whole head",
 };
 /** Two generations of the same photo in, a third one out. */
@@ -775,7 +767,6 @@ export function Mixes({
   run: (values: object) => void;
 }) {
   const [v, set] = useState({
-      mode: "replace",
       zone: "face",
       shape: 100,
       colour: 100,
@@ -842,8 +833,6 @@ export function Mixes({
                 <p>
                   {
                     {
-                      splats:
-                        "Needs a FaceLift, Orbit 360, FlexAvatar or MATCH head, and a Sapiens2 or SHARP one, from the same photo and focal length.",
                       mesh: "Needs a GNM or Pixel3DMM head and another one from the same photo and focal length.",
                       corps:
                         "Needs a splat head and a body (SAM 3D Body, GNM Body or Anny Body) from the same photo and focal length.",
@@ -877,18 +866,6 @@ export function Mixes({
                       <br />B · {r.b} · {name(pair.b)}
                     </small>
                   </fieldset>
-                  {kind === "splats" && (
-                    <label>
-                      Method <Tip title="Method" about={bridge.help.mix_mode} />
-                      <select
-                        value={v.mode}
-                        onChange={(e) => set({ ...v, mode: e.target.value })}
-                      >
-                        <option value="replace">Replace with B</option>
-                        <option value="adapt">Move A towards B</option>
-                      </select>
-                    </label>
-                  )}
                   {r.zones.length > 0 && (
                     <label>
                       Zone <Tip title="Zone" about={bridge.help.mix_zone} />
@@ -904,8 +881,7 @@ export function Mixes({
                       </select>
                     </label>
                   )}
-                  {(kind === "mesh" ||
-                    (kind === "splats" && v.mode === "adapt")) && (
+                  {kind === "mesh" && (
                     <>
                       {slider("shape", "Shape of B", "%")}
                       {slider("colour", "Colour of B", "%")}

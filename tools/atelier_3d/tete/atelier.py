@@ -206,9 +206,11 @@ def orbite(nom, j):
 
 def mix(nom, j):
     """deux resultats de la meme photo : range sous le premier, sans changer aucun des deux"""
-    A, B = S.SORTIE / nom, S.SORTIE / nom_ok(j.get('avec'))
-    if not all((R / 'reglages.json').exists() for R in (A, B)): raise ValueError('personne inconnue')
-    if j.get('genre') not in ('splats', 'corps', 'mesh') or not re.fullmatch(r'[0-9a-f]{12}', str(j.get('id'))): raise ValueError('mélange inconnu')
+    P = j.get('genre') == 'pile'; A, B = S.SORTIE / nom, S.SORTIE / nom_ok(nom if P else j.get('avec'))
+    if P:
+        import splats_pile; splats_pile.verifie([dict(c) for c in j.get('calques') or []])
+    if not all((R / 'reglages.json').exists() for R in (A, B, *(S.SORTIE / nom_ok(c.get('tete')) for c in (j['calques'] if P else ())))): raise ValueError('personne inconnue')
+    if j.get('genre') not in ('pile', 'splats', 'corps', 'mesh') or not re.fullmatch(r'[0-9a-f]{12}', str(j.get('id'))): raise ValueError('mélange inconnu')
     O = A / 'mix' / j['id']; O.mkdir(parents=True, exist_ok=True); f = O / 'demande.json'; f.write_text(json.dumps(j), encoding='utf-8')
     seul_calcul('mix_tete.py', nom, A, B, f); return {'ok': True, 'url': f'/tetes/{nom}/mix/{j["id"]}/'}
 

@@ -572,6 +572,22 @@ def test_inputs_mix_and_order(tmp_path, monkeypatch):
     assert api.post("/api/one/mix", json=dict(a="a", b="c")).status_code == 422
     assert api.post("/api/one/mix", json=dict(a="a", b="b", mode="adapt", shape=40)).status_code == 200
     assert asked[0][0]["demande"]["genre"] == "splats" and asked[0][0]["demande"]["shape"] == 40 and asked[0][1]["mix"]["kind"] == "splats"
+    # pile : le premier calque est au-dessus, le calcul part du bas ; une vue de face n'a pas l'arrière
+    d, _ = server.project("one")
+    items = server.project("one")[1]
+    server.commit(d, items+[made("s", "sharp_natif"), made("u", "uika"), made("m", "facelift") | dict(source="q")])
+    why = {x["id"]: x["why"] for x in api.get("/api/one/stack/a").json()}
+    assert why["a"] is None and why["b"] is None and why["s"] is None and "focal" in why["c"] and "camera" in why["u"] and "photo" in why["m"]
+    lay = lambda i, *z, **k: dict(id=i, zones=list(z), **k)
+    post = lambda *v: api.post("/api/one/stack", json=dict(base="a", layers=list(v)))
+    for bad in (lay("a", "hf:nose:L"), lay("c", "hf:nose:L"), lay("b", "hb:crown:L"), lay("b", "hf:tail:L"), lay("b")):
+        assert post(bad).status_code == 422
+    n = len(asked)
+    assert post(lay("s", "hf:eye:L", "hf:eye:R"), lay("b", "hf:nose:L", blend=12)).status_code == 200
+    sent, made_ = asked[n][0]["demande"], asked[n][1]["mix"]
+    assert sent["genre"] == "pile" and [c["tete"] for c in sent["calques"]] == ["atelier_b", "atelier_s"] and sent["calques"][0]["blend"] == 12
+    assert made_["kind"] == "pile" and made_["a"] == "a" and [v["id"] for v in made_["layers"]] == ["s", "b"]
+    asked.pop()
     monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=str(images[0][0]), focale="50mm")])
     assert api.post("/api/one/orbit/p", json=dict(before=0, after=1)).status_code == 422
     assert api.post("/api/one/orbit/p", json=dict(before=30, after=90, size=1024)).status_code == 200

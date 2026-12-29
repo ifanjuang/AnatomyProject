@@ -1,6 +1,6 @@
 """Deux resultats de la meme photo reunis, sans toucher aux deux d'origine. worker, -I.
 usage : mix_tete.py <dossier tete A> <dossier tete B> <reglages.json>      ecrit <A>/mix/<id>/resultat.splat ou tete.glb
-genre splats : A tete complete, B visage (splats_fusion.py) ; corps : splats de A poses sur le corps de B (splats_corps.py) ; mesh : forme et couleur de B dosees sur A (memes sommets, memes UV)."""
+genre pile : A est la base, chaque calque a sa tete et ses zones (splats_pile.py) ; splats : A tete complete, B visage (splats_fusion.py) ; corps : splats de A poses sur le corps de B (splats_corps.py) ; mesh : forme et couleur de B dosees sur A (memes sommets, memes UV)."""
 import json, shutil, sys
 from pathlib import Path
 import numpy as np
@@ -17,6 +17,17 @@ def splats(A, B, O, o):
     a, b = moteur(A), moteur(B); H, G = X.appui(A), X.appui(B); t = O / 'calcul.ply'
     r = {'mode': 'adapter' if o.get('mode') == 'adapt' else 'remplacer', 'zone': 'visage et cheveux' if o.get('zone') == 'hair' else 'visage', 'relief': int(o.get('shape', 100)), 'couleur': int(o.get('colour', 100)), 'raccord_mm': int(o.get('blend', 20))}
     try: info = json_de(X.lance(T / 'splats_fusion.py', H, X.dans_camera(A, H, a), X.dans_camera(B, G, b), t, json.dumps(r)), 'OK fusion '); X.superpose(info); info['points'] = X.ecrit(t, O, *X.vers_ecran(A, H, a, info['echelle'] if a == 'sharp_natif' else 1.)); return info
+    finally: t.unlink(missing_ok=True)
+
+
+def pile(A, B, O, o):
+    """A est la base ; chaque calque vient d'une autre tete, faite sur la meme photo"""
+    a = moteur(A); H = X.appui(A); t, j = O / 'calcul.ply', O / 'pile.json'; L = []
+    for c in o['calques']:
+        R = A.parent / c['tete']; m = moteur(R); print(f'calque {c["tete"]}', flush=True)
+        L.append({'fichier': str(X.dans_camera(R, R if m == 'sharp_natif' else X.appui(R), m)), 'zones': c['zones'], 'mode': 'adapter' if c.get('mode') == 'adapt' else 'remplacer', 'relief': int(c.get('shape', 100)), 'couleur': int(c.get('colour', 100)), 'raccord_mm': int(c.get('blend', 8))})
+    j.write_text(json.dumps(L), encoding='utf-8')
+    try: info = json_de(X.lance(T / 'splats_pile.py', H, X.dans_camera(A, H, a), t, j), 'OK pile '); info['points'] = X.ecrit(t, O, *X.vers_ecran(A, H, a)); return info
     finally: t.unlink(missing_ok=True)
 
 
@@ -55,6 +66,6 @@ def mesh(A, B, O, o):
 if __name__ == '__main__':
     if len(sys.argv) != 4: sys.exit(__doc__)
     A, B = (Path(x).resolve() for x in sys.argv[1:3]); o = json.loads(Path(sys.argv[3]).read_text(encoding='utf-8')); O = A / 'mix' / o['id']; O.mkdir(parents=True, exist_ok=True)
-    try: info = {'splats': splats, 'corps': corps, 'mesh': mesh}[o['genre']](A, B, O, o)
+    try: info = {'pile': pile, 'splats': splats, 'corps': corps, 'mesh': mesh}[o['genre']](A, B, O, o)
     except ValueError as e: sys.exit(str(e))
     (O / 'mix.json').write_text(json.dumps({**o, 'metric_validated': False, **info}, ensure_ascii=False, default=float), encoding='utf-8'); print('OK mix', json.dumps(info, ensure_ascii=False, default=float)[:300])

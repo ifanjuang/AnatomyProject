@@ -229,6 +229,11 @@ export function Library({
           )}
           <button
             className="pick"
+            draggable={generated(x)}
+            onDragStart={(e) => {
+              e.dataTransfer.setData("application/x-atelier-item", x.id);
+              e.dataTransfer.effectAllowed = "copy";
+            }}
             aria-pressed={index >= 0}
             onClick={(e) => pick(x, e.ctrlKey || e.metaKey)}
           >

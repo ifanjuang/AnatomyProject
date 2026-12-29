@@ -426,6 +426,39 @@ def mix(space: str, req: native.Mix):
     return dict(ok=True, nom=name)
 
 
+@app.get("/api/{space}/stack/{key}", tags=["Mix"])
+def stackable(space: str, key: str):
+    """Résultats 3D du workspace : zones de chacun, et pourquoi il ne peut pas aller sur cette base."""
+    _, items = project(space)
+    base = asset(items, key)
+    if why := native.layer_why(None, base):
+        raise HTTPException(422, "Base · "+why)
+    found = [x for x in items if x["kind"] in ("gs", "mesh") and not x.get("unloaded") and not x.get("modifier") and (x.get("generation") or x["kind"] == "gs")]
+    return [dict(id=x["id"], why=why, full=not why and x["generation"]["moteur"] in native._FULL) for x in found for why in [native.layer_why(base, x) if x["id"] != key else None]]
+
+
+@app.post("/api/{space}/stack", tags=["Mix"])
+def stack(space: str, req: native.Stack):
+    """Calques de splats sur une base. Aucun des résultats d'origine n'est modifié."""
+    _, items = project(space)
+    base = asset(items, req.base)
+    if why := native.layer_why(None, base):
+        raise HTTPException(422, "Base · "+why)
+    layers = []
+    for v in req.layers:
+        x = asset(items, v.id)
+        if why := native.layer_why(base, x):
+            raise HTTPException(422, f"{x['name']} · {why}")
+        if missing := sorted(set(v.zones)-native.layer_zones(x)):
+            raise HTTPException(422, f"{x['name']} · no {missing[0]} in this layer")
+        layers.append((v, x))
+    name = "mix_"+uid()[:12]
+    names = list(dict.fromkeys([base["generation"]["moteur"], *(x["generation"]["moteur"] for _, x in reversed(layers))]))
+    made = dict(base["generation"], base=None, mix=dict(a=base["id"], b=layers[0][1]["id"], kind="pile", names=names, layers=[v.model_dump() for v in req.layers]))
+    jobs.start_side(ROOT, space, base["source"], name, native.stack_side(base, layers, uid()[:12]), made)
+    return dict(ok=True, nom=name)
+
+
 def _root(items, x):
     """Génération brute dont vient un objet, un fix ou une pièce."""
     while x.get("parent") and not x.get("mix"):  # un mélange se corrige comme une génération

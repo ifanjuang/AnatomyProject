@@ -537,6 +537,59 @@ def mix_kind(a, b):
     return None, "A must be a full head (FaceLift, Orbit 360, FlexAvatar, MATCH) and B a face (Sapiens2, SHARP), or both GNM / Pixel3DMM heads"
 
 
+class Layer(BaseModel):
+    id: str
+    zones: list[str] = Field(min_length=1, max_length=80)
+    mode: Literal["replace", "adapt"] = "replace"
+    shape: int = Field(default=100, ge=0, le=100)
+    colour: int = Field(default=100, ge=0, le=100)
+    blend: int = Field(default=8, ge=1, le=40)
+
+
+class Stack(BaseModel):
+    """Calques posés sur une base, le premier au-dessus : il gagne quand deux calques partagent une zone."""
+    base: str
+    layers: list[Layer] = Field(min_length=1, max_length=8)
+
+
+_FRONT = ("hair", "forehead", "brow", "eye", "nose", "cheekbone", "cheek", "lips", "chin", "jaw", "ear")
+ZONES = {f"{view}:{n}:{side}" for view, names in dict(hf=_FRONT, hb=("crown", "back of head", "nape", "ear"), bf=("neck",), bb=("neck",)).items() for n in names for side in "LR"}
+
+
+def layer_zones(x):
+    """Zones que ce résultat contient : une vue de face n'a pas l'arrière."""
+    return ZONES if x["generation"]["moteur"] in _FULL else {z for z in ZONES if z[1] == "f"}
+
+
+def layer_why(base, x):
+    """Pourquoi ce résultat ne peut pas être un calque de cette base ; None s'il peut. Sans base : peut-il en être une ?"""
+    if x["kind"] == "mesh":
+        return "mesh: a stack of splats takes splats only"
+    if x.get("mix"):
+        return "already a mix"
+    if x.get("modifier"):
+        return "fixed version: use its raw generation"
+    if not x.get("native") or not x.get("generation") or x.get("parent"):
+        return "not a raw generation made here"
+    if x["generation"]["moteur"] not in _FULL + _FACE:
+        return "this engine is not placed in the camera of the photo"
+    if base is None:
+        return None
+    if base["id"] == x["id"]:
+        return "already the base"
+    if base.get("source") != x.get("source"):
+        return "other photo: not aligned yet"
+    if base["generation"].get("focale") != x["generation"].get("focale"):
+        return "other focal length"
+    return None
+
+
+def stack_side(base, layers, ident):
+    """Demande au serveur de calcul ; il empile du bas vers le haut."""
+    sent = [dict(tete=x["native"], zones=v.zones, mode=v.mode, shape=v.shape, colour=v.colour, blend=v.blend) for v, x in reversed(layers)]
+    return dict(tete=base["native"], route="mix", dossier="mix/"+ident, fichiers=[["splats", "resultat.splat", "gs"]], demande=dict(genre="pile", id=ident, calques=sent))
+
+
 def mix_side(kind, a, b, ident, req):
     file = [["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]] if kind == "mesh" else [["splats", "resultat.splat", "gs"]]
     return dict(tete=a["native"], route="mix", dossier="mix/"+ident, fichiers=file,

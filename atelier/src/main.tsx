@@ -38,6 +38,7 @@ import { Segment, FuzzPanel, FacePanel } from "./Extras";
 import { Analyses, FocalTest, Frame, Tracking, type Point } from "./Inspect";
 import { HairPanel, EyePanel, Maps } from "./Details";
 import { plain, type Hair } from "./hair";
+import { Layers, type Offer, type Saved } from "./Layers";
 import "./style.css";
 /** Sans les générations retirées ni ce qui est rangé dessous. */
 function shown(all: Item[]) {
@@ -392,6 +393,28 @@ function App() {
         .then(match)
         .catch((e) => note(String(e.message)));
   }, [mixing, all.length]);
+  // pile de calques : la base est ce résultat, ou celle du mélange rouvert
+  const under =
+      x?.kind === "gs"
+        ? x.mix?.kind === "pile"
+          ? items.find((v) => v.id === x.mix!.a)
+          : x.generation && !x.mix && !x.modifier
+            ? x
+            : undefined
+        : undefined,
+    piling = current === "Mix" && under ? root + "/stack/" + under.id : "";
+  const [offers, offer] = useState<Offer[]>(),
+    [refused, refuse] = useState("");
+  useEffect(() => {
+    offer(undefined);
+    refuse("");
+  }, [piling]);
+  useEffect(() => {
+    if (piling)
+      request(piling)
+        .then(offer)
+        .catch((e) => refuse(String(e.message)));
+  }, [piling, all]);
   function side(path: string, values: object) {
     task(async () => {
       const r = await request(root + path, values);
@@ -682,7 +705,8 @@ function App() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        upload(Array.from(e.dataTransfer.files));
+        if (e.dataTransfer.files.length)
+          upload(Array.from(e.dataTransfer.files));
       }}
     >
       <header>
@@ -1151,6 +1175,30 @@ function App() {
                     live={(pose, warp) => move({ id: x.id, pose, warp })}
                     apply={(values, warp) => deform(x, values, warp)}
                   />
+                </>
+              )}
+              {current === "Mix" && x.kind === "gs" && bridge && (
+                <>
+                  <h3>Layers</h3>
+                  {under && !refused ? (
+                    <Layers
+                      key={x.id + (offers ? "" : "?")}
+                      base={under}
+                      saved={x.mix?.layers as Saved[] | undefined}
+                      items={items}
+                      offers={offers}
+                      bridge={bridge}
+                      blocked={stop}
+                      generate={(engine) => generate(engine, {})}
+                      run={(v) => side("/stack", v)}
+                    />
+                  ) : (
+                    <p>
+                      {refused ||
+                        "Open a raw splat result, or a mix made of layers."}
+                    </p>
+                  )}
+                  <h3>Other mixes</h3>
                 </>
               )}
               {current === "Mix" && bridge && (

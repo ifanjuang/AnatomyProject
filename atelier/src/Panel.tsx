@@ -1,3 +1,5 @@
+import type { Saved } from "./Layers";
+import { wording, zonesIn } from "./mannequin";
 import { useState } from "react";
 import {
   ArrowRightLeft,
@@ -523,7 +525,14 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
         {item.mix.names
           .map((n) => bridge?.cards.find((c) => c.cle === n)?.nom ?? n)
           .join(" + ")}{" "}
-        · {String(item.mix.zone)} · {String(item.mix.mode)}
+        {item.mix.kind === "pile"
+          ? (item.mix.layers as Saved[]).map((l, i) => (
+              <small key={i} style={{ display: "block" }}>
+                Layer {i + 1} from the top · {wording(l.zones, zonesIn(true))} ·
+                soft edge {l.blend} mm
+              </small>
+            ))
+          : ` · ${item.mix.zone} · ${item.mix.mode}`}
       </p>
     );
   if (!item.generation)

@@ -54,12 +54,21 @@ ZONES = ('front', 'yeux', 'nez', 'pommettes', 'joues', 'levres', 'machoire', 'me
 DEPART = {'mode': 'remplacer', 'raccord_mm': 20, 'decalage_mm': 0, 'douceur': 0, 'relief': 100, 'couleur': 100, **{f'z_{z}': 100 for z in ZONES}}
 
 
-def prepare(B, V, bord, wz, K, vue):
-    """B base, V visage (dicts de lit) ; bord : distance signee au bord de la zone, en pixels ; wz : {zone: image} ; vue(nuage) -> (couleur, profondeur, opacite) vues de la photo. Retour : deux tables de CHAMPS"""
+def prepare(B, V, bord, wz, K, vue, choix=None):
+    """choix : distance au bord d'une partie du visage seulement ; les mesures se font toujours sur tout le recouvrement (bord). B base, V visage (dicts de lit) ; bord : distance signee au bord de la zone, en pixels ; wz : {zone: image} ; vue(nuage) -> (couleur, profondeur, opacite) vues de la photo. Retour : deux tables de CHAMPS"""
     import cv2; from scipy.ndimage import map_coordinates; from scipy.spatial import cKDTree
     h, l = bord.shape; f = K[0, 0]; cb, zb, ab = vue(B); cv, zv, av = vue(V); ok = (ab > .8) & (av > .8) & (bord > 0)
     if ok.sum() < 500: raise ValueError('les deux nuages ne se recouvrent pas sur le visage')
-    r = float(np.median(zb[ok] / zv[ok])); V = {**V, 'P': V['P'] * r, 's': V['s'] * r}; zv = zv * r; mm = f / float(np.median(zv[ok])) / 1000; A = de_face(zv, ok, K, 4 * mm)
+    r = float(np.median(zb[ok] / zv[ok])); V = {**V, 'P': V['P'] * r, 's': V['s'] * r}; zv = zv * r; mm = f / float(np.median(zv[ok])) / 1000; q, pente = None, 1.
+    if choix is not None:                                                 # une seule partie : son relief est pose sur la base au bord de la zone, pas en moyenne sur le visage
+        m0 = float(np.median(zv[ok])); a, b = zv[ok] - m0, zb[ok] - m0; k = np.abs(a - b) < .04; pente = 1.
+        if k.sum() > 500 and a[k].std() > .003: pente = float(np.clip(b[k].std() / a[k].std(), .5, 1.5))      # un moteur qui etire la profondeur est ramene a l'amplitude de la base
+        zv = np.where(ok, m0 + (zv - m0) * pente, zv); z0 = V['P'][:, 2]; m = np.where(np.abs(z0 - m0) < .15, (m0 + (z0 - m0) * pente) / np.maximum(z0, 1e-6), 1.); V = {**V, 'P': V['P'] * m[:, None], 's': V['s'] * m[:, None]}
+        x = np.where(ok, zb / np.maximum(zv, 1e-6), 1.); g = ok & (np.abs(choix) < 3 * mm) & (np.abs(x - 1) < .05)
+        if g.sum() > 50: L = [(cv2.GaussianBlur(np.where(g, x, 0).astype(np.float32), (0, 0), s * mm), cv2.GaussianBlur(g.astype(np.float32), (0, 0), s * mm), p) for s, p in ((3, 1.), (10, .05), (30, .002), (80, 1e-4))]; q = sum(a * p for a, b, p in L) / np.maximum(sum(b * p for a, b, p in L), 1e-12); q = np.where(sum(b * p for a, b, p in L) > 1e-9, q, 1.).astype(np.float32)
+    if q is not None:
+        a = V['P'][:, :2] / V['P'][:, 2:] * f + K[:2, 2]; m = map_coordinates(q, [a[:, 1], a[:, 0]], order=1, mode='nearest'); V = {**V, 'P': V['P'] * m[:, None], 's': V['s'] * m[:, None]}; zv = zv * q
+    A = de_face(zv, ok, K, 4 * mm)
     # remplacer : ecart au bord, etendu en douceur
     ecart = np.where(ok, zb - zv, 0); g = ok & (np.abs(ecart - np.median(ecart[ok])) < .02); d = flou(ecart, g, 6 * mm)
     # adapter : glissement de cote par comparaison des images (yeux sur yeux, bouche sur bouche), puis deplacement en 3D
@@ -70,14 +79,14 @@ def prepare(B, V, bord, wz, K, vue):
     G = np.clip((flou(cv, ok, 8 * mm) + .02) / (flou(cb, ok, 8 * mm) + .02), .6, 1.6); S = {}
     for nom, N in (('base', B), ('visage', V)):
         P = N['P']; q = P[:, :2] / P[:, 2:] * f + K[:2, 2]; dans = np.all((q >= 0) & (q <= [l - 1, h - 1]), 1) & (P[:, 2] > 0); c = lambda I: np.stack([map_coordinates(np.asarray(i, np.float32), [q[:, 1], q[:, 0]], order=1, mode='nearest') for i in np.moveaxis(np.asarray(I).reshape(h, l, -1), -1, 0)], 1); un = lambda I: c(I)[:, 0]
-        T = {'P': P, 's': np.where(dans, un(bord) / mm, -99.), 'a': un(A) * dans, 'z': c(np.stack([wz[z] for z in ZONES], -1)) if wz else np.zeros((len(P), 8)), 'px': q / [l, h] * dans[:, None] + 2. * ~dans[:, None], 'o': N['o'], 'e': N['s'], 'q': N['q'], 'c': N['c'], 'dz': un(d)}
+        T = {'P': P, 's': np.where(dans, un(bord if choix is None else choix) / mm, -99.), 'a': un(A) * dans, 'z': c(np.stack([wz[z] for z in ZONES], -1)) if wz else np.zeros((len(P), 8)), 'px': q / [l, h] * dans[:, None] + 2. * ~dans[:, None], 'o': N['o'], 'e': N['s'], 'q': N['q'], 'c': N['c'], 'dz': un(d)}
         T['R'] = P / P[:, 2:] * T['dz'][:, None]; vu = dans & (un(av) > .5)
         if nom == 'base': T |= {'D': c(D), 'G': c(G), 'p': np.clip((.035 - np.abs(P[:, 2] - un(zb))) / .025, 0, 1) * dans * (un(ab) > .5), 'e0': P[:, 2] - un(zv), 'vu': vu}
         else: vu &= np.abs(P[:, 2] - un(zv)) < .02; T |= {'D': T['R'], 'G': np.ones((len(P), 3)), 'p': vu, 'e0': np.zeros(len(P)), 'vu': vu}
         S[nom] = T
-    w = degrade(S['visage'], DEPART, None) * S['visage']['vu']; b = V['P'][(w > .02) & (w < .6)]; b = b[:: max(1, len(b) // 20000)]; S['visage']['t'] = np.zeros(len(V['P'])); S['base']['t'] = np.exp(-(cKDTree(b).query(B['P'], workers=-1)[0] / .045) ** 2) if len(b) else np.zeros(len(B['P']))
-    if (S['visage']['s'] > -25).any(): k = S['visage']['s'] > -25; S['visage'] = {x: np.asarray(y)[k] for x, y in S['visage'].items()}      # le reste du second nuage ne sert jamais
-    return S, {'echelle': round(r, 4), 'px_mm': round(mm, 3), 'raccord_avant_mm': round(float(np.median(np.abs(ecart[g]))) * 1000, 2), 'ecart_couleur': round(float(np.abs(cb - cv)[ok].mean()) * 255, 1)}
+    w = degrade(S['visage'], DEPART, None) * S['visage']['vu']; b = V['P'][(w > .02) & (w < .6)]; b = b[:: max(1, len(b) // 20000)]; S['visage']['t'] = np.zeros(len(V['P'])); S['base']['t'] = np.exp(-(cKDTree(b).query(B['P'], workers=-1)[0] / (.045 if choix is None else .012)) ** 2) if len(b) else np.zeros(len(B['P']))
+    if choix is None and (S['visage']['s'] > -25).any(): k = S['visage']['s'] > -25; S['visage'] = {x: np.asarray(y)[k] for x, y in S['visage'].items()}      # le reste du second nuage ne sert jamais
+    return S, {'echelle': round(r, 4), 'amplitude': round(pente, 3), 'px_mm': round(mm, 3), 'raccord_avant_mm': round(float(np.median(np.abs(ecart[g]))) * 1000, 2), 'ecart_couleur': round(float(np.abs(cb - cv)[ok].mean()) * 255, 1)}
 
 
 def degrade(T, o, masque):

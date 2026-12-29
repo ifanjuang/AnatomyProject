@@ -57,6 +57,8 @@ ERRORS = (
     (r"Les deux têtes ne se superposent pas.*", "The two heads do not line up on this photo, probably too much in profile. Try a front-facing photo."),
     (r"Ce moteur ne garde déjà que la personne.*", "This engine already keeps the person only."),
     (r"B n’a pas de corps.*", "B has no body."),
+    (r"(?:Pile : )?les deux têtes ne se superposent pas.*", "The two heads do not line up on this photo."),
+    (r"(?:Pile : )?visage introuvable.*", "No face found on the main photo."),
     (r"Forme et couleur à zéro.*", "Shape and colour are both at zero: nothing to mix."),
     (r"Aucun modèle d’agrandissement local.*", "No local upscaling model is ready."),
     (r"Il faut une tête en maillage.*", "A mesh head is required."),

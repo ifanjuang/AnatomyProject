@@ -749,3 +749,136 @@ h2.section {
   color: var(--mute);
   pointer-events: none;
 }
+/* splat layers */
+.mannequin {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  align-items: end;
+}
+.mannequin figure {
+  margin: 0;
+  background: var(--base);
+}
+.mannequin svg {
+  display: block;
+  width: 100%;
+  height: 210px;
+}
+.mannequin[data-focus="head"] figure:nth-child(n + 3) svg {
+  height: 150px;
+}
+.mannequin[data-focus="body"] {
+  direction: ltr;
+}
+.mannequin[data-focus="body"] figure:nth-child(-n + 2) {
+  order: 2;
+}
+.mannequin[data-focus="body"] figure:nth-child(-n + 2) svg {
+  height: 130px;
+}
+.mannequin[data-focus="body"] figure:nth-child(n + 3) svg {
+  height: 260px;
+}
+.mannequin[data-wide="true"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mannequin[data-wide="true"] figure svg {
+  height: 52vh !important;
+}
+.mannequin [data-zone] {
+  cursor: pointer;
+}
+.mannequin .hot {
+  fill: var(--hot);
+}
+.mannequin .reach {
+  fill: transparent;
+  stroke: transparent;
+  stroke-linejoin: round;
+  pointer-events: all;
+}
+.mannequin figure[data-view="head"] {
+  cursor: zoom-out;
+}
+.mannequin .border {
+  stroke: var(--base);
+  fill: none;
+  pointer-events: none;
+}
+.mannequin figcaption {
+  text-align: center;
+  color: var(--mute);
+  font-size: 11px;
+  padding: 2px;
+}
+.layers .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+.layers .chips button {
+  width: auto;
+  margin: 0;
+  padding: 4px 8px;
+}
+.layers [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.layers .stack[data-over="true"] {
+  outline: 2px dashed var(--accent);
+}
+.layers .adding {
+  border: 1px solid var(--line);
+  padding: 6px;
+  max-height: 260px;
+  overflow: auto;
+}
+.layers .row {
+  padding: 4px 6px;
+}
+.layers .row[data-open="true"] {
+  background: var(--soft);
+}
+.layers .mod .name {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+  background: none;
+  border: 0;
+}
+.layers h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.layers h3 .grip {
+  width: auto;
+  margin: 0 0 0 auto;
+  cursor: pointer;
+}
+.layers .name small,
+.layers .adding small,
+.layers .base small {
+  display: block;
+}
+.layers .mod .force {
+  flex: 1;
+}
+dialog.zones {
+  width: min(1200px, 94vw);
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  .mannequin[data-wide="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mannequin[data-wide="true"] figure svg {
+    height: 34vh !important;
+  }
+}
