@@ -113,15 +113,21 @@ def dehors(X, C, F, M, marge=4):
     return n, vu
 
 
-def gardes(n, vu, k): return (n < k / 2) & (vu >= k / 2)
+def gardes(X, C, F, M, marge=12, colle=.005):
+    """noyau : moins de trois vues sur le fond a `marge` px pres. S'y ajoutent les splats vus sur le fond dans moins de la moitie des vues s'ils touchent
+    le noyau (`colle` : part de la taille du sujet) : sans eux le visage est troue, les vues generees ne se superposant pas exactement ; sans la distance, des copies decalees restent."""
+    from scipy.spatial import cKDTree
+    k = len(F) / 2; n, vu = dehors(X, C, F, M); n2, vu2 = dehors(X, C, F, M, marge); g = (n2 < 3) & (vu2 >= k); e = np.flatnonzero(~g & (n < k) & (vu >= k))
+    if g.any() and len(e): N = X[g]; T = np.linalg.norm(np.percentile(N, 95, 0) - np.percentile(N, 5, 0)); g[e[cKDTree(N).query(X[e], workers=-1)[0] < colle * T]] = True
+    return g
 
 
 def nettoie(S):
-    """retire le fond blanc reconstruit : un splat vu sur le fond, ou hors du cadre, dans la moitie des vues n'appartient pas a la personne. Un seuil plus bas troue le visage et les cheveux : les vues generees ne se superposent pas exactement"""
+    """retire le fond blanc reconstruit : voir gardes()"""
     from plyfile import PlyData, PlyElement; from PIL import Image
     B = S / 'brut/scene'; v = PlyData.read(str(B / 'gaussians.ply'), mmap=False)['vertex'].data; C = cameras(json.loads((B / 'cameras.json').read_text(encoding='utf-8')))
     with np.load(S / 'masques.npz') as z: F, M = z['images'], z['m']
-    n, vu = dehors(np.c_[v['x'], v['y'], v['z']].astype(float), C, F, M); g = gardes(n, vu, len(F))
+    g = gardes(np.c_[v['x'], v['y'], v['z']].astype(float), C, F, M)
     if g.sum() < 20000: raise ValueError('presque tous les splats sont hors de la personne : le tour généré n’est pas cohérent, changer la graine')
     PlyData([PlyElement.describe(v[g].copy(), 'vertex')]).write(str(S / 'gaussians.ply')); shutil.copy2(B / 'cameras.json', S / 'cameras.json'); (S / 'vues').mkdir()
     for f in F: Image.open(S / f'tour/{f:03d}.png').convert('RGB').save(S / f'vues/{f:03d}.jpg', quality=94)
