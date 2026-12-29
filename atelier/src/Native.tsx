@@ -34,6 +34,7 @@ export type Card = {
   many: boolean;
   sequence: boolean;
   advised: number;
+  whole?: boolean;
   note: string;
   repo: string | null;
   description: string;

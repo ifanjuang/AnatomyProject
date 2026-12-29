@@ -20,6 +20,10 @@ ENGINES = {
     "sapiens1": ("https://github.com/facebookresearch/sapiens2", "Depth and normals of the person with Sapiens2 5B, one splat per pixel. Sharp from the front, nothing behind."),
     "sharp_natif": ("https://github.com/apple-aiml-research/ml-sharp", "Apple's one-photo-to-splats model, in under a second. Keeps the room; made for small camera moves near the photo."),
     "match": ("https://github.com/malteprinzler/match", "Static head splats in half a second from several calibrated views. With few photos the cameras are estimated here."),
+    "lam": ("https://github.com/aigc3d/LAM", "One photo to a full head in splats carried by a FLAME mesh. A tracker first finds the head shape, then one pass makes the splats."),
+    "uika": ("https://github.com/robbyant-research/UIKA", "Full head in splats from one or several photos without known cameras. The head shape is the average one; the face comes from the splats."),
+    "gagavatar": ("https://github.com/xg-chu/GAGAvatar", "One photo to a head in splats. Made for video: its second network repaints each image, which an exported cloud cannot contain."),
+    "worldmirror": ("https://github.com/Tencent-Hunyuan/HY-World-2.0", "Finds the cameras of several photos or a video, then gives depth, points and splats of the whole scene in one pass."),
     "cap4d": ("https://github.com/felixtaubner/cap4d", "Generates many views with a diffusion model, then trains an animatable head."),
     "faceanything": ("https://github.com/kocasariumut/FaceAnything", "Depth, normals, tracks and points of a face from images or a video."),
 }
@@ -56,6 +60,10 @@ PARAMETERS = {
         "points_comble": ("Number of filler points for unseen areas. Only used by the filling fix.", "150000")},
     "sharp_natif": {
         "focale": ("Focal length used instead of the camera data, for example 50mm. A wrong value flattens or stretches the depth.", "empty when the photo has camera data; otherwise test it in Inspect")},
+    "worldmirror": {
+        "target_size": ("Longest side of the images inside the model. Larger gives more detail and uses more memory.", "952 (repository), 518 for a preview"),
+        "confidence_percentile": ("Drops this share of the least certain points. Too high opens holes.", "0, then 5 to 20 if points float"),
+        "compress_gs_max_points": ("Most splats kept. Lower is lighter to display.", "5000000 (repository)")},
     "match": {"miroir": ("Also gives the mirrored photos to the engine, to cover a side that was not photographed. The face becomes a little more symmetrical.", "on with fewer than 4 photos")},
     "faceanything": {
         "outputs": ("Which results are computed. Fewer is faster; the points are always kept.", "all"),

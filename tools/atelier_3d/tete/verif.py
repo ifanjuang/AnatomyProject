@@ -31,11 +31,10 @@ def combinaisons(m, v):
     for moteur, ignore, commande in IGNORES:
         if moteur == m and ignore in P and commande in P and not v[commande] and v[ignore] != P[ignore]['defaut']:
             A.append(f'« {P[ignore]["nom"]} » sera sans effet : « {P[commande]["nom"]} » est coupé ou à zéro.')
-    if m == 'uika' and not v['save_video'] and not v['save_frames']: E.append('Aucune sortie demandée : activer la vidéo ou les images.')
+    if m == 'uika' and v['motion_dir'] and not v['save_video'] and not v['save_frames']: E.append('Aucune sortie demandée : activer la vidéo ou les images.')
     if m == 'orbite':
         if v['angle_finale'] and not v['photo_finale']: A.append('Angle de la photo finale sans photo finale : ignoré.')
         if v['maillage'] and not v['camera']: A.append('Maillage choisi sans caméra : le cadrage de la photo ne sera pas repris.')
-    if m == 'lam' and not v['save_ply']: A.append('Sans export PLY, la sortie ne pourra pas être comparée au banc.')
     if m == 'cap4d' and not v['export_ply']: A.append('Sans export PLY, la sortie ne pourra pas être comparée au banc.')
     if m == 'sipp' and urlparse(v['url']).hostname not in ('127.0.0.1', 'localhost', '::1'): E.append('SIPP : seule une adresse de ce poste est acceptée (les photos ne doivent pas sortir).')
     if m == 'orbite' and urlparse(v['comfy']).hostname not in ('127.0.0.1', 'localhost', '::1'): A.append('ComfyUI n’est pas sur ce poste : la photo de la personne sera envoyée à cette machine.')

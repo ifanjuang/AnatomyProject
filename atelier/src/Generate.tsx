@@ -245,7 +245,7 @@ export function EngineForm({
                     : {}),
                 }
               : undefined,
-            before,
+            before: before && !card.whole,
             after: scene && after,
           },
         );
@@ -308,10 +308,14 @@ export function EngineForm({
         <label className="check">
           <input
             type="checkbox"
-            checked={before}
+            disabled={card.whole}
+            checked={before && !card.whole}
             onChange={(e) => cutBefore(e.target.checked)}
           />
-          <span>Remove before generation</span>
+          <span>
+            Remove before generation
+            {card.whole && <small>this engine needs the background</small>}
+          </span>
           <Tip
             title="Remove before generation"
             about={bridge.help.before}

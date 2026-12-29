@@ -33,7 +33,9 @@ NAMES = {
     "Taille des vidéos": "Video size", "Mouvement de caméra": "Camera motion", "Amplitude (degrés)": "Amplitude (degrees)", "Images d’orbite (une seule photo)": "Orbit frames (single photo)",
     "Écarter les points peu sûrs (centile)": "Drop uncertain points (percentile)", "Repère commun aux vues (poses prédites)": "Shared space for all views (predicted poses)", "Garder le fond": "Keep the background",
     "Vues générées": "Generated views", "Entraînement de l’avatar": "Avatar training", "Taille de lot": "Batch size", "Exporter le PLY animé": "Export the animated PLY", "PLY compressé": "Compressed PLY",
+    "Taille de calcul": "Computation size", "Points incertains retirés (%)": "Uncertain points removed (%)", "Splats au plus": "Most splats kept",
     # hints
+    "côté long, en pixels ; baisser si la mémoire manque": "longest side, in pixels; lower it when memory runs out",
     "avec détail seulement": "only with detail on", "0 : sortie directe du réseau": "0: raw network output", "au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup": "above 16, a 24 GB card overflows and slows down a lot",
     "le détourage de FaceLift garde aussi les personnes derrière": "FaceLift's own cut-out also keeps people behind", "sans effet si le calage est décoché": "no effect when alignment is off", "0 : désactivé ; 1 : automatique": "0: off; 1: automatic",
     "en bloc : une rotation, une échelle, une position ; décoché, pas d’affichage ni de note": "as a block: one rotation, one scale, one position", "sourcils, yeux, nez ; accord mesuré en hausse, mais raccords parfois plus visibles": "brows, eyes, nose; better measured match, but seams may show more",

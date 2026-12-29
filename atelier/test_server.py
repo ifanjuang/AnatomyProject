@@ -713,3 +713,13 @@ def test_aide_complete(monkeypatch):
     texts = [t for _, t in guide.ENGINES.values()] + list(guide.FIXES.values()) + [u for u, _ in guide.COMMON.values()] + [t for _, t in guide.ANALYSES.values()]
     assert all(t and not any(c in t for c in "éèàçêù") for t in texts)
     assert all(r is None or r.startswith("https://github.com/") for r, _ in guide.ENGINES.values())
+
+
+def test_fond_des_moteurs_de_scene(monkeypatch):
+    import native
+    monkeypatch.setattr(native.guide, "described", lambda k: {})
+    cards, todo = native.catalogue([dict(cle=m, nom=m, pret=True) for m in ("worldmirror", "uika")] + [dict(cle="lam", nom="LAM", pret=False)])
+    assert {c["cle"]: c["whole"] for c in cards if c["cle"] in ("worldmirror", "uika")} == dict(worldmirror=True, uika=False)
+    assert "lam" not in {c["cle"] for c in cards} and "LAM" in {t["nom"] for t in todo}
+    for engine in native.SCENE:
+        assert native.fits(native.backdrop(engine), engine)

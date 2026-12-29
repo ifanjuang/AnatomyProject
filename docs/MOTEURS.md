@@ -247,14 +247,14 @@ Les sorties vont dans `<tête>/splats/externe/<moteur>/` avec `run.json` (param�
 
 ### UIKA
 
-- **Entrées** : 1 à N photos sans pose, et une séquence de mouvement suivie par VHAP
-- **Sorties** : video.mp4, frames/ RGBA, metadata.json (pas de PLY)
-- **Durée** : non mesurée
+- **Entrées** : 1 à N photos sans pose ; en option une séquence de mouvement suivie par VHAP
+- **Sorties** : uika.ply (splats au repos) ; avec un mouvement : video.mp4, frames/ RGBA, metadata.json
+- **Durée** : 1 min
 
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
 | Photos données au moteur (`photos`) | toutes | principale / toutes |
-| Dossier de mouvement (VHAP) (`motion_dir`) | vide | chemin ; obligatoire |
+| Dossier de mouvement (VHAP) (`motion_dir`) | vide | chemin ; vide : la tête au repos, sans vidéo |
 | Caméra (`camera_path`) | motion | motion / orbit |
 | Taille de rendu (`render_size`) | 512 | 256 à 2048 |
 | Images par passe (0 : toutes) (`render_chunk_size`) | 0 | 0 à 512 ; baisser si la mémoire manque |
@@ -371,14 +371,14 @@ Presets : **Défaut**.
 
 ### LAM
 
-- **Entrées** : Une photo et une séquence de mouvement
-- **Sorties** : PLY canonique (splats), vidéo, images
-- **Durée** : non mesurée
+- **Entrées** : Une photo ; en option une séquence de mouvement
+- **Sorties** : lam.ply (splats au repos) ; avec un mouvement : vidéo, images
+- **Durée** : 1 min
 
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
 | Photos données au moteur (`photos`) | principale | principale |
-| Séquence de mouvement (`mouvement`) | vide | chemin ; vide : exemple « Look_In_My_Eyes » des ressources LAM |
+| Séquence de mouvement (`mouvement`) | vide | chemin ; vide : la tête au repos, sans vidéo |
 | Poids (`modele`) | vide | chemin ; vide : LAM-20K dans model_zoo/ |
 | Images par seconde (`render_fps`) | 30 | 1 à 60 |
 | Exporter le PLY (`save_ply`) | oui | oui / non |
@@ -403,18 +403,33 @@ Presets : **Défaut**, **Modèle de l’article** (`legacy`=oui).
 
 ### GAGAvatar
 
-- **Entrées** : Une photo et un pilote (image ou dossier)
-- **Sorties** : images dans sortie/
-- **Durée** : non mesurée
+- **Entrées** : Une photo ; en option un pilote (image ou dossier)
+- **Sorties** : gagavatar.ply (splats au repos, première couleur du moteur) ; avec un pilote : images
+- **Durée** : 1 min
 
 | Paramètre | Défaut | Valeurs |
 |---|---|---|
 | Photos données au moteur (`photos`) | principale | principale |
-| Image ou dossier pilote (`pilote`) | vide | chemin ; vide : demos/drivers/vfhq_demo |
+| Image ou dossier pilote (`pilote`) | vide | chemin ; vide : la tête au repos, sans images animées |
 | Poids (`poids`) | vide | chemin ; vide : assets/GAGAvatar.pt |
 | Refaire le suivi (`resuivre`) | non | oui / non |
 
 Presets : **Défaut**.
+
+### WorldMirror 2
+
+- **Entrées** : Plusieurs photos du même moment, ou une vidéo
+- **Sorties** : gaussians.ply, points, caméras, cartes
+- **Durée** : 1 min
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+| Taille de calcul (`target_size`) | 952 | 280 à 952 ; côté long, en pixels ; baisser si la mémoire manque |
+| Points incertains retirés (%) (`confidence_percentile`) | 0.0 | 0.0 à 90.0 |
+| Splats au plus (`compress_gs_max_points`) | 5000000 | 100000 à 5000000 |
+
+Presets : **Défaut**, **Aperçu** (`target_size`=518).
 
 ### SAFE-Hair
 
@@ -676,6 +691,17 @@ Code de l’article « High-Fidelity Mobile Avatars with Pruned Local Blendshape
 | Images de contrôle (`images_test`) | 500 | 1 à 5000 |
 
 Presets : **Défaut**, **Aperçu** (`iterations`=20000, `images_test`=20).
+
+### Environnement commun des têtes
+
+LAM, UIKA, GAGAvatar et WorldMirror 2 partagent un seul environnement, essayé sous Windows 11 avec une RTX 4090. Le choisir comme python de chacun dans ses réglages.
+
+1. Python 3.11, `torch==2.7.1+cu128`, `torchvision==0.22.1+cu128`, `xformers==0.0.31.post1`, `numpy==1.26.4`, `transformers==4.45.2`, `pytorch3d` 0.7.8, `nvdiffrast` 0.4.0, `chumpy==0.70`, `tensorboard`, `onnx2torch`, `face-detection-tflite==0.6.0` (sans ses dépendances) et `ai-edge-litert`.
+2. À compiler avec Visual Studio 2022 (14.44) et CUDA 12.8 : `diff_gaussian_rasterization` (ashawkey), `diff_gaussian_rasterization_32d` (GAGAvatar), `gsplat==1.5.3` depuis ses sources, et FaceBoxesV2 de LAM.
+3. `flash_attn` n’existe pas pour Windows : un module `flash_attn_interface` dont `flash_attn_func` appelle l’attention de PyTorch le remplace pour WorldMirror 2.
+4. GAGAvatar télécharge aussi DINOv2, Mask2Former et deux réseaux d’entraînement au premier lancement ; il faut donc un premier lancement en ligne.
+
+`tete/avatars_splats.py` règle les autres écarts (noms retirés de NumPy et SciPy, chemins Linux) sans modifier les dépôts.
 
 ## 4. Réglages dans l’atelier
 

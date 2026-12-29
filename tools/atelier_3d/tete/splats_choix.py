@@ -23,7 +23,7 @@ def source(R, m):
     return g
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
-A_LA_CREATION = ('non', 'avatar', 'facelift', 'orbite360', 'sapiens', 'sapiens1', 'sharp_natif', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'lhmpp', 'disco4d', 'persona', 'faceanything', 'uvfacefusion', 'vggtface')      # moteurs de la tete en splats, choisis avant de creer la tete
+A_LA_CREATION = ('non', 'avatar', 'facelift', 'orbite360', 'sapiens', 'sapiens1', 'sharp_natif', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'worldmirror', 'lhmpp', 'disco4d', 'persona', 'faceanything', 'uvfacefusion', 'vggtface')      # moteurs de la tete en splats, choisis avant de creer la tete
 AVEC_MAILLAGE = ('hybride',)                                          # sa peau vient du maillage texture
 
 

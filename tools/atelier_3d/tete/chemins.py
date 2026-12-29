@@ -71,7 +71,7 @@ _D = {
     'FACEANYTHING': (moteur('FaceAnything') + '/src'), 'FACEANYTHING_PYTHON': (moteur('FaceAnything') + '/venv/Scripts/python.exe'),   # installation que tete.py utilise deja
     'UVFACEFUSION': (moteur('UVFaceFusion')), 'UVFACEFUSION_PYTHON': (moteur('UVFaceFusion') + '/venv/Scripts/python.exe'),
     **{k + s: moteur(d) + fin for k, d in (('VGGTFACE', 'vggtface'), ('LAM', 'LAM'), ('IGA', 'InstantGaussianAvatar'), ('GAGAVATAR', 'GAGAvatar'), ('SAFEHAIR', 'SAFE-Hair/SAFE-Hair'),
-                                                ('LHMPP', 'LHM-plusplus'), ('PSHUMAN', 'PSHuman')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
+                                                ('LHMPP', 'LHM-plusplus'), ('PSHUMAN', 'PSHuman'), ('WORLDMIRROR', 'HY-World-2.0')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},
     # generation et multi-vues : les scripts sont dans ce depot et tournent avec le python du worker
     'REALDENSE': (RAC + '/Face3D/RealDenseFace'), 'REALDENSE_PYTHON': (RAC + '/Face3D/venv-rdf/Scripts/python.exe'),
     **{k + s: moteur(d) + fin for k, d in (('UP2YOU', 'UP2You'), ('ETCHX', 'ETCH-X')) for s, fin in (('', ''), ('_PYTHON', '/venv/Scripts/python.exe'))},

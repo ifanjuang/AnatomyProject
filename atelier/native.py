@@ -178,19 +178,25 @@ CARDS = {
     "sapiens1": _card("gs", ["head", "body"], note="Very faithful from the front, empty on the sides."),
     "sharp_natif": _card("gs", ["head", "body"], note="The whole photo, background included."),
     "match": _card("gs", ["head"], many=True, sequence=True, advised=3, note="Full head, softer."),
+    "lam": _card("gs", ["head"], note="Good from the front, streaked from the side, face-coloured at the back."),
+    "uika": _card("gs", ["head"], many=True, advised=3, note="Sharp from the front and sides, blurred at the back."),
+    "gagavatar": _card("gs", ["head"], note="Good from the front, distorted in profile, face-coloured at the back."),
+    "worldmirror": _card("gs", ["head", "body"], many=True, sequence=True, advised=8, note="The whole scene, background included. Move the camera, not the person."),
     "cap4d": _card("gs", ["head"], many=True, advised=4, note="Animatable head. Takes hours."),
     "faceanything": _card("points", ["head"], many=True, sequence=True, note="Points seen from the main photo, no surface and no back. Other photos are read with it but not shown."),
 }
 BODIES = {"sam3d": ("sam3d", "SAM 3D Body"), "gnm_body": ("gnm", "GNM Body"), "anny": ("anny", "Anny Body")}
 FRONT = ("sharp_natif", "sapiens", "sapiens1")  # vus de face seulement
-SCENE = ("sharp_natif",)  # seuls moteurs qui gardent le décor
+AT_REST = ("lam", "uika", "gagavatar")  # moteurs d'avatar : seule leur tête au repos est prise
+SCENE = ("sharp_natif", "worldmirror")  # seuls moteurs qui gardent le décor
+WHOLE = ("worldmirror",)  # le décor sert à placer les caméras ; retiré avant, il devient un mur blanc
 # À installer et essayer : (onglet, sortie, nom, ce qui manque). Affiché, jamais proposé comme utilisable.
 TODO = [
-    ("generate", "mesh", "VGGTFace", "not installed"), ("generate", "mesh", "UP2You", "needs the SMPL-X files"), ("generate", "mesh", "SPARK", "needs prepared videos"),
-    ("generate", "gs", "LHM++", "needs the SMPL-X files (free account)"), ("generate", "gs", "GaussianAvatar", "installed, needs a prepared video"), ("generate", "gs", "UIKA", "not installed"), ("generate", "gs", "LAM", "not downloaded (2.4 GB)"),
-    ("generate", "gs", "InstantGaussianAvatar", "not installed"), ("generate", "gs", "GAGAvatar", "not downloaded (0.8 GB)"), ("generate", "gs", "PERSONA", "needs SMPL-X"), ("generate", "gs", "Disco4D", "needs SMPL-X"),
+    ("generate", "mesh", "VGGTFace", "replaced by UVFaceFusion, same authors"), ("generate", "mesh", "UP2You", "needs the SMPL-X files"), ("generate", "mesh", "SPARK", "needs prepared videos"),
+    ("generate", "gs", "LHM++", "needs the SMPL-X files (free account)"), ("generate", "gs", "GaussianAvatar", "installed, needs a prepared video"), ("generate", "gs", "UIKA", "not installed"), ("generate", "gs", "LAM", "not installed"),
+    ("generate", "gs", "InstantGaussianAvatar", "download link refused, and needs the Basel face model (registration)"), ("generate", "gs", "GAGAvatar", "not installed"), ("generate", "gs", "PERSONA", "needs SMPL-X"), ("generate", "gs", "Disco4D", "needs SMPL-X"),
     ("generate", "gs", "GTAvatar", "Linux only"), ("generate", "gs", "WebAvatar", "needs a calibrated capture"), ("generate", "gs", "HeadsUp", "no code published"), ("generate", "gs", "FlexAvatar++", "no code published"),
-    ("generate", "points", "WorldMirror 3", "not downloaded (4.6 GB)"),
+    ("generate", "gs", "WorldMirror 2", "not installed"), ("generate", "points", "WorldMirror 3", "weights only, no code published"),
     ("fix", "mesh", "ETCH-X", "body under clothes, needs SMPL-X"), ("fix", "gs", "ArtiFixer", "not installed, needs Docker"),
 ]
 
@@ -199,7 +205,7 @@ def catalogue(found):
     """Cartes des moteurs utilisables, puis ce qui reste à installer."""
     ready = {m["cle"] for m in found if m["pret"]}
     names = {m["cle"]: m["nom"] for m in found} | {"gnm": "GNM", "p3d": "Pixel3DMM"} | {k: v[1] for k, v in BODIES.items()}
-    cards = [dict(card, cle=k, nom=names[k], **guide.described(k)) for k, card in CARDS.items() if k in ("gnm", "p3d", *BODIES) or k in ready]
+    cards = [dict(card, cle=k, nom=names[k], whole=k in WHOLE, **guide.described(k)) for k, card in CARDS.items() if k in ("gnm", "p3d", *BODIES) or k in ready]
     done = {c["nom"] for c in cards}
     todo = [dict(tab=t, output=o, nom=n, needs=w) for t, o, n, w in TODO if n not in done]
     if "cap4d" not in ready:
@@ -230,6 +236,11 @@ def side(key, head, photos=(), made=None, scene=False):
         return dict(tete=head, route="details", dossier="details/"+key,
                     demande=dict(quoi="iris", iris=found[1], couleur=found[2], pupille=int(found[3])/100),
                     fichiers=[["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]])
+
+
+def backdrop(engine):
+    """Fix qui retire le décor du résultat."""
+    return "fond" if engine in SPLATS["fond"][2] else "seg_keep_40_person"
 
 
 def label(key):
@@ -269,6 +280,9 @@ def engines():
     for m in found:
         # a server path means nothing here; a list of one is not a choice
         m["parametres"] = [p for p in m["parametres"] if p["cle"] != "photo_source" and len(p.get("choix") or "ab") > 1]
+        if m["cle"] in AT_REST:  # their settings only drive a video, which is not made here
+            m["parametres"], m["presets"] = [p for p in m["parametres"] if p["cle"] == "photos"], []
+            m["valeurs"] = {k: v for k, v in m["valeurs"].items() if any(p["cle"] == k for p in m["parametres"])}
         m["fixes"] = [p["cle"] for p in m["parametres"]
                       if p["cle"] in SPLAT_FIXES.get(m["cle"], ()) and p["type"] == "case"]
         m["valeurs"] = {**m["valeurs"], **dict.fromkeys(m["fixes"], False)}
@@ -305,7 +319,7 @@ def single(base, item):
 
 def engine_name(key):
     return {"gnm": "GNM", "p3d": "Pixel3DMM", "avatar": "FlexAvatar", "facelift": "FaceLift", "orbite360": "Orbit 360", "sapiens": "Sapiens2", "sapiens1": "Sapiens2",
-            "sharp_natif": "SHARP", "match": "MATCH"}.get(key, key)
+            "sharp_natif": "SHARP", "match": "MATCH", "lam": "LAM", "uika": "UIKA", "gagavatar": "GAGAvatar", "worldmirror": "WorldMirror 2"}.get(key, key)
 
 
 def fix_name(request):

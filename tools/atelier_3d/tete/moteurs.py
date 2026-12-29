@@ -8,7 +8,7 @@ from pathlib import Path
 
 PHOTOS_EXTERNES = ('principale', 'toutes')
 PHOTOS_CORPS = ('corps', 'principale')                        # corps : les photos « Corps » deposees dans l'atelier
-RECOLTE = {'lam': 'exps/cano_gs/*', 'gagavatar': 'render_results/GAGAvatar/*'}    # ces moteurs ecrivent dans leur depot
+RECOLTE = {'gagavatar': 'render_results/GAGAvatar/*'}    # ces moteurs ecrivent dans leur depot
 
 
 def case(cle, nom, defaut, aide=''): return {'cle': cle, 'nom': nom, 'type': 'case', 'defaut': defaut, 'aide': aide}
@@ -75,8 +75,8 @@ MOTEURS = {
         entier('pas', 'Pas de réglage', 500, 100, 2000)], categorie='mix'),
     'tete_corps': moteur('Tête et corps en splats', 'La tête en splats posée sur le corps, en un seul nuage.', 'Des splats de tête et le corps', 'tete_corps.ply', '30 s', [
         choix('source', 'Tête', ('avatar', 'facelift', 'fusion', 'net', 'match'), 'avatar'), case('couleur', 'Teinte du corps prise sur le cou', True), case('lumiere', 'Lumière de la photo sur le corps', True), case('habits', 'Garder les habits de la tête', False), entier('points', 'Points du corps', 700000, 100000, 2000000)], categorie='mix'),
-    'uika': moteur('UIKA', 'Avatar de tête animable en une passe.', '1 à N photos sans pose, et une séquence de mouvement suivie par VHAP', 'video.mp4, frames/ RGBA, metadata.json (pas de PLY)', 'non mesurée', [
-        choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'), chemin('motion_dir', 'Dossier de mouvement (VHAP)', '', 'obligatoire'),
+    'uika': moteur('UIKA', 'Avatar de tête animable en une passe.', '1 à N photos sans pose ; en option une séquence de mouvement suivie par VHAP', 'uika.ply (splats au repos) ; avec un mouvement : video.mp4, frames/ RGBA, metadata.json', '1 min', [
+        choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'), chemin('motion_dir', 'Dossier de mouvement (VHAP)', '', 'vide : la tête au repos, sans vidéo'),
         choix('camera_path', 'Caméra', ('motion', 'orbit'), 'motion'), entier('render_size', 'Taille de rendu', 512, 256, 2048), entier('render_chunk_size', 'Images par passe (0 : toutes)', 0, 0, 512, 'baisser si la mémoire manque'),
         nombre('radius_x', 'Orbite : rayon x', .35, 0., 2.), nombre('radius_y', 'Orbite : rayon y', .8, 0., 2.),
         case('save_video', 'Enregistrer la vidéo', True), case('save_frames', 'Enregistrer les images', True), case('ref_grid', 'Planche des références', False)],
@@ -108,16 +108,19 @@ MOTEURS = {
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes')], externe=True, categorie='visage'),
     'vggtface': moteur('VGGTFace', 'Maillage à topologie constante depuis plusieurs vues ; prédécesseur d’UVFaceFusion.', 'Plusieurs photos', 'result.ply (maillage), prétraitement', 'non mesurée', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes')], externe=True, categorie='visage'),
-    'lam': moteur('LAM', 'Une photo vers une tête en splats animable.', 'Une photo et une séquence de mouvement', 'PLY canonique (splats), vidéo, images', 'non mesurée', [
-        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('mouvement', 'Séquence de mouvement', '', 'vide : exemple « Look_In_My_Eyes » des ressources LAM'),
+    'lam': moteur('LAM', 'Une photo vers une tête en splats animable.', 'Une photo ; en option une séquence de mouvement', 'lam.ply (splats au repos) ; avec un mouvement : vidéo, images', '1 min', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('mouvement', 'Séquence de mouvement', '', 'vide : la tête au repos, sans vidéo'),
         chemin('modele', 'Poids', '', 'vide : LAM-20K dans model_zoo/'), entier('render_fps', 'Images par seconde', 30, 1, 60), case('save_ply', 'Exporter le PLY', True)], externe=True),
     'iga': moteur('InstantGaussianAvatar', 'Une photo vers un avatar expressif, piloté par des images.', 'Une photo et un dossier d’images de pilotage', 'images animées', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('pilotage', 'Images de pilotage', '', 'vide : demo/motion_sequences'),
         chemin('poids', 'Dossier des poids', '', 'vide : checkpoints/'), case('legacy', 'Modèle de l’article (ancien)', False), case('cadrage_fixe', 'Même cadrage pour toutes les images de pilotage', False)],
         {'Modèle de l’article': {'legacy': True}}, externe=True),
-    'gagavatar': moteur('GAGAvatar', 'Une photo vers une tête animable (2024).', 'Une photo et un pilote (image ou dossier)', 'images dans sortie/', 'non mesurée', [
-        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('pilote', 'Image ou dossier pilote', '', 'vide : demos/drivers/vfhq_demo'),
+    'gagavatar': moteur('GAGAvatar', 'Une photo vers une tête animable (2024).', 'Une photo ; en option un pilote (image ou dossier)', 'gagavatar.ply (splats au repos, première couleur du moteur) ; avec un pilote : images', '1 min', [
+        choix('photos', 'Photos données au moteur', ('principale',), 'principale'), chemin('pilote', 'Image ou dossier pilote', '', 'vide : la tête au repos, sans images animées'),
         chemin('poids', 'Poids', '', 'vide : assets/GAGAvatar.pt'), case('resuivre', 'Refaire le suivi', False)], externe=True),
+    'worldmirror': moteur('WorldMirror 2', 'Splats et points depuis plusieurs photos ou une vidéo, caméras trouvées seules. Garde le décor.', 'Plusieurs photos du même moment, ou une vidéo', 'gaussians.ply, points, caméras, cartes', '1 min', [
+        choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'), entier('target_size', 'Taille de calcul', 952, 280, 952, 'côté long, en pixels ; baisser si la mémoire manque'),
+        nombre('confidence_percentile', 'Points incertains retirés (%)', 0., 0., 90.), entier('compress_gs_max_points', 'Splats au plus', 5000000, 100000, 5000000)], {'Aperçu': {'target_size': 518}}, externe=True),
     'safehair': moteur('SAFE-Hair', 'Mèches 3D ancrées au crâne depuis un portrait.', 'Un portrait', 'mèches .npz, .ply, .obj, .hair, .data et aperçu', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('formats', 'Formats', ('npz,ply,obj,hair,data', 'obj,ply', 'hair'), 'npz,ply,obj,hair,data'),
         entier('iters', 'Itérations d’affinage', 500, 0, 5000), case('no_refine', 'Sans affinage', False), nombre('fill', 'Hauteur de la tête dans l’image (max)', .5, .2, .9),
@@ -318,6 +321,8 @@ def manque(m):
 POIDS = {
     'faceanything': [('checkpoint', 'checkpoints/checkpoint.pt')],
     'lam': [('modele', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500')],
+    'uika': [(None, 'model_zoo/uika/uika.safetensors'), (None, 'model_zoo/human_parametric_models/flame2023.pkl')],
+    'worldmirror': [(None, 'weights/HY-WorldMirror-2.0/model.safetensors')],
     'iga': [('poids', 'checkpoints')],
     'gagavatar': [('poids', 'assets/GAGAvatar.pt')],
     'uvfacefusion': [(None, 'pretrained_weights/vggt_weights.pt'), (None, 'pretrained_weights/fusion_net.pth')],
@@ -356,11 +361,17 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'sharp_natif':
         if tete is None: raise ValueError('SHARP natif demande la personne et la photo principale')
         return [('SHARP natif', [P, '-I', '-u', '-X', 'utf8', str(d / 'sharp_natif.py'), str(tete), S, v['focale'], v['photo_source']], d, {})]
+    # splats au repos des moteurs d'avatar ; leurs caches restent dans leur dossier
+    env = {'PYTHONUTF8': '1', 'HF_HOME': str(d / 'cache/huggingface'), 'HF_HUB_CACHE': str(d / 'cache/huggingface/hub'), 'TORCH_HOME': str(d / 'cache/torch'), 'HF_HUB_OFFLINE': '1'}
+    splats = [('splats au repos', [P, '-I', '-u', '-X', 'utf8', (Path(__file__).parent / 'avatars_splats.py').as_posix(), m, d.as_posix(), E, S], d, env)]
+    if m == 'worldmirror':
+        o = {'input_path': E, 'strict_output_path': S, 'pretrained_model_name_or_path': (d / 'weights').as_posix(), 'target_size': v['target_size'], 'confidence_percentile': v['confidence_percentile'], 'compress_gs_max_points': v['compress_gs_max_points']}
+        return [('worldmirror', [P, '-u', '-m', 'hyworld2.worldrecon.pipeline', *(x for k, w in o.items() for x in (f'--{k}', str(w))), *(['--apply_confidence_mask'] if v['confidence_percentile'] else []), '--no_sky_mask', '--no_interactive'], d, {**env, 'PYTHONPATH': d.as_posix()})]
     if m == 'uika':
-        if not v['motion_dir']: raise ValueError('UIKA demande un dossier de mouvement (motion_dir)')
+        if not v['motion_dir']: return splats
         o = {'image_input': E, 'motion_dir': Path(v['motion_dir']).as_posix(), 'output_dir': S, 'camera_path': v['camera_path'], 'render_size': v['render_size'], 'render_chunk_size': v['render_chunk_size'],
              'orbit.radius_x': v['radius_x'], 'orbit.radius_y': v['radius_y'], 'save_video': b(v['save_video']), 'save_frames': b(v['save_frames']), 'debug.ref_grid': b(v['ref_grid'])}
-        return [('uika', [P, '-m', 'uika.launch', 'infer.uika', '--config', 'configs/infer_uika.yaml', *(f'inference.{k}={x}' for k, x in o.items())], d, {})]
+        return splats + [('uika', [P, '-m', 'uika.launch', 'infer.uika', '--config', 'configs/infer_uika.yaml', *(f'inference.{k}={x}' for k, x in o.items())], d, {})]
     if m == 'facelift':
         t = [sys.executable, '-I', '-X', 'utf8', (Path(__file__).parent / 'facelift_tete.py').as_posix()]; R = Path(tete).as_posix() if tete else None; ici = Path(__file__).parent; c = d / 'cache'      # leurs caches restent dans leur dossier
         env = {'USERPROFILE': str(c), 'HOME': str(c), 'U2NET_HOME': str(d / 'u2net'), 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch')}
@@ -464,18 +475,20 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'vggtface':
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'vggtface_infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m == 'lam':
-        mouvement = (Path(v['mouvement']).as_posix() if v['mouvement'] else 'assets/sample_motion/export/Look_In_My_Eyes').rstrip('/') + '/'     # LAM lit l'avant-dernier morceau
+        if not v['mouvement']: return splats
+        mouvement = Path(v['mouvement']).as_posix().rstrip('/') + '/'     # LAM lit l'avant-dernier morceau
         o = {'model_name': Path(v['modele']).as_posix() if v['modele'] else 'model_zoo/lam_models/releases/lam/lam-20k/step_045500/', 'image_input': E, 'motion_seqs_dir': mouvement, 'motion_img_dir': 'null',
              'export_video': 'true', 'export_mesh': 'false', 'save_img': 'true', 'save_ply': b(v['save_ply']), 'vis_motion': 'false', 'motion_img_need_mask': 'true', 'render_fps': v['render_fps'],
              'video_dump': f'{S}/video', 'image_dump': f'{S}/images', 'mesh_dump': f'{S}/maillages', 'save_tmp_dump': f'{S}/travail'}
-        return [('lam', [P, '-m', 'lam.launch', 'infer.lam', '--config', 'configs/inference/lam-20k-8gpu.yaml', *(f'{k}={x}' for k, x in o.items())], d, {'PYTHONPATH': d.as_posix()})]
+        return splats + [('lam', [P, '-m', 'lam.launch', 'infer.lam', '--config', 'configs/inference/lam-20k-8gpu.yaml', *(f'{k}={x}' for k, x in o.items())], d, {'PYTHONPATH': d.as_posix()})]
     if m == 'iga':
         o = ['--source_image', photo, '--output_folder', S] + (['--driving_images_folder', Path(v['pilotage']).as_posix()] if v['pilotage'] else []) + (['--checkpoint_folder', Path(v['poids']).as_posix()] if v['poids'] else [])
         o += (['--legacy'] if v['legacy'] else []) + (['--assume_fixed_crop_box_for_driving_images'] if v['cadrage_fixe'] else [])
         return [('iga', [P, 'inference.py', *o], d, {})]
     if m == 'gagavatar':
-        o = ['-i', photo, '-d', Path(v['pilote']).as_posix() if v['pilote'] else 'demos/drivers/vfhq_demo'] + (['-r', Path(v['poids']).as_posix()] if v['poids'] else []) + (['-f'] if v['resuivre'] else [])
-        return [('gagavatar', [P, 'inference.py', *o], d, {})]
+        if not v['pilote']: return splats
+        o = ['-i', photo, '-d', Path(v['pilote']).as_posix()] + (['-r', Path(v['poids']).as_posix()] if v['poids'] else []) + (['-f'] if v['resuivre'] else [])
+        return splats + [('gagavatar', [P, 'inference.py', *o], d, {})]
     if m == 'safehair':
         o = ['--ckpt', Path(v['poids']).as_posix() if v['poids'] else 'checkpoints/safehair_hair20k.pt', '--image', photo, '--out', S, '--fill', str(v['fill']), '--iters', str(v['iters']), '--formats', v['formats']]
         o += (['--seed', str(v['seed'])] if v['seed'] >= 0 else []) + [f'--{k}' for k in ('no_refine', 'save_raw') if v[k]]
@@ -563,7 +576,8 @@ def capacites(m):
         'hybride': ['gs_statique', 'provenance_points'],
         'avatar': ['gs_statique'],
         'match': ['gs_statique'], 'fusion': ['gs_statique'], 'net': ['gs_statique'], 'tete_corps': ['gs_statique'],
-        'uika': ['video', 'images_rgba', 'metadata'],
+        'worldmirror': ['gs_statique', 'nuage_points', 'cameras', 'cartes'],
+        'uika': ['gs_canonique', 'video', 'images_rgba', 'metadata'],
         'facelift': ['gs_statique', 'images_multivues', 'video'],
         'orbite360': ['gs_statique', 'images_multivues'],
         'cap4d': ['modele_avatar', 'gs_anime', 'images_generees'],
@@ -572,7 +586,7 @@ def capacites(m):
         'vggtface': ['maillage', 'pretraitement'],
         'lam': ['gs_canonique', 'video', 'images'],
         'iga': ['images_animees'],
-        'gagavatar': ['images_animees'],
+        'gagavatar': ['gs_canonique', 'images_animees'],
         'safehair': ['meches', 'images'],
         'lhmpp': ['gs_corps'],
         'pshuman': ['maillage_texture', 'images_generees'],

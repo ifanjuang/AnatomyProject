@@ -11,7 +11,7 @@ sys.path.append(str(Path(__file__).resolve().parent)); import chemins, moteurs
 
 # moteur : (dépôt GitHub, commit relevé le 24 décembre 2026, sous-modules). Orbite H3, Orbite 360 (InfiniSplat et ComfyUI déposés à part) et Multi-vues : scripts de ce dépôt.
 DEPOTS = {
-    'uika': ('ant-research/UIKA', 'c539f41df842ff21faba49cd60e65e73774e8fbd', False),
+    'uika': ('robbyant-research/UIKA', 'c539f41df842ff21faba49cd60e65e73774e8fbd', False),
     'facelift': ('weijielyu/FaceLift', '0a9420c1480db1e22daa6dee192b76a013295992', False),
     'cap4d': ('felixtaubner/cap4d', '1f25e99702ab5c0b38aa5e195fdd6cd963fa528c', False),
     'faceanything': ('kocasariumut/FaceAnything', '2fb31d11cfa0d750e53c2acaf2c2fda469704ee7', False),
@@ -23,6 +23,7 @@ DEPOTS = {
     'vggtface': ('grignarder/vggtface', 'ef3c7119bbf22acfed7ea9407107d09ea94668fa', False),
     'lam': ('aigc3d/LAM', '339573649dd93df4cba8093a964e85a80d1b61f3', False),
     'iga': ('RaymondJiangkw/InstantGaussianAvatar', 'be107e579f0434cc7f88f9abbaeab36ba99a2cb6', False),
+    'worldmirror': ('Tencent-Hunyuan/HY-World-2.0', 'df9988efb87bfc0f4947eb3889411cf957478b06', False),
     'gagavatar': ('xg-chu/GAGAvatar', '8aa3ddfcd4416aa2434a0ef4c533fd2a6570bbb6', True),
     'safehair': ('SAFE-Hair/Code', '6d0bada7f0a3f9011337b60675db60b3df7c990c', False),
     'lhmpp': ('aigc3d/LHM-plusplus', '906b5d9fb967ab42efb92f6fa55bf22cac86b653', True),
@@ -53,9 +54,11 @@ RECETTES = {
                            'à déposer soi-même : SMPL_NEUTRAL, SMPL_FEMALE ou SMPL_MALE, en .npz ou .pkl (SMPL 1.1.0, compte gratuit sur https://smpl.is.tue.mpg.de, licence à accepter), dans assets/smpl_files/smpl/']},
     'webavatar': {'python': '3.10', 'torch': (['torch==2.4.1', 'torchvision==0.19.1'], 'cu121'),
                   'notes': ['le reste des paquets est décrit par leur pyproject.toml : « pip install uv » puis « uv sync » dans le dépôt', 'compiler PointInterpolant (AnimatableGaussians) et le placer dans script/']},
+    # Essaye sur GPU sous Windows (torch 2.7.1, CUDA 12.8) : un seul environnement sert a LAM, UIKA, GAGAvatar et WorldMirror 2, choisi ensuite dans leurs reglages.
     'lam': {'python': '3.10', 'torch': (['torch==2.3.0', 'torchvision==0.18.0', 'torchaudio==2.3.0', 'xformers==0.0.26.post1'], 'cu118'),
             'notes': ['Windows : leur guide part de la branche feat/windows et de Visual Studio 2019 (scripts/install/WINDOWS_INSTALL.md)',
-                      'compiler FaceBoxesV2 : python build.py build_ext --inplace dans external/landmark_detection/FaceBoxesV2/utils/']},
+                      'compiler FaceBoxesV2 : python build.py build_ext --inplace dans external/landmark_detection/FaceBoxesV2/utils/, sans les options -Wno sous Windows',
+                      'environnement commun qui marche sous Windows : docs/MOTEURS.md, « Environnement commun des têtes »']},
 }
 HF = 'https://huggingface.co/'
 # poids : (adresse, chemin dans le dépôt, taille en octets relevée le 24 décembre 2026, archive à extraire, mention)

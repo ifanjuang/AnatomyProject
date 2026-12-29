@@ -448,6 +448,8 @@ def generate(space: str, key: str, req: native.Generation):
     req = req.model_copy(update=dict(valeurs=native.effective(req), base=base))
     if req.after and req.moteur not in native.SCENE:
         raise HTTPException(422, "This engine already keeps the person only")
+    if req.before and req.moteur in native.WHOLE:
+        raise HTTPException(422, "This engine needs the background to place the cameras. Remove it after instead")
     name = "atelier_"+uid()[:12]
     images = _photos(d, items, dict(x, focal=req.focale), req.media, req.frames, name)
     return jobs.start(ROOT, space, key, images, name, req)
@@ -549,8 +551,8 @@ def synchronize(name: str):
         if (ticket.get("fill") or {}).get("inspect"):
             return _collect_inspection(space, name, ticket)
         made = _collect(space, name, None, ticket)
-        if ticket["request"].get("after"):  # fond retiré du résultat : un fix comme un autre, à couper si besoin
-            jobs.enqueue(ROOT, jobs.waiting(ROOT) + [dict(space=space, base=made[0]["id"], cle="fond")])
+        if ticket["request"].get("after") and not ticket.get("fill"):  # fond retiré du résultat : un fix comme un autre, à couper si besoin
+            jobs.enqueue(ROOT, jobs.waiting(ROOT) + [dict(space=space, base=made[0]["id"], cle=native.backdrop(ticket["request"]["moteur"]))])
         return made
     return jobs.synchronize(ROOT, name, attach)
 

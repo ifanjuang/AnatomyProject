@@ -40,11 +40,15 @@ def test_methodes_de_l_atelier_gardent_leurs_reglages():
 
 
 def test_commandes_externes():
-    u = moteurs.commandes('uika', moteurs.valeurs('uika', {'motion_dir': 'C:/m', 'save_video': False}, 'Tour en orbite'), 'e', 's')[0][1]
+    u = moteurs.commandes('uika', moteurs.valeurs('uika', {'motion_dir': 'C:/m', 'save_video': False}, 'Tour en orbite'), 'e', 's')[1][1]
     assert u[1:5] == ['-m', 'uika.launch', 'infer.uika', '--config']
     assert {'inference.image_input=e', 'inference.motion_dir=C:/m', 'inference.camera_path=orbit', 'inference.save_video=false'} <= set(u)
-    with pytest.raises(ValueError, match='motion_dir'):
-        moteurs.commandes('uika', moteurs.valeurs('uika'), 'e', 's')
+    for m in ('uika', 'lam', 'gagavatar'):                                 # sans mouvement : les splats au repos, et rien d'autre
+        (_, argv, dossier, env), = moteurs.commandes(m, moteurs.valeurs(m), 'e', 's'); assert argv[-4:] == [m, dossier.as_posix(), 'e', 's']
+        assert argv[-5].endswith('avatars_splats.py') and env['HF_HUB_OFFLINE'] == '1'
+    w = moteurs.commandes('worldmirror', moteurs.valeurs('worldmirror', {'confidence_percentile': 20}), 'e', 's')[0][1]
+    assert w[w.index('--strict_output_path') + 1] == 's' and '--apply_confidence_mask' in w and '--no_interactive' in w
+    assert '--apply_confidence_mask' not in moteurs.commandes('worldmirror', moteurs.valeurs('worldmirror'), 'e', 's')[0][1]
     f = moteurs.commandes('facelift', moteurs.valeurs('facelift', preset='Aperçu'), 'e', 's')[0][1]
     assert f[f.index('--step_2D') + 1] == '20' and f[f.index('--input_dir') + 1] == 'e'
     c = moteurs.commandes('cap4d', moteurs.valeurs('cap4d', preset='Rapide'), 'e', 's')
@@ -60,10 +64,10 @@ def test_commandes_externes():
 
 def test_commandes_des_nouveaux_moteurs():
     C = lambda m, o=None, preset=None: moteurs.commandes(m, moteurs.valeurs(m, o, preset), 'e', 's')
-    lam = C('lam', {'mouvement': 'C:/m/geste'})[0][1]
+    lam = C('lam', {'mouvement': 'C:/m/geste'})[1][1]
     assert {'image_input=e', 'motion_seqs_dir=C:/m/geste/', 'save_img=true', 'save_ply=true', 'video_dump=s/video'} <= set(lam)
     assert '--legacy' in C('iga', preset='Modèle de l’article')[0][1] and 'e/photo_000.png' in C('iga')[0][1]
-    g = C('gagavatar')[0][1]; assert g[g.index('-d') + 1] == 'demos/drivers/vfhq_demo' and '-f' not in g
+    g = C('gagavatar', {'pilote': 'C:/m/visages'})[1][1]; assert g[g.index('-d') + 1] == 'C:/m/visages' and '-f' not in g
     h = C('safehair')[0][1]; assert '--seed' not in h and h[h.index('--iters') + 1] == '500'
     assert '--no_refine' in C('safehair', preset='Réseau seul')[0][1]
     assert C('lhmpp')[0][1][-2:] == ['--work_dir', 's/travail']
@@ -217,7 +221,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['sharp_natif', 'uika', 'facelift', 'orbite360', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['sharp_natif', 'uika', 'facelift', 'orbite360', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'worldmirror', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 
@@ -406,7 +410,7 @@ def test_dependances(tmp_path, monkeypatch):
     assert set(installe.DEPOTS) == {m for m, M in moteurs.MOTEURS.items() if M['externe']} - {'orbite', 'orbite360', 'multivues', 'sharp_natif'}
     assert len({c for _, c, _ in installe.DEPOTS.values()}) == len(installe.DEPOTS) and all(len(c) == 40 for _, c, _ in installe.DEPOTS.values())
     assert not any(x['action'] for x in installe.dependances('sharp_natif'))
-    D = [x for x in installe.dependances('uika') if not x['cle'].startswith('outil:')]; assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
+    D = [x for x in installe.dependances('uika') if not x['cle'].startswith(('outil:', 'poids'))]; assert [(x['cle'], x['action']) for x in D] == [('depot', 'Installer'), ('env', 'Installer')]
     assert installe.etapes('uika', 'depot')[0][1] == 'clone'
     d.mkdir(); (d / 'requirements.txt').write_text('numpy==0.0.1\n# c\n-e .\ngit+https://exemple/x\nabsent-paquet>=1  # c\n', encoding='utf-8')
     # installation faite a la main : rien n'est propose

@@ -25,7 +25,7 @@ def test_moteur_present_script_absent_puis_pret(tmp_path, monkeypatch):
     assert x['etat'] == 'incomplet' and 'inference.py' in x['manque'][0]
     (tmp_path / 'inference.py').write_text('')
     assert diagnostic.moteur('facelift', moteurs)['etat'] == 'prêt à essayer'
-    assert diagnostic.moteur('uika', moteurs)['etat'] == 'à régler'          # UIKA exige un dossier de mouvement
+    assert diagnostic.moteur('uika', moteurs)['etat'] != 'à régler'          # sans mouvement, UIKA donne sa tête au repos
 
 
 def test_sonde_et_mesure(tmp_path):
