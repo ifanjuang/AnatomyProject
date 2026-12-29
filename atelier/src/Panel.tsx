@@ -283,7 +283,8 @@ export function Modifiers({
     lit = all.filter((v) => v.active),
     free = fixes.filter(
       (f) =>
-        !base.mix &&
+        (!base.mix ||
+          (/^recette_/.test(f.cle) && /^(pile|splats)$/.test(base.mix.kind))) &&
         f.onglet === side &&
         f.topologie === (swap ? "splats" : "tete") &&
         f.moteurs.includes(base.generation?.moteur ?? "") &&
@@ -507,6 +508,7 @@ const fixName = (fixes: Bridge["headOptions"]["fixes"], key: string) => {
       key.slice(12).replace(/_/g, ", ").replace(/-/g, " ")
     );
   if (key.startsWith("iris_")) return "Iris";
+  if (key.startsWith("ia_")) return "Experimental fix";
   return f ? (f.groupe === "Empty areas" ? "Empty areas · " : "") + f.nom : key;
 };
 /** Ce qui a été demandé au moteur, en clair. */

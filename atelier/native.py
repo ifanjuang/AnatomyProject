@@ -13,6 +13,7 @@ from typing import Literal
 
 import english
 import guide
+import lab
 
 
 def call(route, data=None, output=None):
@@ -105,6 +106,7 @@ WITH_PHOTOS = {
 HEADS |= {k: v[:4] for k, v in WITH_PHOTOS.items()}
 # Sur des splats : le résultat prend la place de la base à l'écran. (groupe, nom, bases, moteur à créer s'il manque, minutes)
 _FULL, _FACE = ("facelift", "orbite360", "avatar", "match"), ("sapiens", "sapiens1", "sharp_natif")
+PLACED = _FULL + _FACE  # moteurs posés dans la caméra de la photo : le labo peut comparer leur relief
 SPLATS = {
     "completer_facelift": ("Complete the head", "Sides and back from FaceLift", _FACE, "facelift", 4),
     "completer_avatar": ("Complete the head", "Sides and back from FlexAvatar", _FACE, "avatar", 5),
@@ -140,7 +142,7 @@ SPLAT_FIXES = {
 
 
 def known(key):
-    return key in FIXES or key in FILLS or key in HEADS or key in SPLATS or key in PIECES or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key) or SEGMENT.fullmatch(key))
+    return key in FIXES or key in FILLS or key in HEADS or key in SPLATS or key in PIECES or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key) or SEGMENT.fullmatch(key) or lab.KEY.fullmatch(key) and lab.read(key))
 
 
 def fits(key, engine):
@@ -149,12 +151,14 @@ def fits(key, engine):
         return engine in SPLATS[key][2]
     if SEGMENT.fullmatch(key):
         return True
+    if lab.KEY.fullmatch(key):
+        return engine in PLACED
     return known(key) and key not in PHOTOS and engine in ONLY.get(key, ("gnm",) if IRIS.fullmatch(key) else ("gnm", "p3d"))
 
 
 def family(key):
     """Fix qui se remplacent au lieu de s'additionner."""
-    return "vide" if key in EMPTY else "splats" if key in SPLATS or SEGMENT.fullmatch(key) else "couleur" if key in ("peau_photo", "peau_avatar") else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
+    return "vide" if key in EMPTY else "splats" if key in SPLATS or SEGMENT.fullmatch(key) or lab.KEY.fullmatch(key) else "couleur" if key in ("peau_photo", "peau_avatar") else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
 
 
 # Ce que chaque moteur sort et accepte. parts : ce qu'il reconstruit ; choose : tête et corps au choix ;
@@ -215,6 +219,10 @@ def catalogue(found):
 
 def side(key, head, photos=(), made=None, scene=False):
     """Calcul rangé à côté de la tête, sans la refaire : route, demande, dossier et fichiers du résultat."""
+    if lab.KEY.fullmatch(key):
+        return dict(tete="labo_"+uuid4().hex[:12], route="labo", dossier="labo", depot=str(made), depose="labo", lab=key,
+                    demande=dict(tete=head, fix=lab.demand(key), garde=True),
+                    fichiers=[["splats", "resultat.splat", "gs"], ["Before and after", "planche.jpg", "analysis"]])
     if found := SEGMENT.fullmatch(key):
         name = "segment_"+uuid4().hex[:12]
         return dict(tete=name, route="segment", dossier="segment", depot=str(made),
@@ -244,6 +252,8 @@ def backdrop(engine):
 
 
 def label(key):
+    if lab.KEY.fullmatch(key):
+        return lab.label(key)
     if found := SEGMENT.fullmatch(key):
         return ("Hide: " if found[1] == "hide" else "Keep only: ") + ", ".join(w.replace("-", " ") for w in found[3].split("_"))
     if key in PIECES:
@@ -328,7 +338,7 @@ def fix_name(request):
     if request["moteur"] in ("gnm", "p3d"):
         names = [label(k) for k in active if known(k)]
     else:
-        names = [label(k) for k in active if k in SPLATS or SEGMENT.fullmatch(k)] or [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
+        names = [label(k) for k in active if k in SPLATS or SEGMENT.fullmatch(k) or lab.KEY.fullmatch(k)] or [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
     if len(names) > 3:
         names = [f"{len(names)} fixes"]
     return "Fix · " + (", ".join(names) or f"texture {request['valeurs'].get('texture', '')}".strip())
@@ -345,10 +355,11 @@ def offered():
     sharper = any(not m["manque"] for m in call("/api/agrandir") if m["cle"] != "dlss5")
     more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe=g, nom=n, minutes=m, moteurs=list(b), manque=None)
              for k, (g, n, b, need, m) in SPLATS.items() if (need in ready if need else sharper or k != "net")]
+    more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe="Shape", nom=n, minutes=1, moteurs=[*PLACED], manque=None) for k, (n, _, _) in lab.RECIPES.items()]
     found = fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Empty areas", nom=n, minutes=2,
                              moteurs=["gnm", "p3d"], manque=None)
                         for k, (m, n) in FILLS.items() if m in ready] + fixes[1:] + more
-    return [dict(f, texte=guide.FIXES.get(f["cle"], "")) for f in found]
+    return [dict(f, texte=guide.FIXES.get(f["cle"]) or lab.RECIPES.get(f["cle"], ("", ""))[1]) for f in found]
 
 
 def analyses():

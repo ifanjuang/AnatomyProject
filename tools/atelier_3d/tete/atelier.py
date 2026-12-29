@@ -215,6 +215,35 @@ def mix(nom, j):
     seul_calcul('mix_tete.py', nom, A, B, f); return {'ok': True, 'url': f'/tetes/{nom}/mix/{j["id"]}/'}
 
 
+def labo_depot(nom, ext, b):
+    """splats a examiner, envoyes tels quels : un melange n'existe que dans le workspace"""
+    if ext != 'splat' or not b or len(b) % 32: raise ValueError('résultat 3D illisible')
+    if not re.fullmatch(r'labo_[0-9a-f]{12}', nom): raise ValueError('nom inconnu')
+    O = S.SORTIE / nom / 'labo'; O.mkdir(parents=True, exist_ok=True); (O / 'entree.splat').write_bytes(b); return {'ok': True}
+
+
+def labo_(nom, j):
+    """diagnostic, ou essai d'un fix ecrit a la demande, dans <sorties>/<nom>/labo"""
+    import labo; O = S.SORTIE / nom_ok(nom) / 'labo'; R = S.SORTIE / nom_ok(j.get('tete')); f = labo.valide(j['fix']) if j.get('fix') else None
+    if not (O / 'entree.splat').is_file(): raise ValueError('résultat introuvable')
+    if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
+    t = O / 'travail.json'; t.write_text(json.dumps({'tete': str(R), 'entree': str(O / 'entree.splat'), 'sortie': str(O), 'nom': re.sub(r'[^\w +.-]', '', str(j.get('nom') or ''))[:80], 'fix': f}), encoding='utf-8'); 
+    try: seul_calcul('labo.py', nom, t)
+    finally:
+        for x in ('entree.splat', *(() if j.get('garde') else ('resultat.splat',))): (O / x).unlink(missing_ok=True)      # le resultat d'une simple verification ne sert plus
+    return {'ok': True, 'rapport': json.loads((O / 'rapport.json').read_text(encoding='utf-8'))}
+
+
+def labo_visages(noms):
+    """ressemblance deux a deux des visages de plusieurs essais : une verification sur « une autre personne » doit en etre une"""
+    import itertools
+    L = {n: S.SORTIE / n / 'labo/visage.png' for n in dict.fromkeys(noms) if re.fullmatch(r'labo_[0-9a-f]{12}', str(n))}; P = {'|'.join(sorted(c)): [str(L[x]) for x in c] for c in itertools.combinations(L, 2) if all(L[x].is_file() for x in c)}
+    if not P or not Path(chemins.CH['ARCFACE']).is_file() or not Path(chemins.CH['P3D_PYTHON']).is_file(): return {'pareil': {}}
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / 'paires.json'; f.write_text(json.dumps(P), encoding='utf-8'); r = subprocess.run([chemins.CH['P3D_PYTHON'], '-I', '-X', 'utf8', str(T / 'identite.py'), str(f)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+    return {'pareil': json.loads(r.stdout.strip().splitlines()[-1]) if not r.returncode and r.stdout.strip() else {}}
+
+
 def segment_depot(nom, ext, b):
     """resultat a decouper, envoye tel quel : la segmentation ne depend pas du moteur"""
     if ext not in ('splat', 'glb') or not b or (len(b) % 32 if ext == 'splat' else b[:4] != b'glTF'): raise ValueError('résultat 3D illisible')
@@ -616,7 +645,7 @@ class A(S.H):
             if s[:2] == ['api', 'topologie_cartes'] and len(s) == 4:           # adresses des cartes d'une topologie, par role (apercu WebGPU)
                 if s[3] not in topologie.NOMS: raise ValueError('topologie inconnue')
                 R = S.SORTIE / nom_ok(s[2]); F = topologie.fichiers(R / 'topologie' / s[3], s[3]); return self.envoie(200, {k: f'/tetes/{R.name}/topologie/{s[3]}/{p.name}?{int(p.stat().st_mtime)}' for k, p in F.items()}) if F else self.envoie(404, {'erreur': 'introuvable'})
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite', 'segment')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] == ['orbite', 'images'] or s[2] == 'topologie' and s[3] in topologie.NOMS):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite', 'segment', 'labo')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] == ['orbite', 'images'] or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -778,6 +807,9 @@ class A(S.H):
                 return self.envoie(200, {'ok': True, 'url': f'/tetes/{R.name}/remplissage/{m}/', 'texte': r.stdout.strip()[-300:]})
             if s[:2] == ['api', 'orbite'] and len(s) == 3: return self.envoie(200, orbite(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'segment_depot'] and len(s) == 4: return self.envoie(200, segment_depot(nom_ok(s[2]), s[3], b))
+            if s[:2] == ['api', 'labo_depot'] and len(s) == 4: return self.envoie(200, labo_depot(nom_ok(s[2]), s[3], b))
+            if s == ['api', 'labo_visages']: return self.envoie(200, labo_visages((lit().get('noms') or [])[:12]))
+            if s[:2] == ['api', 'labo'] and len(s) == 3: return self.envoie(200, labo_(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'segment'] and len(s) == 3: return self.envoie(200, segment(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'carte_poils'] and len(s) == 3: return self.envoie(200, carte_poils(nom_ok(s[2]), b))
             if s[:2] == ['api', 'inspecte'] and len(s) == 3: return self.envoie(200, inspecte(nom_ok(s[2]), lit()))

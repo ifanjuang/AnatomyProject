@@ -95,6 +95,7 @@ Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `r
 | Crâne trop haut sous les cheveux | `crane` |
 | Splats vides sur les côtés ou derrière | `completer_facelift`, puis `completer_avatar`, puis `completer_orbite360` (le plus long, tout est généré) |
 | Tête en splats complète mais visage peu ressemblant | `visage_sapiens` |
+| Nez trop long ou lèvres trop en avant de profil (Sapiens2 surtout) | `recette_relief` |
 | Splats complets mais visage flou ou peu ressemblant | `visage_sapiens`, puis `visage_sharp`, puis `net` |
 
 C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids` vide).
@@ -109,19 +110,34 @@ C'est un ordre d'essai, pas une garantie : comparer toujours avec la base (`ids`
 - `404` à l'étape 4 : l'interface ouverte a déjà rangé le résultat. Continuer à l'étape 5.
 - `403` : appel qui ne vient pas du poste.
 
-## Outils à exposer dans un serveur MCP
+## Serveur MCP et labo : quand aucun fix ne suffit
 
-Aucun serveur MCP n'est fourni pour l'instant. Pour en faire un, exposer seulement ces cinq outils, en local (stdio), sans relayer toute l'API :
+`mcp_server.py` est un serveur MCP local (stdio, aucune dépendance). L'Atelier doit tourner. Pour Claude Code, depuis le dossier `atelier` :
 
-| Outil | Appels |
+```
+claude mcp add atelier-lab -- python mcp_server.py
+```
+
+| Outil | Rôle |
 |---|---|
-| `lister_tetes(space)` | étape 1 |
-| `fix_possibles(space, base)` | étape 2, filtrée par moteur |
-| `lancer_fix(space, base, cle)` | étape 3, avec accord de l'utilisateur |
-| `suivre()` | étapes 5 puis 4 |
-| `activer(space, base, ids)` | étape 7 |
+| `list_results` | workspaces, puis résultats 3D d'un workspace |
+| `diagnose` | mesures par zone, défauts, fix connus, essais déjà faits |
+| `fix_guide` | méthode, données reçues par un fix, exemple complet (`GUIDE_LABO.md`) |
+| `run_known_fix`, `wait_for_result`, `set_active` | étapes 3 à 7 ci-dessus |
+| `try_new_fix` | essaie un fix écrit par l'IA, rangé sous la base avec la mention « Experimental » |
+| `check_on_others` | même fix sur d'autres résultats ; vérifie que ce sont d'autres personnes |
+| `history`, `read_fix` | essais réussis et ratés, code compris |
+| `record_user_verdict` | l'avis de l'utilisateur, jamais celui de l'IA |
+| `show_board` | planche face, 3/4, profil, arrière ; coupé par défaut |
 
-Ne pas exposer `open` (lance un logiciel du poste), `replace`, `unload` ni `import`.
+- Valable sur les splats placés dans la caméra de la photo : FaceLift, Orbit 360, FlexAvatar, MATCH, Sapiens2, SHARP, et leurs mélanges. Pas encore sur les maillages.
+- L'IA reçoit des nombres et des textes, dont les noms des workspaces. Les images de visages restent sur le poste, sauf si l'utilisateur lance le serveur avec `ATELIER_MCP_IMAGES=1`.
+- Le code écrit par l'IA tourne dans un programme à part, sur une copie : texte contrôlé, fichiers, réseau et autres programmes refusés, mémoire et durée limitées. Cela arrête les erreurs et les abus courants ; ce n'est pas une prison étanche contre un code malveillant. Ne pas y coller un code d'origine inconnue.
+- Les mesures comparent à la tête ajustée sur la photo. C'est une estimation : l'avis de l'utilisateur passe avant.
+- Un fix est proposé comme général seulement s'il améliore au moins une autre personne, n'en dégrade aucune, et que deux autres personnes au moins ont été vérifiées. L'ajouter à l'outil reste une décision de l'utilisateur.
+- Les essais sont gardés dans `.lab`, à côté des workspaces, hors du dépôt.
+
+Ne sont pas exposés : `open` (lance un logiciel du poste), `replace`, `unload`, `import` et toute suppression.
 
 ## Cacher ou garder des éléments, poils fins, expressions
 

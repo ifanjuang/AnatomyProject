@@ -59,7 +59,7 @@ def _fill(name, ticket):
         try:
             fill = ticket["fill"]
             if made := fill.get("depot"):  # résultat à découper, confié au serveur de calcul
-                native.call(f"/api/segment_depot/{fill['tete']}/{Path(made).suffix[1:]}", Path(made).read_bytes())
+                native.call(f"/api/{fill.get('depose', 'segment')}_depot/{fill['tete']}/{Path(made).suffix[1:]}", Path(made).read_bytes())
             entry["result"] = native.call(f"/api/{fill['route']}/{fill['tete']}", fill["demande"])
         except Exception as error:
             entry["error"] = str(getattr(error, "detail", error))[-400:]

@@ -223,9 +223,11 @@ import english
 import guide
 import native
 import jobs
+import lab
 import subprocess
 
 debug.install(app, lambda: ROOT)
+lab.where = lambda: ROOT
 editors = json.loads(os.getenv("ANATOMY_EDITORS", "{}"))
 ue = os.getenv("ANATOMY_UE_VIEWER")
 
@@ -466,6 +468,13 @@ def _root(items, x):
     return x
 
 
+def _head(items, x):
+    """Tête du serveur de calcul derrière un résultat ; un mélange est affiché comme sa base."""
+    if x.get("native") or not x.get("mix"):
+        return x.get("native")
+    return next((y.get("native") for y in items if y["id"] == x["mix"].get("a")), None)
+
+
 @app.post("/api/{space}/generate/{key}", tags=["Atelier"])
 def generate(space: str, key: str, req: native.Generation):
     d, items = project(space)
@@ -507,7 +516,7 @@ def fixes(space: str, key: str, req: Fixes):
             raise HTTPException(422, "A head generated here is required")
         if not all(native.known(k) for k in req.cles):
             raise HTTPException(422, "Unknown fix")
-        if base.get("mix") and not all(native.SEGMENT.fullmatch(k) for k in req.cles):
+        if base.get("mix") and not all(native.SEGMENT.fullmatch(k) or lab.KEY.fullmatch(k) and base["mix"].get("kind") in ("pile", "splats") for k in req.cles):
             raise HTTPException(422, "On a mix, only parts can be hidden or kept")
         if useless := [native.label(k) for k in req.cles if not native.fits(k, made["moteur"])]:
             raise HTTPException(422, "No effect on this head: " + ", ".join(useless))
@@ -545,7 +554,7 @@ def pending():
                 values = {**made["valeurs"], entry["cle"]: True}
                 name = "ajout_"+uid()[:12]
                 photos = native.deposit(name, _photos(d, items, asset(items, base["source"]), entry["media"], entry["frames"], name, main=False)) if entry.get("media") else ()
-                if fill := native.side(entry["cle"], base.get("native"), photos, path(d, base), made["moteur"] in native.FRONT):
+                if fill := native.side(entry["cle"], _head(items, base), photos, path(d, base), made["moteur"] in native.FRONT):
                     jobs.start_side(ROOT, entry["space"], base["source"], name, fill,
                                     dict(made, base=base["id"], valeurs=values))
                 else:
@@ -584,10 +593,17 @@ def synchronize(name: str):
         if (ticket.get("fill") or {}).get("inspect"):
             return _collect_inspection(space, name, ticket)
         made = _collect(space, name, None, ticket)
+        if key := (ticket.get("fill") or {}).get("lab"):
+            report = ticket["result"].get("rapport", {})
+            lab.record(key, dict({k: report.get(k) for k in ("verdict", "gains", "losses", "remaining")}, space=space, item=ticket["request"]["base"], engine=ticket["request"]["moteur"], board=ticket["fill"]["tete"], result=made[0]["id"]))
         if ticket["request"].get("after") and not ticket.get("fill"):  # fond retiré du résultat : un fix comme un autre, à couper si besoin
             jobs.enqueue(ROOT, jobs.waiting(ROOT) + [dict(space=space, base=made[0]["id"], cle=native.backdrop(ticket["request"]["moteur"]))])
         return made
-    return jobs.synchronize(ROOT, name, attach)
+    ticket = jobs.read(ROOT) or {}
+    state = jobs.synchronize(ROOT, name, attach)
+    if state["phase"] == "failed" and (key := (ticket.get("fill") or {}).get("lab")):  # un échec s'écrit aussi : il évite de le refaire
+        lab.record(key, dict(verdict="not applicable" if str(state["code"]).startswith("Not applicable") else "failed", error=str(state["code"]), space=ticket["space"], item=ticket["request"]["base"], engine=ticket["request"]["moteur"]))
+    return state
 
 
 @app.post("/api/{space}/collect/{name}", tags=["Atelier"])
@@ -961,6 +977,121 @@ def transform(space: str, key: str, file: UploadFile, values: str = Form(max_len
         except Exception:
             shutil.rmtree(folder)
             raise
+
+
+def _examine(space, key, fix=None):
+    """Mesures d'un résultat en splats, avec ou sans fix, sans rien ajouter au workspace."""
+    d, items = project(space)
+    x = asset(items, key)
+    root = _root(items, x)
+    made = root.get("generation") or {}
+    if x["kind"] != "gs" or made.get("moteur") not in native.PLACED or root.get("mix") and root["mix"].get("kind") not in ("pile", "splats"):
+        raise HTTPException(422, "The lab reads splats placed on a photo: "+", ".join(dict.fromkeys(map(native.engine_name, native.PLACED)))+", or a mix of them")
+    if not (head := _head(items, root)):
+        raise HTTPException(422, "The base of this mix is no longer in the workspace")
+    if jobs.read(ROOT) or not native.call("/api/etat")["fini"]:
+        raise HTTPException(409, "A computation is running")
+    name = "labo_"+uid()[:12]
+    native.call(f"/api/labo_depot/{name}/splat", path(d, x).read_bytes())
+    report = native.call("/api/labo/"+name, dict(tete=head, fix=fix, nom=native.engine_name(made["moteur"])))["rapport"]
+    return name, x, report
+
+
+@app.post("/lab/{space}/{key}/diagnose", tags=["Lab"])
+def diagnose(space: str, key: str):
+    """Mesures par zone, défauts repérés et fix déjà essayés sur ces zones. Aucune image dans la réponse."""
+    name, x, report = _examine(space, key)
+    _, items = project(space)
+    base = _root(items, x)
+    zones = {p["zone"] for p in report["problems"]}
+    return dict(board=name, name=x["name"], engine=native.engine_name(base["generation"]["moteur"]), base=base["id"], problems=report["problems"], measures=report["before"], measured_against="head fitted on the photo: an estimate, not a measurement of the person",
+                known_fixes=[dict(key=f["cle"], name=f["nom"]) for f in native.offered() if not base.get("mix") and native.fits(f["cle"], base["generation"]["moteur"])] if not base.get("mix") else [dict(key=k, name=lab.label(k)) for k in lab.RECIPES],
+                already_tried=[e for e in lab.history() if e["trials"] and (not zones or zones & set(e["zones"]))][:10])
+
+
+class Trial(BaseModel):
+    title: str = Field(min_length=3, max_length=60, pattern=r"^[\w ,.+-]+$")
+    why: str = Field(min_length=10, max_length=1000)
+    zones: list[Literal[lab.ZONES]] = Field(min_length=1, max_length=12)
+    code: str = Field(min_length=20, max_length=20000)
+    settings: dict[str, float] = Field(default_factory=dict, max_length=20)
+
+
+@app.post("/lab/{space}/{key}/try", tags=["Lab"])
+def attempt(space: str, key: str, req: Trial):
+    """Un fix écrit pour ce résultat. Il tourne à part, sur une copie, et arrive sous la base comme les autres."""
+    entry = lab.add(req.title, req.why, sorted(set(req.zones)), req.code, req.settings)
+    if done := next((t for t in entry["trials"] if t.get("space") == space and t.get("item") == key), None):
+        return dict(key=entry["key"], already=lab.summary(dict(entry, trials=[done])))
+    return dict(key=entry["key"], queue=fixes(space, key, Fixes(cles=[entry["key"]])))
+
+
+class Check(BaseModel):
+    results: list[tuple[str, str]] = Field(min_length=1, max_length=6)  # (workspace, résultat)
+
+
+@app.post("/lab/fix/{key}/check", tags=["Lab"])
+def check(key: str, req: Check):
+    """Le même fix sur d'autres résultats, mesuré puis jeté. Dit s'il s'agit bien d'autres personnes."""
+    if not lab.KEY.fullmatch(key) or not lab.read(key):
+        raise HTTPException(404, "Unknown lab fix")
+    first = next((t["board"] for t in lab.read(key)["trials"] if t.get("board")), None)
+    seen, names = [], []
+    for space, item in req.results:
+        try:
+            name, x, report = _examine(space, item, lab.demand(key))
+        except HTTPException as error:
+            if error.status_code in (409, 503):
+                raise
+            seen.append(dict(space=space, item=item, verdict="not applicable" if str(error.detail).startswith("Not applicable") else "failed", error=str(error.detail)))
+            continue
+        names.append(name)
+        seen.append(dict({k: report.get(k) for k in ("verdict", "gains", "losses", "remaining")}, space=space, item=item, board=name))
+    alike = native.call("/api/labo_visages", dict(noms=[*([first] if first else []), *names]))["pareil"] if names else {}
+    for t in seen:
+        others = [first, *(o["board"] for o in seen[:seen.index(t)] if o.get("board"))] if t.get("board") else []
+        near = [alike.get("|".join(sorted((t["board"], o)))) for o in others if o] if t.get("board") else []
+        t["person"] = "not checked" if not t.get("board") else "unknown" if not first or None in near else "same person" if max(near) > .4 else "unsure" if max(near) > .25 else "other person"
+        lab.record(key, t)
+    good = [t for t in seen if t["person"] == "other person"]
+    return dict(checked=seen, other_people=len(good), better_on=sum(t["verdict"] == "better" for t in good), worse_on=sum(t["verdict"] in ("worse", "mixed", "failed") for t in seen),
+                advice="General enough to propose" if len(good) >= 2 and all(t["verdict"] in ("better", "no clear change", "not applicable") for t in seen) and any(t["verdict"] == "better" for t in good) else "Keep it for this head only: not proven on at least two other people")
+
+
+@app.get("/lab/history", tags=["Lab"])
+def tried(zone: str = ""):
+    return lab.history(zone or None)
+
+
+@app.get("/lab/fix/{key}", tags=["Lab"])
+def written(key: str):
+    """Le fix complet, code compris."""
+    entry = lab.KEY.fullmatch(key) and lab.read(key)
+    if not entry:
+        raise HTTPException(404, "Unknown lab fix")
+    return entry
+
+
+class Verdict(BaseModel):
+    verdict: Literal["keep", "drop"]
+    note: str = Field(default="", max_length=500)
+
+
+@app.post("/lab/fix/{key}/verdict", tags=["Lab"])
+def judge(key: str, req: Verdict):
+    """L'avis de l'utilisateur, qui passe avant les chiffres."""
+    entry = written(key)
+    entry.update(verdict=req.verdict, note=req.note)
+    lab.write(entry)
+    return lab.summary(entry)
+
+
+@app.get("/lab/board/{name}", tags=["Lab"])
+def board(name: str):
+    """Planche face, 3/4, profil, arrière. Montre un visage : ne sort pas du poste sans accord."""
+    if not re.fullmatch(r"labo_[0-9a-f]{12}", name):
+        raise HTTPException(404, "Unknown board")
+    return Response(native.image(f"/tetes/{name}/labo/planche.jpg"), media_type="image/jpeg")
 
 
 @app.get("/assistant/{space}/{key}", tags=["Assistant"])

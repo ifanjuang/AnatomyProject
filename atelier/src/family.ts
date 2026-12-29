@@ -6,7 +6,7 @@ export function family(key: string, empty: string[]) {
   if (empty.includes(key)) return "vide";
   if (key.startsWith("cheveux_")) return "cheveux";
   if (key === "poils" || key === "expressions") return key;
-  if (key.startsWith("seg_")) return "splats";
+  if (/^(seg|ia|recette)_/.test(key)) return "splats";
   if (key === "peau_photo" || key === "peau_avatar") return "couleur";
   if (/^(completer|visage)_|^net$/.test(key) && key !== "visage_contour")
     return "splats";
@@ -44,7 +44,7 @@ export function moved(ids: string[], id: string, to: number) {
 /** Onglet où se règle un fix déjà calculé. */
 export function tabOf(key: string, bridge?: Bridge) {
   if (/^(cheveux|iris)_|^(poils|expressions)$/.test(key)) return "details";
-  if (key.startsWith("seg_")) return "fix";
+  if (/^(seg|ia)_/.test(key)) return "fix";
   return bridge?.headOptions.fixes.find((f) => f.cle === key)?.onglet ?? "fix";
 }
 export const tabName = {
