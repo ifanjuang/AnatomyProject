@@ -23,8 +23,8 @@ uid = lambda: uuid4().hex
 TOOLS = {
     "crop": ("Modify", "Centred crop", "photo", "atelier"),
     "scale": ("Modify", "Upscale ×2 · Lanczos", "photo", "pillow"),
-    "edges": ("Analyse", "Edges", "analysis", "pillow"),
-    "focus": ("Analyse", "Focal length test", "test", "atelier"),
+    "edges": ("Inspect", "Edges", "analysis", "pillow"),
+    "focus": ("Inspect", "Focal length test", "test", "atelier"),
     "cloud": ("Generate", "Points from a depth map", "cloud", "projection"),
 }
 
@@ -220,6 +220,7 @@ def run(space: str, key: str, req: Request):
 
 import debug
 import english
+import guide
 import native
 import jobs
 import subprocess
@@ -234,7 +235,7 @@ def capabilities():
     """Capacités réellement annoncées par le serveur de calcul."""
     engines = native.engines()
     cards, todo = native.catalogue(engines)
-    return dict(heads=native.call("/api/personnes"), engines=engines, cards=cards, todo=todo, scene=native.SCENE, favourites=_favourites(),
+    return dict(heads=native.call("/api/personnes"), engines=engines, cards=cards, todo=todo, scene=native.SCENE, favourites=_favourites(), analyses=native.analyses(), help={k: dict(use=u, rec=r) for k, (u, r) in guide.COMMON.items()},
                 headOptions=dict(textures=native.TEXTURES, fixes=native.offered(), empty=native.EMPTY))
 
 
@@ -305,6 +306,77 @@ def orbit(space: str, key: str, req: native.Orbit):
     return dict(ok=True, nom=name)
 
 
+@app.post("/api/{space}/inspect/{key}", tags=["Inspect"])
+def inspect(space: str, key: str, req: native.Inspection):
+    """Outils d'inspection d'une photo ou d'une vidéo. L'original ne change pas."""
+    d, items = project(space)
+    x = asset(items, key)
+    if x["kind"] not in ("photo", "video"):
+        raise HTTPException(422, "Photo or video required")
+    fill = native.inspection(x, path(d, x), req)
+    name = "inspect_"+uid()[:12]
+    jobs.start_side(ROOT, space, key, name, fill, dict(moteur="inspect", focale=x.get("focal", 50), valeurs={}, base=None))
+    return dict(ok=True, nom=name)
+
+
+@app.get("/api/{space}/frame/{key}", tags=["Inspect"])
+def frame(space: str, key: str, t: float = 0):
+    """Image d'une vidéo, droite, même si le navigateur ne sait pas lire le fichier."""
+    d, items = project(space)
+    x = asset(items, key)
+    if x["kind"] != "video" or not 0 <= t < 36000:
+        raise HTTPException(422, "Video required")
+    name, stored = native.shelve(key, path(d, x))
+    return Response(native.image(f"/api/image_video/{name}/{native.quote(stored)}?t={t:.3f}"), media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+class Focal(BaseModel):
+    focal: float = Field(ge=1, le=2000)
+
+
+@app.post("/api/{space}/focal/{key}", tags=["Inspect"])
+def focal(space: str, key: str, req: Focal):
+    """Focale retenue pour une photo, reprise par les moteurs."""
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if x["kind"] not in ("photo", "video"):
+            raise HTTPException(422, "Photo or video required")
+        x["focal"] = req.focal
+        return commit(d, items)
+
+
+def _collect_inspection(space, name, ticket):
+    d, items = project(space)
+    source, result, tool = asset(items, ticket["source"]), ticket["result"], ticket["fill"]["inspect"]
+    folder = d / Path(*Path(source["file"]).parts[:2]) / "Analyse" / uid()
+    folder.mkdir(parents=True)
+    kinds = {".splat": "gs", ".mp4": "video", ".png": "analysis", ".csv": "test"}
+    made = []
+    try:
+        for f in result["fichiers"]:
+            ext = Path(f["fichier"]).suffix.lower()
+            if ext not in kinds or not f["url"].startswith("/") or ".." in f["url"]:
+                continue
+            file = folder / (str(len(made))+ext)
+            native.call(native.quote(f["url"]), output=file)
+            title = {"focal": lambda: f"Focal test · {result['focale']:g} mm" + (" (estimated)" if result["estimee"] else ""),
+                     "analyse": lambda: guide.ANALYSES[f["nom"]][0],
+                     "track": lambda: {".mp4": "Tracking · video", ".png": "Tracking · curve", ".csv": "Tracking · table"}[ext]}[tool]()
+            made.append(dict(id=uid(), job=name, parent=source["id"], kind=kinds[ext], name=title, file=file.relative_to(d).as_posix(),
+                             engine="sharp_natif" if tool == "focal" else None, focal=result["focale"] if tool == "focal" else source.get("focal", 50),
+                             **(dict(tried=result["focale"]) if tool == "focal" else {}),
+                             **(dict(track={k: result[k] for k in ("images", "fps", "unit", "reference", "points", "camera_fixed")}) if tool == "track" else {})))
+        if not made:
+            raise HTTPException(422, "Nothing found: " + "; ".join(english.error(e) for e in result.get("erreurs", [])) if result.get("erreurs") else "Nothing found")
+        with lock:
+            commit(d, project(space)[1]+made)
+        return made
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+
+
 def _collect_orbit(space, name, ticket):
     d, items = project(space)
     source = asset(items, ticket["source"])
@@ -356,7 +428,7 @@ def mix(space: str, req: native.Mix):
 
 def _root(items, x):
     """Génération brute dont vient un objet, un fix ou une pièce."""
-    while x.get("parent"):
+    while x.get("parent") and not x.get("mix"):  # un mélange se corrige comme une génération
         x = asset(items, x["parent"])
     return x
 
@@ -400,6 +472,8 @@ def fixes(space: str, key: str, req: Fixes):
             raise HTTPException(422, "A head generated here is required")
         if not all(native.known(k) for k in req.cles):
             raise HTTPException(422, "Unknown fix")
+        if base.get("mix") and not all(native.SEGMENT.fullmatch(k) for k in req.cles):
+            raise HTTPException(422, "On a mix, only parts can be hidden or kept")
         if useless := [native.label(k) for k in req.cles if not native.fits(k, made["moteur"])]:
             raise HTTPException(422, "No effect on this head: " + ", ".join(useless))
         asset(items, base["source"])
@@ -432,11 +506,11 @@ def pending():
             try:
                 d, items = project(entry["space"])
                 base = asset(items, entry["base"])
-                made = base["generation"]
+                made = {k: v for k, v in base["generation"].items() if k != "mix"}
                 values = {**made["valeurs"], entry["cle"]: True}
                 name = "ajout_"+uid()[:12]
                 photos = native.deposit(name, _photos(d, items, asset(items, base["source"]), entry["media"], entry["frames"], name, main=False)) if entry.get("media") else ()
-                if fill := native.side(entry["cle"], base.get("native"), photos):
+                if fill := native.side(entry["cle"], base.get("native"), photos, path(d, base), made["moteur"] in native.FRONT):
                     jobs.start_side(ROOT, entry["space"], base["source"], name, fill,
                                     dict(made, base=base["id"], valeurs=values))
                 else:
@@ -472,6 +546,8 @@ def synchronize(name: str):
             return existing
         if (ticket.get("fill") or {}).get("orbit"):
             return _collect_orbit(space, name, ticket)
+        if (ticket.get("fill") or {}).get("inspect"):
+            return _collect_inspection(space, name, ticket)
         made = _collect(space, name, None, ticket)
         if ticket["request"].get("after"):  # fond retiré du résultat : un fix comme un autre, à couper si besoin
             jobs.enqueue(ROOT, jobs.waiting(ROOT) + [dict(space=space, base=made[0]["id"], cle="fond")])
@@ -630,11 +706,12 @@ class Hair(BaseModel):
     epaisseur: float = Field(default=100, ge=10, le=400)
     frisottis: float = Field(default=0, ge=0, le=100)
     longueur: float = Field(default=100, ge=10, le=150)
+    densite: float = Field(default=100, ge=5, le=100)
 
 
-def _hair(items, key):
+def _hair(items, key, fuzz=False):
     x = asset(items, key)
-    if not native.HAIR.fullmatch(x.get("modifier") or ""):
+    if not native.HAIR.fullmatch(x.get("modifier") or "") and not (fuzz and x.get("modifier") == "poils"):
         raise HTTPException(422, "Hair required")
     return x
 
@@ -644,7 +721,7 @@ def hair(space: str, key: str, req: Hair):
     """Garde les réglages. Les mèches calculées ne changent pas."""
     with lock:
         d, items = project(space)
-        _hair(items, key)["hair"] = req.model_dump()
+        _hair(items, key, True)["hair"] = req.model_dump()
         return commit(d, items)
 
 
@@ -655,11 +732,53 @@ def groom(space: str, key: str):
     x = _hair(items, key)
     head = asset(items, x["parent"])["native"]
     source = x["modifier"].removeprefix("cheveux_")
-    native.call("/api/details/"+native.quote(head), dict(quoi="abc", source=source, reglages=x.get("hair", {})))
+    native.call("/api/details/"+native.quote(head), dict(quoi="abc", source=source, reglages={k: v for k, v in x.get("hair", {}).items() if k != "densite"}))
     dest = d / "Exports" / (uid()+".abc")
     dest.parent.mkdir(exist_ok=True)
     native.call(f"/tetes/{native.quote(head)}/details/{x['modifier']}/cheveux.abc", output=dest)
     return FileResponse(dest, filename="hair.abc")
+
+
+@app.post("/api/{space}/fuzz/{key}", tags=["Details"])
+def fuzz(space: str, key: str):
+    """Repousse les poils d'après la carte de longueur éditée (blanc : 10 mm) ; la carte d'origine rend le calcul automatique."""
+    d, items = project(space)
+    x = asset(items, key)
+    chart = next((m for m in items if m.get("parent") == key and m["name"] == "Hair length"), None)
+    if x.get("modifier") != "poils" or not chart:
+        raise HTTPException(422, "Fine hair required")
+    if jobs.read(ROOT):
+        raise HTTPException(409, "A computation is running")
+    head = native.quote(asset(items, x["parent"])["native"])
+    native.call("/api/carte_poils/"+head, path(d, chart).read_bytes() if chart.get("versions") else b"")
+    native.call("/api/details/"+head, dict(quoi="poils"))
+    folder = d / "Output" / uid()
+    folder.mkdir()
+    made = native.filled(native.side("poils", asset(items, x["parent"])["native"]), folder)
+    with lock:
+        d, items = project(space)
+        for title, file, _, _ in made:
+            for m in items:
+                if (m["id"] == key and title == "Fine hair") or (m.get("parent") == key and m["name"] == title and title != "Hair length"):
+                    m["file"] = file.relative_to(d).as_posix()
+                    m["stamp"] = m.get("stamp", 0) + 1
+        return commit(d, items)
+
+
+class Morphs(BaseModel):
+    weights: dict[str, float] = Field(max_length=40)
+
+
+@app.post("/api/{space}/morph/{key}", tags=["Details"])
+def morph(space: str, key: str, req: Morphs):
+    """Dosage des expressions, gardé avec l'élément. Aucun fichier ne change."""
+    with lock:
+        d, items = project(space)
+        x = asset(items, key)
+        if x.get("modifier") != "expressions" or any(not 0 <= v <= 1 for v in req.weights.values()):
+            raise HTTPException(422, "Invalid expression")
+        x["morphs"] = {k: v for k, v in req.weights.items() if v}
+        return commit(d, items)
 
 
 @app.get("/native/coiffures", tags=["Details"])

@@ -1,10 +1,40 @@
 import { useState } from "react";
+import {
+  ArrowRightLeft,
+  Blend,
+  Crop,
+  Download,
+  Layers,
+  Palette,
+  ScanFace,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import { Hint } from "./Hint";
 import type { Item } from "./library";
 import type { Bridge, Values } from "./Native";
 import { Media, type MediaTools } from "./Generate";
 import { FixStack } from "./Stack";
-import { stacked, tabOf, titleOf, type Side } from "./family";
+import { piece, stacked, tabOf, titleOf, type Side } from "./family";
 
+const icons: Record<string, LucideIcon> = {
+  Generation: Sparkles,
+  Generate: Sparkles,
+  Inspect: Search,
+  Definition: SlidersHorizontal,
+  Modify: Crop,
+  Fix: Wrench,
+  Details: ScanFace,
+  Materials: Palette,
+  Mix: Blend,
+  Convert: ArrowRightLeft,
+  Export: Download,
+  Map: Layers,
+};
+/** One icon per section, its name on hover; the open one is written below. */
 export function Tabs({
   names,
   value,
@@ -15,28 +45,40 @@ export function Tabs({
   change: (name: string) => void;
 }) {
   return (
-    <nav role="tablist" aria-label="Settings" className="tabs">
-      {names.map((name, i) => (
-        <button
-          key={name}
-          role="tab"
-          aria-selected={name === value}
-          tabIndex={name === value ? 0 : -1}
-          onClick={() => change(name)}
-          onKeyDown={(e) => {
-            const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-            if (!step) return;
-            const n = (i + step + names.length) % names.length;
-            change(names[n]);
-            (e.currentTarget.parentElement!.children[n] as HTMLElement).focus();
-          }}
-        >
-          {name}
-        </button>
-      ))}
-    </nav>
+    <>
+      <nav role="tablist" aria-label="Settings" className="tabs">
+        {names.map((name, i) => (
+          <button
+            key={name}
+            role="tab"
+            aria-selected={name === value}
+            aria-label={name}
+            data-name={name}
+            tabIndex={name === value ? 0 : -1}
+            onClick={() => change(name)}
+            onKeyDown={(e) => {
+              const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+              if (!step) return;
+              const n = (i + step + names.length) % names.length;
+              change(names[n]);
+              (
+                e.currentTarget.parentElement!.children[n] as HTMLElement
+              ).focus();
+            }}
+          >
+            <Icon name={name} />
+          </button>
+        ))}
+      </nav>
+      <h2 className="section">{value}</h2>
+    </>
   );
 }
+
+const Icon = ({ name }: { name: string }) => {
+  const Shown = icons[name] ?? Layers;
+  return <Shown />;
+};
 
 export type Fixable = { cle: string; groupe: string; nom: string };
 const head = (engine?: string) => engine === "gnm" || engine === "p3d";
@@ -239,6 +281,7 @@ export function Modifiers({
     lit = all.filter((v) => v.active),
     free = fixes.filter(
       (f) =>
+        !base.mix &&
         f.onglet === side &&
         f.topologie === (swap ? "splats" : "tete") &&
         f.moteurs.includes(base.generation?.moteur ?? "") &&
@@ -273,12 +316,8 @@ export function Modifiers({
           </button>
         )}
       </div>
-      {side === "fix" && (
-        <small>
-          {swap
-            ? "Work on splats from any engine. The result is shown instead of the raw output, one at a time."
-            : "Work on a GNM or Pixel3DMM head: same points, same UVs. They add up."}
-        </small>
+      {side === "fix" && swap && (
+        <small>One splat fix is shown at a time.</small>
       )}
       {all.length > 0 && (
         <>
@@ -355,9 +394,15 @@ export function Modifiers({
                 />
                 <span>
                   {f.nom}
-                  {f.aide && <small>{f.aide}</small>}
                   {f.propre && <small>{engine} only</small>}
                 </span>
+                <Hint title={f.nom}>
+                  <p>{f.texte}</p>
+                  {f.aide && <p>{f.aide}</p>}
+                  <div>
+                    <i>Time</i> about {f.minutes} min
+                  </div>
+                </Hint>
               </label>
             ))}
           {group === "Empty areas" && (
@@ -452,6 +497,13 @@ export function Modifiers({
 const fixName = (fixes: Bridge["headOptions"]["fixes"], key: string) => {
   const f = fixes.find((v) => v.cle === key);
   if (key.startsWith("cheveux_")) return "Hair";
+  if (key === "poils") return "Fine hair";
+  if (key === "expressions") return "Expressions and teeth";
+  if (key.startsWith("seg_"))
+    return (
+      (key.startsWith("seg_hide") ? "Hide: " : "Keep only: ") +
+      key.slice(12).replace(/_/g, ", ").replace(/-/g, " ")
+    );
   if (key.startsWith("iris_")) return "Iris";
   return f ? (f.groupe === "Empty areas" ? "Empty areas · " : "") + f.nom : key;
 };
@@ -484,7 +536,9 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
     : [];
   if (
     item.modifier &&
-    (item.kind === "gs" || /^(cheveux|iris)_/.test(item.modifier))
+    (item.kind === "gs" ||
+      piece(item.modifier) ||
+      /^(iris|seg)_/.test(item.modifier))
   )
     active.push(titleOf(item));
   return (

@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlparse, parse_qs
 from PIL import Image, ImageOps
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
-import conversion_mhc, topologie, analyse, deja, nuage_libre
+import chemins, conversion_mhc, topologie, analyse, deja, nuage_libre
 from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG, crop_centre
 import comfy_local, photos_outils, pile, file_calcul
 
@@ -211,6 +211,59 @@ def mix(nom, j):
     if j.get('genre') not in ('splats', 'corps', 'mesh') or not re.fullmatch(r'[0-9a-f]{12}', str(j.get('id'))): raise ValueError('mélange inconnu')
     O = A / 'mix' / j['id']; O.mkdir(parents=True, exist_ok=True); f = O / 'demande.json'; f.write_text(json.dumps(j), encoding='utf-8')
     seul_calcul('mix_tete.py', nom, A, B, f); return {'ok': True, 'url': f'/tetes/{nom}/mix/{j["id"]}/'}
+
+
+def segment_depot(nom, ext, b):
+    """resultat a decouper, envoye tel quel : la segmentation ne depend pas du moteur"""
+    if ext not in ('splat', 'glb') or not b or (len(b) % 32 if ext == 'splat' else b[:4] != b'glTF'): raise ValueError('résultat 3D illisible')
+    O = S.SORTIE / nom / 'segment'
+    if not re.fullmatch(r'segment_[0-9a-f]{12}', nom): raise ValueError('nom inconnu')
+    O.mkdir(parents=True, exist_ok=True); (O / f'entree.{ext}').write_bytes(b); return {'ok': True}
+
+
+def segment(nom, j):
+    """elements caches ou isoles par SAM 3.1, dans <sorties>/<nom>/segment"""
+    import segmente; v = segmente.valide(j); O = S.SORTIE / nom / 'segment'; e = next(iter(O.glob('entree.*')), None)
+    if not e: raise ValueError('résultat introuvable')
+    f = O / 'travail.json'; f.write_text(json.dumps({**v, 'scene': bool(j.get('scene'))}), encoding='utf-8'); seul_calcul('segmente.py', nom, e, O / ('resultat' + e.suffix), f); return {'ok': True, 'url': f'/tetes/{nom}/segment/'}
+
+
+def carte_poils(nom, b):
+    """longueur des poils peinte par l'utilisateur ; vide : retour a la carte calculee"""
+    O = S.SORTIE / nom / 'details/poils'; f = O / 'carte.png'
+    if not (S.SORTIE / nom / 'reglages.json').exists(): raise ValueError('personne inconnue')
+    O.mkdir(parents=True, exist_ok=True)
+    if b: im = Image.open(io.BytesIO(b)).convert('L'); im.thumbnail((4096, 4096)); im.save(f)
+    else: f.unlink(missing_ok=True)
+    return {'ok': True}
+
+
+def inspecte(nom, j):
+    """focale, analyses ou suivi d'une photo ou d'une video : attend la fin, puis donne la liste des fichiers"""
+    q = j.get('quoi')
+    if q == 'focale':
+        x = outil_photos(nom, {'quoi': 'focale', 'photo': j.get('photo'), 'focale': j.get('focale') or 'auto'}); attends(); L = essais_focale(nom)
+        if not L: raise ValueError('focale : calcul en échec')
+        e = L[0]['essais'][0]; return {'ok': True, 'focale': round(e['mm'], 2), 'estimee': bool(e['estimee']), 'fichiers': [{'nom': 'splats', 'fichier': 'apercu.splat', 'url': f"/focales/{nom}/{L[0]['id']}/apercu.splat"}]}
+    src = une_photo(j['photo']) if j.get('photo') else video_ok(nom, j.get('video'))
+    if q == 'analyse':
+        O = ANALYSES / nom / analyser(nom, {**j, 'sources': [str(src)]})['id']; attends(); r = json.loads((O / 'resume.json').read_text(encoding='utf-8')); u = f'/analyses/{nom}/{O.name}/'
+        return {'ok': True, 'fichiers': [{'nom': s['moteur'], 'fichier': s['fichier'], 'video': bool(s.get('video')), 'info': str(s.get('info') or ''), 'url': u + s['fichier']} for s in r['sorties'] if s.get('fichier')], 'erreurs': [s['erreur'] for s in r['sorties'] if s.get('erreur')]}
+    if q == 'suivi':
+        n = lambda k, d, a, z: min(max(float(j.get(k) or d), a), z); P = [{'nom': re.sub(r'[^\w \-]', '', str(p.get('nom')))[:30].strip() or f'point {i + 1}', 'x': min(max(float(p['x']), 0), 1), 'y': min(max(float(p['y']), 0), 1), 'reference': bool(p.get('reference'))} for i, p in enumerate((j.get('points') or [])[:12])]
+        if not P or len({p['nom'] for p in P}) != len(P): raise ValueError('place au moins un point, chacun avec un nom différent')
+        if src.suffix.lower() not in analyse.VIDEOS: raise ValueError('il faut une vidéo')
+        if j.get('pose') and not Path(chemins.CH['POSE']).is_file(): raise ValueError('Modèle de pose absent : décocher la pose.')
+        O = ANALYSES / nom / time.strftime('%Y%m%d-%H%M%S'); O.mkdir(parents=True, exist_ok=True); f = O / 'travail.json'
+        f.write_text(json.dumps({'video': src.as_posix(), 'sortie': O.as_posix(), 'debut': n('debut', 0, 0, 36000), 'duree': n('duree', 10, .2, 120), 'camera': j.get('camera') if j.get('camera') in ('auto', 'fixe', 'mobile') else 'auto', 'pose': bool(j.get('pose')), 'ips': n('ips', 0, 0, 1000), 'mm_par_px': n('mm_par_px', 0, 0, 100), 'points': P, 'modele': chemins.CH['POSE'], 'mp': chemins.CH['MP_PYTHON']}), encoding='utf-8')
+        seul_calcul('suivi.py', nom, f); u = f'/analyses/{nom}/{O.name}/'; return {'ok': True, **json.loads((O / 'resume.json').read_text(encoding='utf-8')), 'fichiers': [{'nom': k, 'fichier': k, 'video': k.endswith('.mp4'), 'info': '', 'url': u + k} for k in ('suivi.mp4', 'courbe.png', 'suivi.csv')]}
+    raise ValueError('outil inconnu')
+
+
+def attends():
+    """fin du calcul lance en fond ; son dernier message sert d'erreur"""
+    while not EXTERNE['fini']: time.sleep(.4)
+    if EXTERNE['code'] or EXTERNE['arret']: raise ValueError('arrêté' if EXTERNE['arret'] else next((l for l in reversed(EXTERNE['lignes']) if l.strip()), 'calcul en échec')[-300:])
 
 
 def seul_calcul(script, nom, *a):
@@ -561,7 +614,7 @@ class A(S.H):
             if s[:2] == ['api', 'topologie_cartes'] and len(s) == 4:           # adresses des cartes d'une topologie, par role (apercu WebGPU)
                 if s[3] not in topologie.NOMS: raise ValueError('topologie inconnue')
                 R = S.SORTIE / nom_ok(s[2]); F = topologie.fichiers(R / 'topologie' / s[3], s[3]); return self.envoie(200, {k: f'/tetes/{R.name}/topologie/{s[3]}/{p.name}?{int(p.stat().st_mtime)}' for k, p in F.items()}) if F else self.envoie(404, {'erreur': 'introuvable'})
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] == ['orbite', 'images'] or s[2] == 'topologie' and s[3] in topologie.NOMS):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite', 'segment')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] == ['orbite', 'images'] or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -722,6 +775,10 @@ class A(S.H):
                 if r.returncode: erreurs.note('erreur', f'remplissage {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stdout + r.stderr).strip()[-300:] or 'calcul en échec')
                 return self.envoie(200, {'ok': True, 'url': f'/tetes/{R.name}/remplissage/{m}/', 'texte': r.stdout.strip()[-300:]})
             if s[:2] == ['api', 'orbite'] and len(s) == 3: return self.envoie(200, orbite(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'segment_depot'] and len(s) == 4: return self.envoie(200, segment_depot(nom_ok(s[2]), s[3], b))
+            if s[:2] == ['api', 'segment'] and len(s) == 3: return self.envoie(200, segment(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'carte_poils'] and len(s) == 3: return self.envoie(200, carte_poils(nom_ok(s[2]), b))
+            if s[:2] == ['api', 'inspecte'] and len(s) == 3: return self.envoie(200, inspecte(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'mix'] and len(s) == 3: return self.envoie(200, mix(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'fix'] and len(s) == 3:           # fix de topologie : ranges a part, la tete ne change pas
                 import fix_tete; R = S.SORTIE / nom_ok(s[2]); q_ = lit(); k = q_.get('cle')

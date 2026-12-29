@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { read } from "./Native";
 import type { Item } from "./library";
 import { plain, type Hair } from "./hair";
+import { Tip, type Help } from "./Hint";
 
 type Style = { id: string; cm: number };
 const lengths: [string, number, number][] = [
@@ -19,6 +20,7 @@ const sliders: [keyof Hair, string, number, number, string][] = [
 ];
 /** Coiffure : celle de la photo ou une de la bibliothèque, puis ses réglages en direct. */
 export function HairPanel({
+  help,
   worn,
   owned,
   compute,
@@ -26,6 +28,7 @@ export function HairPanel({
   adjust,
   groom,
 }: {
+  help: Help;
   /** Cheveux affichés sur la tête. */
   worn?: Item;
   /** Fix déjà calculés, à remettre sans recalcul. */
@@ -74,7 +77,12 @@ export function HairPanel({
           {sliders.map(([key, title, min, max, unit]) => (
             <label key={key}>
               {title} · {hair[key]}
-              {unit}
+              {unit}{" "}
+              <Tip
+                title={title}
+                about={help[key]}
+                range={{ value: plain[key], min, max, unit }}
+              />
               <input
                 type="range"
                 min={min}
@@ -159,7 +167,13 @@ export function HairPanel({
   );
 }
 /** Iris : automatique depuis la photo, ou pris dans la bibliothèque. */
-export function EyePanel({ compute }: { compute: (key: string) => void }) {
+export function EyePanel({
+  help,
+  compute,
+}: {
+  help: Help;
+  compute: (key: string) => void;
+}) {
   const [iris, pick] = useState("auto"),
     [colour, tint] = useState("photo"),
     [pupil, widen] = useState(38);
@@ -189,7 +203,12 @@ export function EyePanel({ compute }: { compute: (key: string) => void }) {
         </select>
       </label>
       <label>
-        Pupil · {pupil}% of the iris
+        Pupil · {pupil}% of the iris{" "}
+        <Tip
+          title="Pupil"
+          about={help.pupil}
+          range={{ value: 38, min: 20, max: 60, unit: "%" }}
+        />
         <input
           type="range"
           min={20}

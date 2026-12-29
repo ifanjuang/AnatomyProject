@@ -5,11 +5,29 @@ import type { Bridge } from "./Native";
 export function family(key: string, empty: string[]) {
   if (empty.includes(key)) return "vide";
   if (key.startsWith("cheveux_")) return "cheveux";
+  if (key === "poils" || key === "expressions") return key;
+  if (key.startsWith("seg_")) return "splats";
   if (key === "peau_photo" || key === "peau_avatar") return "couleur";
   if (/^(completer|visage)_|^net$/.test(key) && key !== "visage_contour")
     return "splats";
   return key.startsWith("iris_") ? "iris" : undefined;
 }
+/** Entire pieces worn by the head, not a difference with it. */
+export const piece = (key?: string | null) =>
+  /^cheveux_|^(poils|expressions)$/.test(key ?? "");
+/** Key of a segmentation fix, same rule as native.py. */
+export const segmentKey = (mode: string, threshold: number, words: string[]) =>
+  `seg_${mode}_${Math.round(threshold)}_` +
+  words
+    .map((w) =>
+      w
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, ""),
+    )
+    .filter(Boolean)
+    .slice(0, 8)
+    .join("_");
 /** Pile affichée de haut en bas : l'ordre choisi à la main ; sinon les fix qui recouvrent, puis les plus récents. */
 export function stacked(mods: Item[], empty: string[]) {
   const rank = (v: Item) => v.order ?? (family(v.modifier!, empty) ? -2 : -1);
@@ -25,7 +43,8 @@ export function moved(ids: string[], id: string, to: number) {
 }
 /** Onglet où se règle un fix déjà calculé. */
 export function tabOf(key: string, bridge?: Bridge) {
-  if (/^(cheveux|iris)_/.test(key)) return "details";
+  if (/^(cheveux|iris)_|^(poils|expressions)$/.test(key)) return "details";
+  if (key.startsWith("seg_")) return "fix";
   return bridge?.headOptions.fixes.find((f) => f.cle === key)?.onglet ?? "fix";
 }
 export const tabName = {

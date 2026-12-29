@@ -36,3 +36,13 @@ def test_melange_garde_la_photo_et_ecarte_les_cheveux():
 def test_route_ouverte():
     s = (Path(r.__file__).parent / 'atelier.py').read_text(encoding='utf-8')
     assert "['api', 'remplir']" in s and "'remplissage', 'details', 'fix', 'mix')" in s and "['api', 'fix']" in s
+
+
+def test_glb_vue_ajoutee_reste_lisible():
+    """Une vue ajoutée doit nommer son tampon, sinon les lecteurs GLB refusent le fichier."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tete'))
+    from remplir_texture import ecrit_glb, lit_glb
+    j, B = lit_glb(ecrit_glb({'asset': {'version': '2.0'}, 'bufferViews': [{'target': 34963}]}, [b'abcde']))
+    assert j['bufferViews'] == [{'target': 34963, 'buffer': 0, 'byteOffset': 0, 'byteLength': 5}] and B[:5] == b'abcde'

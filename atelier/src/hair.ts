@@ -7,6 +7,8 @@ export type Hair = {
   epaisseur: number;
   frisottis: number;
   longueur: number;
+  /** Fine hair: share of the hairs shown, in %. */
+  densite?: number;
 };
 export const plain: Hair = {
   couleur: "#7a4a2a",

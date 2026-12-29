@@ -25,7 +25,17 @@ import {
 } from "./Native";
 import { Viewer, modes, type Stats } from "./Cloud";
 import { Tabs, Recalculate, Modifiers, Recipe } from "./Panel";
-import { family, stacked, tabOf, tabName, toggled, type Side } from "./family";
+import {
+  family,
+  piece,
+  stacked,
+  tabOf,
+  tabName,
+  toggled,
+  type Side,
+} from "./family";
+import { Segment, FuzzPanel, FacePanel } from "./Extras";
+import { Analyses, FocalTest, Frame, Tracking, type Point } from "./Inspect";
 import { HairPanel, EyePanel, Maps } from "./Details";
 import { plain, type Hair } from "./hair";
 import "./style.css";
@@ -34,7 +44,7 @@ function shown(all: Item[]) {
   const gone = new Set(all.filter((v) => v.unloaded).map((v) => v.id));
   // un parent est toujours enregistré avant ses enfants
   for (const v of all) if (v.parent && gone.has(v.parent)) gone.add(v.id);
-  return titled(all).filter((v) => !gone.has(v.id));
+  return titled(all).filter((v) => !gone.has(v.id) && v.kind !== "data");
 }
 /** Onglets de droite selon l'objet choisi. */
 function tabsFor(item: Item) {
@@ -60,8 +70,8 @@ function tabsFor(item: Item) {
       "Export",
     ];
   if (item.kind === "map") return ["Map"];
-  if (item.kind === "photo")
-    return ["Definition", "Modify", "Analyse", "Generate"];
+  if (item.kind === "photo") return ["Inspect", "Modify", "Generate"];
+  if (item.kind === "video") return ["Inspect"];
   return ["Definition"];
 }
 type Catalog = {
@@ -220,7 +230,7 @@ function App() {
       read("/native")
         .then((b: Bridge) => alive && connect(b))
         .catch(() => alive && connect(undefined));
-    if (!job) void refresh();
+    if (!job || !joined) void refresh();
     const timer = joined ? 0 : window.setInterval(refresh, 5000);
     window.addEventListener("focus", refresh);
     return () => {
@@ -307,12 +317,26 @@ function App() {
       .map((v) => {
         const kind = family(v.modifier!, bridge?.headOptions.empty ?? []);
         // les cheveux sont une pièce entière, pas une différence avec la tête
-        if (kind === "cheveux")
+        if (v.modifier === "expressions") {
+          const mouth = file(v.id),
+            data = (name: string) =>
+              file(all.find((i) => i.parent === v.id && i.name === name)!.id),
+            weights = v.morphs ?? {};
           return {
             force: 100,
             cover: false,
-            parts: [file(v.id)],
+            // closed lips: the teeth would only show through
+            parts: Object.values(weights).some(Boolean) ? [mouth] : [],
+            face: { list: data("list"), data: data("shapes"), mouth, weights },
+          };
+        }
+        if (piece(v.modifier))
+          return {
+            force: 100,
+            cover: false,
+            parts: [file(v.id) + (v.stamp ? "?v=" + v.stamp : "")],
             hair: { ...plain, ...v.hair },
+            fine: v.modifier === "poils",
           };
         return {
           url: file(v.id),
@@ -411,7 +435,7 @@ function App() {
   }
   // tête qui porte les fix : la base brute, même depuis l'un de ses fix
   const holder =
-    x?.kind === "gs" && x.generation && !x.mix
+    x?.kind === "gs" && x.generation
       ? x.modifier
         ? (items.find((v) => v.id === x.generation?.base) ?? x)
         : x
@@ -472,6 +496,37 @@ function App() {
         note(String(e.message)),
       );
   }
+  /** Expression sliders: live, kept when released. */
+  function dose(item: Item, weights: Record<string, number>, done: boolean) {
+    set((old) =>
+      old.map((v) => (v.id === item.id ? { ...v, morphs: weights } : v)),
+    );
+    if (done)
+      request(root + "/morph/" + item.id, { weights }).catch((e) =>
+        note(String(e.message)),
+      );
+  }
+  function keepFocal(mm: number) {
+    task(async () => {
+      set(await request(root + "/focal/" + photo!.id, { focal: mm }));
+      focus(mm);
+      note("Focal length kept for this photo · " + mm + " mm");
+    });
+  }
+  const [points, place] = useState<Point[]>([]),
+    [time, seek] = useState(0),
+    [moment, settle] = useState(0),
+    [marking, mark] = useState(false);
+  useEffect(() => {
+    // waits for the end of typing before reading the video
+    const timer = window.setTimeout(() => settle(time), 400);
+    return () => clearTimeout(timer);
+  }, [time]);
+  useEffect(() => {
+    place([]);
+    seek(0);
+    mark(false);
+  }, [x?.id]);
   const owned = items.filter((v) => v.parent === holder?.id && v.modifier);
   function compute(cles: string[], media: string[] = [], frames = 16) {
     task(async () => {
@@ -484,6 +539,8 @@ function App() {
       if (x!.id !== holder!.id) pick(holder!);
     });
   }
+  const fuzz = owned.find((v) => v.modifier === "poils"),
+    face = owned.find((v) => v.modifier === "expressions");
   const running =
     job?.request?.base && job.request.base === holder?.id
       ? Object.keys(job.request.valeurs ?? {}).find(
@@ -570,7 +627,8 @@ function App() {
   const toolbox =
     x?.kind === "photo" &&
     tools
-      .filter(([, v]) => v[0] === current)
+      // the real test, with a 3D render, replaces the old one
+      .filter(([id, v]) => v[0] === current && id !== "focus")
       .map(([id, [, title]]) => (
         <div key={id}>
           {id === "crop" && (
@@ -677,8 +735,7 @@ function App() {
           selected={ids}
           pick={(item, add) => {
             // une coiffure se regarde sur sa tête, pas seule
-            const worn =
-              item.modifier?.startsWith("cheveux_") && upstream(item.parent!);
+            const worn = piece(item.modifier) && upstream(item.parent!);
             pick(worn || item, !worn && add);
             if (item.modifier)
               turn(tabName[tabOf(item.modifier, bridge) as Side]);
@@ -773,7 +830,21 @@ function App() {
                   <small>Three.js · rotate, zoom and pan</small>
                 </>
               ) : x.kind === "video" ? (
-                <video controls src={file(x.id)} />
+                marking ? (
+                  <Frame
+                    url={`/api${root}/frame/${x.id}?t=${moment}`}
+                    points={points}
+                    place={place}
+                  />
+                ) : (
+                  <video
+                    controls
+                    src={file(x.id)}
+                    onPause={(e) =>
+                      seek(+e.currentTarget.currentTime.toFixed(2))
+                    }
+                  />
+                )
               ) : (
                 <img
                   alt={x.name}
@@ -807,25 +878,83 @@ function App() {
                         " · " + x.settings.crop + "%"}
                     </p>
                   )}
-                  {x.kind === "photo" && (
-                    <label>
-                      Focal length, 35 mm equivalent · assumed
-                      <input
-                        type="number"
-                        min={1}
-                        max={2000}
-                        value={focal}
-                        onChange={(e) => focus(+e.target.value)}
-                      />
-                    </label>
-                  )}
                   {download}
                   {assistant}
                 </>
               )}
+              {current === "Inspect" &&
+                bridge &&
+                (x.kind === "photo" || x.kind === "video") && (
+                  <>
+                    {x.kind === "photo" ? (
+                      <FocalTest
+                        key={x.id + x.focal}
+                        item={x}
+                        tests={items.filter(
+                          (v) => v.parent === x.id && v.tried,
+                        )}
+                        bridge={bridge}
+                        blocked={blocked}
+                        run={(v) => side("/inspect/" + x.id, v)}
+                        keep={keepFocal}
+                        open={(t) => pick(t)}
+                      />
+                    ) : (
+                      <>
+                        <button
+                          aria-pressed={marking}
+                          onClick={() => mark(!marking)}
+                        >
+                          {marking
+                            ? "Back to the video"
+                            : "Place points to follow"}
+                        </button>
+                        {marking && (
+                          <Tracking
+                            item={x}
+                            bridge={bridge}
+                            blocked={blocked}
+                            points={points}
+                            place={place}
+                            time={time}
+                            seek={seek}
+                            run={(v) => side("/inspect/" + x.id, v)}
+                          />
+                        )}
+                      </>
+                    )}
+                    <Analyses
+                      key={x.id}
+                      item={x}
+                      bridge={bridge}
+                      blocked={blocked}
+                      run={(v) => side("/inspect/" + x.id, v)}
+                    />
+                  </>
+                )}
+              {x.tried && photo === undefined && source?.kind === "photo" && (
+                <button
+                  onClick={() =>
+                    task(async () => {
+                      set(
+                        await request(root + "/focal/" + source.id, {
+                          focal: x.tried,
+                        }),
+                      );
+                      note(
+                        "Focal length kept for the photo · " + x.tried + " mm",
+                      );
+                    })
+                  }
+                >
+                  Use {x.tried} mm for the photo
+                </button>
+              )}
+              {x.track && <TrackTable track={x.track} />}
               {current !== "Generate" && toolbox}
               {current === "Modify" && (
                 <OrbitForm
+                  bridge={bridge}
                   blocked={stop}
                   run={(v) => side("/orbit/" + x.id, { ...v, focal })}
                 />
@@ -838,13 +967,14 @@ function App() {
                 !x.mix &&
                 !x.modifier &&
                 x.generation &&
-                (stop ? (
+                (!bridge || !photo ? (
                   <p>{stop}</p>
                 ) : card && photo && bridge ? (
                   <>
                     <h3>Generate again with other settings</h3>
                     <EngineForm
                       key={x.id}
+                      blocked={blocked}
                       card={card}
                       engine={engine}
                       bridge={bridge}
@@ -871,12 +1001,13 @@ function App() {
                 </p>
               )}
               {current === "Generate" &&
-                (stop ? (
+                (!bridge ? (
                   <p>{stop}</p>
                 ) : (
                   <Engines
                     key={x.id}
-                    bridge={bridge!}
+                    blocked={stop}
+                    bridge={bridge}
                     main={x}
                     tools={media}
                     favourite={favourite}
@@ -942,8 +1073,19 @@ function App() {
                 <>
                   {bridge && holder ? (
                     <>
-                      {stack("fix")}
-                      {holder.kind === "gs" && (
+                      {stack(
+                        "fix",
+                        <Segment
+                          bridge={bridge}
+                          mesh={holder.kind === "mesh"}
+                          compute={(key) => {
+                            const made = owned.find((v) => v.modifier === key);
+                            if (!made) compute([key]);
+                            else if (!made.active) wear(made);
+                          }}
+                        />,
+                      )}
+                      {holder.kind === "gs" && !holder.mix && (
                         <>
                           <h3>Engine fixes · {engine?.nom ?? holder.engine}</h3>
                           <small>
@@ -1030,6 +1172,7 @@ function App() {
                     "details",
                     <>
                       <HairPanel
+                        help={bridge.help}
                         worn={owned.find(
                           (v) => v.active && v.modifier!.startsWith("cheveux_"),
                         )}
@@ -1039,9 +1182,41 @@ function App() {
                         adjust={comb}
                         groom={(v) => "/api" + root + "/groom/" + v.id}
                       />
+                      <FuzzPanel
+                        bridge={bridge}
+                        made={fuzz}
+                        length={items.find(
+                          (v) =>
+                            v.parent === fuzz?.id && v.name === "Hair length",
+                        )}
+                        busy={!!blocked}
+                        compute={() => compute(["poils"])}
+                        adjust={comb}
+                        open={(m) => pick(m)}
+                        regrow={() =>
+                          task(async () => {
+                            set(await request(root + "/fuzz/" + fuzz!.id, {}));
+                            note("Fine hair computed again");
+                          })
+                        }
+                      />
+                      <FacePanel
+                        made={face}
+                        list={
+                          face &&
+                          file(
+                            all.find(
+                              (v) => v.parent === face.id && v.name === "list",
+                            )!.id,
+                          )
+                        }
+                        compute={() => compute(["expressions"])}
+                        dose={dose}
+                      />
                       <h3>Eyes and facial hair</h3>
                       {holder.generation?.moteur === "gnm" && (
                         <EyePanel
+                          help={bridge.help}
                           compute={(key) => {
                             const made = owned.find((v) => v.modifier === key);
                             if (!made) compute([key]);
@@ -1209,6 +1384,36 @@ function App() {
               : "Local")}
       </footer>
     </main>
+  );
+}
+/** What the tracking measured, point by point. */
+function TrackTable({ track }: { track: NonNullable<Item["track"]> }) {
+  return (
+    <>
+      <dl>
+        {Object.entries(track.points).map(([name, p]) => (
+          <div key={name} style={{ display: "contents" }}>
+            <dt>
+              {name}
+              {p.lost ? ` · lost on ${p.lost}` : ""}
+            </dt>
+            <dd>
+              {p.range ?? "–"} {track.unit}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <small>
+        Vertical range{track.reference ? " relative to " + track.reference : ""}{" "}
+        over {track.images} images at {track.fps} per second. Camera{" "}
+        {track.camera_fixed === null
+          ? "not checked"
+          : track.camera_fixed
+            ? "fixed"
+            : "moving, compensated when asked"}
+        . Estimated from the image, not validated.
+      </small>
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import json
 from threading import Lock, Thread
 import time
+from pathlib import Path
 
 from fastapi import HTTPException
 
@@ -56,7 +57,10 @@ def _fill(name, ticket):
 
     def work():
         try:
-            native.call(f"/api/{ticket['fill']['route']}/{ticket['fill']['tete']}", ticket["fill"]["demande"])
+            fill = ticket["fill"]
+            if made := fill.get("depot"):  # résultat à découper, confié au serveur de calcul
+                native.call(f"/api/segment_depot/{fill['tete']}/{Path(made).suffix[1:]}", Path(made).read_bytes())
+            entry["result"] = native.call(f"/api/{fill['route']}/{fill['tete']}", fill["demande"])
         except Exception as error:
             entry["error"] = str(getattr(error, "detail", error))[-400:]
         entry["done"] = True
@@ -102,7 +106,7 @@ def synchronize(root, name, import_result):
             if entry["error"]:
                 write(root, None)
                 return {"phase": "failed", "code": entry["error"]}
-            assets = import_result(ticket)
+            assets = import_result(dict(ticket, result=entry["result"]))
             write(root, None)
             return {"phase": "done", "assets": assets}
         status = native.call("/api/etat")

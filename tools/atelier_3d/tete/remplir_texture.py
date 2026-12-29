@@ -18,7 +18,7 @@ def lit_glb(b):
 
 def ecrit_glb(j, vues):
     B = b''
-    for v, d in zip(j['bufferViews'], vues): v['byteOffset'] = len(B); v['byteLength'] = len(d); B += d + b'\0' * (-len(d) % 4)
+    for v, d in zip(j['bufferViews'], vues): v['buffer'] = 0; v['byteOffset'] = len(B); v['byteLength'] = len(d); B += d + b'\0' * (-len(d) % 4)
     j['buffers'] = [{'byteLength': len(B)}]; s = json.dumps(j, separators=(',', ':')).encode(); s += b' ' * (-len(s) % 4)
     return struct.pack('<4sII', b'glTF', 2, 28 + len(s) + len(B)) + struct.pack('<I4s', len(s), b'JSON') + s + struct.pack('<I4s', len(B), b'BIN\0') + B
 

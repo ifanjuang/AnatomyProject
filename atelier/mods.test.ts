@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { blend, changes, subtract } from "./src/mods.ts";
+import { moves } from "./src/face.ts";
+import { segmentKey } from "./src/family.ts";
 
 const image = (n: number) =>
   new Uint8ClampedArray(
@@ -63,4 +65,24 @@ test("l'ordre compte sous un remplissage", () => {
     fill = { ...changes(base, px(150)), cover: true };
   assert.deepEqual(blend(base, [adjust, fill]), px(150)); // recouvert
   assert.deepEqual(blend(base, [fill, adjust]), px(170)); // ajouté par-dessus
+});
+
+test("expressions", () => {
+  const data = new Float32Array([1, 0, 0, 0, 2, 0]).buffer,
+    shapes = {
+      count: { head: 1 },
+      morphs: [
+        { id: "a", name: "A", group: "G", offsets: { head: 0, head_bump: 12 } },
+      ],
+    };
+  assert.equal(moves(shapes, data, { a: 0 }, "head"), undefined);
+  assert.deepEqual([...moves(shapes, data, { a: 0.5 }, "head")!], [0.5, 2, 0]);
+  assert.deepEqual([...moves(shapes, data, { a: 1 }, "head")!], [1, 0, 0]);
+  assert.equal(moves(shapes, data, { a: 1 }, "mouth"), undefined);
+});
+test("clé de segmentation", () => {
+  assert.equal(
+    segmentKey("hide", 40, ["Face skin", " Hair ", "!!"]),
+    "seg_hide_40_face-skin_hair",
+  );
 });

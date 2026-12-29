@@ -449,6 +449,7 @@ class Window(QMainWindow):
         if self.capture:
             self.capture.release()
         self.capture = cv2.VideoCapture(project.video)
+        self.capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)  # phone videos: some OpenCV builds leave them lying down
         self.slider.setMaximum(count - 1)
         self.slider.setValue(0)
         for box in (self.clip_name, self.clip_subject, self.clip_detail):

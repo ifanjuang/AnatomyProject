@@ -1,6 +1,7 @@
 """Details ajoutes a une tete deja faite, chacun dans son dossier : la tete de base ne change pas. worker, -I.
 usage : details_tete.py <dossier tete> cheveux <photo | numero>              -> details/cheveux_<source>/meches.glb, meches.npz
         details_tete.py <dossier tete> iris <auto | 0-7> <photo | iris> <pupille>  -> details/iris_<...>/tete.glb, albedo.png
+        details_tete.py <dossier tete> poils | expressions          -> details/poils ou details/expressions (duvet.py) ; details/poils/carte.png : longueurs peintes
         details_tete.py <dossier tete> abc <photo | numero> <reglages json>   -> details/cheveux_<source>/cheveux.abc (Groom Unreal)"""
 import sys, json, os, re, shutil, subprocess
 from pathlib import Path
@@ -20,6 +21,7 @@ def valide(j):
     """demande de la page -> dossier de sortie et arguments de ce script"""
     q = j.get('quoi')
     if q == 'cheveux': s = str(j.get('source')); return cle_cheveux(s), ['cheveux', s]
+    if q in ('poils', 'expressions'): return q, [q]
     if q == 'abc': import coiffure; s = str(j.get('source')); return cle_cheveux(s), ['abc', s, json.dumps(coiffure.valide(j.get('reglages')))]
     if q == 'iris': k, v = cle_iris(j.get('iris', 'auto'), j.get('couleur', 'photo'), j.get('pupille', .38)); return k, ['iris', v['iris'], v['couleur'], str(v['pupille'])]
     raise ValueError('détail inconnu')
@@ -73,8 +75,12 @@ def cheveux(R, O, source):
 
 
 if __name__ == '__main__':
-    R = Path(sys.argv[1]).resolve(); q, a = sys.argv[2], sys.argv[3:]; k = cle_iris(*a)[0] if q == 'iris' else cle_cheveux(a[0]); O = R / 'details' / k; O.mkdir(parents=True, exist_ok=True)
+    R = Path(sys.argv[1]).resolve(); q, a = sys.argv[2], sys.argv[3:]; k = cle_iris(*a)[0] if q == 'iris' else q if q in ('poils', 'expressions') else cle_cheveux(a[0]); O = R / 'details' / k; O.mkdir(parents=True, exist_ok=True)
     if q == 'iris': iris(R, O, *a)
+    elif q in ('poils', 'expressions'):
+        c = O / 'carte.png'; rc, t = lance(T / 'duvet.py', q, R, O, *([c] if q == 'poils' and c.is_file() else []))
+        if rc: sys.exit(t[-300:])
+        print('OK', q)
     elif q == 'cheveux': cheveux(R, O, a[0])
     elif q == 'abc':
         import coiffure

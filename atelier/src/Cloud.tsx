@@ -3,7 +3,8 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { Stack } from "./mods";
-import { comb, type Hair } from "./hair";
+import { moves, pose, type Shapes } from "./face";
+import { comb, POINTS, type Hair } from "./hair";
 import { curve, deform, flatten, guide } from "./deform";
 import type { Warp } from "./warp";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
@@ -26,6 +27,15 @@ type Layer = {
     cover: boolean;
     parts: string[];
     hair?: Hair;
+    /** Fine hair: density and thickness show here. */
+    fine?: boolean;
+    /** Expressions, applied after the fixes. */
+    face?: {
+      list: string;
+      data: string;
+      mouth: string;
+      weights: Record<string, number>;
+    };
   }[];
 };
 function transform(o: T.Object3D, p: number[]) {
@@ -64,7 +74,7 @@ const raw = new WeakMap<
   T.BufferGeometry,
   { points: Float32Array; colors: Float32Array }
 >();
-function groom(root: T.Object3D, hair: Hair) {
+function groom(root: T.Object3D, hair: Hair, fine = false) {
   root.traverse((o) => {
     if (!(o instanceof T.LineSegments)) return;
     const g: T.BufferGeometry = o.geometry;
@@ -87,6 +97,18 @@ function groom(root: T.Object3D, hair: Hair) {
       made = comb(from.points, from.colors, hair);
     g.setAttribute("position", new T.BufferAttribute(made.points, 3));
     g.setAttribute("color", new T.BufferAttribute(made.colors, 3));
+    if (fine) {
+      const strands = made.points.length / 3 / POINTS,
+        each = (g.index?.count ?? made.points.length / 3) / strands,
+        m = o.material as T.LineBasicMaterial;
+      g.setDrawRange(
+        0,
+        Math.round((strands * (hair.densite ?? 100)) / 100) * each,
+      );
+      m.transparent = true;
+      m.depthWrite = false;
+      m.opacity = Math.min(1, (0.35 * hair.epaisseur) / 100);
+    }
     g.computeBoundingSphere();
   });
 }
@@ -274,7 +296,7 @@ export function Viewer({
     try {
       renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
     } catch {
-      setError("WebGL 2 indisponible");
+      setError("WebGL 2 is not available");
       return;
     }
     setError("");
@@ -316,7 +338,7 @@ export function Viewer({
     async function start() {
       for (const [index, layer] of layers.entries()) {
         const response = await fetch(layer.url, { signal: abort.signal });
-        if (!response.ok) throw Error("Fichier indisponible");
+        if (!response.ok) throw Error("File unavailable");
         const data = await response.arrayBuffer();
         const tint =
           layers.length === 2 ? [0x448cff, 0xff5555][index] : undefined;
@@ -365,7 +387,8 @@ export function Viewer({
         } else {
           const manager = new T.LoadingManager();
           manager.setURLModifier((url) => {
-            if (!/^(blob:|data:)/.test(url)) throw Error("GLB autonome requis");
+            if (!/^(blob:|data:)/.test(url))
+              throw Error("A self-contained GLB is required");
             return url;
           });
           const head = (await new GLTFLoader(manager).parseAsync(data, ""))
@@ -400,7 +423,8 @@ export function Viewer({
             const stack = new Stack(head, load),
               extra = new Map<string, T.Object3D>(),
               body = object;
-            let turn = 0;
+            let turn = 0,
+              shapes: Promise<[Shapes, ArrayBuffer]> | undefined;
             const refresh = async () => {
               const mine = ++turn,
                 wanted = mods.current[index] ?? [],
@@ -424,6 +448,48 @@ export function Viewer({
                   extra.set(url, part);
                   body.add(part);
                 }
+              const face = wanted.find((m) => m.face)?.face;
+              if (face) {
+                shapes ??= Promise.all([
+                  fetch(face.list, { signal: abort.signal }).then((r) =>
+                    r.json(),
+                  ),
+                  fetch(face.data, { signal: abort.signal }).then((r) =>
+                    r.arrayBuffer(),
+                  ),
+                ]);
+                const [about, data]: [Shapes, ArrayBuffer] = await shapes;
+                if (stale()) return;
+                if (
+                  !pose(
+                    head,
+                    about.count.head,
+                    moves(about, data, face.weights, "head"),
+                  )
+                )
+                  throw Error("The expressions do not match this head");
+                const mouth = extra.get(face.mouth);
+                if (mouth) {
+                  mouth.traverse((o) => {
+                    if (!(o instanceof T.Mesh)) return;
+                    const g: T.BufferGeometry = o.geometry;
+                    flatten(g);
+                    for (const name of ["position", "normal"]) {
+                      const a = g.getAttribute(name);
+                      if (!a) continue;
+                      const key = "rest_" + name;
+                      g.userData[key] ??= a.array.slice();
+                      a.array.set(g.userData[key]);
+                      a.needsUpdate = true;
+                    }
+                  });
+                  pose(
+                    mouth,
+                    about.count.mouth ?? 0,
+                    moves(about, data, face.weights, "mouth"),
+                  );
+                }
+              }
               if (stale()) return;
               for (const [url, part] of extra)
                 part.visible = pieces.includes(url);
@@ -433,7 +499,7 @@ export function Viewer({
                     const part = extra.get(url)!,
                       key = JSON.stringify(m.hair);
                     if (part.userData.hair === key) continue;
-                    groom(part, m.hair);
+                    groom(part, m.hair, m.fine);
                     part.userData.hair = key;
                   }
             };

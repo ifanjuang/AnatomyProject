@@ -6,9 +6,12 @@ type Part = {
   position: Float32Array;
   normal?: Float32Array;
   maps: Record<string, Pixels>;
+  /** Triangles kept, when the fix hides some. */
+  index?: T.BufferAttribute;
 };
 type Base = {
   mesh: T.Mesh;
+  index: T.BufferAttribute | null;
   position: Float32Array;
   normal?: Float32Array;
   maps: Record<string, { texture: T.Texture; image: ImageData }>;
@@ -108,6 +111,7 @@ export class Stack {
     this.load = load;
     this.bases = meshes(root).map((mesh) => ({
       mesh,
+      index: mesh.geometry.index,
       position: floats(mesh, "position")!,
       normal: floats(mesh, "normal"),
       maps: {},
@@ -145,6 +149,12 @@ export class Stack {
         position: subtract(base.position, floats(mesh, "position")!),
         normal: normal && base.normal && subtract(base.normal, normal),
         maps,
+        index:
+          mesh.geometry.index &&
+          base.index &&
+          mesh.geometry.index.count !== base.index.count
+            ? mesh.geometry.index
+            : undefined,
       };
       mesh.geometry.dispose();
       for (const m of [mesh.material].flat()) m.dispose();
@@ -182,6 +192,9 @@ export class Stack {
         });
         attribute.needsUpdate = true;
       }
+      base.mesh.geometry.setIndex(
+        loaded.map((part) => part[i].index).find(Boolean) ?? base.index,
+      );
       base.mesh.geometry.computeBoundingSphere();
       const m = material(base.mesh);
       for (const [slot, { texture, image }] of Object.entries(base.maps)) {

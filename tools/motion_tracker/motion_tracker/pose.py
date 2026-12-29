@@ -16,6 +16,7 @@ def detect(video, model_path, fps, first=0, last=None):
                                            running_mode=vision.RunningMode.VIDEO)
     landmarker = vision.PoseLandmarker.create_from_options(options)
     capture = cv2.VideoCapture(str(video))
+    capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)  # phone videos: some OpenCV builds leave them lying down
     image_points, world = [], []
     for _ in range(first):
         if not capture.grab():

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Star } from "lucide-react";
+import { ExternalLink, Star } from "lucide-react";
+import { Hint, Tip } from "./Hint";
 import type { Item } from "./library";
 import type { Bridge, Card, Engine, Values } from "./Native";
 
@@ -161,6 +162,7 @@ const measures: [string, string, number, number][] = [
 export function EngineForm({
   card,
   engine,
+  blocked = "",
   bridge,
   main,
   tools,
@@ -171,6 +173,7 @@ export function EngineForm({
   card: Card;
   /** Missing for GNM and Pixel3DMM, which make a mesh head. */
   engine?: Engine;
+  blocked?: string;
   bridge: Bridge;
   main: Item;
   tools: MediaTools;
@@ -248,6 +251,12 @@ export function EngineForm({
         );
       }}
     >
+      {card.repo && (
+        <a href={card.repo} target="_blank" rel="noreferrer" className="repo">
+          <ExternalLink />
+          {card.repo.replace("https://github.com/", "")}
+        </a>
+      )}
       {card.note && <small>{card.note}</small>}
       {card.choose ? (
         <fieldset>
@@ -303,6 +312,11 @@ export function EngineForm({
             onChange={(e) => cutBefore(e.target.checked)}
           />
           <span>Remove before generation</span>
+          <Tip
+            title="Remove before generation"
+            about={bridge.help.before}
+            range={{ value: false }}
+          />
         </label>
         <label className="check">
           <input
@@ -315,13 +329,19 @@ export function EngineForm({
             Remove after generation
             {!scene && <small>this engine keeps the person only</small>}
           </span>
+          <Tip
+            title="Remove after generation"
+            about={bridge.help.after}
+            range={{ value: false }}
+          />
         </label>
       </fieldset>
       {card.cle === "gnm_body" &&
         parts.includes("body") &&
         measures.map(([k, title, min, max]) => (
           <label key={k}>
-            {title}
+            {title}{" "}
+            <Tip title={title} about={bridge.help[k]} range={{ min, max }} />
             <input
               type="number"
               min={min}
@@ -336,7 +356,15 @@ export function EngineForm({
         ))}
       {!engine && (
         <label>
-          Texture size
+          Texture size{" "}
+          <Tip
+            title="Texture size"
+            about={
+              card.help.texture ??
+              bridge.cards.find((c) => c.cle === "gnm")?.help.texture
+            }
+            range={{ value: 2048, min: 1024, max: 16384, unit: " px" }}
+          />
           <select
             value={String(values.texture)}
             onChange={(e) => set({ texture: e.target.value })}
@@ -374,8 +402,28 @@ export function EngineForm({
         };
         const numeric = ["nombre", "entier"].includes(p.type);
         return (
-          <label title={p.aide} key={p.cle}>
-            {p.nom}
+          <label
+            key={p.cle}
+            className={p.type === "case" ? "check side" : undefined}
+          >
+            <span>
+              {p.nom}{" "}
+              <Tip
+                title={p.nom}
+                about={
+                  card.help[p.cle] ??
+                  (p.aide ? { use: p.aide, rec: "" } : undefined)
+                }
+                range={{
+                  value: p.choix
+                    ? (p.labels?.[String(engine!.valeurs[p.cle])] ??
+                      engine!.valeurs[p.cle])
+                    : engine!.valeurs[p.cle],
+                  min: p.min,
+                  max: p.max,
+                }}
+              />
+            </span>
             {p.choix ? (
               <select
                 value={String(current[p.cle])}
@@ -413,7 +461,7 @@ export function EngineForm({
           </label>
         );
       })}
-      <button className="primary" disabled={!parts.length}>
+      <button className="primary" disabled={!!blocked || !parts.length}>
         {action}
       </button>
     </form>
@@ -485,12 +533,14 @@ export function Todo({
 /** Every engine, folded: shown only when a photo is selected. */
 export function Engines({
   bridge,
+  blocked,
   main,
   tools,
   favourite,
   run,
 }: {
   bridge: Bridge;
+  blocked: string;
   main: Item;
   tools: MediaTools;
   favourite: (key: string, on: boolean) => void;
@@ -513,7 +563,19 @@ export function Engines({
       ).map((c) => (
         <details key={c.cle} name="engine">
           <summary>
-            {c.nom}
+            <span>
+              {c.nom}{" "}
+              <Hint title={c.nom}>
+                <p>{c.description}</p>
+                {c.note && <p>{c.note}</p>}
+                <div>
+                  <i>Input</i>{" "}
+                  {c.many
+                    ? `one photo or more, ${c.advised > 1 ? c.advised + " advised" : "one is enough"}`
+                    : "one photo"}
+                </div>
+              </Hint>
+            </span>
             <small>
               {c.parts.length > 1 ? "head + body" : "head"}
               {c.many ? " · several images" : ""}
@@ -527,6 +589,7 @@ export function Engines({
             />
           </summary>
           <EngineForm
+            blocked={blocked}
             card={c}
             engine={bridge.engines.find((e) => e.cle === c.cle)}
             bridge={bridge}
@@ -547,9 +610,11 @@ export function Engines({
 }
 /** Generated camera move around a photo, saved as a video with its frames. */
 export function OrbitForm({
+  bridge,
   blocked,
   run,
 }: {
+  bridge?: Bridge;
   blocked: string;
   run: (values: object) => void;
 }) {
@@ -579,7 +644,12 @@ export function OrbitForm({
         ] as const
       ).map(([k, title]) => (
         <label key={k}>
-          {title} · {v[k]}°
+          {title} · {v[k]}°{" "}
+          <Tip
+            title={title}
+            about={bridge?.help["orbit_" + k]}
+            range={{ value: 180, min: 0, max: 180, unit: "°" }}
+          />
           <input
             type="range"
             min={0}
@@ -591,7 +661,12 @@ export function OrbitForm({
         </label>
       ))}
       <label>
-        Resolution
+        Resolution{" "}
+        <Tip
+          title="Resolution"
+          about={bridge?.help.orbit_size}
+          range={{ value: 768, min: 512, max: 1536, unit: " px" }}
+        />
         <select
           value={v.size}
           onChange={(e) => set({ ...v, size: +e.target.value })}
@@ -603,7 +678,12 @@ export function OrbitForm({
         </select>
       </label>
       <label>
-        Seed
+        Seed{" "}
+        <Tip
+          title="Seed"
+          about={bridge?.help.orbit_seed}
+          range={{ value: 4, min: 0 }}
+        />
         <input
           type="number"
           min={0}
@@ -613,7 +693,12 @@ export function OrbitForm({
         />
       </label>
       <label>
-        Steps
+        Steps{" "}
+        <Tip
+          title="Steps"
+          about={bridge?.help.orbit_steps}
+          range={{ value: 20, min: 4, max: 50 }}
+        />
         <input
           type="number"
           min={4}
@@ -702,7 +787,17 @@ export function Mixes({
   ) => (
     <label>
       {title} · {v[key]}
-      {unit}
+      {unit}{" "}
+      <Tip
+        title={title}
+        about={bridge.help["mix_" + key]}
+        range={{
+          value: key === "blend" ? 20 : 100,
+          min: key === "blend" ? 1 : 0,
+          max,
+          unit,
+        }}
+      />
       <input
         type="range"
         min={key === "blend" ? 1 : 0}
@@ -780,7 +875,7 @@ export function Mixes({
                   </fieldset>
                   {kind === "splats" && (
                     <label>
-                      Method
+                      Method <Tip title="Method" about={bridge.help.mix_mode} />
                       <select
                         value={v.mode}
                         onChange={(e) => set({ ...v, mode: e.target.value })}
@@ -792,7 +887,7 @@ export function Mixes({
                   )}
                   {r.zones.length > 0 && (
                     <label>
-                      Zone
+                      Zone <Tip title="Zone" about={bridge.help.mix_zone} />
                       <select
                         value={zone}
                         onChange={(e) => set({ ...v, zone: e.target.value })}

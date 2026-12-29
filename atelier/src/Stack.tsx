@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { GripVertical, ScanEye } from "lucide-react";
 import type { Item } from "./library";
-import { family, moved, titleOf, toggled } from "./family";
+import { moved, piece, titleOf, toggled } from "./family";
 
 /** Computed fixes, top first: switch, strength, and a handle to change the order. */
 export function FixStack({
@@ -37,7 +37,7 @@ export function FixStack({
   return (
     <div ref={box} className="stack">
       {shown.map((mod, i) => {
-        const hair = family(mod.modifier!, empty) === "cheveux";
+        const hair = piece(mod.modifier);
         return (
           <div
             className="row"

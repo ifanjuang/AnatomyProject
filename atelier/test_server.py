@@ -604,3 +604,112 @@ def test_fix_photos_and_order(tmp_path, monkeypatch):
     items = {x["id"]: x for x in api.post("/api/one/active/a", json=dict(ids=["f"], order=["g", "f"])).json()}
     assert items["g"]["order"] == 0 and items["f"]["order"] == 1 and items["f"]["active"] and not items["g"]["active"]
     assert api.post("/api/one/active/a", json=dict(ids=[], order=["p"])).status_code == 422
+
+
+def test_cacher_isoler_poils_expressions(tmp_path, monkeypatch):
+    """La base ne change jamais ; un mélange n'accepte que cacher ou garder."""
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    (d / "Output/a").mkdir(parents=True)
+    (d / "Output/a/0.splat").write_bytes(b"base")
+    made = dict(moteur="facelift", focale=50, valeurs={}, base=None)
+    server.commit(d, [dict(kind="photo", id="p", file="Input/i.png"),
+                      dict(kind="gs", id="g", file="Output/a/0.splat", source="p", native="atelier_g", engine="facelift", generation=made),
+                      dict(kind="gs", id="m", parent="g", file="Output/a/0.splat", source="p", native="atelier_g", engine="facelift", mix={}, generation=made | dict(mix={})),
+                      dict(kind="mesh", id="f", modifier="poils", parent="g", file="Output/a/0.splat"),
+                      dict(kind="map", id="l", parent="f", name="Hair length", file="Output/a/0.splat"),
+                      dict(kind="mesh", id="e", modifier="expressions", parent="g", file="Output/a/0.splat")])
+    asked = []
+
+    def call(route, data=None, output=None):
+        if output:
+            output.write_bytes(route.encode())
+        elif data is not None:
+            asked.append((route, data))
+        return dict(fini=True)
+    monkeypatch.setattr(native, "call", call)
+    for bad in ("seg_hide_40_", "seg_erase_40_hair", "seg_hide_40_../x", "seg_hide_99_hair" + "_a" * 9):
+        assert api.post("/api/one/fixes/g", json=dict(cles=[bad])).status_code == 422, bad
+    assert api.post("/api/one/fixes/m", json=dict(cles=["completer_avatar"])).status_code == 422
+    for base in ("g", "m"):
+        r = api.post("/api/one/fixes/"+base, json=dict(cles=["seg_hide_40_face-skin_hair"]))
+        assert r.status_code == 200, r.text
+        name = api.get("/native/job").json()["nom"]
+        while (state := api.post("/native/job/"+name).json())["phase"] == "running":
+            pass
+        assert state["phase"] == "done", state
+        assert state["assets"][0]["parent"] == base and "face skin, hair" in state["assets"][0]["name"]
+    assert asked[0][0].startswith("/api/segment_depot/segment_") and asked[0][1] == b"base"
+    assert asked[1][1]["mots"] == ["face skin", "hair"] and asked[1][1]["seuil"] == 0.4
+    assert (d / "Output/a/0.splat").read_bytes() == b"base"
+    assert api.post("/api/one/morph/e", json=dict(weights=dict(smile=2))).status_code == 422
+    assert api.post("/api/one/morph/g", json=dict(weights={})).status_code == 422
+    got = api.post("/api/one/morph/e", json=dict(weights=dict(smile=.5, frown=0))).json()
+    assert next(x for x in got if x["id"] == "e")["morphs"] == dict(smile=.5)
+    got = {x["id"]: x for x in api.post("/api/one/fuzz/f").json()}
+    assert ("/api/carte_poils/atelier_g", b"") in asked and got["f"]["stamp"] == 1 and got["l"]["file"] == "Output/a/0.splat"
+    assert api.post("/api/one/hair/f", json=dict(server.Hair().model_dump(), densite=40)).status_code == 200
+
+
+def test_inspection(tmp_path, monkeypatch):
+    """Focale essayée puis retenue, analyses, points suivis sur une vidéo."""
+    import native
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    for name in ("photo.png", "film.mp4"):
+        (d / "Input" / name[:4]).mkdir(parents=True)
+        (d / "Input" / name[:4] / name).write_bytes(b"x")
+    server.commit(d, [dict(kind="photo", id="p", focal=50, file="Input/phot/photo.png"), dict(kind="video", id="v", file="Input/film/film.mp4")])
+    monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin="photo.png", focale="50mm")])
+    monkeypatch.setattr(native, "shelve", lambda key, file: ("video_"+key, "film.mp4"))
+    asked = []
+
+    def call(route, data=None, output=None):
+        if output:
+            output.write_bytes(b"made")
+        elif data is not None:
+            asked.append(data)
+            kind = data["quoi"]
+            files = dict(focale=["a.splat"], analyse=["b.png"], suivi=["c.mp4", "c.csv", "c.exe"])[kind]
+            return dict(fichiers=[dict(nom="depth" if kind != "analyse" else data["moteurs"][0], fichier=f, url="/x/"+f) for f in files], erreurs=[],
+                        focale=35, estimee=True, images=9, fps=30, unit="px", reference="r", points={}, camera_fixed=True)
+        return dict(fini=True)
+    monkeypatch.setattr(native, "call", call)
+
+    def run(key, **values):
+        r = api.post("/api/one/inspect/"+key, json=values)
+        assert r.status_code == 200, r.text
+        name = api.get("/native/job").json()["nom"]
+        while (state := api.post("/native/job/"+name).json())["phase"] == "running":
+            pass
+        assert state["phase"] == "done", state
+        return state["assets"]
+    point = dict(nom="a", x=.5, y=.5)
+    for key, bad in (("v", dict(tool="focal")), ("p", dict(tool="track", points=[point])), ("p", dict(tool="analyse", engines=["rbsm"])), ("p", dict(tool="analyse", engines=["sam3"], words=[])),
+                     ("v", dict(tool="track", points=[point | dict(reference=True)])), ("v", dict(tool="track", points=[point, point]))):
+        assert api.post("/api/one/inspect/"+key, json=bad).status_code == 422, bad
+    tried, = run("p", tool="focal", focal="35mm")
+    assert tried["kind"] == "gs" and tried["tried"] == 35 and tried["parent"] == "p"
+    assert server.asset(server.project("one")[1], "p")["focal"] == 50  # un essai ne change rien
+    assert next(x for x in api.post("/api/one/focal/p", json=dict(focal=35)).json() if x["id"] == "p")["focal"] == 35
+    assert run("p", tool="analyse", engines=["normales"])[0]["kind"] == "analysis"
+    video, table = run("v", tool="track", points=[point])
+    assert video["track"]["images"] == 9 and table["kind"] == "test"
+    assert (d / "Input/film/film.mp4").read_bytes() == b"x"
+
+
+def test_aide_complete(monkeypatch):
+    """Chaque moteur, fix et analyse proposé a son explication en anglais."""
+    import guide
+    import native
+    assert not native.CARDS.keys() - guide.ENGINES.keys()
+    keys = {"poils", "expressions", *native.FIXES, *native.FILLS, *native.HEADS, *native.WITH_PHOTOS, *native.SPLATS}
+    assert not keys - guide.FIXES.keys()
+    texts = [t for _, t in guide.ENGINES.values()] + list(guide.FIXES.values()) + [u for u, _ in guide.COMMON.values()] + [t for _, t in guide.ANALYSES.values()]
+    assert all(t and not any(c in t for c in "éèàçêù") for t in texts)
+    assert all(r is None or r.startswith("https://github.com/") for r, _ in guide.ENGINES.values())

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { flat, type Axis } from "./warp";
+import { Tip } from "./Hint";
 export const identity = [0, 0, 0, 0, 0, 0, 1, 1, 1];
 const parts = [
   { title: "Position (m)", min: -0.5, max: 0.5, step: 0.001 },
@@ -14,6 +15,29 @@ const bends = [
   { title: "Skew of the eye line (°)", max: 45, step: 0.5 },
   { title: "Bend sideways (°)", max: 90, step: 1 },
   { title: "Bend front to back (°)", max: 90, step: 1 },
+];
+const uses = [
+  "Moves the object, in metres. X is sideways, Y up, Z towards you. The slider covers half a metre; type a larger number if needed.",
+  "Turns the object around its origin, in degrees.",
+  "Makes the object larger or smaller. 1 is the original size.",
+];
+const bendUses = [
+  "Widens the top and narrows the bottom of the face, or the reverse. Corrects a camera held above or below.",
+  "Same thing in depth: forehead forward and chin back, or the reverse.",
+  "Slides the top of the face sideways, without turning it.",
+  "Slides the top of the face forwards or backwards.",
+  "Tilts the line of the eyes while the chin-forehead axis stays in place.",
+  "Curves the face sideways around its axis. Corrects a face that leans in an arc.",
+  "Curves the face forwards or backwards around its axis.",
+];
+const bendAdvice = [
+  "within ±0.1",
+  "within ±0.1",
+  "within ±5",
+  "within ±5",
+  "within ±5",
+  "within ±10",
+  "within ±10",
 ];
 export function Fix({
   pose,
@@ -66,7 +90,14 @@ export function Fix({
       <h3>Live transform</h3>
       {parts.map(({ title, ...range }, i) => (
         <fieldset key={title}>
-          <legend>{title}</legend>
+          <legend>
+            {title}{" "}
+            <Tip
+              title={title}
+              about={{ use: uses[i], rec: "" }}
+              range={{ value: i === 2 ? 1 : 0, min: range.min, max: range.max }}
+            />
+          </legend>
           {i === 2 && (
             <label>
               <input
@@ -113,7 +144,12 @@ export function Fix({
           </small>
           {bends.map(({ title, max, step }, k) => (
             <label key={title}>
-              {title}
+              {title}{" "}
+              <Tip
+                title={title}
+                about={{ use: bendUses[k], rec: bendAdvice[k] }}
+                range={{ value: 0, min: -max, max }}
+              />
               <div className="slide">
                 <span />
                 <input

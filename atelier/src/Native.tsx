@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Item } from "./library";
+import type { Help } from "./Hint";
 
 export type Values = Record<string, string | number | boolean>;
 export type Engine = {
@@ -34,6 +35,9 @@ export type Card = {
   sequence: boolean;
   advised: number;
   note: string;
+  repo: string | null;
+  description: string;
+  help: Help;
 };
 export type Bridge = {
   cards: Card[];
@@ -41,6 +45,10 @@ export type Bridge = {
   /** Engines that keep the background. */
   scene: string[];
   favourites: string[];
+  /** Photo and video analyses ready here. */
+  analyses: { cle: string; nom: string; texte: string }[];
+  /** Help of the settings shared by several tools. */
+  help: Help;
   headOptions: {
     fixes: {
       cle: string;
@@ -58,6 +66,8 @@ export type Bridge = {
       /** Extra photos needed, for the fixes that read them. */
       photos?: number;
       aide?: string;
+      /** What the fix does. */
+      texte?: string;
     }[];
     /** Fix qui remplissent les mêmes zones vides : un seul actif. */
     empty: string[];

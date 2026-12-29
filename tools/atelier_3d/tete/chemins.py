@@ -58,6 +58,7 @@ _D = {
     'FLAME_LMK68': (RAC + '/Face3D/MICA/data/FLAME2020/landmark_embedding.npy'),
     'ARCFACE': (RAC + '/models/insightface/glintr100.onnx'),            # InsightFace, antelopev2
     # analyse des photos et videos (analyse.py) : poids au format d'origine, vocabulaire CLIP (vocab.json et merges.txt)
+    'POSE': (RAC + '/models/pose/pose_landmarker_heavy.task'),       # MediaPipe, suivi video
     'SAM3': (RAC + '/models/sam3/sam3.1_multiplex_fp16.safetensors'), 'CLIP_VOCAB': (RAC + '/models/clip_vocab'),
     # moteurs de tete externes (moteurs.py) : un depot et un python chacun, installes a part
     'UIKA': (moteur('UIKA')), 'UIKA_PYTHON': (moteur('UIKA') + '/venv/Scripts/python.exe'),

@@ -122,3 +122,14 @@ Aucun serveur MCP n'est fourni pour l'instant. Pour en faire un, exposer seuleme
 | `activer(space, base, ids)` | étape 7 |
 
 Ne pas exposer `open` (lance un logiciel du poste), `replace`, `unload` ni `import`.
+
+## Cacher ou garder des éléments, poils fins, expressions
+
+- `POST /api/{espace}/fixes/{id}` accepte aussi `seg_hide_40_hair_glasses` ou `seg_keep_40_face-skin`. Forme : `seg_`, `hide` ou `keep`, seuil d'accord entre les vues en %, puis un à huit mots anglais séparés par `_`, tiret pour un mot composé. Valable sur tout résultat généré, splats ou maillage, et sur un mélange de splats. Sur un maillage, la partie cachée laisse un trou.
+- `poils` et `expressions` : têtes GNM et Pixel3DMM seulement. Le dosage passe par `POST /api/{espace}/hair/{id}` et `POST /api/{espace}/morph/{id}` (poids de 0 à 1). La carte « Hair length » se retouche comme une texture, puis `POST /api/{espace}/fuzz/{id}` refait les poils.
+
+## Inspecter une photo ou une vidéo
+
+`POST /api/{espace}/inspect/{id}` avec `tool` : `focal` (photo : rendu SHARP léger pour juger la perspective), `analyse` (moteurs d'image listés par `/native`), `track` (vidéo : points posés sur l'image rendue par `/api/{espace}/frame/{id}?t=`). `POST /api/{espace}/focal/{id}` retient une focale. Les mesures sont estimées, jamais validées.
+
+Les textes d'aide, les liens et les recommandations sont dans `guide.py` ; valeurs par défaut et bornes viennent du serveur de calcul.

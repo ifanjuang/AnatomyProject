@@ -97,6 +97,7 @@ def file_name(text):
 def video_info(path):
     """Number of frames announced by the file, and frame rate, without decoding it."""
     capture = cv2.VideoCapture(str(path))
+    capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)  # phone videos: some OpenCV builds leave them lying down
     if not capture.isOpened():
         raise ValueError(f"Cannot open video: {path}")
     count, fps = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)), float(capture.get(cv2.CAP_PROP_FPS))
@@ -109,6 +110,7 @@ def video_info(path):
 def load_video(path, max_frames=6000, first=0, last=None, with_times=False):
     """Frames [first, last) in grayscale (default: all), the frame rate and, on request, the instant of each frame (s)."""
     capture = cv2.VideoCapture(str(path))
+    capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)  # phone videos: some OpenCV builds leave them lying down
     if not capture.isOpened():
         raise ValueError(f"Cannot open video: {path}")
     fps = float(capture.get(cv2.CAP_PROP_FPS))

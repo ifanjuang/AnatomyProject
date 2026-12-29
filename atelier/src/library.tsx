@@ -25,6 +25,7 @@ export const icons = {
   mesh: Box,
   gs: Orbit,
   cloud: ScatterChart,
+  data: Layers,
 };
 export const engines: Record<string, [string, string]> = {
   mhr: ["MHR", "#8ab8fc"],
@@ -74,6 +75,20 @@ export type Item = {
   version?: number;
   /** Réglages de coiffure. */
   hair?: Hair;
+  /** Expression weights, 0 to 1. */
+  morphs?: Record<string, number>;
+  /** Times the file was computed again in place. */
+  stamp?: number;
+  /** Focal length of a test. */
+  tried?: number;
+  track?: {
+    images: number;
+    fps: number;
+    unit: string;
+    reference: string | null;
+    points: Record<string, { range: number | null; lost: number }>;
+    camera_fixed: boolean | null;
+  };
   recipe?: { cle: string; nom: string; force: number }[];
   unloaded?: boolean;
   pose?: number[];

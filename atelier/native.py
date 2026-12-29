@@ -5,12 +5,14 @@ from pathlib import Path
 import re
 import shutil
 from urllib.parse import quote, urlsplit, unquote
+from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from typing import Literal
 
 import english
+import guide
 
 
 def call(route, data=None, output=None):
@@ -118,6 +120,13 @@ EMPTY = ("freeuv", *FILLS)  # trois façons de remplir les mêmes zones : une se
 # Cheveux et iris choisis à la demande : la clé porte le choix, un seul actif par famille.
 HAIR = re.compile(r"cheveux_(photo|\d{1,8})")
 IRIS = re.compile(r"iris_(auto|[0-7])_(photo|iris)_([2-5]\d|60)")
+# Éléments cachés ou isolés par segmentation, sur le résultat de n'importe quel moteur : la clé porte les mots cherchés.
+SEGMENT = re.compile(r"seg_(hide|keep)_(\d\d)_([a-z0-9]+(?:-[a-z0-9]+)*(?:_[a-z0-9]+(?:-[a-z0-9]+)*){0,7})")
+# Pièces ajoutées à une tête sans la refaire : (nom, fichiers).
+PIECES = {
+    "poils": ("Fine hair", [["Fine hair", "poils.glb", "mesh"], ["Hair length", "longueur.png", "map"], ["Hair density", "densite.png", "map"], ["Hair direction", "sens.png", "map"]]),
+    "expressions": ("Expressions and teeth", [["Teeth and tongue", "bouche.glb", "mesh"], ["shapes", "expressions.bin", "data"], ["list", "expressions.json", "data"]]),
+}
 # Fix sans effet dans certains cas : moteurs concernés, photos nécessaires. L'interface n'envoie qu'une photo.
 ONLY = {"cornee": ("gnm",)}
 PHOTOS = {"peau_commune": "at least 4 photos", "nez_dos": "an extra profile photo"}
@@ -131,19 +140,21 @@ SPLAT_FIXES = {
 
 
 def known(key):
-    return key in FIXES or key in FILLS or key in HEADS or key in SPLATS or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key))
+    return key in FIXES or key in FILLS or key in HEADS or key in SPLATS or key in PIECES or bool(HAIR.fullmatch(key) or IRIS.fullmatch(key) or SEGMENT.fullmatch(key))
 
 
 def fits(key, engine):
     """Le fix agit-il sur une tête faite par ce moteur avec une seule photo ?"""
     if key in SPLATS:
         return engine in SPLATS[key][2]
+    if SEGMENT.fullmatch(key):
+        return True
     return known(key) and key not in PHOTOS and engine in ONLY.get(key, ("gnm",) if IRIS.fullmatch(key) else ("gnm", "p3d"))
 
 
 def family(key):
     """Fix qui se remplacent au lieu de s'additionner."""
-    return "vide" if key in EMPTY else "splats" if key in SPLATS else "couleur" if key in ("peau_photo", "peau_avatar") else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
+    return "vide" if key in EMPTY else "splats" if key in SPLATS or SEGMENT.fullmatch(key) else "couleur" if key in ("peau_photo", "peau_avatar") else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
 
 
 # Ce que chaque moteur sort et accepte. parts : ce qu'il reconstruit ; choose : tête et corps au choix ;
@@ -171,12 +182,13 @@ CARDS = {
     "faceanything": _card("points", ["head"], many=True, sequence=True, note="Measured points only, no surface."),
 }
 BODIES = {"sam3d": ("sam3d", "SAM 3D Body"), "gnm_body": ("gnm", "GNM Body"), "anny": ("anny", "Anny Body")}
+FRONT = ("sharp_natif", "sapiens", "sapiens1")  # vus de face seulement
 SCENE = ("sharp_natif",)  # seuls moteurs qui gardent le décor
 # À installer et essayer : (onglet, sortie, nom, ce qui manque). Affiché, jamais proposé comme utilisable.
 TODO = [
-    ("generate", "mesh", "VGGTFace", "not installed"), ("generate", "mesh", "PSHuman", "not installed"), ("generate", "mesh", "UP2You", "not installed"), ("generate", "mesh", "SPARK", "needs prepared videos"),
-    ("generate", "gs", "LHM++", "needs the SMPL-X files (free account)"), ("generate", "gs", "GaussianAvatar", "installed, needs a prepared video"), ("generate", "gs", "UIKA", "not installed"), ("generate", "gs", "LAM", "not installed"),
-    ("generate", "gs", "InstantGaussianAvatar", "not installed"), ("generate", "gs", "GAGAvatar", "not installed"), ("generate", "gs", "PERSONA", "needs SMPL-X"), ("generate", "gs", "Disco4D", "needs SMPL-X"),
+    ("generate", "mesh", "VGGTFace", "not installed"), ("generate", "mesh", "UP2You", "needs the SMPL-X files"), ("generate", "mesh", "SPARK", "needs prepared videos"),
+    ("generate", "gs", "LHM++", "needs the SMPL-X files (free account)"), ("generate", "gs", "GaussianAvatar", "installed, needs a prepared video"), ("generate", "gs", "UIKA", "not installed"), ("generate", "gs", "LAM", "not downloaded (2.4 GB)"),
+    ("generate", "gs", "InstantGaussianAvatar", "not installed"), ("generate", "gs", "GAGAvatar", "not downloaded (0.8 GB)"), ("generate", "gs", "PERSONA", "needs SMPL-X"), ("generate", "gs", "Disco4D", "needs SMPL-X"),
     ("generate", "gs", "GTAvatar", "Linux only"), ("generate", "gs", "WebAvatar", "needs a calibrated capture"), ("generate", "gs", "HeadsUp", "no code published"), ("generate", "gs", "FlexAvatar++", "no code published"),
     ("generate", "points", "WorldMirror 3", "not downloaded (4.6 GB)"),
     ("fix", "mesh", "ETCH-X", "body under clothes, needs SMPL-X"), ("fix", "gs", "ArtiFixer", "not installed, needs Docker"),
@@ -187,7 +199,7 @@ def catalogue(found):
     """Cartes des moteurs utilisables, puis ce qui reste à installer."""
     ready = {m["cle"] for m in found if m["pret"]}
     names = {m["cle"]: m["nom"] for m in found} | {"gnm": "GNM", "p3d": "Pixel3DMM"} | {k: v[1] for k, v in BODIES.items()}
-    cards = [dict(card, cle=k, nom=names[k]) for k, card in CARDS.items() if k in ("gnm", "p3d", *BODIES) or k in ready]
+    cards = [dict(card, cle=k, nom=names[k], **guide.described(k)) for k, card in CARDS.items() if k in ("gnm", "p3d", *BODIES) or k in ready]
     done = {c["nom"] for c in cards}
     todo = [dict(tab=t, output=o, nom=n, needs=w) for t, o, n, w in TODO if n not in done]
     if "cap4d" not in ready:
@@ -195,8 +207,15 @@ def catalogue(found):
     return cards, todo
 
 
-def side(key, head, photos=()):
+def side(key, head, photos=(), made=None, scene=False):
     """Calcul rangé à côté de la tête, sans la refaire : route, demande, dossier et fichiers du résultat."""
+    if found := SEGMENT.fullmatch(key):
+        name = "segment_"+uuid4().hex[:12]
+        return dict(tete=name, route="segment", dossier="segment", depot=str(made),
+                    demande=dict(mode=found[1], seuil=int(found[2])/100, mots=[w.replace("-", " ") for w in found[3].split("_")], scene=scene),
+                    fichiers=[["maillage", "resultat.glb", "mesh"] if made.suffix == ".glb" else ["splats", "resultat.splat", "gs"]])
+    if key in PIECES:
+        return dict(tete=head, route="details", demande=dict(quoi=key), dossier="details/"+key, fichiers=PIECES[key][1])
     if key in FILLS:
         engine = FILLS[key][0]
         return dict(tete=head, route="remplir", demande=dict(moteur=engine), dossier="remplissage/"+engine,
@@ -214,6 +233,10 @@ def side(key, head, photos=()):
 
 
 def label(key):
+    if found := SEGMENT.fullmatch(key):
+        return ("Hide: " if found[1] == "hide" else "Keep only: ") + ", ".join(w.replace("-", " ") for w in found[3].split("_"))
+    if key in PIECES:
+        return PIECES[key][0]
     if key in FIXES:
         return FIXES[key][2]
     if key in HEADS:
@@ -244,6 +267,8 @@ def head_options(values):
 def engines():
     found = [english.engine(m) for m in call("/api/moteurs_splats") if m["seul"]]
     for m in found:
+        # a server path means nothing here; a list of one is not a choice
+        m["parametres"] = [p for p in m["parametres"] if p["cle"] != "photo_source" and len(p.get("choix") or "ab") > 1]
         m["fixes"] = [p["cle"] for p in m["parametres"]
                       if p["cle"] in SPLAT_FIXES.get(m["cle"], ()) and p["type"] == "case"]
         m["valeurs"] = {**m["valeurs"], **dict.fromkeys(m["fixes"], False)}
@@ -289,7 +314,7 @@ def fix_name(request):
     if request["moteur"] in ("gnm", "p3d"):
         names = [label(k) for k in active if known(k)]
     else:
-        names = [label(k) for k in active if k in SPLATS] or [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
+        names = [label(k) for k in active if k in SPLATS or SEGMENT.fullmatch(k)] or [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
     if len(names) > 3:
         names = [f"{len(names)} fixes"]
     return "Fix · " + (", ".join(names) or f"texture {request['valeurs'].get('texture', '')}".strip())
@@ -306,9 +331,74 @@ def offered():
     sharper = any(not m["manque"] for m in call("/api/agrandir") if m["cle"] != "dlss5")
     more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe=g, nom=n, minutes=m, moteurs=list(b), manque=None)
              for k, (g, n, b, need, m) in SPLATS.items() if (need in ready if need else sharper or k != "net")]
-    return fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Empty areas", nom=n, minutes=2,
+    found = fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Empty areas", nom=n, minutes=2,
                              moteurs=["gnm", "p3d"], manque=None)
                         for k, (m, n) in FILLS.items() if m in ready] + fixes[1:] + more
+    return [dict(f, texte=guide.FIXES.get(f["cle"], "")) for f in found]
+
+
+def analyses():
+    """Analyses de photo et de vidéo prêtes sur ce poste."""
+    return [dict(cle=m["cle"], nom=guide.ANALYSES[m["cle"]][0], texte=guide.ANALYSES[m["cle"]][1])
+            for m in call("/api/analyses") if m["cle"] in guide.ANALYSES and not m["manque"]]
+
+
+def shelve(key, video):
+    """Vidéo confiée une fois au serveur de calcul : (dossier, nom du fichier)."""
+    name, stored = "video_"+key[:12], re.sub(r"[^\w.\- ()]", "_", video.name)
+    if not any(v["nom"] == stored for v in call("/api/analyses/"+name)["videos"]):
+        call(f"/api/depot_video/{name}/{quote(video.name)}", video.read_bytes())
+    return name, stored
+
+
+class Point(BaseModel):
+    nom: str = Field(min_length=1, max_length=30)
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    reference: bool = False
+
+
+class Inspection(BaseModel):
+    """Essai de focale, analyses d'image, ou suivi de points dans une vidéo."""
+    tool: Literal["focal", "analyse", "track"]
+    focal: str = Field(default="auto", pattern=r"^(auto|exif|\d{1,4}([.]\d{1,3})?mm)$")
+    engines: list[str] = Field(default_factory=list, max_length=12)
+    words: list[str] = Field(default_factory=list, max_length=12)
+    threshold: float = Field(default=.5, ge=.1, le=.95)
+    start: float = Field(default=0, ge=0, le=36000)
+    duration: float = Field(default=3, ge=.2, le=120)
+    rate: float = Field(default=6, ge=.2, le=60)
+    camera: Literal["auto", "fixe", "mobile"] = "auto"
+    pose: bool = False
+    capture: float = Field(default=0, ge=0, le=1000)
+    scale: float = Field(default=0, ge=0, le=100)
+    points: list[Point] = Field(default_factory=list, max_length=12)
+
+
+def inspection(item, file, req):
+    """Demande au serveur de calcul, la photo ou la vidéo déjà déposée."""
+    video = item["kind"] == "video"
+    if req.tool == "focal" and video or req.tool == "track" and not video:
+        raise HTTPException(422, "Focal tests need a photo, tracking needs a video")
+    if req.tool == "analyse" and (not req.engines or set(req.engines) - guide.ANALYSES.keys()):
+        raise HTTPException(422, "Choose at least one analysis")
+    if req.tool == "analyse" and "sam3" in req.engines and not req.words:
+        raise HTTPException(422, "Write at least one word to look for")
+    if req.tool == "track" and not any(not p.reference for p in req.points):
+        raise HTTPException(422, "Place at least one point to follow")
+    if len({p.nom for p in req.points}) != len(req.points):
+        raise HTTPException(422, "Each point needs its own name")
+    if video:
+        name, stored = shelve(item["id"], file)
+        source = dict(video=stored)
+    else:
+        name = "photo_"+item["id"][:12]
+        source = dict(photo=deposit(name, [(file, item.get("focal", 50))])[0]["chemin"])
+    asked = {"focal": lambda: dict(quoi="focale", focale=req.focal),
+             "analyse": lambda: dict(quoi="analyse", moteurs=req.engines, mots=req.words, seuil=req.threshold, debut=req.start, duree=req.duration, ips=req.rate, camera="auto"),
+             "track": lambda: dict(quoi="suivi", debut=req.start, duree=req.duration, camera=req.camera, pose=req.pose, ips=req.capture, mm_par_px=req.scale,
+                                   points=[p.model_dump() for p in req.points])}[req.tool]()
+    return dict(tete=name, route="inspecte", inspect=req.tool, demande={**source, **asked})
 
 
 def filled(fill, folder):
