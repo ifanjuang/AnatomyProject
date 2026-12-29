@@ -152,7 +152,7 @@ for p in photos:
     st = p.stat(); views['p' + hashlib.sha1(f'{p}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:8]] = p
 env = dict(os.environ, TEMP=(RAC + '\\tmp'), TMP=(RAC + '\\tmp'), HF_HUB_OFFLINE='1', TETE_OUT=O.as_posix() + '/')
 for k in ('REF', 'ALB', 'COV', 'YAW', 'CHEVEUX', 'CORPS', 'SINGLE', 'TETE_PEOPLE', 'TETE_IRIS'): env.pop(k, None)
-env.update(TETE_GRAIN='1' if C['grain'] else '0', TETE_PORES=str(C['pores']), TETE_ZONES=json.dumps(C['brillance']), TETE_TAILLE=str(C['taille']), TETE_DIST=str(C['distance']))
+env.update(TETE_GRAIN='1' if C['grain'] else '0', TETE_PORES=str(float(C['pores'])), TETE_ZONES=json.dumps(C['brillance']), TETE_TAILLE=str(C['taille']), TETE_DIST=str(C['distance']))
 log = open(O / 'journal.txt', 'a', encoding='utf-8'); t0 = time.time()
 def say(m): print(f'[{int(time.time() - t0):4d} s] {m}', flush=True)
 def run(cmd, check=True, **extra):
