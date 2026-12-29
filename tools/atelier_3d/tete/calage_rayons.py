@@ -19,7 +19,7 @@ class TeteFlame:
         cell = np.floor(self.uv / 4.0).astype(np.int64); key = cell[:, 0] * 100000 + cell[:, 1]; zmin = {}
         for i in np.argsort(self.Xc[:, 2]): zmin.setdefault(key[i], self.Xc[i, 2])
         vis = np.array([self.Xc[i, 2] - zmin[key[i]] < .006 for i in range(len(self.uv))])   # sommets vus (6 mm du plus proche)
-        self.zF = LinearNDInterpolator(self.uv[vis], self.Xc[vis, 2])
+        self.vus = vis; self.zF = LinearNDInterpolator(self.uv[vis], self.Xc[vis, 2])
         self.visage = Delaunay(self.uv[vis][ConvexHull(self.uv[vis]).vertices])
         self.zc = float(np.median(self.Xc[:, 2]))
 
@@ -30,9 +30,28 @@ def ecart_mm(z, zf):
     r = 1000 * (z - zf); r = r - np.median(r); return dict(median=float(np.median(np.abs(r))), p90=float(np.percentile(np.abs(r), 90)))
 
 
-def caler(tete, u, z, conformer=0.0, portee=40.0, voisins=32):
+def focale_points(P, garde):
+    """focale (pixels de la carte) avec laquelle une carte de points (h,l,3) a ete faite : pixel = f X/Z + c. None : trop peu de points"""
+    y, x = np.nonzero(garde & np.isfinite(P).all(-1) & (P[..., 2] > 0))
+    if len(y) < 200: return None
+    i = np.linspace(0, len(y) - 1, min(len(y), 40000)).astype(int); y, x = y[i], x[i]; Q = P[y, x].astype(np.float64)
+    f = [np.polyfit(Q[:, k] / Q[:, 2], p, 1)[0] for k, p in ((0, x), (1, y))]; return float(np.mean(f)) if min(f) > 0 and max(f) < 1.25 * min(f) else None
+
+
+def relief(tete, u, z, peau=None):
+    """combien de fois le relief des points du visage est celui de la tete ajustee ; l'inclinaison est lue a part, les bords (nez vu de cote, joues) ignores. peau : points a croire. None : illisible"""
+    i = np.asarray(masques()['face']).astype(int); q = tete.vus[i] if len(tete.uv) > i.max() else np.zeros(1, bool)      # visage seul : le cou et le crane faussent la mesure
+    if q.sum() < 200: return None
+    zF = LinearNDInterpolator(tete.uv[i[q]], tete.Xc[i[q], 2]); t = np.ptp(tete.uv[i], axis=0).max(); d = .012 * t; g = zF(u); r = np.hypot(zF(u + [d, 0]) - zF(u - [d, 0]), zF(u + [0, d]) - zF(u - [0, d])); q = np.isfinite(g) & np.isfinite(r) & (True if peau is None else peau)
+    if q.sum() < 200: return None
+    q &= r <= np.percentile(r[q], 85); M = np.column_stack([g[q] - np.median(g[q]), (u[q] - u[q].mean(0)) / t, np.ones(q.sum())]); Z = z[q]; k = np.ones(len(Z), bool)
+    for _ in range(8): p = np.linalg.lstsq(M[k], Z[k], rcond=None)[0]; e = np.abs(Z - M @ p); k = e < 2.5 * np.median(e) + 1e-4
+    return float(p[0]) if k.mean() > .5 and .4 < p[0] < 2.5 and e[k].mean() / p[0] < .004 else None
+
+
+def caler(tete, u, z, conformer=0.0, portee=40.0, voisins=32, focale=None, peau=None):
     """u (n,2) pixels, z (n,) profondeur des points (unite quelconque, > 0). Renvoie dict : echelle, relief, z_brut (echelle seule),
-    z (cale), dedans (masque silhouette), stats. Lever ValueError si trop peu de points sur le visage."""
+    z (cale), dedans (masque silhouette), stats. focale : focale des points / focale de la photo ; eloigner un visage ne doit pas l'etirer. Lever ValueError si trop peu de points sur le visage."""
     u = np.asarray(u, np.float64); z = np.asarray(z, np.float64)
     ded = (z > 0) & tete.dedans(u)
     idx = np.nonzero(ded & (tete.visage.find_simplex(u) >= 0))[0]
@@ -41,12 +60,15 @@ def caler(tete, u, z, conformer=0.0, portee=40.0, voisins=32):
     s = float(np.median(zf / z[idx]))
     for _ in range(2):                                   # couche avant : les points derriere la surface ne comptent pas
         d = np.abs(s * z[idx] - zf); fr = d < np.percentile(d, 70); s = float(np.median(zf[fr] / z[idx[fr]]))
+    if focale:                                           # profondeur x focale photo / focale points : la distance devient juste, le relief est etire d'autant
+        m = float(np.median(z[idx])); z = m + (z - m) * focale; s = float(np.median(zf[fr] / z[idx[fr]]))
     zs = s * z
     a, b, k = float(np.median(zs[idx[fr]])), float(np.median(zf[fr])), 1.0
     for _ in range(6):
         x, y = zf[fr] - b, zs[idx[fr]] - a; k = float((x * y).sum() / max((x * x).sum(), 1e-12))
         r = np.abs(y - k * x); g = r < np.percentile(r, 80); a = float(np.median(y[g] - k * x[g]) + a)
         fr = fr.copy(); fr[np.nonzero(fr)[0][~g]] = False
+    if focale: k = relief(tete, u[idx], zs[idx], None if peau is None else peau[idx]) or 1.0; a, b = float(np.median(zs[idx])), float(np.median(zf))
     k = float(np.clip(k, .2, 5)); z2 = b + (zs - a) / k; z3 = z2.copy()
     if conformer > 0:
         res = zf - z2[idx]; bon = np.abs(res) < max(np.percentile(np.abs(res), 85), .004)
@@ -70,9 +92,8 @@ def ecrire_ply(path, P, rgb, opacite, echelles, quats=None):
 
 
 _MK = None
-def repere(Xc):
-    """repere tete (le meme que export_tete.py et la visionneuse) pour une tete FLAME posee Xc (repere camera) :
-    renvoie o0, R0 avec point_tete = (point_camera - o0) @ R0 ; origine entre les yeux et la bouche, x droite, y haut, z avant."""
+def masques():
+    """zones officielles de la tete FLAME : {nom: sommets}"""
     global _MK
     if _MK is None:
         import io, zipfile, pickle
@@ -82,6 +103,13 @@ def repere(Xc):
                 raise pickle.UnpicklingError(f'refuse : {mod}.{name}')
         z = zipfile.ZipFile((RAC + '/FLAME/zips/FLAME_masks.zip'))
         _MK = Safe(io.BytesIO(z.read([n for n in z.namelist() if n.endswith('.pkl')][0])), encoding='latin1').load()
+    return _MK
+
+
+def repere(Xc):
+    """repere tete (le meme que export_tete.py et la visionneuse) pour une tete FLAME posee Xc (repere camera) :
+    renvoie o0, R0 avec point_tete = (point_camera - o0) @ R0 ; origine entre les yeux et la bouche, x droite, y haut, z avant."""
+    _MK = masques()
     Xc = np.asarray(Xc, np.float64); u = lambda x: x / np.linalg.norm(x); c = lambda k: Xc[np.asarray(_MK[k]).astype(int)].mean(0)
     le, re_, li = c('left_eyeball'), c('right_eyeball'), c('lips'); ex = u(le - re_); up = (le + re_) / 2 - li; up = u(up - ex * (up @ ex)); ez = np.cross(ex, up)
     if (c('nose') - (le + re_) / 2) @ ez < 0: ex, ez = -ex, -ez

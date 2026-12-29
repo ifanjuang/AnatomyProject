@@ -62,7 +62,7 @@ if OPT.get('multi'):
     # relief par toutes les photos : chaque vue mesure le decalage le long de la normale (pointmap Sapiens2 de la vue, calee sur la tete
     # FLAME de la vue sans conformer), pondere par l'angle de vue ; mediane ponderee par sommet. Une vue de cote fixe la saillie du nez,
     # que la photo principale voit mal.
-    from calage_rayons import TeteFlame, caler
+    from calage_rayons import TeteFlame, caler, focale_points
     from scipy import ndimage as ndi
     RAWm = Path(OPT['multi']['raw']); vues_m = OPT['multi']['vues']; pas_m = int(OPT['multi'].get('pas', 3))
     def mesure_vue(cam_f, sap_f, maitre):
@@ -72,7 +72,7 @@ if OPT.get('multi'):
         pe = ndi.binary_erosion(np.isin(sgn_, [3, 24, 25]) & (An > .6), iterations=3)
         yy, xx = np.mgrid[0:pe.shape[0]:pas_m, 0:pe.shape[1]:pas_m]; mm = pe[yy, xx] & np.isfinite(Pn[yy, xx, 2]) & (Pn[yy, xx, 2] > 0); yy, xx = yy[mm], xx[mm]
         u = np.stack([xx + xa, yy + ya], 1).astype(np.float64)
-        tn = TeteFlame(Cn['Xc'], Cn['uv'], .25); c_ = caler(tn, u, Pn[yy, xx, 2].astype(np.float64), 0.0)
+        tn = TeteFlame(Cn['Xc'], Cn['uv'], .25); c_ = caler(tn, u, Pn[yy, xx, 2].astype(np.float64), 0.0, focale=(focale_points(Pn, pe) or 0) / Kn[0, 0])
         ok = c_['dedans']; z = c_['z'][ok]; uk = u[ok]
         Pts = np.stack([(uk[:, 0] - Kn[0, 2]) * z / Kn[0, 0], (uk[:, 1] - Kn[1, 2]) * z / Kn[1, 1], z], 1)
         vnn = normales(fcn, Xn); cosn = -(vnn * Xn).sum(1) / np.linalg.norm(Xn, axis=1)

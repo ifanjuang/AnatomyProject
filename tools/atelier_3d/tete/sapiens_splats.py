@@ -13,13 +13,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
-from calage_rayons import TeteFlame, caler, ecrire_ply
+from calage_rayons import TeteFlame, caler, ecrire_ply, focale_points
 
 J = json.load(open(sys.argv[1], encoding='utf-8')); O = Path(J['sortie']); O.mkdir(parents=True, exist_ok=True); t = time.time()
 S = np.load(J['sapiens']); C = np.load(J['cam']); K = C['K'].astype(np.float64); f = float(K[0, 0])
 tete = TeteFlame(C['Xc'], C['uv'], J.get('marge', .25))
 P, A, RGB, (x0, y0) = S['points'], S['alpha'], S['rgb'], S['crop_xy']
-rap_rideaux = {}
+rap_rideaux = {}; fp = focale_points(P, np.isin(S['seg'], [3, 22, 24, 25]) & (A > .9)); fp = fp and fp / f      # Sapiens2 a devine sa propre focale
 if J.get('net', 0):
     # (1) la pointmap Sapiens2 est calculee en ~1024 px puis agrandie en bilineaire : a chaque bord (visage/cheveux, cheveux/fond)
     # l'agrandissement fabrique des profondeurs intermediaires = une rampe. On remet chaque pixel d'un bord sur le cote le plus proche
@@ -35,12 +35,12 @@ if J.get('net', 0):
 h, w = A.shape; pas = int(J['pas']) if J.get('pas') else max(1, int(math.ceil(math.sqrt((A > .5).sum() / J.get('max_points', 400000)))))
 yy, xx = np.mgrid[0:h:pas, 0:w:pas]; m = (A[yy, xx] > .5) & np.isfinite(P[yy, xx, 2]) & (P[yy, xx, 2] > 0)
 yy, xx = yy[m], xx[m]; u = np.stack([xx + x0 + .5 * (pas - 1), yy + y0 + .5 * (pas - 1)], 1).astype(np.float64)
-c = caler(tete, u, P[yy, xx, 2].astype(np.float64), float(J.get('conformer', 0.0)))
+c = caler(tete, u, P[yy, xx, 2].astype(np.float64), float(J.get('conformer', 0.0)), focale=fp, peau=np.isin(S['seg'][yy, xx], [3, 22, 24, 25]))
 if J.get('conformer_peau_seule') and float(J.get('conformer', 0)) > 0:
     # (3) le recalage sur FLAME ne tire que la peau : cheveux et bords gardent le relief Sapiens2 (echelle et relief seulement),
     # sinon la correction du contour du visage les tire le long d'une rampe. Fondu sur ~6 px autour de la peau.
     from scipy import ndimage as ndi
-    c0 = caler(tete, u, P[yy, xx, 2].astype(np.float64), 0.0)
+    c0 = caler(tete, u, P[yy, xx, 2].astype(np.float64), 0.0, focale=fp, peau=np.isin(S['seg'][yy, xx], [3, 22, 24, 25]))
     pe = np.isin(S['seg'], [3, 24, 25]) | ~np.isin(S['seg'], [0, 4]) & (S['seg'] >= 2)
     wpe = np.clip(ndi.distance_transform_edt(~pe) / 6., 0, 1)[yy, xx]     # 0 sur la peau, 1 a 6 px et plus
     c['z'] = c['z'] * (1 - wpe) + c0['z'] * wpe; rap_rideaux['conformer_retire'] = int((wpe > .5).sum())

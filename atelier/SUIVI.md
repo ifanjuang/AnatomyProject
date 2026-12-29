@@ -31,6 +31,7 @@
 - [x] Splats affichés sur 16 bits par couleur : sur 8 bits, les arrondis de centaines de points presque transparents viraient au vert et au rose.
 - [x] Serveur MCP limité aux fix, avec labo pour en écrire de nouveaux : `mcp_server.py`, `FIX_PAR_IA.md`. Splats seulement ; bouton « Not fixed » et maillages à venir.
 - [x] Fix « Whole face depth » : le relief Sapiens2 étiré est ramené à la tête ajustée ; refusé quand il est déjà juste. Même correction avant « Face from Sapiens2 » et dans les calques du Mix.
+- [x] Moteur Sapiens2 : la focale devinée par Sapiens2 est lue dans ses points, éloigner le visage n’étire plus son relief. « Whole face depth » reste pour les anciennes générations et les restes.
 - [x] Moteur WorldMirror 3 (nuage de points, plusieurs photos). La personne doit rester immobile : c’est la caméra qui tourne.
 - [ ] Cheveux et iris ne suivent pas encore la conversion MHR ou MetaHuman. L’épaisseur des mèches ne se voit que dans Unreal. L’iris automatique demande des yeux nets sur la photo.
 - [ ] Remplissage : seule la couleur est remplie, pas la normale ni la rugosité. Mesurer sur photos nettes multi-angles avec une photo cachée. La conversion MHR ou MetaHuman part encore de la tête de calcul, sans ce remplissage.
