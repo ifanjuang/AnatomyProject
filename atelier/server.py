@@ -21,18 +21,18 @@ app = FastAPI(title="Anatomy Atelier", version="0.1.0")
 lock = RLock()
 uid = lambda: uuid4().hex
 TOOLS = {
-    "crop": ("Modifier", "Recadrage centré", "photo", "atelier"),
-    "scale": ("Modifier", "Agrandir ×2 · Lanczos", "photo", "pillow"),
-    "edges": ("Analyser", "Contours", "analysis", "pillow"),
-    "focus": ("Analyser", "Test de focale", "test", "atelier"),
-    "cloud": ("Générer", "Nuage depuis une carte de profondeur", "cloud", "projection"),
+    "crop": ("Modify", "Centred crop", "photo", "atelier"),
+    "scale": ("Modify", "Upscale ×2 · Lanczos", "photo", "pillow"),
+    "edges": ("Analyse", "Edges", "analysis", "pillow"),
+    "focus": ("Analyse", "Focal length test", "test", "atelier"),
+    "cloud": ("Generate", "Points from a depth map", "cloud", "projection"),
 }
 
 
 def valid(name):
     if (not re.fullmatch(r"[\w -][\w .()-]{0,99}", name) or name.endswith((".", " "))
             or re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", name.split(".")[0])):
-        raise HTTPException(422, "Nom invalide ou réservé")
+        raise HTTPException(422, "Invalid or reserved name")
     return name
 
 
@@ -50,14 +50,14 @@ def cleaned(name):
 def project(name):
     d = ROOT / valid(name)
     if not (d / "workspace.json").is_file():
-        raise HTTPException(404, "Espace introuvable")
+        raise HTTPException(404, "Workspace not found")
     items = json.loads((d / "workspace.json").read_text("utf8"))
     heads = {x["id"]: x for x in items if x.get("generation")}
     for x in heads.values():  # fix seul face à sa base : modificateur activable
         base = heads.get(x["generation"].get("base"))
         if base and x.get("parent") == base["id"] and "transform" not in x:
             x["modifier"] = native.single(base, x)
-    return d, items
+    return d, english.items(items, native.label, native.known)
 
 
 def commit(d, items):
@@ -71,7 +71,7 @@ def asset(items, key):
     for x in items:
         if x["id"] == key:
             return x
-    raise HTTPException(404, "Élément introuvable")
+    raise HTTPException(404, "Item not found")
 
 
 def path(d, item):
@@ -91,7 +91,7 @@ def create(space: str):
     with lock:
         d = ROOT / valid(space)
         if d.exists():
-            raise HTTPException(409, "Nom déjà utilisé")
+            raise HTTPException(409, "Name already used")
         for folder in ("Input", "Output", "Exports"):
             (d / folder).mkdir(parents=True)
         return commit(d, [])
@@ -103,8 +103,13 @@ def load(space: str):
 
 
 @app.get("/api/{space}/file/{key}")
-def media(space: str, key: str):
+def media(space: str, key: str, frame: int | None = None):
     d, items = project(space)
+    if frame is not None:  # image d'une orbite, pour la vignette
+        shots = sorted((d / (asset(items, key).get("frames") or "-")).glob("*.jpg"))
+        if not 0 <= frame < len(shots):
+            raise HTTPException(404, "Unknown thumbnail")
+        return FileResponse(shots[frame], headers={"X-Content-Type-Options": "nosniff"})
     return FileResponse(path(d, asset(items, key)), headers={"X-Content-Type-Options": "nosniff", "Cache-Control":"no-store"})
 
 
@@ -114,20 +119,20 @@ def add(space: str, file: UploadFile, rename: bool = False):
     video = ext in (".mp4", ".webm", ".mov")
     if not video:
         if ext not in (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"):
-            raise HTTPException(415, "Format non pris en charge")
+            raise HTTPException(415, "Unsupported format")
         try:
             with Image.open(file.file) as im:
                 im.verify()
             file.file.seek(0)
         except (OSError, ValueError, Image.DecompressionBombError):
-            raise HTTPException(422, "Image illisible")
+            raise HTTPException(422, "Unreadable image")
     with lock:
         d, items = project(space)
         folder = d / "Input" / base
         n = 1
         while folder.exists():
             if not rename:
-                raise HTTPException(409, "Dossier déjà présent")
+                raise HTTPException(409, "Folder already exists")
             n += 1
             folder = d / "Input" / f"{base}_{n}"
         folder.mkdir()
@@ -162,7 +167,7 @@ def project_depth(im, out, focal):
             if z:
                 points.append(((x-(w-1)/2)*z/f, ((h-1)/2-y)*z/f, z))
     if not points:
-        raise HTTPException(422, "Carte vide")
+        raise HTTPException(422, "Empty map")
     with out.open("w") as stream:
         print("ply", "format ascii 1.0", "comment relative depth", f"element vertex {len(points)}",
               "property float x", "property float y", "property float z", "end_header", sep=chr(10), file=stream)
@@ -176,7 +181,7 @@ def run(space: str, key: str, req: Request):
         d, items = project(space)
         src = asset(items, key)
         if src["kind"] != "photo" or req.tool not in TOOLS:
-            raise HTTPException(422, "Source incompatible")
+            raise HTTPException(422, "Incompatible source")
         _, title, kind, engine = TOOLS[req.tool]
         ident = uid()
         folder = d / ("Output" if kind == "cloud" else Path(*Path(src["file"]).parts[:2]) / "Analyse") / ident
@@ -192,7 +197,7 @@ def run(space: str, key: str, req: Request):
             item["focal"] = round(req.focal * (w*w+h*h)**.5 / (im.width**2+im.height**2)**.5, 2)
         elif req.tool == "scale":
             if w*h > 16000000:
-                raise HTTPException(422, "Agrandissement limité à 16 Mpx en entrée")
+                raise HTTPException(422, "Upscaling is limited to 16 MP input")
             im = im.resize((2*w, 2*h), Image.Resampling.LANCZOS)
         elif req.tool == "edges":
             im = ImageOps.grayscale(im).filter(ImageFilter.FIND_EDGES)
@@ -214,6 +219,7 @@ def run(space: str, key: str, req: Request):
 
 
 import debug
+import english
 import native
 import jobs
 import subprocess
@@ -226,7 +232,9 @@ ue = os.getenv("ANATOMY_UE_VIEWER")
 @app.get("/native", tags=["Atelier"])
 def capabilities():
     """Capacités réellement annoncées par le serveur de calcul."""
-    return dict(heads=native.call("/api/personnes"), engines=native.engines(),
+    engines = native.engines()
+    cards, todo = native.catalogue(engines)
+    return dict(heads=native.call("/api/personnes"), engines=engines, cards=cards, todo=todo, scene=native.SCENE, favourites=_favourites(),
                 headOptions=dict(textures=native.TEXTURES, fixes=native.offered(), empty=native.EMPTY))
 
 
@@ -235,6 +243,115 @@ def state():
     result = native.call("/api/etat")
     result["lignes"] = result["lignes"][-30:]
     return result
+
+
+def _favourites():
+    file = ROOT / ".favourites.json"
+    return json.loads(file.read_text("utf8")) if file.exists() else []
+
+
+class Favourite(BaseModel):
+    key: str = Field(pattern=r"^[\w:-]{1,60}$")
+    on: bool
+
+
+@app.post("/native/favourites", tags=["Atelier"])
+def favourite(req: Favourite):
+    """Moteurs et mélanges favoris, communs à tous les workspaces."""
+    with lock:
+        kept = [k for k in _favourites() if k != req.key] + [req.key] * req.on
+        tmp = ROOT / ".favourites.tmp"
+        tmp.write_text(json.dumps(kept), "utf8")
+        tmp.replace(ROOT / ".favourites.json")
+        return kept
+
+
+def _photos(d, items, x, media, frames, name, main=True):
+    """Fichiers et focales des photos demandées ; une séquence donne `frames` images réparties."""
+    found = [(path(d, x), x.get("focal", 50))] if main else []
+    for key in dict.fromkeys(media):
+        extra = asset(items, key)
+        if key == x["id"]:
+            continue
+        if extra["kind"] == "photo":
+            found.append((path(d, extra), extra.get("focal", 50)))
+        elif extra["kind"] == "video" and extra.get("frames"):
+            shots = sorted((d / extra["frames"]).glob("*.jpg"))
+            step = len(shots) / min(frames, len(shots))
+            found += [(shots[int(n*step)], extra.get("focal", 50)) for n in range(min(frames, len(shots)))]
+        elif extra["kind"] == "video":
+            found += [(Path(p), extra.get("focal", 50)) for p in native.video_frames(name, path(d, extra), frames)]
+        else:
+            raise HTTPException(422, "Only photos and videos can be added")
+    if len(found) > 100:
+        raise HTTPException(422, "100 photos at most")
+    return found
+
+
+@app.post("/api/{space}/orbit/{key}", tags=["Atelier"])
+def orbit(space: str, key: str, req: native.Orbit):
+    """Tour généré autour d'une photo, rangé dessous comme une vidéo avec ses images."""
+    d, items = project(space)
+    x = asset(items, key)
+    if x["kind"] != "photo":
+        raise HTTPException(422, "Photo required")
+    if req.before + req.after < 3:
+        raise HTTPException(422, "Choose an angle of at least 3 degrees")
+    name = "orbite_"+uid()[:12]
+    photo = native.deposit(name, [(path(d, x), req.focal)])[0]["chemin"]
+    fill = dict(tete=name, route="orbite", dossier="orbite", orbit=True,
+                demande=dict(photo=photo, avant=req.before, apres=req.after, taille=req.size, seed=req.seed, etapes=req.steps))
+    jobs.start_side(ROOT, space, key, name, fill, dict(moteur="orbit", focale=req.focal, valeurs=req.model_dump(exclude={"focal"}), base=None))
+    return dict(ok=True, nom=name)
+
+
+def _collect_orbit(space, name, ticket):
+    d, items = project(space)
+    source = asset(items, ticket["source"])
+    folder = d / Path(*Path(source["file"]).parts[:2]) / "Orbit" / uid()
+    (folder / "frames").mkdir(parents=True)
+    try:
+        route = f"/tetes/{name}/orbite/"
+        about = native.call(route+"orbite.json")
+        native.call(route+"orbite.mp4", output=folder / "orbit.mp4")
+        for n in range(about["images"]):
+            native.call(f"{route}images/{n:03d}.jpg", output=folder / "frames" / f"{n:03d}.jpg")
+        asked = ticket["request"]["valeurs"]
+        item = dict(id=uid(), job=name, parent=source["id"], kind="video", engine="orbit", focal=ticket["request"]["focale"],
+                    name=f"Orbit −{asked['before']:g}° to +{asked['after']:g}°", file=(folder / "orbit.mp4").relative_to(d).as_posix(),
+                    frames=(folder / "frames").relative_to(d).as_posix(), count=about["images"], request=ticket["request"])
+        with lock:
+            commit(d, project(space)[1]+[item])
+        return [item]
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+
+
+@app.get("/api/{space}/mix/{key}", tags=["Mix"])
+def mixes(space: str, key: str):
+    """Mélanges possibles avec cette génération, comme A ou comme B."""
+    _, items = project(space)
+    x = asset(items, key)
+    pairs = [p for y in items if y["id"] != key and y["kind"] == x["kind"] or y["kind"] in ("gs", "mesh") for p in ((x, y), (y, x))]
+    return [dict(kind=kind, a=a["id"], b=b["id"]) for a, b in pairs if (kind := native.mix_kind(a, b)[0])]
+
+
+@app.post("/api/{space}/mix", tags=["Mix"])
+def mix(space: str, req: native.Mix):
+    """Mélange de deux générations de la même photo. Aucune des deux n'est modifiée."""
+    _, items = project(space)
+    a, b = asset(items, req.a), asset(items, req.b)
+    kind, why = native.mix_kind(a, b)
+    if not kind:
+        raise HTTPException(422, why)
+    if kind == "mesh" and not (req.shape or req.colour):
+        raise HTTPException(422, "Shape and colour are both at zero: nothing to mix")
+    name = "mix_"+uid()[:12]
+    fill = native.mix_side(kind, a, b, uid()[:12], req)
+    made = dict(a["generation"], base=None, mix=dict(req.model_dump(), kind=kind, names=[a["generation"]["moteur"], b["generation"]["moteur"]]))
+    jobs.start_side(ROOT, space, a["source"], name, fill, made)
+    return dict(ok=True, nom=name)
 
 
 def _root(items, x):
@@ -249,19 +366,25 @@ def generate(space: str, key: str, req: native.Generation):
     d, items = project(space)
     x = asset(items, key)
     if x["kind"] != "photo":
-        raise HTTPException(422, "Photo requise")
+        raise HTTPException(422, "Photo required")
     base = req.base
     if base:
         found = asset(items, base)
         if found.get("source") != key or (found.get("generation") or {}).get("moteur") != req.moteur:
-            raise HTTPException(422, "Génération de base incompatible")
+            raise HTTPException(422, "Incompatible base generation")
         base = _root(items, found)["id"]
     req = req.model_copy(update=dict(valeurs=native.effective(req), base=base))
-    return jobs.start(ROOT, space, key, path(d, x), "atelier_"+uid()[:12], req)
+    if req.after and req.moteur not in native.SCENE:
+        raise HTTPException(422, "This engine already keeps the person only")
+    name = "atelier_"+uid()[:12]
+    images = _photos(d, items, dict(x, focal=req.focale), req.media, req.frames, name)
+    return jobs.start(ROOT, space, key, images, name, req)
 
 
 class Fixes(BaseModel):
     cles: list[str] = Field(min_length=1, max_length=40)
+    media: list[str] = Field(default_factory=list, max_length=30)  # photos en plus, pour les fix qui en demandent
+    frames: int = Field(default=16, ge=2, le=100)
 
 
 @app.post("/api/{space}/fixes/{key}", tags=["Fix"])
@@ -274,15 +397,19 @@ def fixes(space: str, key: str, req: Fixes):
             base = _root(items, base)
         made = base.get("generation") or {}
         if not made.get("moteur") or not base.get("source"):
-            raise HTTPException(422, "Il faut une tête calculée ici")
+            raise HTTPException(422, "A head generated here is required")
         if not all(native.known(k) for k in req.cles):
-            raise HTTPException(422, "Fix inconnu")
+            raise HTTPException(422, "Unknown fix")
         if useless := [native.label(k) for k in req.cles if not native.fits(k, made["moteur"])]:
-            raise HTTPException(422, "Sans effet sur cette tête : " + ", ".join(useless))
+            raise HTTPException(422, "No effect on this head: " + ", ".join(useless))
         asset(items, base["source"])
+        needs = max((native.WITH_PHOTOS[k][4] for k in req.cles if k in native.WITH_PHOTOS), default=0)
+        given = sum(req.frames if asset(items, k)["kind"] == "video" else 1 for k in set(req.media) - {base["source"]})
+        if given < needs:
+            raise HTTPException(422, f"Add at least {needs} other photo{'s' if needs > 1 else ''} in Input media")
         queue = jobs.waiting(ROOT)
         known = [(e["base"], e["cle"]) for e in queue]
-        queue += [dict(space=space, base=base["id"], cle=k) for k in dict.fromkeys(req.cles)
+        queue += [dict(space=space, base=base["id"], cle=k, **(dict(media=req.media, frames=req.frames) if k in native.WITH_PHOTOS else {})) for k in dict.fromkeys(req.cles)
                   if (base["id"], k) not in known]
         jobs.enqueue(ROOT, queue)
     return pending()
@@ -303,12 +430,14 @@ def pending():
         if queue and not jobs.read(ROOT):
             entry = queue[0]
             try:
-                _, items = project(entry["space"])
+                d, items = project(entry["space"])
                 base = asset(items, entry["base"])
                 made = base["generation"]
                 values = {**made["valeurs"], entry["cle"]: True}
-                if fill := native.side(entry["cle"], base.get("native")):
-                    jobs.start_side(ROOT, entry["space"], base["source"], "ajout_"+uid()[:12], fill,
+                name = "ajout_"+uid()[:12]
+                photos = native.deposit(name, _photos(d, items, asset(items, base["source"]), entry["media"], entry["frames"], name, main=False)) if entry.get("media") else ()
+                if fill := native.side(entry["cle"], base.get("native"), photos):
+                    jobs.start_side(ROOT, entry["space"], base["source"], name, fill,
                                     dict(made, base=base["id"], valeurs=values))
                 else:
                     generate(entry["space"], base["source"], native.Generation(
@@ -341,7 +470,12 @@ def synchronize(name: str):
         existing = [x for x in items if x.get("job") == name]
         if existing:
             return existing
-        return _collect(space, name, None, ticket)
+        if (ticket.get("fill") or {}).get("orbit"):
+            return _collect_orbit(space, name, ticket)
+        made = _collect(space, name, None, ticket)
+        if ticket["request"].get("after"):  # fond retiré du résultat : un fix comme un autre, à couper si besoin
+            jobs.enqueue(ROOT, jobs.waiting(ROOT) + [dict(space=space, base=made[0]["id"], cle="fond")])
+        return made
     return jobs.synchronize(ROOT, name, attach)
 
 
@@ -350,7 +484,7 @@ def collect(space: str, name: str, conversion: native.Conversion | None = None):
     """Copie une scène. Avec un corps JSON, lance d'abord la conversion native."""
     ticket = jobs.read(ROOT)
     if ticket and ticket["nom"] == name:
-        raise HTTPException(409, "Cette scène est en cours de synchronisation")
+        raise HTTPException(409, "This scene is being synchronised")
     return _collect(space, name, conversion)
 
 
@@ -368,7 +502,7 @@ def _collect(space, name, conversion, ticket=None):
     folder.mkdir()
     try:
         fill = ticket and ticket.get("fill")
-        files = native.filled(fill, folder) if fill else native.collect(name, conversion, folder)
+        files = native.filled(fill, folder) if fill else native.collect(name, conversion, folder, *([ticket["request"]["parts"]] if ticket and ticket["request"].get("parts") else []))
         group = uid()
         additions = []
         for label, file, kind, head in files:
@@ -382,6 +516,12 @@ def _collect(space, name, conversion, ticket=None):
                          engine=ticket["request"]["moteur"], focal=ticket["request"]["focale"])
         for x in additions[1:]:
             x["parent"] = additions[0]["id"]
+        if mixed := ticket and ticket["request"].get("mix"):
+            kept = {x["id"]: x for x in project(space)[1]}
+            names = [english.name(native.engine_name(m)) for m in mixed["names"]]
+            additions[0].update(name="Mix · " + " + ".join(names), mix=mixed, native=None, head=False, **({"parent": mixed["a"]} if mixed["a"] in kept else {}))
+            for x in additions:
+                x["native"] = None
         base = ticket and ticket["request"].get("base")
         if base:
             additions[0].update(name=native.fix_name(ticket["request"]))
@@ -407,15 +547,15 @@ def replace(space: str, key: str, file: UploadFile):
         d, items = project(space)
         x = asset(items, key)
         if x["kind"] != "map":
-            raise HTTPException(422, "Carte requise")
+            raise HTTPException(422, "Map required")
         dest = d / "Output" / (uid()+".png")
         try:
             with Image.open(file.file) as im, Image.open(path(d, x)) as original:
                 if im.format not in ("PNG","JPEG") or im.size != original.size or im.mode != original.mode:
-                    raise HTTPException(422, "Conserver dimensions et canaux de la carte")
+                    raise HTTPException(422, "Keep the size and channels of the map")
                 im.save(dest, "PNG")
         except (OSError, ValueError, Image.DecompressionBombError):
-            raise HTTPException(422, "Image illisible")
+            raise HTTPException(422, "Unreadable image")
         x.setdefault("versions", []).append(x["file"])
         x["file"] = dest.relative_to(d).as_posix()
         return commit(d, items)
@@ -427,7 +567,7 @@ def restore(space: str, key: str):
         d, items = project(space)
         x = asset(items, key)
         if x["kind"] != "map" or not x.get("versions"):
-            raise HTTPException(409, "Aucune version précédente")
+            raise HTTPException(409, "No previous version")
         x["file"] = x["versions"].pop()
         return commit(d, items)
 
@@ -439,7 +579,7 @@ def launch(space: str, key: str, editor: str = ""):
     x = asset(items, key)
     program = editors.get(editor) if x["kind"]=="map" else ue if x["kind"]=="mesh" else None
     if not program or not Path(program).is_absolute() or not Path(program).is_file():
-        raise HTTPException(422, "Application non configurée")
+        raise HTTPException(422, "Application not configured")
     source = path(d, x)
     if x["kind"]=="map":
         copy = d / "Exports" / (uid()+source.suffix)
@@ -453,6 +593,7 @@ def launch(space: str, key: str, editor: str = ""):
 class Active(BaseModel):
     ids: list[str] = Field(max_length=100)
     forces: dict[str, int] = Field(default_factory=dict)  # en %, 100 = le fix tel que calculé
+    order: list[str] = Field(default_factory=list, max_length=100)  # de haut en bas : le premier passe par-dessus
 
 
 @app.post("/api/{space}/active/{key}", tags=["Fix"])
@@ -463,13 +604,17 @@ def activate(space: str, key: str, req: Active):
         asset(items, key)
         mods = [x for x in items if x.get("parent") == key and x.get("modifier")]
         if set(req.ids) - {x["id"] for x in mods}:
-            raise HTTPException(422, "Fix absent de cette base")
+            raise HTTPException(422, "Fix missing from this base")
         if any(not 0 <= v <= 150 for v in req.forces.values()):
-            raise HTTPException(422, "Force entre 0 et 150 %")
+            raise HTTPException(422, "Strength must be between 0 and 150%")
         families = [f for x in mods if x["id"] in req.ids and (f := native.family(x["modifier"]))]
         if len(families) != len(set(families)):
-            raise HTTPException(422, "Un seul fix de splats, un seul remplissage, une seule coiffure et un seul iris à la fois")
+            raise HTTPException(422, "Only one splat fix, one fill, one hairstyle and one iris at a time")
+        if set(req.order) - {x["id"] for x in mods}:
+            raise HTTPException(422, "Fix missing from this base")
         for x in mods:
+            if x["id"] in req.order:
+                x["order"] = req.order.index(x["id"])
             x["active"] = x["id"] in req.ids
             if x["id"] in req.forces:
                 x["force"] = req.forces[x["id"]]
@@ -490,11 +635,11 @@ class Hair(BaseModel):
 def _hair(items, key):
     x = asset(items, key)
     if not native.HAIR.fullmatch(x.get("modifier") or ""):
-        raise HTTPException(422, "Cheveux requis")
+        raise HTTPException(422, "Hair required")
     return x
 
 
-@app.post("/api/{space}/hair/{key}", tags=["Détails"])
+@app.post("/api/{space}/hair/{key}", tags=["Details"])
 def hair(space: str, key: str, req: Hair):
     """Garde les réglages. Les mèches calculées ne changent pas."""
     with lock:
@@ -503,7 +648,7 @@ def hair(space: str, key: str, req: Hair):
         return commit(d, items)
 
 
-@app.get("/api/{space}/groom/{key}", tags=["Détails"])
+@app.get("/api/{space}/groom/{key}", tags=["Details"])
 def groom(space: str, key: str):
     """Mèches réglées, au format Groom d'Unreal (Alembic)."""
     d, items = project(space)
@@ -514,19 +659,19 @@ def groom(space: str, key: str):
     dest = d / "Exports" / (uid()+".abc")
     dest.parent.mkdir(exist_ok=True)
     native.call(f"/tetes/{native.quote(head)}/details/{x['modifier']}/cheveux.abc", output=dest)
-    return FileResponse(dest, filename="cheveux.abc")
+    return FileResponse(dest, filename="hair.abc")
 
 
-@app.get("/native/coiffures", tags=["Détails"])
+@app.get("/native/coiffures", tags=["Details"])
 def styles():
     return native.call("/api/coiffures")["liste"]
 
 
-@app.get("/native/{kind}/{number}.jpg", tags=["Détails"])
+@app.get("/native/{kind}/{number}.jpg", tags=["Details"])
 def thumbnail(kind: Literal["coiffures", "iris"], number: str):
     """Vignettes du serveur de calcul."""
     if not re.fullmatch(r"\d{1,8}", number):
-        raise HTTPException(404, "Vignette inconnue")
+        raise HTTPException(404, "Unknown thumbnail")
     return Response(native.image(f"/{kind}/{number}.jpg"), media_type="image/jpeg",
                     headers={"Cache-Control": "max-age=86400"})
 
@@ -538,11 +683,11 @@ def version(space: str, key: str, file: UploadFile):
         d, items = project(space)
         base = asset(items, key)
         if base["kind"] != "mesh" or not base.get("generation"):
-            raise HTTPException(422, "Il faut une tête calculée ici")
+            raise HTTPException(422, "A head generated here is required")
         head = file.file.read(12)
         file.file.seek(0)
         if head[:4] != b"glTF" or int.from_bytes(head[8:12], "little") != file.size:
-            raise HTTPException(422, "Fichier 3D incomplet")
+            raise HTTPException(422, "Incomplete 3D file")
         mods = [x for x in items if x.get("parent") == key and x.get("modifier") and x.get("active")]
         folder = d / "Output" / uid()
         folder.mkdir()
@@ -554,7 +699,7 @@ def version(space: str, key: str, file: UploadFile):
                               source=base.get("source"), engine=base.get("engine"), focal=base.get("focal", 50),
                               file=(folder / "0.glb").relative_to(d).as_posix(), version=n,
                               recipe=[dict(cle=x["modifier"], nom=x["name"].removeprefix("Fix · "), force=x.get("force", 100)) for x in mods]
-                              + ([dict(cle="deformation", nom="Déformation du visage", force=100)] if base.get("warp") else [])))
+                              + ([dict(cle="deformation", nom="Face deformation", force=100)] if base.get("warp") else [])))
             return commit(d, items)
         except Exception:
             shutil.rmtree(folder)
@@ -568,7 +713,7 @@ def unload(space: str, key: str, back: bool = False):
         d, items = project(space)
         x = asset(items, key)
         if not x["file"].startswith("Output/"):
-            raise HTTPException(422, "Seule une génération se retire")
+            raise HTTPException(422, "Only a generation can be unloaded")
         if back:
             x.pop("unloaded", None)
         else:
@@ -584,7 +729,7 @@ class Pose(BaseModel):
 def warped(values):
     """Trapèze (largeur, profondeur) puis angles : cisaillements et courbures. Mêmes bornes que l'interface."""
     if values and not all(math.isfinite(v) and abs(v) <= m for v, m in zip(values, (0.5, 0.5, 45, 45, 45, 90, 90))):
-        raise HTTPException(422, "Déformation invalide")
+        raise HTTPException(422, "Invalid deformation")
     return values if values and any(values) else None
 
 
@@ -595,11 +740,11 @@ def axis(space: str, key: str):
         d, items = project(space)
         x = asset(items, key)
         if x["kind"] not in ("mesh", "gs"):
-            raise HTTPException(422, "Maillage ou splats requis")
+            raise HTTPException(422, "Mesh or splats required")
         if x.get("axis"):
             return x["axis"]
         if x["kind"] == "mesh" and not (x.get("head") and x.get("native")):
-            raise HTTPException(422, "Axe du visage connu seulement pour une tête générée ici ou des splats")
+            raise HTTPException(422, "The face axis is only known for a head generated here or for splats")
         data = path(d, x).read_bytes() if x["kind"] == "gs" else {}
         route = "/api/axe" if x["kind"] == "gs" else "/api/axe/" + x["native"]
     found = native.call(route, data)
@@ -618,10 +763,10 @@ def pose(space: str, key: str, request: Pose):
         x = asset(items, key)
         values = request.values
         if x["kind"] not in ("mesh", "cloud", "gs") or min(values[6:]) <= 0 or not all(math.isfinite(v) for v in values):
-            raise HTTPException(422, "Transformation invalide")
+            raise HTTPException(422, "Invalid transform")
         warp = warped(request.warp)
         if warp and (x["kind"] == "cloud" or not x.get("axis")):
-            raise HTTPException(422, "Axe du visage manquant")
+            raise HTTPException(422, "Face axis missing")
         x["pose"] = values
         x.pop("warp", None)
         if warp:
@@ -637,16 +782,16 @@ def transform(space: str, key: str, file: UploadFile, values: str = Form(max_len
         pose = Pose(values=sent[:9]).values
         warp = warped(Pose(values=pose, warp=sent[9:] or None).warp)
     except (ValueError, TypeError):
-        raise HTTPException(422, "Transformation invalide")
+        raise HTTPException(422, "Invalid transform")
     if min(pose[6:]) <= 0 or not all(math.isfinite(v) for v in pose):
-        raise HTTPException(422, "Transformation invalide")
+        raise HTTPException(422, "Invalid transform")
     with lock:
         d, items = project(space)
         x = asset(items, key)
         if x["kind"] != "gs":
-            raise HTTPException(422, "Splat requis")
+            raise HTTPException(422, "Splats required")
         if not file.size or file.size != path(d, x).stat().st_size:
-            raise HTTPException(422, "Le splat reçu n’a pas la taille de l’original")
+            raise HTTPException(422, "The splats received do not match the size of the original")
         folder = d / "Output" / uid()
         folder.mkdir()
         target = folder / "0.splat"
@@ -655,7 +800,7 @@ def transform(space: str, key: str, file: UploadFile, values: str = Form(max_len
                 shutil.copyfileobj(file.file, dest)
             keep = {k: x[k] for k in ("source", "generation", "engine", "native", "focal") if k in x}
             # un fix affiché à la place de sa base : le résultat se range sous la base
-            items.append(keep | dict(id=uid(), name="Fix · Transformation", kind="gs", group=uid(), parent=x["parent"] if x.get("modifier") else key,
+            items.append(keep | dict(id=uid(), name="Fix · Transform", kind="gs", group=uid(), parent=x["parent"] if x.get("modifier") else key,
                                      file=target.relative_to(d).as_posix(), transform=pose,
                                      **({"warp_of": warp} if warp else {})))
             return commit(d, items)

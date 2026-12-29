@@ -10,6 +10,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from typing import Literal
 
+import english
+
 
 def call(route, data=None, output=None):
     client = HTTPConnection("127.0.0.1", 8780, timeout=3600 if data is not None or output else 60)
@@ -21,16 +23,16 @@ def call(route, data=None, output=None):
         response = client.getresponse()
         if response.status != 200:
             error = response.read(65536)
-            raise HTTPException(502, json.loads(error).get("erreur", "Erreur Atelier"))
+            raise HTTPException(502, english.error(json.loads(error).get("erreur", "Erreur Atelier")))
         if output:
             with output.open("xb") as f:
                 shutil.copyfileobj(response, f)
             if response.length or not output.stat().st_size:
-                raise HTTPException(502, "Asset incomplet")
+                raise HTTPException(502, "Incomplete file")
         else:
             return json.loads(response.read())
     except (OSError, ValueError, ProtocolError) as err:
-        raise HTTPException(503, "Atelier indisponible sur 127.0.0.1:8780") from err
+        raise HTTPException(503, "Compute server unavailable on 127.0.0.1:8780") from err
     finally:
         client.close()
 
@@ -41,10 +43,10 @@ def image(route):
         client.request("GET", route)
         response = client.getresponse()
         if response.status != 200:
-            raise HTTPException(404, "Vignette absente")
+            raise HTTPException(404, "Missing thumbnail")
         return response.read()
     except (OSError, ProtocolError) as err:
-        raise HTTPException(503, "Atelier indisponible sur 127.0.0.1:8780") from err
+        raise HTTPException(503, "Compute server unavailable on 127.0.0.1:8780") from err
     finally:
         client.close()
 
@@ -52,55 +54,63 @@ def image(route):
 # Corrections de tete/atelier.py pour GNM et Pixel3DMM : (onglet, groupe, nom).
 # Toutes coupées à la génération : le moteur sort tel quel, chaque fix se rajoute ensuite.
 FIXES = {
-    "freeuv": ("fix", "Zones vides", "Inventées par FreeUV"),
-    "relief": ("fix", "Forme", "Relief du visage (Face Anything)"),
-    "visage_contour": ("fix", "Forme", "Contours du visage"),
-    "menton": ("fix", "Forme", "Hauteur du menton"),
-    "nez_forme": ("fix", "Forme", "Forme du nez"),
-    "nez_dos": ("fix", "Forme", "Dos du nez (photos de profil)"),
-    "paupieres": ("fix", "Forme", "Contour des yeux"),
-    "levres_forme": ("fix", "Forme", "Forme des lèvres"),
-    "meches": ("fix", "Peau", "Cheveux retirés de la peau"),
-    "peau_commune": ("fix", "Peau", "Peau commune à toutes les photos (4 au moins)"),
-    "peau_visage": ("fix", "Peau", "Lumière colorée et mèches retirées"),
-    "peau_yeux": ("fix", "Peau", "Peau autour des yeux"),
-    "nez_peau": ("fix", "Peau", "Ombre du pli du nez"),
-    "pli_paupiere": ("fix", "Peau", "Pli de la paupière"),
-    "levres": ("fix", "Peau", "Matière des lèvres"),
-    "cornee": ("details", "Cils, sourcils, paupières", "Cornée, reflet de la photo retiré"),
-    "humide": ("details", "Cils, sourcils, paupières", "Bord humide des paupières"),
-    "cils": ("details", "Cils, sourcils, paupières", "Cils"),
-    "sourcils": ("details", "Cils, sourcils, paupières", "Sourcils"),
-    "peau": ("materiaux", "Finesse de la peau", "Peau détaillée (relief fin)"),
-    "grain": ("materiaux", "Finesse de la peau", "Grain de peau renforcé"),
-    "pores": ("materiaux", "Finesse de la peau", "Relief des pores"),
-    "sr_photos": ("materiaux", "Finesse de la peau", "Super-résolution des photos (détail deviné)"),
+    "freeuv": ("fix", "Empty areas", "Invented by FreeUV"),
+    "relief": ("fix", "Shape", "Face relief (Face Anything)"),
+    "visage_contour": ("fix", "Shape", "Face contours"),
+    "menton": ("fix", "Shape", "Chin height"),
+    "nez_forme": ("fix", "Shape", "Nose shape"),
+    "nez_dos": ("fix", "Shape", "Nose bridge (profile photos)"),
+    "paupieres": ("fix", "Shape", "Eye contours"),
+    "levres_forme": ("fix", "Shape", "Lip shape"),
+    "meches": ("fix", "Skin", "Hair removed from the skin"),
+    "peau_commune": ("fix", "Skin", "Skin shared by all photos (at least 4)"),
+    "peau_visage": ("fix", "Skin", "Coloured light and strands removed"),
+    "peau_yeux": ("fix", "Skin", "Skin around the eyes"),
+    "nez_peau": ("fix", "Skin", "Shadow in the nose crease"),
+    "pli_paupiere": ("fix", "Skin", "Eyelid crease"),
+    "levres": ("fix", "Skin", "Lip material"),
+    "cornee": ("details", "Lashes, brows, eyelids", "Cornea, photo reflection removed"),
+    "humide": ("details", "Lashes, brows, eyelids", "Wet eyelid rim"),
+    "cils": ("details", "Lashes, brows, eyelids", "Eyelashes"),
+    "sourcils": ("details", "Lashes, brows, eyelids", "Eyebrows"),
+    "peau": ("materiaux", "Skin detail", "Detailed skin (fine relief)"),
+    "grain": ("materiaux", "Skin detail", "Stronger skin grain"),
+    "pores": ("materiaux", "Skin detail", "Pore relief"),
+    "sr_photos": ("materiaux", "Skin detail", "Photo super-resolution (guessed detail)"),
 }
-# Zones vides de la peau prises sur une autre tête, créée d'abord si elle manque : (moteur, nom).
+# Empty areas de la peau prises sur une autre tête, créée d'abord si elle manque : (moteur, nom).
 FILLS = {
-    "remplir_avatar": ("avatar", "Prises sur FlexAvatar"),
-    "remplir_facelift": ("facelift", "Prises sur FaceLift"),
+    "remplir_avatar": ("avatar", "Taken from FlexAvatar"),
+    "remplir_facelift": ("facelift", "Taken from FaceLift"),
 }
 # Fix de topologie (tete/fix_tete.py) : ils agissent sur le résultat, quel que soit le moteur qui l'a fait.
 # Sur une tête en maillage, mêmes points et même UV que la base : (onglet, groupe, nom, minutes).
 HEADS = {
-    "sapiens_forme": ("fix", "Forme", "Relief du visage (Sapiens2)", 1),
-    "crane": ("fix", "Forme", "Hauteur du crâne sous les cheveux", 1),
-    "balance": ("fix", "Couleur", "Balance des blancs de la photo", 1),
-    "levres_teinte": ("fix", "Couleur", "Couleur des lèvres de la photo", 1),
-    "peau_photo": ("fix", "Couleur", "Couleur de la photo, lumière comprise", 1),
-    "peau_avatar": ("fix", "Couleur", "Détail de peau pris sur FlexAvatar (deviné)", 5),
-    "kandinsky": ("materiaux", "Finesse de la peau", "Finition Kandinsky (détail deviné)", 2),
+    "sapiens_forme": ("fix", "Shape", "Face relief (Sapiens2)", 1),
+    "crane": ("fix", "Shape", "Skull height under the hair", 1),
+    "balance": ("fix", "Colour", "Photo white balance", 1),
+    "levres_teinte": ("fix", "Colour", "Lip colour from the photo", 1),
+    "peau_photo": ("fix", "Colour", "Photo colour, lighting included", 1),
+    "peau_avatar": ("fix", "Colour", "Skin detail from FlexAvatar (guessed)", 5),
+    "kandinsky": ("materiaux", "Skin detail", "Kandinsky finish (guessed detail)", 2),
 }
+# Fix qui lisent d'autres photos de la même personne : (onglet, groupe, nom, minutes, photos en plus au moins, aide).
+WITH_PHOTOS = {
+    "nez_profil": ("fix", "With extra photos", "Nose bridge from a profile", 6, 1, "Add at least one sharp profile photo, hair away from the nose."),
+    "contour_profil": ("fix", "With extra photos", "Forehead, cheeks and chin from other angles", 6, 1, "Add a profile or three-quarter photo."),
+    "peau_photos": ("fix", "With extra photos", "Skin shared by all photos", 8, 3, "Add at least 3 other photos, from several angles."),
+}
+HEADS |= {k: v[:4] for k, v in WITH_PHOTOS.items()}
 # Sur des splats : le résultat prend la place de la base à l'écran. (groupe, nom, bases, moteur à créer s'il manque, minutes)
 _FULL, _FACE = ("facelift", "orbite360", "avatar", "match"), ("sapiens", "sapiens1", "sharp_natif")
 SPLATS = {
-    "completer_facelift": ("Compléter la tête", "Côtés et arrière pris sur FaceLift", _FACE, "facelift", 4),
-    "completer_avatar": ("Compléter la tête", "Côtés et arrière pris sur FlexAvatar", _FACE, "avatar", 5),
-    "completer_orbite360": ("Compléter la tête", "Côtés et arrière pris sur Orbite 360 (générés)", _FACE, "orbite360", 8),
-    "visage_sapiens": ("Visage plus fidèle", "Visage pris sur Sapiens2", _FULL, "sapiens1", 3),
-    "visage_sharp": ("Visage plus fidèle", "Visage pris sur SHARP", _FULL, "sharp_natif", 3),
-    "net": ("Netteté", "Splats plus nets (détail deviné)", (*_FULL, "sapiens", "sapiens1"), None, 4),
+    "completer_facelift": ("Complete the head", "Sides and back from FaceLift", _FACE, "facelift", 4),
+    "completer_avatar": ("Complete the head", "Sides and back from FlexAvatar", _FACE, "avatar", 5),
+    "completer_orbite360": ("Complete the head", "Sides and back from Orbit 360 (generated)", _FACE, "orbite360", 8),
+    "visage_sapiens": ("Closer face", "Face from Sapiens2", _FULL, "sapiens1", 3),
+    "visage_sharp": ("Closer face", "Face from SHARP", _FULL, "sharp_natif", 3),
+    "fond": ("Background", "Background removed", ("sharp_natif",), None, 1),
+    "net": ("Sharpness", "Sharper splats (guessed detail)", (*_FULL, "sapiens", "sapiens1"), None, 4),
 }
 # Propres à un moteur : ils s'appuient sur ses données à lui, pas sur la topologie.
 ENGINE = ("cornee",)
@@ -110,7 +120,7 @@ HAIR = re.compile(r"cheveux_(photo|\d{1,8})")
 IRIS = re.compile(r"iris_(auto|[0-7])_(photo|iris)_([2-5]\d|60)")
 # Fix sans effet dans certains cas : moteurs concernés, photos nécessaires. L'interface n'envoie qu'une photo.
 ONLY = {"cornee": ("gnm",)}
-PHOTOS = {"peau_commune": "4 photos au moins", "nez_dos": "une photo de profil en plus"}
+PHOTOS = {"peau_commune": "at least 4 photos", "nez_dos": "an extra profile photo"}
 TEXTURES = ("1024", "2048", "4096", "8192", "16384", "auto")
 # Mêmes corrections, côté moteurs de splats : réglages à cocher coupés par défaut.
 SPLAT_FIXES = {
@@ -136,7 +146,56 @@ def family(key):
     return "vide" if key in EMPTY else "splats" if key in SPLATS else "couleur" if key in ("peau_photo", "peau_avatar") else key.split("_")[0] if HAIR.fullmatch(key) or IRIS.fullmatch(key) else None
 
 
-def side(key, head):
+# Ce que chaque moteur sort et accepte. parts : ce qu'il reconstruit ; choose : tête et corps au choix ;
+# many : plusieurs photos utiles ; advised : nombre conseillé ; sequence : images d'une orbite ou d'une vidéo.
+def _card(output, parts, many=False, sequence=False, choose=False, advised=1, note=""):
+    return dict(output=output, parts=list(parts), many=many, sequence=sequence, choose=choose, advised=advised, note=note)
+
+
+CARDS = {
+    "gnm": _card("mesh", ["head"], many=True, note="Full textured head, one photo is enough."),
+    "p3d": _card("mesh", ["head"], many=True, note="Full textured head, one photo is enough."),
+    "sam3d": _card("mesh", ["head", "body"], many=True, choose=True, note="Body shape guessed from the photo, joined to a GNM head. The photo should show the body."),
+    "gnm_body": _card("mesh", ["head", "body"], choose=True, note="Body built from your measurements, not from the photo. Joined to a GNM head."),
+    "anny": _card("mesh", ["head", "body"], choose=True, note="Average adult body, joined to a GNM head."),
+    "uvfacefusion": _card("mesh", ["head"], many=True, sequence=True, advised=16, note="Face mask only: no skull, no colour. Needs several angles; 16 is best."),
+    "vggtface": _card("mesh", ["head"], many=True, sequence=True, advised=16),
+    "avatar": _card("gs", ["head"], many=True, note="Full head with hair."),
+    "facelift": _card("gs", ["head"], note="Full head from one photo."),
+    "orbite360": _card("gs", ["head"], note="Full head from one generated orbit."),
+    "sapiens": _card("gs", ["head", "body"], many=True, sequence=True, advised=3, note="Needs several photos of the same moment."),
+    "sapiens1": _card("gs", ["head", "body"], note="Very faithful from the front, empty on the sides."),
+    "sharp_natif": _card("gs", ["head", "body"], note="The whole photo, background included."),
+    "match": _card("gs", ["head"], many=True, sequence=True, advised=3, note="Full head, softer."),
+    "cap4d": _card("gs", ["head"], many=True, advised=4, note="Animatable head. Takes hours."),
+    "faceanything": _card("points", ["head"], many=True, sequence=True, note="Measured points only, no surface."),
+}
+BODIES = {"sam3d": ("sam3d", "SAM 3D Body"), "gnm_body": ("gnm", "GNM Body"), "anny": ("anny", "Anny Body")}
+SCENE = ("sharp_natif",)  # seuls moteurs qui gardent le décor
+# À installer et essayer : (onglet, sortie, nom, ce qui manque). Affiché, jamais proposé comme utilisable.
+TODO = [
+    ("generate", "mesh", "VGGTFace", "not installed"), ("generate", "mesh", "PSHuman", "not installed"), ("generate", "mesh", "UP2You", "not installed"), ("generate", "mesh", "SPARK", "needs prepared videos"),
+    ("generate", "gs", "LHM++", "needs the SMPL-X files (free account)"), ("generate", "gs", "GaussianAvatar", "installed, needs a prepared video"), ("generate", "gs", "UIKA", "not installed"), ("generate", "gs", "LAM", "not installed"),
+    ("generate", "gs", "InstantGaussianAvatar", "not installed"), ("generate", "gs", "GAGAvatar", "not installed"), ("generate", "gs", "PERSONA", "needs SMPL-X"), ("generate", "gs", "Disco4D", "needs SMPL-X"),
+    ("generate", "gs", "GTAvatar", "Linux only"), ("generate", "gs", "WebAvatar", "needs a calibrated capture"), ("generate", "gs", "HeadsUp", "no code published"), ("generate", "gs", "FlexAvatar++", "no code published"),
+    ("generate", "points", "WorldMirror 3", "not downloaded (4.6 GB)"),
+    ("fix", "mesh", "ETCH-X", "body under clothes, needs SMPL-X"), ("fix", "gs", "ArtiFixer", "not installed, needs Docker"),
+]
+
+
+def catalogue(found):
+    """Cartes des moteurs utilisables, puis ce qui reste à installer."""
+    ready = {m["cle"] for m in found if m["pret"]}
+    names = {m["cle"]: m["nom"] for m in found} | {"gnm": "GNM", "p3d": "Pixel3DMM"} | {k: v[1] for k, v in BODIES.items()}
+    cards = [dict(card, cle=k, nom=names[k]) for k, card in CARDS.items() if k in ("gnm", "p3d", *BODIES) or k in ready]
+    done = {c["nom"] for c in cards}
+    todo = [dict(tab=t, output=o, nom=n, needs=w) for t, o, n, w in TODO if n not in done]
+    if "cap4d" not in ready:
+        todo.append(dict(tab="generate", output="gs", nom="CAP4D", needs="tried: over an hour, and weaker than FlexAvatar beyond 60°"))
+    return cards, todo
+
+
+def side(key, head, photos=()):
     """Calcul rangé à côté de la tête, sans la refaire : route, demande, dossier et fichiers du résultat."""
     if key in FILLS:
         engine = FILLS[key][0]
@@ -144,7 +203,7 @@ def side(key, head):
                     fichiers=[["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]])
     if key in HEADS or key in SPLATS:
         files = [["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]] if key in HEADS else [["splats", "resultat.splat", "gs"]]
-        return dict(tete=head, route="fix", demande=dict(cle=key), dossier="fix/"+key, fichiers=files)
+        return dict(tete=head, route="fix", demande=dict(cle=key, **({"photos": list(photos)} if photos else {})), dossier="fix/"+key, fichiers=files)
     if found := HAIR.fullmatch(key):
         return dict(tete=head, route="details", demande=dict(quoi="cheveux", source=found[1]), dossier="details/"+key,
                     fichiers=[["cheveux", "meches.glb", "mesh"]])
@@ -162,11 +221,11 @@ def label(key):
     if key in SPLATS:
         return SPLATS[key][1]
     if key in FILLS:
-        return "Zones vides p" + FILLS[key][1][1:]
+        return "Empty areas t" + FILLS[key][1][1:]
     if found := HAIR.fullmatch(key):
-        return "Cheveux de la photo" if found[1] == "photo" else "Coiffure " + found[1]
+        return "Hair from the photo" if found[1] == "photo" else "Hairstyle " + found[1]
     found = IRIS.fullmatch(key)
-    return ("Iris automatique" if found[1] == "auto" else f"Iris {int(found[1])+1}") + f", pupille {found[3]} %"
+    return ("Automatic iris" if found[1] == "auto" else f"Iris {int(found[1])+1}") + f", pupil {found[3]}%"
 
 
 def head_options(values):
@@ -178,12 +237,12 @@ def head_options(values):
         elif key in FIXES and isinstance(value, bool):
             result[key] = value
         else:
-            raise HTTPException(422, f"Réglage de tête invalide : {key}")
+            raise HTTPException(422, f"Invalid head setting : {key}")
     return result
 
 
 def engines():
-    found = [m for m in call("/api/moteurs_splats") if m["seul"]]
+    found = [english.engine(m) for m in call("/api/moteurs_splats") if m["seul"]]
     for m in found:
         m["fixes"] = [p["cle"] for p in m["parametres"]
                       if p["cle"] in SPLAT_FIXES.get(m["cle"], ()) and p["type"] == "case"]
@@ -196,6 +255,12 @@ class Generation(BaseModel):
     focale: float = Field(gt=0, le=2000)
     valeurs: dict[str, bool | int | str | float] = Field(default_factory=dict)
     base: str | None = None  # génération corrigée : le résultat se range dessous, sans la remplacer
+    media: list[str] = Field(default_factory=list, max_length=100)  # autres photos, ou séquences, du workspace
+    frames: int = Field(default=16, ge=2, le=100)  # images prises dans chaque séquence
+    parts: list[Literal["head", "body"]] = Field(default_factory=list)
+    body: dict[str, str | float] | None = None  # moteur de corps et ses mesures
+    before: bool = False  # fond retiré avant le calcul
+    after: bool = False  # fond retiré du résultat
 
 
 def effective(req):
@@ -213,29 +278,35 @@ def single(base, item):
     return changed[0] if len(changed) == 1 and known(changed[0]) and after[changed[0]] is True else None
 
 
+def engine_name(key):
+    return {"gnm": "GNM", "p3d": "Pixel3DMM", "avatar": "FlexAvatar", "facelift": "FaceLift", "orbite360": "Orbit 360", "sapiens": "Sapiens2", "sapiens1": "Sapiens2",
+            "sharp_natif": "SHARP", "match": "MATCH"}.get(key, key)
+
+
 def fix_name(request):
-    """« Fix · Contours du visage, Cils » : ce que contient un résultat corrigé."""
+    """« Fix · Face contours, Cils » : ce que contient un résultat corrigé."""
     active = [k for k, v in request["valeurs"].items() if v is True]
     if request["moteur"] in ("gnm", "p3d"):
         names = [label(k) for k in active if known(k)]
     else:
         names = [label(k) for k in active if k in SPLATS] or [k for k in active if k in SPLAT_FIXES.get(request["moteur"], ())]
     if len(names) > 3:
-        names = [f"{len(names)} corrections"]
+        names = [f"{len(names)} fixes"]
     return "Fix · " + (", ".join(names) or f"texture {request['valeurs'].get('texture', '')}".strip())
 
 
 def offered():
     """Fix proposés : topologie visée, propre au moteur ou non, durée en minutes pour prévenir avant de lancer."""
     fixes = [dict(cle=k, onglet=t, topologie="tete", propre=k in ENGINE, groupe=g, nom=n, minutes=6, moteurs=[m for m in ("gnm", "p3d") if fits(k, m)],
-                  manque=PHOTOS.get(k)) for k, (t, g, n) in FIXES.items()]
+                  manque=None) for k, (t, g, n) in FIXES.items() if k not in PHOTOS]
     ready = {m["cle"] for m in engines() if m["pret"]}
-    more = [dict(cle=k, onglet=t, topologie="tete", propre=False, groupe=g, nom=n, minutes=m, moteurs=["gnm", "p3d"], manque=None)
+    more = [dict(cle=k, onglet=t, topologie="tete", propre=False, groupe=g, nom=n, minutes=m, moteurs=["gnm", "p3d"], manque=None,
+                 **(dict(photos=WITH_PHOTOS[k][4], aide=WITH_PHOTOS[k][5]) if k in WITH_PHOTOS else {}))
             for k, (t, g, n, m) in HEADS.items() if k != "peau_avatar" or "avatar" in ready]
     sharper = any(not m["manque"] for m in call("/api/agrandir") if m["cle"] != "dlss5")
     more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe=g, nom=n, minutes=m, moteurs=list(b), manque=None)
-             for k, (g, n, b, need, m) in SPLATS.items() if (need in ready if need else sharper)]
-    return fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Zones vides", nom=n, minutes=2,
+             for k, (g, n, b, need, m) in SPLATS.items() if (need in ready if need else sharper or k != "net")]
+    return fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Empty areas", nom=n, minutes=2,
                              moteurs=["gnm", "p3d"], manque=None)
                         for k, (m, n) in FILLS.items() if m in ready] + fixes[1:] + more
 
@@ -250,27 +321,68 @@ def filled(fill, folder):
     return result
 
 
-def generate(name, image, req):
+def deposit(name, images):
+    """Copies chez le serveur de calcul : [(fichier, focale)] -> [{chemin, focale}], noms uniques."""
+    sent = []
+    for n, (image, focal) in enumerate(images):
+        if image.stat().st_size > 200_000_000:
+            raise HTTPException(413, "Photo too large")
+        photo = call(f"/api/depot/{name}/{'source' if not n else f'photo_{n:03d}'}{image.suffix.lower()}", image.read_bytes())
+        sent.append(dict(chemin=photo["chemin"], focale=f"{focal}mm"))
+    return sent
+
+
+def video_frames(name, video, count):
+    """Images réparties dans une vidéo filmée, extraites par le serveur de calcul."""
+    call(f"/api/depot_video/{name}/{quote(video.name)}", video.read_bytes())
+    stored = re.sub(r"[^\w.\- ()]", "_", video.name)
+    length = call(f"/api/duree_video/{name}/{quote(stored)}")["duree"]
+    return [call("/api/image_video/"+name, dict(fichier=stored, t=length*(n+.5)/count))["chemin"] for n in range(count)]
+
+
+def body_options(req):
+    """Corps raccordé à la tête, et ses mesures pour GNM Body."""
+    body = dict(req.body or {})
+    engine = body.pop("moteur", None)
+    if engine not in BODIES or req.moteur != "gnm":
+        raise HTTPException(422, "Unknown body engine")
+    allowed = {"stature_cm": (50, 250), "masse_kg": (10, 300), "tour_poitrine_cm": (30, 200), "tour_taille_cm": (30, 200), "tour_hanches_cm": (30, 200)}
+    if body.keys() - allowed or any(not isinstance(v, (int, float)) or not allowed[k][0] <= v <= allowed[k][1] for k, v in body.items()):
+        raise HTTPException(422, "Invalid body measurement")
+    if engine == "gnm_body":
+        body.setdefault("stature_cm", 170)
+    return dict(corps=True, corps_moteur=BODIES[engine][0], groom=False), body
+
+
+def generate(name, images, req):
+    extra = {}
     options = {"forme": req.moteur}
     if req.moteur in ("gnm", "p3d"):
         options.update(head_options(req.valeurs))
         options["relief"] = float(options["relief"])
+        if req.body:
+            more, measures = body_options(req)
+            options.update(more)
+            extra = dict(multiple=True, mesures=measures)
     else:
         m = next((v for v in engines() if v["cle"] == req.moteur and v["pret"]), None)
         if not m:
-            raise HTTPException(422, "Moteur indisponible")
+            raise HTTPException(422, "Engine unavailable")
         keys = {p["cle"] for p in m["parametres"] if p["type"] != "chemin"}
         if req.valeurs.keys() - keys:
-            raise HTTPException(422, "Réglage non autorisé")
+            raise HTTPException(422, "Setting not allowed")
+        values = dict(req.valeurs)
+        if any(p["cle"] == "photos" and "toutes" in (p.get("choix") or ()) for p in m["parametres"]):
+            values["photos"] = "toutes" if len(images) > 1 else "principale"
         options = dict(forme="aucune", splats_moteur=req.moteur,
-                       splats_reglages={req.moteur: req.valeurs})
-    if image.stat().st_size > 200_000_000:
-        raise HTTPException(413, "Photo trop volumineuse")
-    photo = call(f"/api/depot/{name}/source{image.suffix.lower()}", image.read_bytes())
-    result = call("/api/generer", dict(nom=name, options=options, photos=[
-        dict(chemin=photo["chemin"], role="Tête", focale=f"{req.focale}mm", principale=True)]))
+                       splats_reglages={req.moteur: values})
+    if len(images) > 1 and not CARDS.get(req.moteur, {}).get("many"):
+        raise HTTPException(422, "This engine takes a single photo")
+    role = "Tête + corps" if req.body else "Tête"
+    photos = [dict(p, role=role, principale=not n) for n, p in enumerate(deposit(name, images))]
+    result = call("/api/generer", dict(nom=name, options=options, photos=photos, **extra, **({"sans_fond": True} if req.before else {})))
     if not result.get("ok"):
-        raise HTTPException(409, "Génération refusée, vérifier le serveur Atelier")
+        raise HTTPException(409, "Generation refused, check the compute server")
     return result
 
 
@@ -281,6 +393,50 @@ class Conversion(BaseModel):
     visage: bool = True
     grain: float = Field(default=.6, ge=0, le=1)
     relief: float = Field(default=.5, ge=0, le=1)
+
+
+class Orbit(BaseModel):
+    """Tour généré autour d'une photo : degrés avant et après la vue de départ."""
+    before: float = Field(default=180, ge=0, le=360)
+    after: float = Field(default=180, ge=0, le=360)
+    size: Literal[512, 768, 1024, 1536] = 768
+    seed: int = Field(default=4, ge=0, le=2**31)
+    steps: int = Field(default=20, ge=4, le=50)
+    focal: float = Field(default=50, gt=0, le=2000)
+
+
+class Mix(BaseModel):
+    a: str
+    b: str
+    mode: Literal["replace", "adapt"] = "replace"
+    zone: Literal["face", "hair", "head"] = "face"
+    shape: int = Field(default=100, ge=0, le=100)
+    colour: int = Field(default=100, ge=0, le=100)
+    blend: int = Field(default=20, ge=1, le=40)
+
+
+def mix_kind(a, b):
+    """Genre de mélange possible entre deux générations de la même photo, sinon la raison."""
+    if not all(x.get("native") and x.get("generation") and not x.get("modifier") and not x.get("mix") for x in (a, b)):
+        return None, "Pick two raw generations made here"
+    if a["native"] == b["native"]:
+        return None, "Pick two different generations"
+    if a.get("source") != b.get("source") or a["generation"].get("focale") != b["generation"].get("focale"):
+        return None, "Both must come from the same photo with the same focal length"
+    first, second = a["generation"]["moteur"], b["generation"]["moteur"]
+    if first in SPLATS["net"][2] + ("sharp_natif",) and second in ("gnm",) and b["generation"].get("body"):
+        return "corps", None
+    if a["kind"] == b["kind"] == "gs" and first in _FULL and second in _FACE:
+        return "splats", None
+    if a.get("head") and b.get("head") and {first, second} <= {"gnm", "p3d"}:
+        return "mesh", None
+    return None, "A must be a full head (FaceLift, Orbit 360, FlexAvatar, MATCH) and B a face (Sapiens2, SHARP), or both GNM / Pixel3DMM heads"
+
+
+def mix_side(kind, a, b, ident, req):
+    file = [["maillage", "tete.glb", "mesh"], ["albedo.png", "albedo.png", "map"]] if kind == "mesh" else [["splats", "resultat.splat", "gs"]]
+    return dict(tete=a["native"], route="mix", dossier="mix/"+ident, fichiers=file,
+                demande=dict(avec=b["native"], genre=kind, id=ident, mode=req.mode, zone=req.zone, shape=req.shape, colour=req.colour, blend=req.blend))
 
 
 def files(name, conversion):
@@ -298,9 +454,9 @@ def files(name, conversion):
     return layers
 
 
-def collect(name, conversion, folder):
+def collect(name, conversion, folder, parts=None):
     if not re.fullmatch(r"[\w-]{1,60}", name):
-        raise HTTPException(422, "Identifiant Atelier invalide")
+        raise HTTPException(422, "Invalid head name")
     kinds = {".glb":"mesh", ".ply":"cloud", ".splat":"gs", ".png":"map", ".jpg":"map", ".jpeg":"map"}
     result = []
     for label, url in files(name, conversion):
@@ -310,11 +466,13 @@ def collect(name, conversion, folder):
         path = unquote(parts.path)
         external = re.fullmatch(rf"/nuages/{re.escape(name)}/[a-zA-Z0-9_-]+[.]splat", path)
         ext = Path(path).suffix.lower()
+        if parts == ["body"] and "/corps/" not in path:  # la tête a servi au raccord, elle n'est pas demandée
+            continue
         if ext not in kinds or not (external or path.startswith(f"/tetes/{name}/")) or ".." in path or "\\" in path:
             continue
         file = folder / (str(len(result))+ext)
         call(quote(path), output=file)
         result.append((label, file, kinds[ext], path.endswith("/studio/"+name+".glb")))
     if not any(k in ("mesh","gs","cloud") for _,_,k,_ in result):
-        raise HTTPException(422, "Pas de sortie 3D compatible")
+        raise HTTPException(422, "No compatible 3D output")
     return sorted(result, key=lambda a: (not a[3], a[2]=="map"))

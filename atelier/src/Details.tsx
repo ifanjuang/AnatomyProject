@@ -5,17 +5,17 @@ import { plain, type Hair } from "./hair";
 
 type Style = { id: string; cm: number };
 const lengths: [string, number, number][] = [
-  ["Courts", 0, 15],
-  ["Mi-longs", 15, 35],
-  ["Longs", 35, 1000],
+  ["Short", 0, 15],
+  ["Medium", 15, 35],
+  ["Long", 35, 1000],
 ];
 const sliders: [keyof Hair, string, number, number, string][] = [
-  ["force", "Dose de la couleur", 0, 100, " %"],
-  ["clarte", "Clarté", -100, 100, ""],
-  ["saturation", "Saturation", 0, 200, " %"],
-  ["longueur", "Longueur", 10, 150, " %"],
-  ["frisottis", "Frisottis", 0, 100, " %"],
-  ["epaisseur", "Épaisseur · Unreal seulement", 10, 400, " %"],
+  ["force", "Colour amount", 0, 100, "%"],
+  ["clarte", "Lightness", -100, 100, ""],
+  ["saturation", "Saturation", 0, 200, "%"],
+  ["longueur", "Length", 10, 150, "%"],
+  ["frisottis", "Frizz", 0, 100, "%"],
+  ["epaisseur", "Thickness · Unreal only", 10, 400, "%"],
 ];
 /** Coiffure : celle de la photo ou une de la bibliothèque, puis ses réglages en direct. */
 export function HairPanel({
@@ -50,11 +50,11 @@ export function HairPanel({
   );
   return (
     <>
-      <h3>Cheveux</h3>
+      <h3>Hair</h3>
       {worn && (
         <>
           <label className="force">
-            Couleur
+            Colour
             <input
               type="color"
               value={hair.couleur}
@@ -94,16 +94,16 @@ export function HairPanel({
           ))}
           <div className="pair">
             <button onClick={() => adjust(worn, plain, true)}>
-              Réglages d’origine
+              Original settings
             </button>
             <a className="button" href={groom(worn)} download>
-              Groom Unreal (.abc)
+              Unreal groom (.abc)
             </a>
           </div>
         </>
       )}
       <button onClick={() => ask("cheveux_photo")}>
-        Cheveux de la photo · environ 1 min
+        Hair from the photo · about 1 min
       </button>
       <details
         onToggle={(e) => {
@@ -113,7 +113,7 @@ export function HairPanel({
               .catch((err) => fail(String(err.message)));
         }}
       >
-        <summary>Choisir une coiffure</summary>
+        <summary>Choose a hairstyle</summary>
         {failed && <p role="alert">{failed}</p>}
         <div className="trio">
           {lengths.map(([title], i) => (
@@ -137,7 +137,7 @@ export function HairPanel({
               onClick={() => ask("cheveux_" + s.id)}
             >
               <img
-                alt={"Coiffure " + s.id}
+                alt={"Hairstyle " + s.id}
                 loading="lazy"
                 src={`/native/coiffures/${s.id}.jpg`}
               />
@@ -145,14 +145,14 @@ export function HairPanel({
             </button>
           ))}
         </div>
-        {some && !some.length && <p>Aucune coiffure de cette longueur.</p>}
+        {some && !some.length && <p>No hairstyle of this length.</p>}
         {some && some.length > shown && (
           <button onClick={() => more(shown + 12)}>
-            En voir plus ({some.length - shown})
+            Show more ({some.length - shown})
           </button>
         )}
         <small>
-          Coiffure de la bibliothèque, teintée avec les cheveux de la photo.
+          Hairstyle from the library, tinted with the hair colour of the photo.
         </small>
       </details>
     </>
@@ -182,14 +182,14 @@ export function EyePanel({ compute }: { compute: (key: string) => void }) {
         ))}
       </div>
       <label>
-        Couleur
+        Colour
         <select value={colour} onChange={(e) => tint(e.target.value)}>
-          <option value="photo">Celle de la photo</option>
-          <option value="iris">Celle de l’iris choisi</option>
+          <option value="photo">From the photo</option>
+          <option value="iris">From the chosen iris</option>
         </select>
       </label>
       <label>
-        Pupille · {pupil} % de l’iris
+        Pupil · {pupil}% of the iris
         <input
           type="range"
           min={20}
@@ -199,24 +199,24 @@ export function EyePanel({ compute }: { compute: (key: string) => void }) {
         />
       </label>
       <button onClick={() => compute(`iris_${iris}_${colour}_${pupil}`)}>
-        Poser cet iris · environ 1 min
+        Apply this iris · about 1 min
       </button>
       <small>
-        Si les yeux sont trop petits ou flous sur la photo, choisir un iris de
-        la bibliothèque : il est alors posé avec sa propre couleur.
+        If the eyes are too small or blurred in the photo, pick an iris from the
+        library: it is then applied with its own colour.
       </small>
     </details>
   );
 }
-const french: Record<string, string> = {
-  albedo: "Couleur",
+const titles: Record<string, string> = {
+  albedo: "Colour",
   normal: "Relief",
-  roughness: "Rugosité",
-  specular: "Reflet",
+  roughness: "Roughness",
+  specular: "Specular",
   iris: "Iris",
-  sss: "Lumière sous la peau",
-  oeil_left: "Œil gauche",
-  oeil_right: "Œil droit",
+  sss: "Light under the skin",
+  oeil_left: "Left eye",
+  oeil_right: "Right eye",
 };
 export function Maps({
   maps,
@@ -229,7 +229,7 @@ export function Maps({
 }) {
   return (
     <>
-      <h3>Cartes</h3>
+      <h3>Maps</h3>
       <div className="pair maps">
         {maps.map((m) => {
           const role = m.name.split(".")[0];
@@ -240,16 +240,16 @@ export function Maps({
                 loading="lazy"
                 src={url(m.id) + "?v=" + (m.versions?.length || 0)}
               />
-              {french[role] ?? role}
-              {!!m.versions?.length && <small>modifiée</small>}
+              {titles[role] ?? role}
+              {!!m.versions?.length && <small>edited</small>}
             </button>
           );
         })}
       </div>
       {maps.length ? (
-        <small>Ouvrir une carte pour la remplacer ou la télécharger.</small>
+        <small>Open a map to replace or download it.</small>
       ) : (
-        <p>Aucune carte rattachée à cet objet.</p>
+        <p>No map attached to this object.</p>
       )}
     </>
   );

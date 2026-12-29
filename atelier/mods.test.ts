@@ -56,3 +56,11 @@ test("le remplissage recouvre les trous des autres fix", () => {
     assert.deepEqual(blend(base, layers), px(150, 200, 180));
   assert.deepEqual(blend(base, [other]), px(90, 5, 180));
 });
+test("l'ordre compte sous un remplissage", () => {
+  const px = (n: number) => new Uint8ClampedArray([n, n, n, 255]),
+    base = px(100),
+    adjust = changes(base, px(120)),
+    fill = { ...changes(base, px(150)), cover: true };
+  assert.deepEqual(blend(base, [adjust, fill]), px(150)); // recouvert
+  assert.deepEqual(blend(base, [fill, adjust]), px(170)); // ajouté par-dessus
+});

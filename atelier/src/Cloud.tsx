@@ -127,7 +127,7 @@ function precise(renderer: T.WebGLRenderer) {
     gl.drawingBufferHeight,
   );
 }
-export const modes = ["Texturé", "Argile", "Fil de fer", "Normales"];
+export const modes = ["Textured", "Clay", "Wireframe", "Normals"];
 export type Stats = {
   vertices: number;
   triangles: number;
@@ -139,11 +139,11 @@ export type Stats = {
 function look(scene: T.Scene, mode: string) {
   scene.overrideMaterial?.dispose();
   scene.overrideMaterial =
-    mode === "Argile"
+    mode === "Clay"
       ? new T.MeshStandardMaterial({ color: 0xb8b2aa, roughness: 0.85 })
-      : mode === "Fil de fer"
+      : mode === "Wireframe"
         ? new T.MeshBasicMaterial({ color: 0x78e1c4, wireframe: true })
-        : mode === "Normales"
+        : mode === "Normals"
           ? new T.MeshNormalMaterial()
           : null;
 }
@@ -376,7 +376,7 @@ export function Viewer({
             measured?.(inspect(object));
           for (const url of layer.parts ?? []) {
             const part = await fetch(url, { signal: abort.signal });
-            if (!part.ok) throw Error("Pièce indisponible");
+            if (!part.ok) throw Error("Part unavailable");
             object.add(
               (
                 await new GLTFLoader(manager).parseAsync(
@@ -389,7 +389,7 @@ export function Viewer({
           if (layer.mods) {
             const load = async (url: string) => {
               const r = await fetch(url, { signal: abort.signal });
-              if (!r.ok) throw Error("Fix indisponible");
+              if (!r.ok) throw Error("Fix unavailable");
               return (
                 await new GLTFLoader(manager).parseAsync(
                   await r.arrayBuffer(),
@@ -473,7 +473,7 @@ export function Viewer({
         scene.add(group);
         bounds.expandByObject(group);
       }
-      if (bounds.isEmpty()) throw Error("Géométrie vide");
+      if (bounds.isEmpty()) throw Error("Empty geometry");
       bounds.getCenter(controls.target);
       if (layers.length === 1)
         controls.target.sub(new T.Vector3().fromArray(layers[0].pose));

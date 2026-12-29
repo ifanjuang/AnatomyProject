@@ -175,8 +175,11 @@ def generer(j):
     pr = next((p for p, x in tete_ if x.get('principale')), None)
     cmd = [S.W, '-I', '-u', str(T / ('splats_seuls.py' if leger else 'tete.py')), nom, *(str(p) for p, _ in tete_), '--config', str(cf)]
     if pr: cmd += ['--principale', pr.name]
+    if isinstance(j.get('mesures'), dict): (S.SORTIE / nom).mkdir(parents=True, exist_ok=True); mesures.ecrit(S.SORTIE / nom, j['mesures'])      # GNM Body part de la, sans photo
     if o.get('corps') and not seul:
         for p in corps: cmd += ['--photo-corps', str(p)]
+    if j.get('sans_fond') is True:                                        # copies sur fond blanc, faites juste avant le calcul
+        f = d / 'sans_fond.json'; f.write_text(json.dumps({'photos': [str(p) for p, _ in L], 'dossier': (d / 'sans_fond').as_posix(), 'config': cf.as_posix(), 'commande': cmd}, ensure_ascii=False), encoding='utf-8'); cmd = [S.W, '-I', '-u', '-W', 'ignore', '-X', 'utf8', str(T / 'fond.py'), 'avant', str(f)]
     with VT:
         if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est déjà en cours')
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env={**S.ENV, 'PYTHONIOENCODING': 'utf-8'}, cwd=str(T.parent), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -191,6 +194,30 @@ def generer(j):
     if leger and any(m != 'sharp_natif' for m in voulus) and any(f != 'auto' for f in focales.values()): A_.append('Focale enregistrée, mais non imposée aux moteurs externes autonomes.')
     for x in A_: erreurs.note('avertissement', f'création de {nom}', x)
     return {'ok': True, 'nom': nom, 'avertissements': A_}
+
+
+def orbite(nom, j):
+    """tour genere autour d'une photo : video et images, rangees dans <sorties>/<nom>/orbite"""
+    p = une_photo(j.get('photo')); v = {k: float(j[k]) for k in ('avant', 'apres', 'force') if k in j} | {k: int(j[k]) for k in ('taille', 'seed', 'etapes') if k in j}
+    O = S.SORTIE / nom / 'orbite'
+    if O.exists(): raise ValueError('orbite déjà faite sous ce nom')
+    seul_calcul('orbite360.py', nom, 'video', p, O, json.dumps(v)); return {'ok': True, 'url': f'/tetes/{nom}/orbite/', **json.loads((O / 'orbite.json').read_text(encoding='utf-8'))}
+
+
+def mix(nom, j):
+    """deux resultats de la meme photo : range sous le premier, sans changer aucun des deux"""
+    A, B = S.SORTIE / nom, S.SORTIE / nom_ok(j.get('avec'))
+    if not all((R / 'reglages.json').exists() for R in (A, B)): raise ValueError('personne inconnue')
+    if j.get('genre') not in ('splats', 'corps', 'mesh') or not re.fullmatch(r'[0-9a-f]{12}', str(j.get('id'))): raise ValueError('mélange inconnu')
+    O = A / 'mix' / j['id']; O.mkdir(parents=True, exist_ok=True); f = O / 'demande.json'; f.write_text(json.dumps(j), encoding='utf-8')
+    seul_calcul('mix_tete.py', nom, A, B, f); return {'ok': True, 'url': f'/tetes/{nom}/mix/{j["id"]}/'}
+
+
+def seul_calcul(script, nom, *a):
+    """un script a part, seul sur la carte graphique ; son dernier message sert d'erreur"""
+    if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
+    with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / script), *map(str, a)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
+    if r.returncode: erreurs.note('erreur', f'{Path(script).stem} ({nom})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stderr or r.stdout).strip()[-300:] or 'calcul en échec')
 
 
 def moteur_externe(nom, j):
@@ -534,7 +561,7 @@ class A(S.H):
             if s[:2] == ['api', 'topologie_cartes'] and len(s) == 4:           # adresses des cartes d'une topologie, par role (apercu WebGPU)
                 if s[3] not in topologie.NOMS: raise ValueError('topologie inconnue')
                 R = S.SORTIE / nom_ok(s[2]); F = topologie.fichiers(R / 'topologie' / s[3], s[3]); return self.envoie(200, {k: f'/tetes/{R.name}/topologie/{s[3]}/{p.name}?{int(p.stat().st_mtime)}' for k, p in F.items()}) if F else self.envoie(404, {'erreur': 'introuvable'})
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix') or s[2] == 'topologie' and s[3] in topologie.NOMS):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] == ['orbite', 'images'] or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -694,10 +721,13 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'remplir_texture.py'), str(R), m], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'remplissage {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stdout + r.stderr).strip()[-300:] or 'calcul en échec')
                 return self.envoie(200, {'ok': True, 'url': f'/tetes/{R.name}/remplissage/{m}/', 'texte': r.stdout.strip()[-300:]})
+            if s[:2] == ['api', 'orbite'] and len(s) == 3: return self.envoie(200, orbite(nom_ok(s[2]), lit()))
+            if s[:2] == ['api', 'mix'] and len(s) == 3: return self.envoie(200, mix(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'fix'] and len(s) == 3:           # fix de topologie : ranges a part, la tete ne change pas
-                import fix_tete; R = S.SORTIE / nom_ok(s[2]); k = lit().get('cle')
+                import fix_tete; R = S.SORTIE / nom_ok(s[2]); q_ = lit(); k = q_.get('cle')
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 if k not in (*fix_tete.TETE, *fix_tete.SPLATS): raise ValueError('fix inconnu')
+                if k in fix_tete.PLUS: f_ = R / 'fix' / k / 'photos.json'; L_ = [{'chemin': str(une_photo(p['chemin'])), 'focale': str(p.get('focale') or 'auto')} for p in q_.get('photos') or []]; f_.parent.mkdir(parents=True, exist_ok=True); f_.write_text(json.dumps(L_, ensure_ascii=False), encoding='utf-8')
                 if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'fix_tete.py'), str(R), k], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'{k} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stderr or r.stdout).strip()[-300:] or 'calcul en échec')

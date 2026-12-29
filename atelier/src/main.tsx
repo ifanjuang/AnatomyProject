@@ -7,8 +7,15 @@ import { createRoot } from "react-dom/client";
 import { Plus, FolderOpen, ImagePlus, Boxes } from "lucide-react";
 import { Library, generated, titled, type Item } from "./library";
 import {
-  Engines,
   EngineForm,
+  Engines,
+  Mixes,
+  OrbitForm,
+  Todo,
+  type Inputs,
+  type MediaTools,
+} from "./Generate";
+import {
   Conversion,
   Diagnostics,
   Earlier,
@@ -18,7 +25,7 @@ import {
 } from "./Native";
 import { Viewer, modes, type Stats } from "./Cloud";
 import { Tabs, Recalculate, Modifiers, Recipe } from "./Panel";
-import { family, tabOf, tabName, toggled, type Side } from "./family";
+import { family, stacked, tabOf, tabName, toggled, type Side } from "./family";
 import { HairPanel, EyePanel, Maps } from "./Details";
 import { plain, type Hair } from "./hair";
 import "./style.css";
@@ -34,21 +41,28 @@ function tabsFor(item: Item) {
   if (item.kind === "mesh") {
     const head = item.head || item.modifier;
     return [
-      "Génération",
+      "Generation",
       "Inspect",
       "Fix",
-      ...(head ? ["Détails"] : []),
-      "Matériaux",
+      ...(head ? ["Details"] : []),
+      "Materials",
       ...(head || item.version ? ["Mix"] : []),
       ...(item.head ? ["Convert"] : []),
       "Export",
     ];
   }
-  if (generated(item)) return ["Génération", "Inspect", "Fix", "Export"];
-  if (item.kind === "map") return ["Carte"];
+  if (generated(item))
+    return [
+      "Generation",
+      "Inspect",
+      "Fix",
+      ...(item.kind === "gs" ? ["Mix"] : []),
+      "Export",
+    ];
+  if (item.kind === "map") return ["Map"];
   if (item.kind === "photo")
-    return ["Définition", "Modifier", "Analyser", "Générer"];
-  return ["Définition"];
+    return ["Definition", "Modify", "Analyse", "Generate"];
+  return ["Definition"];
 }
 type Catalog = {
   spaces: string[];
@@ -74,9 +88,7 @@ async function request(path: string, body?: FormData | object) {
   const result = await response.json();
   if (!response.ok)
     throw Error(
-      typeof result.detail === "string"
-        ? result.detail
-        : "Paramètres incorrects",
+      typeof result.detail === "string" ? result.detail : "Incorrect settings",
     );
   return result;
 }
@@ -131,7 +143,7 @@ function App() {
     if (list.length) pick(list[0]);
   }
   async function create() {
-    const name = prompt("Nom du workspace")?.trim();
+    const name = prompt("Workspace name")?.trim();
     if (name) {
       await request("/" + encodeURIComponent(name), {});
       update(await request(""));
@@ -155,11 +167,11 @@ function App() {
         try {
           list = await request(root + "/import", body);
         } catch (e) {
-          if ((e as Error).message !== "Dossier déjà présent") throw e;
+          if ((e as Error).message !== "Folder already exists") throw e;
           if (
             !confirm(
               f.name +
-                " existe déjà. OK pour créer une copie numérotée, Annuler pour afficher le fichier existant.",
+                " already exists. OK to create a numbered copy, Cancel to show the existing file.",
             )
           ) {
             const found = list.find(
@@ -187,7 +199,7 @@ function App() {
     });
     set(list);
     pick(list[list.length - 1]);
-    note("Résultat enregistré");
+    note("Result saved");
   }
   const [bridge, connect] = useState<Bridge>(),
     [journal, show] = useState(false),
@@ -234,6 +246,37 @@ function App() {
     });
   }
   const tools = Object.entries(catalog.tools);
+  const media: MediaTools = {
+    items: items.filter((v) => v.kind === "photo" || v.kind === "video"),
+    url: file,
+    upload: async (files) => {
+      const made: Item[] = [];
+      await task(async () => {
+        for (const f of files) {
+          const body = new FormData();
+          body.append("file", f);
+          const list: Item[] = await request(
+            root + "/import?rename=true",
+            body,
+          );
+          set(list);
+          made.push(list[list.length - 1]);
+        }
+      });
+      return made;
+    },
+    orbit: x?.kind === "photo" ? () => turn("Modify") : undefined,
+  };
+  function favourite(key: string, on: boolean) {
+    fetch("/native/favourites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, on }),
+    })
+      .then((r) => r.json())
+      .then((favourites) => connect((b) => b && { ...b, favourites }))
+      .catch((e) => note(String(e)));
+  }
   const [tab, turn] = useState(""),
     [moved, move] = useState<{ id: string; pose: number[]; warp: number[] }>(),
     [bare, strip] = useState(false),
@@ -255,8 +298,12 @@ function App() {
     if (!items.find((v) => v.id === id)?.head) return undefined;
     if (bare) return [];
     const own = parts(id).map((v) => v.name);
-    return items
-      .filter((v) => v.parent === id && v.modifier && v.active)
+    // du bas vers le haut : le premier de la liste passe par-dessus
+    return stacked(
+      items.filter((v) => v.parent === id && v.modifier && v.active),
+      bridge?.headOptions.empty ?? [],
+    )
+      .reverse()
       .map((v) => {
         const kind = family(v.modifier!, bridge?.headOptions.empty ?? []);
         // les cheveux sont une pièce entière, pas une différence avec la tête
@@ -275,7 +322,7 @@ function App() {
             .filter(
               (p) =>
                 !own.includes(p.name) &&
-                !p.name.includes("larme") &&
+                !p.name.includes("Tear") &&
                 !p.name.startsWith("GNM (Google)"),
             )
             .map((p) => file(p.id)),
@@ -301,30 +348,49 @@ function App() {
       (v) => x && v.parent === x.id && v.group === x.group,
     ),
     maps = children.filter((v) => v.kind === "map"),
-    parts = children.filter((v) => v.kind === "mesh"),
-    others = items.filter(
-      (v) =>
-        v.kind === "mesh" &&
-        v.id !== x?.id &&
-        (!v.parent || v.version || v.generation?.base === v.parent),
-    );
+    parts = children.filter((v) => v.kind === "mesh");
   const blocked = !bridge
-      ? "Serveur de calcul non joint, nouvel essai automatique toutes les 5 secondes."
+      ? "Compute server not reachable, trying again every 5 seconds."
       : job
-        ? "Un calcul est en cours, attendre sa fin."
+        ? "A computation is running, wait for it to finish."
         : "",
-    stop = blocked || (photo ? "" : "Photo source introuvable.");
-  const engine = bridge?.engines.find((e) => e.cle === x?.generation?.moteur);
-  function generate(moteur: string, valeurs: Values, base?: string) {
+    stop = blocked || (photo ? "" : "Source photo not found.");
+  const engine = bridge?.engines.find((e) => e.cle === x?.generation?.moteur),
+    card = bridge?.cards.find(
+      (c) => c.cle === (x?.generation?.body?.moteur ?? x?.generation?.moteur),
+    );
+  const [pairs, match] = useState<{ kind: string; a: string; b: string }[]>();
+  const mixing = current === "Mix" && x ? root + "/mix/" + x.id : "";
+  useEffect(() => {
+    match(undefined);
+    if (mixing)
+      request(mixing)
+        .then(match)
+        .catch((e) => note(String(e.message)));
+  }, [mixing, all.length]);
+  function side(path: string, values: object) {
+    task(async () => {
+      const r = await request(root + path, values);
+      resume();
+      note("Computing · " + r.nom);
+    });
+  }
+  function generate(
+    moteur: string,
+    valeurs: Values,
+    base?: string,
+    inputs?: Inputs,
+  ) {
     task(async () => {
       const r = await request(root + "/generate/" + photo!.id, {
         moteur,
         valeurs,
         base,
+        ...inputs,
         focale: x!.generation?.focale ?? focal,
       });
       resume();
-      note("Calcul · " + r.nom);
+      note("Computing · " + r.nom);
     });
   }
   function unload(item: Item, back = false) {
@@ -338,14 +404,14 @@ function App() {
       choose((old) => old.filter((id) => left.some((v) => v.id === id)));
       note(
         back
-          ? item.name + " remis dans le workspace"
-          : item.name + " retiré, fichiers gardés",
+          ? item.name + " back in the workspace"
+          : item.name + " unloaded, files kept",
       );
     });
   }
   // tête qui porte les fix : la base brute, même depuis l'un de ses fix
   const holder =
-    x?.kind === "gs" && x.generation
+    x?.kind === "gs" && x.generation && !x.mix
       ? x.modifier
         ? (items.find((v) => v.id === x.generation?.base) ?? x)
         : x
@@ -359,6 +425,20 @@ function App() {
       set(await request(root + "/active/" + base, { ids }));
       if (x?.id !== base && upstream(base)) pick(upstream(base)!);
     });
+  }
+  /** Nouvel ordre de la pile, le premier par-dessus. */
+  function reorder(base: string, order: string[]) {
+    set((old) =>
+      old.map((v) =>
+        order.includes(v.id) ? { ...v, order: order.indexOf(v.id) } : v,
+      ),
+    );
+    request(root + "/active/" + base, {
+      ids: all
+        .filter((v) => v.parent === base && v.modifier && v.active)
+        .map((v) => v.id),
+      order,
+    }).catch((e) => note(String(e.message)));
   }
   /** Le curseur bouge l'image tout de suite ; la valeur est gardée quand on le lâche. */
   function force(item: Item, value: number, done: boolean) {
@@ -375,14 +455,14 @@ function App() {
   }
   function finish() {
     task(async () => {
-      if (!baker.current) throw Error("Attendre la fin du chargement");
-      note("Création de la version finale…");
+      if (!baker.current) throw Error("Wait for loading to finish");
+      note("Creating the final version…");
       const form = new FormData();
       form.append("file", new Blob([await baker.current()]), "version.glb");
       const list: Item[] = await request(root + "/version/" + holder!.id, form);
       set(list);
       pick(list[list.length - 1]);
-      note(list[list.length - 1].name + " créée, à exporter");
+      note(list[list.length - 1].name + " created, ready to export");
     });
   }
   function comb(item: Item, hair: Hair, done: boolean) {
@@ -393,9 +473,13 @@ function App() {
       );
   }
   const owned = items.filter((v) => v.parent === holder?.id && v.modifier);
-  function compute(cles: string[]) {
+  function compute(cles: string[], media: string[] = [], frames = 16) {
     task(async () => {
-      await request(root + "/fixes/" + holder!.id, { cles });
+      await request(root + "/fixes/" + holder!.id, {
+        cles,
+        media,
+        frames,
+      });
       resume();
       if (x!.id !== holder!.id) pick(holder!);
     });
@@ -432,16 +516,19 @@ function App() {
         progress={progress}
         queue={queue.filter((q) => q.base === holder!.id).map((q) => q.cle)}
         blocked={stop}
+        tools={media}
+        main={photo}
         bare={bare}
         strip={strip}
         compute={compute}
         activate={(ids) => activate(holder!.id, ids)}
+        reorder={(ids) => reorder(holder!.id, ids)}
         force={force}
         finish={() => {
           if (x!.id === holder!.id) finish();
           else {
             pick(holder!);
-            note("Tête affichée avec ses fix : appuyer à nouveau");
+            note("Head shown with its fixes: press again");
           }
         }}
         together={(v) => generate(holder!.generation!.moteur, v, holder!.id)}
@@ -459,7 +546,7 @@ function App() {
       // le splat affiché : la base, ou son fix actif
       const shown = worn(item.id),
         response = await fetch(file(shown));
-      if (!response.ok) throw Error("Fichier indisponible");
+      if (!response.ok) throw Error("File unavailable");
       const form = new FormData();
       form.append(
         "file",
@@ -477,7 +564,7 @@ function App() {
       set(list);
       move(undefined);
       pick(list[list.length - 1]);
-      note("Splat modifié créé, l’original est conservé");
+      note("Modified splat created, the original is kept");
     });
   }
   const toolbox =
@@ -488,7 +575,7 @@ function App() {
         <div key={id}>
           {id === "crop" && (
             <label>
-              Zone conservée · {crop} %
+              Area kept · {crop}%
               <input
                 type="range"
                 min="10"
@@ -505,9 +592,8 @@ function App() {
                 checked={confirmed}
                 onChange={(e) => confirmDepth(e.target.checked)}
               />{" "}
-              Cette image est déjà une carte de profondeur en gris (clair =
-              loin, noir = vide), pas une photo normale. Les tailles obtenues ne
-              sont pas des mètres.
+              This image already is a grey depth map (light = far, black =
+              empty), not a normal photo. The sizes obtained are not metres.
             </label>
           )}
           <button
@@ -520,7 +606,7 @@ function App() {
       ));
   const download = x && (
       <a href={file(x.id)} download>
-        Télécharger {x.kind === "cloud" ? "le PLY" : "le fichier"}
+        Download {x.kind === "cloud" ? "the PLY" : "the file"}
       </a>
     ),
     assistant = x && (
@@ -529,7 +615,7 @@ function App() {
         target="_blank"
         rel="noreferrer"
       >
-        Contexte IA · lecture seule
+        AI context · read only
       </a>
     );
   return (
@@ -545,7 +631,7 @@ function App() {
         <Boxes />
         <strong>ANATOMY</strong>
         <small>ATELIER</small>
-        <button onClick={() => show(true)}>Journal</button>
+        <button onClick={() => show(true)}>Log</button>
         <span className="spacer" />
         {space && (
           <>
@@ -563,12 +649,12 @@ function App() {
         )}
         <button onClick={() => task(create)}>
           <Plus />
-          Nouveau workspace
+          New workspace
         </button>
         {space && (
           <button className="primary" onClick={() => input.current?.click()}>
             <ImagePlus />
-            Importer
+            Import
           </button>
         )}
         <input
@@ -600,14 +686,15 @@ function App() {
           unload={unload}
           toggle={wear}
           tabOf={(key) => tabOf(key, bridge)}
+          empty={bridge?.headOptions.empty ?? []}
         >
           {removed.length > 0 && (
             <details>
-              <summary>Générations retirées ({removed.length})</summary>
+              <summary>Unloaded generations ({removed.length})</summary>
               {removed.map((v) => (
                 <div className="mod" key={v.id}>
                   <span>{v.name}</span>
-                  <button onClick={() => unload(v, true)}>Remettre</button>
+                  <button onClick={() => unload(v, true)}>Put back</button>
                 </div>
               ))}
             </details>
@@ -626,10 +713,8 @@ function App() {
           {!x ? (
             <div className="empty">
               <Boxes size={52} />
-              <h1>{space ? "Déposez des photos ou vidéos" : "Atelier 3D"}</h1>
-              {space
-                ? "ou utilisez Importer"
-                : "Créez un workspace pour commencer"}
+              <h1>{space ? "Drop photos or videos" : "3D workshop"}</h1>
+              {space ? "or use Import" : "Create a workspace to start"}
             </div>
           ) : (
             <>
@@ -664,7 +749,7 @@ function App() {
                             it.parent === id &&
                             it.kind === "mesh" &&
                             // couche translucide, opaque sans rendu spécial
-                            !it.name.includes("larme") &&
+                            !it.name.includes("Tear") &&
                             // autre version de la tête entière
                             !it.name.startsWith("GNM (Google)") &&
                             it.group === items.find((v) => v.id === id)?.group,
@@ -685,7 +770,7 @@ function App() {
                       mods: mods(id),
                     }))}
                   />
-                  <small>Three.js · rotation, zoom et déplacement</small>
+                  <small>Three.js · rotate, zoom and pan</small>
                 </>
               ) : x.kind === "video" ? (
                 <video controls src={file(x.id)} />
@@ -707,24 +792,24 @@ function App() {
                 <button onClick={() => pick(source)}>
                   ←{" "}
                   {x.generation?.base && source.id === x.generation.base
-                    ? "Génération de base"
+                    ? "Raw generation"
                     : "Source"}{" "}
                   · {source.name}
                 </button>
               )}
-              {current === "Définition" && (
+              {current === "Definition" && (
                 <>
-                  {x.fov && <p>Champ diagonal · {x.fov}°</p>}
+                  {x.fov && <p>Diagonal field of view · {x.fov}°</p>}
                   {x.settings && (
                     <p>
-                      {x.settings.focal} mm équiv. 35 mm{" "}
+                      {x.settings.focal} mm, 35 mm equivalent{" "}
                       {x.settings.tool === "crop" &&
-                        " · " + x.settings.crop + " %"}
+                        " · " + x.settings.crop + "%"}
                     </p>
                   )}
                   {x.kind === "photo" && (
                     <label>
-                      Focale équiv. 35 mm · hypothèse
+                      Focal length, 35 mm equivalent · assumed
                       <input
                         type="number"
                         min={1}
@@ -738,55 +823,71 @@ function App() {
                   {assistant}
                 </>
               )}
-              {current !== "Générer" && toolbox}
-              {current === "Génération" && (x.generation || x.version) && (
+              {current !== "Generate" && toolbox}
+              {current === "Modify" && (
+                <OrbitForm
+                  blocked={stop}
+                  run={(v) => side("/orbit/" + x.id, { ...v, focal })}
+                />
+              )}
+              {current === "Generation" && (x.generation || x.version) && (
                 <Recipe item={x} bridge={bridge} />
               )}
-              {current === "Génération" &&
+              {current === "Generation" &&
                 !x.version &&
+                !x.mix &&
                 !x.modifier &&
                 x.generation &&
                 (stop ? (
                   <p>{stop}</p>
-                ) : engine || ["gnm", "p3d"].includes(x.generation.moteur) ? (
+                ) : card && photo && bridge ? (
                   <>
-                    <h3>Refaire avec d’autres réglages</h3>
+                    <h3>Generate again with other settings</h3>
                     <EngineForm
                       key={x.id}
-                      id={x.generation.moteur}
+                      card={card}
                       engine={engine}
-                      textures={bridge!.headOptions.textures}
-                      start={x.generation.valeurs}
-                      action="Générer à côté"
-                      run={(moteur, valeurs) => generate(moteur, valeurs)}
+                      bridge={bridge}
+                      main={photo}
+                      tools={media}
+                      start={x.generation}
+                      action="Generate next to it"
+                      run={(moteur, valeurs, inputs) =>
+                        generate(moteur, valeurs, undefined, inputs)
+                      }
                     />
                     <small>
-                      L’objet actuel reste en place. Pour un autre moteur,
-                      sélectionner la photo.
+                      The current object stays. For another engine, select the
+                      photo.
                     </small>
                   </>
                 ) : (
-                  <p>Ce moteur n’est plus proposé par le serveur de calcul.</p>
+                  <p>This engine is no longer offered by the compute server.</p>
                 ))}
-              {current === "Génération" && !x.generation && !x.version && (
+              {current === "Generation" && !x.generation && !x.version && (
                 <p>
-                  Pièce ou objet sans réglages de génération enregistrés. Pour
-                  lancer un moteur, sélectionner la photo.
+                  Part or object without recorded settings. To run an engine,
+                  select the photo.
                 </p>
               )}
-              {current === "Générer" &&
+              {current === "Generate" &&
                 (stop ? (
                   <p>{stop}</p>
                 ) : (
                   <Engines
                     key={x.id}
                     bridge={bridge!}
-                    run={(moteur, valeurs) => generate(moteur, valeurs)}
+                    main={x}
+                    tools={media}
+                    favourite={favourite}
+                    run={(moteur, valeurs, inputs) =>
+                      generate(moteur, valeurs, undefined, inputs)
+                    }
                   />
                 ))}
-              {current === "Générer" && (
+              {current === "Generate" && (
                 <details>
-                  <summary>Carte de profondeur déjà faite</summary>
+                  <summary>Depth map already made</summary>
                   {toolbox}
                 </details>
               )}
@@ -794,7 +895,7 @@ function App() {
                 <>
                   {x.kind === "mesh" && (
                     <label>
-                      Affichage
+                      Display
                       <select
                         value={mode}
                         onChange={(e) => render(e.target.value)}
@@ -805,31 +906,28 @@ function App() {
                       </select>
                     </label>
                   )}
-                  {x.kind === "mesh" && !stats && <p>Mesure du maillage…</p>}
+                  {x.kind === "mesh" && !stats && <p>Measuring the mesh…</p>}
                   {x.kind === "mesh" && stats && (
                     <dl>
-                      <dt>Sommets</dt>
-                      <dd>{stats.vertices.toLocaleString("fr")}</dd>
+                      <dt>Vertices</dt>
+                      <dd>{stats.vertices.toLocaleString("en")}</dd>
                       <dt>Triangles</dt>
-                      <dd>{stats.triangles.toLocaleString("fr")}</dd>
-                      <dt>Triangles aplatis</dt>
-                      <dd>{stats.flat.toLocaleString("fr")}</dd>
-                      <dt>Arêtes au bord d’un trou</dt>
-                      <dd>{stats.open.toLocaleString("fr")}</dd>
+                      <dd>{stats.triangles.toLocaleString("en")}</dd>
+                      <dt>Flat triangles</dt>
+                      <dd>{stats.flat.toLocaleString("en")}</dd>
+                      <dt>Edges around a hole</dt>
+                      <dd>{stats.open.toLocaleString("en")}</dd>
                       <dt>UV</dt>
-                      <dd>{stats.uv ? "présentes" : "absentes"}</dd>
-                      <dt>Taille du fichier (sans unité)</dt>
+                      <dd>{stats.uv ? "present" : "missing"}</dd>
+                      <dt>Size in the file (no unit)</dt>
                       <dd>
-                        {stats.size
-                          .map((v) => +v.toPrecision(3))
-                          .join(" × ")
-                          .replaceAll(".", ",")}
+                        {stats.size.map((v) => +v.toPrecision(3)).join(" × ")}
                       </dd>
                     </dl>
                   )}
                   {parts.length > 0 && (
                     <>
-                      <h3>Pièces</h3>
+                      <h3>Parts</h3>
                       {parts.map((p) => (
                         <button key={p.id} onClick={() => pick(p)}>
                           {p.name}
@@ -847,12 +945,10 @@ function App() {
                       {stack("fix")}
                       {holder.kind === "gs" && (
                         <>
-                          <h3>
-                            Fix du moteur · {engine?.nom ?? holder.engine}
-                          </h3>
+                          <h3>Engine fixes · {engine?.nom ?? holder.engine}</h3>
                           <small>
-                            Propres à ce moteur, refaits depuis la photo. Le
-                            résultat est une autre génération, rangée dessous.
+                            For this engine only, computed again from the photo.
+                            The result is another generation, stored below.
                           </small>
                           <Recalculate
                             key={holder.id}
@@ -871,10 +967,12 @@ function App() {
                     <>
                       <Recipe item={x} />
                       <p>
-                        Pour changer les fix, revenir à la tête de base et créer
-                        une autre version.
+                        To change the fixes, go back to the raw head and create
+                        another version.
                       </p>
                     </>
+                  ) : x.mix ? (
+                    <Recipe item={x} />
                   ) : bridge ? (
                     <Recalculate
                       key={x.id}
@@ -887,6 +985,7 @@ function App() {
                   ) : (
                     <p>{blocked}</p>
                   )}
+                  {bridge && <Todo bridge={bridge} tab="fix" output={x.kind} />}
                   <Fix
                     key={x.id + "pose"}
                     pose={x.pose ?? identity}
@@ -912,23 +1011,20 @@ function App() {
                   />
                 </>
               )}
-              {current === "Mix" && (
-                <>
-                  <p>
-                    Le mélange de deux maillages n’est pas encore raccordé ici.
-                    La comparaison côte à côte, elle, fonctionne :
-                  </p>
-                  {others.map((o) => (
-                    <button key={o.id} onClick={() => pick(o, true)}>
-                      Comparer avec {o.name} · {o.engine}
-                    </button>
-                  ))}
-                  {!others.length && (
-                    <p>Aucun autre maillage dans le projet.</p>
-                  )}
-                </>
+              {current === "Mix" && bridge && (
+                <Mixes
+                  key={x.id}
+                  item={x}
+                  items={items}
+                  pairs={pairs}
+                  bridge={bridge}
+                  blocked={stop}
+                  favourite={favourite}
+                  compare={(o) => pick(o, true)}
+                  run={(v) => side("/mix", v)}
+                />
               )}
-              {current === "Détails" &&
+              {current === "Details" &&
                 (bridge && holder ? (
                   stack(
                     "details",
@@ -943,7 +1039,7 @@ function App() {
                         adjust={comb}
                         groom={(v) => "/api" + root + "/groom/" + v.id}
                       />
-                      <h3>Yeux et poils</h3>
+                      <h3>Eyes and facial hair</h3>
                       {holder.generation?.moteur === "gnm" && (
                         <EyePanel
                           compute={(key) => {
@@ -958,10 +1054,10 @@ function App() {
                 ) : (
                   <p>
                     {blocked ||
-                      "Cheveux, yeux et cils se calculent sur une tête GNM ou Pixel3DMM générée dans ce workspace."}
+                      "Hair, eyes and lashes are computed on a GNM or Pixel3DMM head generated in this workspace."}
                   </p>
                 ))}
-              {current === "Matériaux" && (
+              {current === "Materials" && (
                 <>
                   <Maps maps={maps} url={file} open={(m) => pick(m)} />
                   {bridge && holder && stack("materiaux")}
@@ -972,23 +1068,23 @@ function App() {
                   <Conversion item={x} run={(v) => collect(x.native!, v)} />
                 ) : (
                   <p>
-                    Seul le maillage principal de la tête se convertit, pas ses
-                    pièces ni un résultat déjà converti.
+                    Only the main mesh of the head can be converted, not its
+                    parts nor a result already converted.
                   </p>
                 ))}
-              {["Export", "Carte"].includes(current) && (
+              {["Export", "Map"].includes(current) && (
                 <>
                   {download}
                   {maps.map((m) => (
                     <a key={m.id} href={file(m.id)} download>
-                      Télécharger {m.name}
+                      Download {m.name}
                     </a>
                   ))}
                   {x.kind === "mesh" && (
                     <small>
                       {x.version
-                        ? "Contient les fix de cette version."
-                        : "Fichier d’origine, sans les fix. Pour les exporter : onglet Fix, Créer la version finale."}
+                        ? "Contains the fixes of this version."
+                        : "Original file, without the fixes. To export them: Fix tab, Create the final version."}
                     </small>
                   )}
                   {x.kind === "mesh" && catalog.ue && (
@@ -999,7 +1095,7 @@ function App() {
                         })
                       }
                     >
-                      Preview UE5
+                      Preview in UE5
                     </button>
                   )}
                 </>
@@ -1007,7 +1103,7 @@ function App() {
               {x.kind === "map" && (
                 <>
                   <label>
-                    Remplacer la carte
+                    Replace the map
                     <input
                       type="file"
                       accept="image/png,image/jpeg"
@@ -1031,13 +1127,13 @@ function App() {
                         )
                       }
                     >
-                      Version précédente
+                      Previous version
                     </button>
                   )}
                   {catalog.editors?.length ? (
                     <>
                       <label>
-                        Éditeur
+                        Editor
                         <select
                           value={editor}
                           onChange={(e) => {
@@ -1048,7 +1144,7 @@ function App() {
                             );
                           }}
                         >
-                          <option value="">Choisir…</option>
+                          <option value="">Choose…</option>
                           {catalog.editors.map((n) => (
                             <option key={n}>{n}</option>
                           ))}
@@ -1067,19 +1163,19 @@ function App() {
                               {},
                             );
                             note(
-                              "Copie dans Exports/" +
+                              "Copy in Exports/" +
                                 r.file +
-                                " · réimporter après édition",
+                                " · import it again after editing",
                             );
                           })
                         }
                       >
-                        Éditer une copie
+                        Edit a copy
                       </button>
                     </>
                   ) : (
                     <small>
-                      Configurer ANATOMY_EDITORS pour l’édition externe.
+                      Set ANATOMY_EDITORS to edit in another program.
                     </small>
                   )}
                 </>
@@ -1088,10 +1184,10 @@ function App() {
           )}
           {ids.length === 2 && (
             <>
-              <h3>Comparaison</h3>
-              <p style={{ color: "#80afff" }}>A · Bleu (hors GS)</p>
-              <p style={{ color: "#ff9898" }}>B · Rouge (hors GS)</p>Repères
-              relatifs, sans recalage
+              <h3>Comparison</h3>
+              <p style={{ color: "#80afff" }}>A · Blue (except splats)</p>
+              <p style={{ color: "#ff9898" }}>B · Red (except splats)</p>
+              Relative positions, not aligned
             </>
           )}
         </section>
@@ -1103,13 +1199,13 @@ function App() {
           </span>
         )}
         {progress && <span>{progress}</span>}
-        {paused && <button onClick={resume}>Réessayer</button>}
-        {paused && job && <button onClick={detach}>Retirer le suivi</button>}
+        {paused && <button onClick={resume}>Try again</button>}
+        {paused && job && <button onClick={detach}>Stop tracking</button>}
         {busy
-          ? "Traitement…"
+          ? "Working…"
           : status ||
             (space
-              ? "Enregistrement automatique · " + items.length + " éléments"
+              ? "Saved automatically · " + items.length + " items"
               : "Local")}
       </footer>
     </main>

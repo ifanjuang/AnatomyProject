@@ -14,7 +14,7 @@ _gate = Lock()
 @contextmanager
 def exclusive():
     if not _gate.acquire(blocking=False):
-        raise HTTPException(409, "Synchronisation déjà en cours")
+        raise HTTPException(409, "Synchronisation already running")
     try:
         yield
     finally:
@@ -32,14 +32,14 @@ def write(root, ticket):
     tmp.replace(root / ".generation.json")
 
 
-def start(root, space, key, image, name, request):
+def start(root, space, key, images, name, request):
     with exclusive():
         if read(root):
-            raise HTTPException(409, "Une génération attend sa synchronisation")
+            raise HTTPException(409, "A generation is waiting to be synchronised")
         ticket = dict(space=space, source=key, nom=name, request=request.model_dump())
         write(root, ticket)
         try:
-            result = native.generate(name, image, request)
+            result = native.generate(name, images, request)
         except HTTPException as error:
             # A network interruption can happen after the worker accepted the job.
             if error.status_code != 503:
@@ -58,7 +58,7 @@ def _fill(name, ticket):
         try:
             native.call(f"/api/{ticket['fill']['route']}/{ticket['fill']['tete']}", ticket["fill"]["demande"])
         except Exception as error:
-            entry["error"] = str(getattr(error, "detail", error))
+            entry["error"] = str(getattr(error, "detail", error))[-400:]
         entry["done"] = True
     Thread(target=work, daemon=True).start()
 
@@ -67,9 +67,9 @@ def start_side(root, space, key, name, fill, request):
     """Ajoute à une tête déjà faite (peau remplie, cheveux, iris). Suivi comme une génération."""
     with exclusive():
         if read(root):
-            raise HTTPException(409, "Une génération attend sa synchronisation")
+            raise HTTPException(409, "A generation is waiting to be synchronised")
         if not native.call("/api/etat")["fini"]:
-            raise HTTPException(409, "Un calcul est en cours")
+            raise HTTPException(409, "A computation is running")
         ticket = dict(space=space, source=key, nom=name, request=request, fill=fill)
         write(root, ticket)
         _fill(name, ticket)
@@ -91,7 +91,7 @@ def synchronize(root, name, import_result):
     with exclusive():
         ticket = read(root)
         if not ticket or ticket["nom"] != name:
-            raise HTTPException(404, "Suivi terminé")
+            raise HTTPException(404, "Tracking finished")
         if ticket.get("fill"):
             if name not in _fills:
                 _fill(name, ticket)

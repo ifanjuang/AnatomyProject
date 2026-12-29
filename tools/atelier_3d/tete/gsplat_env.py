@@ -14,4 +14,6 @@ if msvc:
         inc += [f'{k}/Include/{v}/{x}' for x in ('ucrt', 'shared', 'um', 'winrt')]; lib += [f'{k}/Lib/{v}/{x}/x64' for x in ('ucrt', 'um')]
     os.environ.setdefault('INCLUDE', os.pathsep.join(inc)); os.environ.setdefault('LIB', os.pathsep.join(lib))
 os.environ.setdefault('CUDA_HOME', cuda); os.environ.setdefault('DISTUTILS_USE_SDK', '1')
-os.environ.setdefault('TORCH_EXTENSIONS_DIR', (RAC + '/models/torch_extensions')); os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.9')
+_pret = RAC + '/models/torch_extensions'
+if glob.glob(_pret + '/gsplat_cuda/gsplat_cuda.pyd'): os.environ['TORCH_EXTENSIONS_DIR'] = _pret      # deja compile : le lanceur peut donner un autre cache, vide
+os.environ.setdefault('TORCH_EXTENSIONS_DIR', _pret); os.environ.setdefault('TORCH_CUDA_ARCH_LIST', '8.9')

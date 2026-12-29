@@ -4,16 +4,16 @@ export const identity = [0, 0, 0, 0, 0, 0, 1, 1, 1];
 const parts = [
   { title: "Position (m)", min: -0.5, max: 0.5, step: 0.001 },
   { title: "Rotation (°)", min: -180, max: 180, step: 0.5 },
-  { title: "Échelle", min: 0.5, max: 2, step: 0.005 },
+  { title: "Scale", min: 0.5, max: 2, step: 0.005 },
 ];
 const bends = [
-  { title: "Trapèze · largeur (haut +, bas −)", max: 0.5, step: 0.005 },
-  { title: "Trapèze · profondeur (haut +, bas −)", max: 0.5, step: 0.005 },
-  { title: "Cisaillement de côté (°)", max: 45, step: 0.5 },
-  { title: "Cisaillement avant-arrière (°)", max: 45, step: 0.5 },
-  { title: "Cisaillement de la ligne des yeux (°)", max: 45, step: 0.5 },
-  { title: "Courbure de côté (°)", max: 90, step: 1 },
-  { title: "Courbure avant-arrière (°)", max: 90, step: 1 },
+  { title: "Trapezoid · width (top +, bottom −)", max: 0.5, step: 0.005 },
+  { title: "Trapezoid · depth (top +, bottom −)", max: 0.5, step: 0.005 },
+  { title: "Skew sideways (°)", max: 45, step: 0.5 },
+  { title: "Skew front to back (°)", max: 45, step: 0.5 },
+  { title: "Skew of the eye line (°)", max: 45, step: 0.5 },
+  { title: "Bend sideways (°)", max: 90, step: 1 },
+  { title: "Bend front to back (°)", max: 90, step: 1 },
 ];
 export function Fix({
   pose,
@@ -63,7 +63,7 @@ export function Fix({
         apply(draft.map(Number), curved.map(Number));
       }}
     >
-      <h3>Transformation en direct</h3>
+      <h3>Live transform</h3>
       {parts.map(({ title, ...range }, i) => (
         <fieldset key={title}>
           <legend>{title}</legend>
@@ -74,7 +74,7 @@ export function Fix({
                 checked={linked}
                 onChange={(e) => link(e.target.checked)}
               />{" "}
-              Garder les proportions (décocher pour étirer un seul axe)
+              Keep proportions (untick to stretch one axis)
             </label>
           )}
           {["X", "Y", "Z"].map((axis, n) => {
@@ -84,7 +84,7 @@ export function Fix({
                 <span>{axis}</span>
                 <input
                   type="range"
-                  aria-label={title + " " + axis + " curseur"}
+                  aria-label={title + " " + axis + " slider"}
                   {...range}
                   value={Number(draft[k]) || 0}
                   onChange={(e) => edit(k, e.target.value)}
@@ -103,13 +103,13 @@ export function Fix({
           })}
         </fieldset>
       ))}
-      <h3>Déformation du visage</h3>
+      <h3>Face deformation</h3>
       {axis ? (
         <>
           <small>
             {axis.approche
-              ? "Visage non reconnu : le pivot est pris au centre de l’objet."
-              : "Pivot : axe menton-front en vert, ligne des pupilles en rouge, centre entre les pupilles."}
+              ? "No face found: the pivot is the centre of the object."
+              : "Pivot: chin-forehead axis in green, pupil line in red, centre between the pupils."}
           </small>
           {bends.map(({ title, max, step }, k) => (
             <label key={title}>
@@ -118,7 +118,7 @@ export function Fix({
                 <span />
                 <input
                   type="range"
-                  aria-label={title + " curseur"}
+                  aria-label={title + " slider"}
                   min={-max}
                   max={max}
                   step={step}
@@ -152,32 +152,32 @@ export function Fix({
       ) : find ? (
         <>
           <button type="button" onClick={find}>
-            Trouver l’axe du visage
+            Find the face axis
           </button>
           <small>
-            Cherche le menton, le front et les pupilles, environ 5 s. Trapèze,
-            cisaillement et courbure tournent autour de cet axe.
+            Looks for the chin, forehead and pupils, about 5 s. Trapezoid, skew
+            and bend turn around this axis.
           </small>
         </>
       ) : (
         <small>
-          Disponible pour des splats ou une tête générée ici : il faut connaître
-          le menton, le front et les pupilles.
+          Available for splats or a head generated here: the chin, forehead and
+          pupils must be known.
         </small>
       )}
       <small>
         {splat
-          ? "Appliquer crée un nouveau splat sous celui-ci. L’original ne change pas."
-          : "Appliquer garde ce réglage. Le fichier ne change pas ; la déformation passe dans la version finale."}
+          ? "Apply creates a new splat under this one. The original does not change."
+          : "Apply keeps this setting. The file does not change; the deformation goes into the final version."}
       </small>
       <button className="primary" disabled={splat && same}>
-        {splat ? "Appliquer : créer un splat modifié" : "Appliquer"}
+        {splat ? "Apply: create a modified splat" : "Apply"}
       </button>
       <button
         type="button"
         onClick={() => change(identity.map(String), flat.map(String))}
       >
-        Réinitialiser
+        Reset
       </button>
     </form>
   );

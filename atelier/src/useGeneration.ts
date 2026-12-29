@@ -61,12 +61,12 @@ export function useGeneration(
         }
         if (!response.ok) throw Error(state.detail);
         if (state.phase === "running") {
-          report("Calcul · " + state.seconds + " s");
+          report("Computing · " + state.seconds + " s");
           timer = window.setTimeout(poll, 2500);
           return;
         }
         if (state.phase === "unknown")
-          throw Error("Résultat introuvable sur le worker");
+          throw Error("Result not found on the compute server");
         if (state.phase === "done") {
           if (space === job.space) {
             const items: Item[] = await read(
@@ -74,8 +74,13 @@ export function useGeneration(
             );
             if (!stopped) set(items);
           }
-          note("Résultat enregistré dans " + job.space + " · " + job.nom);
-        } else note("Échec du calcul · " + job.nom + " · consulter le journal");
+          note("Result saved in " + job.space + " · " + job.nom);
+        } else
+          note(
+            "Computation failed · " +
+              job.nom +
+              (state.error ? " · " + state.error : " · see the Log"),
+          );
         report("");
         track(null);
       } catch (e) {
@@ -107,7 +112,7 @@ export function useGeneration(
   async function detach() {
     if (
       !job ||
-      !confirm("Retirer le suivi ? Le calcul et les fichiers seront conservés.")
+      !confirm("Stop tracking? The computation and its files are kept.")
     )
       return;
     try {
@@ -115,7 +120,7 @@ export function useGeneration(
         "/native/job/" + encodeURIComponent(job.nom),
         { method: "DELETE" },
       );
-      if (!response.ok) throw Error("Synchronisation occupée");
+      if (!response.ok) throw Error("Synchronisation busy");
       track(null);
       resume();
     } catch (e) {

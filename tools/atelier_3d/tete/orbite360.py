@@ -1,5 +1,6 @@
 """Orbite 360 : une photo -> tour complet genere (MiniMax H3, LoRA ORB360, par ComfyUI local) -> splats (InfiniSplat v3). worker, -I.
 usage : orbite360.py tour <entrees> <sortie> [reglages json]      photo_000.png -> <sortie>/recadre.png, tour/*.png
+        orbite360.py video <photo> <sortie> [reglages json]       tour genere -> orbite.mp4, images/000.jpg..., orbite.json ; reglages : avant, apres (degres), taille (px)
         orbite360.py detoure <sortie> <nombre de vues>            -> scene/images/*.png (fond blanc), masques.npz
         orbite360.py nettoie <sortie>                             brut/scene -> gaussians.ply, cameras.json, vues/ ; travail efface
         orbite360.py pose <dossier tete> <sortie> <depot> [nom]   -> <sortie>/tete_orbite360.ply, pose sur la tete comme FaceLift
@@ -77,6 +78,24 @@ def tour(E, S, v):
     print(f'OK tour : {len(L)} images', flush=True)
 
 
+def arc(n, avant, apres):
+    """images du tour entre -avant et +apres degres, la photo etant a 0 ; la derniere image du tour refait la premiere"""
+    m = n - 1; a, b = round(-min(avant, 360) / 360 * m), round(min(apres, 360) / 360 * m); b = min(b, a + m - 1) if b - a >= m else b
+    return [(i % m, round(i / m * 360, 2)) for i in range(a, b + 1)]
+
+
+def video(P, S, v):
+    """video et images d'un arc choisi. Le tour entier est toujours genere : le modele ne sait faire que lui"""
+    import imageio_ffmpeg; from PIL import Image; from photos_outils import droite
+    av, ap, t = float(v.get('avant', 180)), float(v.get('apres', 180)), int(v.get('taille', COTE)) // 2 * 2
+    if not (0 <= av <= 360 and 0 <= ap <= 360 and av + ap >= 3 and 256 <= t <= 2048): raise ValueError('angles ou taille hors limites')
+    E = S / 'entrees'; E.mkdir(parents=True); droite(P).save(E / 'photo_000.png'); tour(E, S, {k: v[k] for k in ('seed', 'etapes', 'force') if k in v}); L = sorted((S / 'tour').glob('*.png')); A = arc(len(L), av, ap); (S / 'images').mkdir()
+    w = imageio_ffmpeg.write_frames(str(S / 'orbite.mp4'), (t, t), fps=24, codec='libx264', quality=8, macro_block_size=2, output_params=['-movflags', '+faststart']); w.send(None)
+    for k, (i, _) in enumerate(A):
+        im = Image.open(L[i]).convert('RGB'); im = im if t == COTE else im.resize((t, t), Image.LANCZOS); im.save(S / f'images/{k:03d}.jpg', quality=95); w.send(im.tobytes())
+    w.close(); (S / 'orbite.json').write_text(json.dumps({'images': len(A), 'angles': [a for _, a in A], 'taille': t, 'genere': COTE, **v}), encoding='utf-8'); shutil.rmtree(S / 'tour'); shutil.rmtree(E); print(f'OK orbite : {len(A)} images', flush=True)
+
+
 def choisies(n, k):
     """k images reparties sur le tour ; la derniere refait la premiere, elle est ecartee"""
     return np.linspace(0, n - 1, k + 1).round().astype(int)[:k]
@@ -144,6 +163,7 @@ def visage(S, depot=None):
 def principal(a):
     import facelift_tete as f; nom = 'tete_orbite360'
     if a[0] == 'tour': tour(Path(a[1]), Path(a[2]), json.loads(a[3]) if len(a) > 3 else {})
+    elif a[0] == 'video': video(Path(a[1]), Path(a[2]), json.loads(a[3]) if len(a) > 3 else {})
     elif a[0] == 'detoure': detoure(Path(a[1]), int(a[2]))
     elif a[0] == 'nettoie': nettoie(Path(a[1]))
     elif a[0] == 'pose': f.pose(Path(a[1]), Path(a[2]), None, a[4] if len(a) > 4 else nom + '.ply', visage, 'Orbite 360')

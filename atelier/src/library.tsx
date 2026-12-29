@@ -40,12 +40,18 @@ export const engines: Record<string, [string, string]> = {
   p3d: ["Pixel3DMM", "#9fd08a"],
   avatar: ["FlexAvatar", "#f0a35e"],
   facelift: ["FaceLift", "#e8c65a"],
-  orbite360: ["Orbite 360", "#79c98f"],
+  orbite360: ["Orbit 360", "#79c98f"],
   match: ["MATCH", "#7fd1b9"],
+  orbit: ["Generated orbit", "#79c98f"],
+  uvfacefusion: ["UVFaceFusion", "#c9a0ff"],
+  faceanything: ["Face Anything", "#ffb3a7"],
+  sam3d: ["SAM 3D Body", "#81b5eb"],
+  gnm_body: ["GNM Body", "#81b5eb"],
+  anny: ["Anny Body", "#81b5eb"],
 };
 import type { Hair } from "./hair";
 import type { Axis } from "./warp";
-import { tabName, type Side } from "./family";
+import { stacked, tabName, type Side } from "./family";
 export type Item = {
   job?: string;
   id: string;
@@ -54,6 +60,16 @@ export type Item = {
   active?: boolean;
   /** Force du fix en %, 100 = tel que calculé. */
   force?: number;
+  /** Rang dans la pile de fix, 0 en haut. */
+  order?: number;
+  /** Images d'une orbite, rangées à côté de la vidéo. */
+  frames?: string;
+  count?: number;
+  /** Mélange de deux générations. */
+  mix?: { a: string; b: string; kind: string; names: string[] } & Record<
+    string,
+    unknown
+  >;
   /** Version finale : maillage enregistré avec ses fix. */
   version?: number;
   /** Réglages de coiffure. */
@@ -74,6 +90,12 @@ export type Item = {
     focale?: number;
     base?: string | null;
     valeurs?: Record<string, string | number | boolean>;
+    media?: string[];
+    frames?: number;
+    parts?: string[];
+    body?: Record<string, string | number | boolean> | null;
+    before?: boolean;
+    after?: boolean;
   };
   head?: boolean;
   versions?: string[];
@@ -85,20 +107,24 @@ export type Item = {
   fov?: number;
   settings?: { focal: number; crop: number; tool: string };
 };
-const groups = { mesh: "Pièces", gs: "Splats", cloud: "Points", map: "Cartes" };
+const groups = { mesh: "Parts", gs: "Splats", cloud: "Points", map: "Maps" };
 export const generated = (item: Item) =>
   ["gs", "mesh", "cloud"].includes(item.kind);
 const root = (x: Item) => generated(x) && !(x.native && x.parent);
 
-/** « Tête GNM 2 », « Splat FaceLift 1 » : un nom clair et stable pour chaque génération. */
+/** « GNM head 2 », « FaceLift splats 1 » : un nom clair et stable pour chaque génération. */
 export function titled(all: Item[]) {
   const count = new Map<string, number>();
   return all.map((x) => {
     if (!x.native || x.parent || !generated(x)) return x;
-    const kind = x.head
-        ? "Tête"
-        : { mesh: "Maillage", gs: "Splat", cloud: "Points" }[x.kind as "gs"],
-      label = kind + " " + (engines[x.engine ?? ""]?.[0] ?? x.engine ?? ""),
+    const body = x.generation?.body?.moteur as string | undefined,
+      kind = body
+        ? ""
+        : x.head
+          ? " head"
+          : { mesh: " mesh", gs: " splats", cloud: " points" }[x.kind as "gs"],
+      engine = body ?? x.engine ?? "",
+      label = (engines[engine]?.[0] ?? engine) + kind,
       n = (count.get(label) ?? 0) + 1;
     count.set(label, n);
     return { ...x, name: label + " " + n };
@@ -113,6 +139,7 @@ export function Library({
   unload,
   toggle,
   tabOf,
+  empty,
 }: {
   items: Item[];
   selected: string[];
@@ -121,6 +148,8 @@ export function Library({
   unload: (x: Item) => void;
   toggle: (x: Item) => void;
   tabOf: (key: string) => string;
+  /** Fixes that fill the same empty areas. */
+  empty: string[];
 }) {
   // plis changés à la main ; sinon chaque groupe garde son état de départ
   const [folds, setFolds] = useState<Record<string, boolean>>({});
@@ -172,7 +201,7 @@ export function Library({
         >
           {inner && (
             <button
-              aria-label={closed ? "Déplier" : "Replier"}
+              aria-label={closed ? "Unfold" : "Fold"}
               aria-expanded={!closed}
               onClick={() => setFolds({ ...folds, [x.id]: closed })}
             >
@@ -192,8 +221,8 @@ export function Library({
           </button>
           {generated(x) && chosen.some(generated) && (
             <button
-              aria-label={"Comparer " + x.name}
-              title="Comparer côte à côte"
+              aria-label={"Compare " + x.name}
+              title="Compare side by side"
               onClick={() => pick(x, true)}
             >
               {index >= 0 ? "AB"[index] : "+"}
@@ -204,8 +233,8 @@ export function Library({
               (v) => v.id === x.parent && x.native && v.group === x.group,
             ) && (
               <button
-                aria-label={"Retirer " + x.name}
-                title="Retirer du workspace (les fichiers sont gardés)"
+                aria-label={"Unload " + x.name}
+                title="Unload from the workspace (files are kept)"
                 onClick={() => unload(x)}
               >
                 ✕
@@ -228,18 +257,18 @@ export function Library({
           role="switch"
           aria-checked={!!x.active}
           aria-label={x.name}
-          title={x.active ? "Couper ce fix" : "Activer ce fix"}
+          title={x.active ? "Turn this fix off" : "Turn this fix on"}
           onClick={() => toggle(x)}
         >
           {x.active ? <Eye /> : <EyeOff />}
         </button>
         <button className="pick" onClick={() => pick(x, false)}>
           {x.name.replace("Fix · ", "")}
-          {x.active && (x.force ?? 100) !== 100 && ` · ${x.force} %`}
+          {x.active && (x.force ?? 100) !== 100 && ` · ${x.force}%`}
         </button>
         <button
-          aria-label={"Retirer " + x.name}
-          title="Retirer du workspace (les fichiers sont gardés)"
+          aria-label={"Unload " + x.name}
+          title="Unload from the workspace (files are kept)"
           onClick={() => unload(x)}
         >
           ✕
@@ -258,7 +287,7 @@ export function Library({
           ...under.filter(generated).map(row),
           group(
             x.id + "analyses",
-            "Analyses et variantes (" +
+            "Analyses and variants (" +
               under.filter((y) => !generated(y)).length +
               ")",
             under.filter((y) => !generated(y)),
@@ -267,7 +296,10 @@ export function Library({
         ].filter(Boolean);
       return line(x, parts.length ? parts : undefined);
     }
-    const mods = under.filter((y) => y.modifier),
+    const mods = stacked(
+        under.filter((y) => y.modifier),
+        empty,
+      ),
       own = under.filter(
         (y) => y.group === x.group && y.kind in groups && !!y.native,
       ),
@@ -278,7 +310,7 @@ export function Library({
           on = list.filter((y) => y.active).length;
         return group(
           x.id + side,
-          `${tabName[side]} (${on} actif${on > 1 ? "s" : ""} sur ${list.length})`,
+          `${tabName[side]} (${on} of ${list.length} on)`,
           list,
           true,
           fix,
@@ -286,29 +318,31 @@ export function Library({
       }),
       group(
         x.id + "versions",
-        `Versions finales (${rest.filter((y) => y.version).length})`,
+        `Final versions (${rest.filter((y) => y.version).length})`,
         rest.filter((y) => y.version),
         true,
       ),
       group(
         x.id + "autres",
-        `Autres calculs (${rest.filter((y) => !y.version).length})`,
+        `Other results (${rest.filter((y) => !y.version).length})`,
         rest.filter((y) => !y.version),
         true,
       ),
-      group(x.id + "fichiers", `Fichiers (${own.length})`, own, false),
+      group(x.id + "fichiers", `Files (${own.length})`, own, false),
     ].filter(Boolean);
     return line(
       x,
       inner.length ? inner : undefined,
-      x.version
-        ? x.recipe?.map((r) => r.nom).join(", ") || "sans fix"
-        : x.transform
-          ? "transformé, original conservé"
-          : x.generation && !x.generation.base
-            ? "base brute" +
-              (x.generation.focale ? " · " + x.generation.focale + " mm" : "")
-            : undefined,
+      x.mix
+        ? "mix, originals kept"
+        : x.version
+          ? x.recipe?.map((r) => r.nom).join(", ") || "no fix"
+          : x.transform
+            ? "transformed, original kept"
+            : x.generation && !x.generation.base
+              ? "raw output" +
+                (x.generation.focale ? " · " + x.generation.focale + " mm" : "")
+              : undefined,
     );
   }
   const alone = items.filter(
@@ -317,9 +351,9 @@ export function Library({
   return (
     <aside>
       <section>
-        <h2>Photos</h2>
+        <h2>Photos and videos</h2>
         {items.filter((x) => !x.parent && !generated(x)).map(row)}
-        {alone.length > 0 && <h2>Sans photo</h2>}
+        {alone.length > 0 && <h2>Without photo</h2>}
         {alone.map(row)}
         {children}
       </section>

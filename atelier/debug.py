@@ -19,7 +19,7 @@ def install(app, root):
         host = request.headers.get("host", "")
         origin = request.headers.get("origin")
         if host not in ("127.0.0.1:8000","localhost:8000") or (origin and origin != "http://"+host):
-            return JSONResponse({"detail":"Accès local uniquement"}, 403)
+            return JSONResponse({"detail":"Local access only"}, 403)
         start = perf_counter()
         ref = uuid4().hex[:12]
         failure = ""
@@ -27,7 +27,7 @@ def install(app, root):
             response = await next_handler(request)
         except Exception as exc:
             failure = type(exc).__name__
-            response = JSONResponse({"detail":"Erreur interne · "+ref}, 500)
+            response = JSONResponse({"detail":"Internal error · "+ref}, 500)
         response.headers["X-Request-ID"] = ref
         route = getattr(request.scope.get("route"), "path", "")
         if route and route != "/diagnostics":

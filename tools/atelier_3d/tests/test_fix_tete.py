@@ -42,3 +42,28 @@ def test_modeles_aussi_dans_le_dossier_de_windows(tmp_path, monkeypatch):
     a, b = tmp_path / 'a', tmp_path / 'b'; a.mkdir(); (b / 'upscale_models').mkdir(parents=True); (b / 'upscale_models/4xFaceUpDAT.pth').write_bytes(b'x'); monkeypatch.setitem(c.CH, 'COMFY_MODELES', str(a)); monkeypatch.setattr(c, 'absents', lambda: [])
     monkeypatch.delenv('COMFYUI_DOWNLOAD_MODEL_BASE', raising=False); manque = lambda: next(m['manque'] for m in c.etat() if m['cle'] == 'faceup'); assert any('4xFaceUpDAT' in x for x in manque())
     monkeypatch.setenv('COMFYUI_DOWNLOAD_MODEL_BASE', str(b)); assert not any('4xFaceUpDAT' in x for x in manque())
+
+
+def test_arc_orbite():
+    import orbite360 as o
+    A = o.arc(124, 90, 90)
+    assert A[0] == (92, -90.73) and A[-1][1] == 90.73 and (0, 0.) in A
+    T = o.arc(124, 180, 180)
+    assert len(T) == 123 and len({i for i, _ in T}) == 123
+
+
+def test_fond_dedans_et_noms():
+    import numpy as np, fond
+    m = np.zeros((100, 100), np.float32); m[40:60, 40:60] = 1
+    P = np.array([[0, 0, 1.], [.4, 0, 1.], [0, 0, -1.]])
+    assert fond.dedans(P, 100, (100, 100), m, 0).tolist() == [True, False, False]
+    assert fond.remplace(['x', 'a/b.png'], {'a/b.png': 'c/b.png'}) == ['x', 'c/b.png']
+
+
+def test_formes_libres(tmp_path):
+    import json, struct, numpy as np, formes_libres as f
+    P = np.array([[0, 0, 0], [1, 0, 0], [0, 2, 0.]]); d = tmp_path / 'splats/externe/faceanything/sortie/ply'; d.mkdir(parents=True)
+    (d / 'x.ply').write_bytes(f.nuage(P, np.full((3, 3), 9)))
+    p = f.affichage(tmp_path, 'faceanything'); assert p.name == 'faceanything.ply'
+    Q, c, F = f.lit(p); assert abs(np.ptp(Q[:, 1]) - .24) < .003 and F is None and (c == 9).all()
+    b = f.glb(P, np.array([[0, 1, 2]])); assert b[:4] == b'glTF' and struct.unpack('<I', b[8:12])[0] == len(b)

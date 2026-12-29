@@ -109,7 +109,7 @@ def test_masque_compte_une_seule_fois():
 
 def test_sorties_mesh_en_plus():
     assert atelier.valide({'mesh_plus': 'pshuman,faux,faceanything'})['mesh_plus'] == 'faceanything,pshuman' and splats_choix.mesh_demandes({}) == []
-    assert not set(splats_choix.MESH_PLUS) & set(splats_choix.A_LA_CREATION) and all(m['parametres'] for m in splats_choix.mesh_plus())
+    assert set(splats_choix.MESH_PLUS) & set(splats_choix.A_LA_CREATION) == set(splats_choix.formes_libres.SORTIES) and all(m['parametres'] for m in splats_choix.mesh_plus())
 
 
 def test_rbsm_video_partagee(tmp_path, monkeypatch):

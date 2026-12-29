@@ -12,8 +12,8 @@ SEULS = tuple(m for m, M in moteurs.MOTEURS.items() if M['externe'])            
 
 def est_seul(R):
     """tete sans maillage et reussie : un calcul arrete en route ne laisse pas de tete vide dans la liste"""
-    import splats_choix, nuage_libre
-    return moteurs.sans_maillage(R) and (any(nuage_libre.trouve(R, m) for m in nuage_libre.SORTIES if m not in moteurs.POSES) or any((Path(R) / 'splats' / f'{f}.ply').is_file() for f in [*(f for f, _ in moteurs.POSES.values()), *(M[1][0] for M in splats_choix.METHODES.values())]))
+    import splats_choix, nuage_libre, formes_libres
+    return moteurs.sans_maillage(R) and (any(formes_libres.trouve(R, m) for m in formes_libres.SORTIES) or any(nuage_libre.trouve(R, m) for m in nuage_libre.SORTIES if m not in moteurs.POSES) or any((Path(R) / 'splats' / f'{f}.ply').is_file() for f in [*(f for f, _ in moteurs.POSES.values()), *(M[1][0] for M in splats_choix.METHODES.values())]))
 
 
 def nuages_ecran(R, nom):
@@ -30,8 +30,8 @@ def nuages_ecran(R, nom):
 
 def scene(R, nom):
     """ce que le studio charge pour une tete sans maillage"""
-    import nuage_libre
-    couches = [*nuages_ecran(R, nom), *nuage_libre.couches(R, nom)]
+    import nuage_libre, formes_libres
+    couches = [*nuages_ecran(R, nom), *nuage_libre.couches(R, nom), *formes_libres.couches(R, nom)]
     for m, (f, c) in moteurs.POSES.items():                            # .splat pour l'ecran (le studio affiche mal ce .ply), .ply a telecharger
         p, e = R / 'splats' / f'{f}.ply', R / 'splats/externe' / m / 'sortie' / f'{f}.splat'
         if p.is_file(): couches.append({'nom': c, 'type': 'splat', 'ply': f'/tetes/{nom}/splats/{f}.ply', 'url': f'/tetes/{nom}/splats/{e.relative_to(R / "splats").as_posix() if e.is_file() else p.name}?{int(p.stat().st_mtime)}'})

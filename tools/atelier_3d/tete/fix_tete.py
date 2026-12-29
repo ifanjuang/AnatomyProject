@@ -1,15 +1,17 @@
 """Fix de topologie : ils agissent sur le resultat (tete FLAME en maillage, ou splats), quel que soit le moteur qui l'a fait. worker, -I.
-usage : fix_tete.py <dossier tete> <cle>
+usage : fix_tete.py <dossier tete> <cle> [photos.json]
+photos.json : [{chemin, focale}] photos ajoutees, pour nez_profil, contour_profil et peau_photos
 Tete  : crane, sapiens_forme, balance, levres_teinte, peau_photo, peau_avatar, kandinsky         -> fix/<cle>/tete.glb, albedo.png
-Splats : visage_sapiens, visage_sharp, completer_facelift, completer_avatar, completer_orbite360, net                  -> fix/<cle>/resultat.splat, resultat.ply
+Splats : visage_sapiens, visage_sharp, completer_facelift, completer_avatar, completer_orbite360, net, fond                  -> fix/<cle>/resultat.splat, resultat.ply
 La tete de base n'est jamais modifiee. L'autre moteur est cree d'abord s'il manque. Un fix sans effet s'arrete en le disant."""
 import json, os, shutil, subprocess, sys
 from pathlib import Path
 import numpy as np
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-TETE = ('crane', 'sapiens_forme', 'balance', 'levres_teinte', 'peau_photo', 'peau_avatar', 'kandinsky')
+TETE = ('crane', 'sapiens_forme', 'balance', 'levres_teinte', 'peau_photo', 'peau_avatar', 'kandinsky', 'nez_profil', 'contour_profil', 'peau_photos')
+PLUS = {'nez_profil': ('nez_dos', 'dos', 1), 'contour_profil': ('visage_contour', 'contour', 1), 'peau_photos': ('peau_commune', None, 3)}      # (reglage de tete.py, copie gardee avant lui, photos ajoutees au moins)
 FUSION = {'visage_sapiens': (None, 'sapiens1'), 'visage_sharp': (None, 'sharp'), **{f'completer_{m}': (m, None) for m in ('facelift', 'avatar', 'orbite360')}}      # (tete complete, visage) ; None : la base
-SPLATS = (*FUSION, 'net')
+SPLATS = (*FUSION, 'net', 'fond')
 FICHIERS = {'sapiens': 'tete_sapiens.ply', 'sapiens1': 'tete_sapiens.ply', 'sharp': 'tete_sharp.ply', 'avatar': 'avatar_photo.ply', 'facelift': 'tete_facelift.ply', 'orbite360': 'tete_orbite360.ply', 'match': 'tete_match.ply'}
 
 
@@ -48,11 +50,34 @@ def deplace(b, V, D, F):
     return ecrit_glb(j, L)
 
 
+def avec(R, O, cle):
+    """la meme tete refaite a cote avec les photos ajoutees, ce seul reglage actif ; gardee tant que les photos ne changent pas"""
+    import hashlib
+    k, _, mini = PLUS[cle]; f = O / 'photos.json'; L = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else []
+    if len(L) < mini: sys.exit(f'Ce fix demande {mini} photo(s) en plus.')
+    rg = reglages(R); ph = rg['vues'][principale(brut(R))]; fo = {Path(ph).name.lower(): (rg.get('focales') or {}).get(Path(ph).name.lower(), 'auto'), **{Path(x['chemin']).name.lower(): x.get('focale') or 'auto' for x in L}}
+    P = [ph, *(x['chemin'] for x in L)]; e = hashlib.sha1(json.dumps([k, fo, [[p, Path(p).stat().st_size, Path(p).stat().st_mtime_ns] for p in P]]).encode()).hexdigest()[:10]; D = R / 'fix/photos' / e; H = D / R.name
+    if not (H / 'textures/albedo.png').is_file():
+        coupe = dict.fromkeys(('peau', 'mediane', 'paupieres', 'nez_forme', 'nez_dos', 'visage_contour', 'menton', 'levres_forme', 'peau_commune', 'corps', 'groom', 'cils', 'sourcils', 'humide', 'grain', 'pores', 'sr_photos', 'freeuv', 'visionneuse'), False)
+        D.mkdir(parents=True, exist_ok=True); c = D / 'reglages.json'; c.write_text(json.dumps({**coupe, 'forme': rg.get('forme') or 'gnm', 'gnm': rg.get('forme') != 'p3d', 'relief': 0, 'texture': 2048, 'splats_moteur': 'non', k: True, 'focales': fo, 'sortie': D.as_posix()}), encoding='utf-8')
+        print('tete refaite avec les photos ajoutees', flush=True); lance(T / 'tete.py', R.name, *P, '--config', c, '--principale', Path(ph).name)
+    return H
+
+
+def par_photos(R, O, cle):
+    """deplacement lu sur les photos ajoutees : la difference avant / apres ce seul reglage, reportee sur la tete de base"""
+    from studio_serveur import repere
+    H = avec(R, O, cle); raw = brut(H); d = raw / principale(raw); a = d / f'cam_tete_repos_avant_{PLUS[cle][1]}.npz'
+    if not a.is_file(): sys.exit('Ces photos ne permettent pas ce fix : essayer un profil net, sans cheveux devant.')
+    A, B = (np.load(f)['Xc'].astype(np.float64) for f in (a, d / 'cam_tete_repos.npz')); return (B - A) @ repere(A)[1]
+
+
 def forme(R, O, cle):
     """V, deplacement (m) et bilan"""
     from flame_outils import F
     from studio_serveur import repere
     raw = brut(R); X = np.load(raw / principale(raw) / 'cam_tete_repos.npz')['Xc'].astype(np.float64); o, R0 = repere(X); V = (X - o) @ R0
+    if cle in PLUS: return V, F.astype(int), par_photos(R, O, cle), {}
     if cle == 'sapiens_forme':
         from sapiens_forme import correction
         c = correction(R, V)
@@ -89,6 +114,7 @@ def couleur(R, O, cle):
         try: lance(T / 'hvdualformer_wb.py', e, s, py=chemins.CH['P3D_PYTHON']); M = json.loads(s.read_text(encoding='utf-8'))[ph]['M']
         finally: e.unlink(missing_ok=True); s.unlink(missing_ok=True)
         info['matrice'] = M; return (lambda im: applique_blancs(im, M)), info
+    if cle == 'peau_photos': f = avec(R, O, cle) / 'textures/albedo.png'; return (lambda im: ajuste(im, f)), info
     if cle == 'levres_teinte': return (lambda im: par_fichier(im, lambda a, b: lance(T / 'levres_teinte.py', raw, a, b))), info
     if cle in ('peau_photo', 'peau_avatar'):
         m = {'peau_photo': 'photos', 'peau_avatar': 'avatar'}[cle]
@@ -110,7 +136,7 @@ def tete(R, O, cle):
     g = R / 'studio' / f'{R.name}.glb'
     if not g.is_file(): sys.exit('Il faut une tête en maillage.')
     b = g.read_bytes()                                                    # lu avant : creer des splats peut faire refaire ce fichier
-    if cle in ('crane', 'sapiens_forme'):
+    if cle in ('crane', 'sapiens_forme', 'nez_profil', 'contour_profil'):
         V, F, D, info = forme(R, O, cle); n = np.linalg.norm(D, axis=1) * 1000; info['max_mm'] = float(n.max()); r = deplace(b, V, D, F)
         if n.max() < .1: sys.exit('Rien à corriger sur cette tête.')
         change_couleur(b, lambda im: (Image.fromarray(im.astype(np.uint8)).save(O / 'albedo.png'), im)[1])
@@ -198,7 +224,10 @@ def agrandisseur():
 def splats(R, O, cle):
     base = reglages(R).get('splats_moteur'); tmp = O / 'calcul.ply'
     try:
-        if cle == 'net':
+        if cle == 'fond':
+            if base != 'sharp_natif': sys.exit('Ce moteur ne garde déjà que la personne.')
+            x = lance(T / 'fond.py', 'apres', R, tmp); info = json.loads(x[x.rindex('OK fond ') + 8:].splitlines()[0]); S = vers_ecran(R, R, base)
+        elif cle == 'net':
             k = agrandisseur()
             if not k: sys.exit('Aucun modèle d’agrandissement local n’est prêt.')
             if base in ('facelift', 'orbite360'): f, tour = O / 'droit.ply', np.diag([1., -1., -1.]); tourne(R / 'splats' / FICHIERS[base], f, tour); S = (1., tour, np.zeros(3))      # y vers le bas, comme une camera

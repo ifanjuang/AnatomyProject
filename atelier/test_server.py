@@ -123,10 +123,10 @@ def test_head_parameters(tmp_path, monkeypatch):
     for moteur in ("gnm", "p3d"):
         req = native.Generation(moteur=moteur, focale=50, valeurs={
             "texture": "4096", "peau": True, "menton": False})
-        native.generate("Test", image, req)
+        native.generate("Test", [(image, 50)], req)
         assert calls[-1]["options"] == {**dict.fromkeys(native.FIXES, False), "forme": moteur,
                                         "texture": 4096, "peau": True, "relief": 0.0}
-    native.generate("Test", image, native.Generation(moteur="gnm", focale=50, valeurs={"relief": True}))
+    native.generate("Test", [(image, 50)], native.Generation(moteur="gnm", focale=50, valeurs={"relief": True}))
     assert calls[-1]["options"]["relief"] == 1.0
     assert not any(native.head_options({})[k] for k in native.FIXES)  # sortie brute sans rien demander
     assert native.head_options({"texture": 4096})["texture"] == 4096
@@ -167,7 +167,7 @@ def test_job_recovery(tmp_path, monkeypatch):
         return [("mesh",f,"mesh",True)]
     monkeypatch.setattr(native, "collect", collect)
     item = api.post(url).json()["assets"][0]
-    assert item["source"]=="input" and item["generation"]=={**req,"valeurs":native.head_options(req["valeurs"]),"base":None} and item["focal"]==42
+    assert item["source"]=="input" and item["generation"]=={**req,"valeurs":native.head_options(req["valeurs"]),"base":None,"media":[],"frames":16,"parts":[],"body":None,"before":False,"after":False} and item["focal"]==42
     assert api.get("/api/two").json()==[]
     jobs.write(tmp_path, ticket)  # interruption entre commit et acquittement
     assert api.post(url).json()["assets"] == [item]
@@ -220,12 +220,12 @@ def test_fix_goes_under_its_base(tmp_path, monkeypatch):
     content = api.get("/api/one/file/"+base["id"]).content
     assert not any(base["generation"]["valeurs"][k] for k in native.FIXES)
     fixed = make(valeurs={"menton": True}, base=base["id"])
-    assert fixed[0]["parent"] == base["id"] and fixed[0]["name"] == "Fix · Hauteur du menton"
+    assert fixed[0]["parent"] == base["id"] and fixed[0]["name"] == "Fix · Chin height"
     assert fixed[1]["parent"] == fixed[0]["id"]
     again = make(valeurs={"menton": True, "cils": True}, base=fixed[1]["id"])[0]
     assert again["parent"] == base["id"]  # un fix de fix reste sous la base
     assert api.get("/api/one/file/"+base["id"]).content == content
-    assert api.get("/api/one").json()[1] == base
+    assert api.get("/api/one").json()[1] == {**base, "name": "Mesh"}
     assert api.post("/api/one/generate/p", json=dict(moteur="p3d", focale=50, base=base["id"])).status_code == 422
 
 
@@ -309,7 +309,7 @@ def test_fix_isoles_activables_et_retrait(tmp_path, monkeypatch):
     assert [x["active"] for x in items() if x.get("modifier")] == [False, True]
     assert api.post("/api/one/active/"+base["id"], json=dict(ids=["autre"])).status_code == 422
     assert api.post("/api/one/fixes/"+base["id"], json=dict(cles=["inconnu"])).status_code == 422
-    assert next(x for x in items() if x["id"] == base["id"]) == base  # la base ne change pas
+    assert next(x for x in items() if x["id"] == base["id"]) == {**base, "name": "Mesh"}  # la base ne change pas
     # retrait : rien n'est effacé, et on peut remettre
     n, disk = len(items()), sorted(p.name for p in (d / "Output").rglob("*"))
     api.post("/api/one/unload/"+base["id"])
@@ -392,7 +392,7 @@ def test_remplissage_force_et_version(tmp_path, monkeypatch):
     assert send(glb + b"x").status_code == 422
     made = send(glb).json()[-1]
     assert made["name"] == "Version 1" and made["parent"] == "b" and "generation" not in made
-    assert made["recipe"] == [dict(cle="remplir_facelift", nom="Zones vides prises sur FaceLift", force=60)]
+    assert made["recipe"] == [dict(cle="remplir_facelift", nom="Empty areas taken from FaceLift", force=60)]
     assert send(glb).json()[-1]["version"] == 2
     assert (d / "Output/a/0.glb").read_bytes() == b"base"
     api.post("/api/one/fixes/b", json=dict(cles=["menton"]))
@@ -439,7 +439,7 @@ def test_details_cheveux_et_iris(tmp_path, monkeypatch):
         assert api.post(url, json=dict(cles=[key])).status_code == 422
     assert native.fits("cornee", "gnm") and not native.fits("cornee", "p3d") and not native.fits("iris_3_iris_38", "p3d")
     assert native.fits("cils", "p3d") and native.fits("cheveux_photo", "p3d") and native.fits("remplir_facelift", "p3d")
-    assert mods["iris_3_iris_38"]["name"] == "Fix · Iris 4, pupille 38 %"
+    assert mods["iris_3_iris_38"]["name"] == "Fix · Iris 4, pupil 38%"
     assert asked[1:] == [("/api/details/atelier_x", dict(quoi="cheveux", source="00390")),
                          ("/api/details/atelier_x", dict(quoi="iris", iris="3", couleur="iris", pupille=.38))]
     both = [mods["cheveux_photo"]["id"], mods["cheveux_00390"]["id"]]
@@ -500,7 +500,7 @@ def test_fix_par_topologie(tmp_path, monkeypatch):
     mods = {x["modifier"]: x for x in api.get("/api/one").json() if x.get("modifier")}
     assert {k: v["active"] for k, v in mods.items()} == dict(completer_facelift=False, completer_avatar=True)
     assert all(v["kind"] == "gs" and v["parent"] == "sapiens1" for v in mods.values())
-    assert mods["completer_avatar"]["name"] == "Fix · Côtés et arrière pris sur FlexAvatar"
+    assert mods["completer_avatar"]["name"] == "Fix · Sides and back from FlexAvatar"
     assert asked == [("/api/fix/atelier_sapiens1", dict(cle=k)) for k in ("completer_facelift", "completer_avatar")]
     assert api.post("/api/one/active/sapiens1", json=dict(ids=[v["id"] for v in mods.values()])).status_code == 422
     assert (d / "Output/a/0.splat").read_bytes() == b"base"
@@ -537,3 +537,70 @@ def test_deformation_autour_du_visage(tmp_path, monkeypatch):
     assert made["parent"] == "base" and made["warp_of"] == warp and "modifier" not in made and "axis" not in made
     assert send(pose+[0]).status_code == 422
     assert (d / "Output/a/0.splat").read_bytes() == b"x"*32
+
+
+def test_inputs_mix_and_order(tmp_path, monkeypatch):
+    import native, jobs
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    for n in ("p", "q"):
+        (d / "Input" / n).mkdir()
+        (d / "Input" / n / "x.jpg").write_bytes(b"x")
+    (d / "Input/p/frames").mkdir()
+    for n in range(40):
+        (d / f"Input/p/frames/{n:03d}.jpg").write_bytes(b"x")
+    made = lambda ident, moteur, **more: dict(id=ident, name="splats FaceLift", kind="gs", file="Output/x", native="atelier_"+ident, source="p", generation=dict(moteur=moteur, focale=50, valeurs={}), **more)
+    server.commit(d, [dict(id="p", name="p", kind="photo", file="Input/p/x.jpg", focal=50), dict(id="q", name="q", kind="photo", file="Input/q/x.jpg", focal=85),
+                      dict(id="o", name="orbit", kind="video", file="Input/p/x.mp4", frames="Input/p/frames", focal=50, parent="p"),
+                      made("a", "facelift"), made("b", "sapiens1"), made("c", "sapiens1") | {"generation": dict(moteur="sapiens1", focale=35, valeurs={})}])
+    assert api.get("/api/one").json()[3]["name"] == "FaceLift splats"
+    sent = {}
+    monkeypatch.setattr(native, "effective", lambda req: req.valeurs)
+    monkeypatch.setattr(native, "generate", lambda name, images, req: sent.update(images=images) or {"nom": name})
+    assert api.post("/api/one/generate/p", json=dict(moteur="gnm", focale=42, media=["q", "o", "p"], frames=8)).status_code == 200
+    assert [f for _, f in sent["images"][:2]] == [42, 85] and len(sent["images"]) == 10 and sent["images"][-1][0].name == "035.jpg"
+    jobs.write(tmp_path, None)
+    assert api.post("/api/one/generate/p", json=dict(moteur="facelift", focale=42, after=True)).status_code == 422
+    # mélange : même photo et même focale, une tête complète et un visage
+    asked = []
+    monkeypatch.setattr(jobs, "start_side", lambda root, space, key, name, fill, request: asked.append((fill, request)))
+    assert api.post("/api/one/mix", json=dict(a="b", b="a")).status_code == 422
+    assert api.get("/api/one/mix/b").json() == [dict(kind="splats", a="a", b="b")]
+    assert api.get("/api/one/file/o?frame=3").content == b"x" and api.get("/api/one/file/q?frame=0").status_code == 404
+    assert api.post("/api/one/mix", json=dict(a="a", b="c")).status_code == 422
+    assert api.post("/api/one/mix", json=dict(a="a", b="b", mode="adapt", shape=40)).status_code == 200
+    assert asked[0][0]["demande"]["genre"] == "splats" and asked[0][0]["demande"]["shape"] == 40 and asked[0][1]["mix"]["kind"] == "splats"
+    monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=str(images[0][0]), focale="50mm")])
+    assert api.post("/api/one/orbit/p", json=dict(before=0, after=1)).status_code == 422
+    assert api.post("/api/one/orbit/p", json=dict(before=30, after=90, size=1024)).status_code == 200
+    assert asked[1][0]["demande"]["avant"] == 30 and asked[1][0]["orbit"]
+    # favoris communs à tous les workspaces
+    assert api.post("/native/favourites", json=dict(key="gnm", on=True)).json() == ["gnm"]
+    assert api.post("/native/favourites", json=dict(key="mix:splats", on=True)).json() == ["gnm", "mix:splats"]
+    assert api.post("/native/favourites", json=dict(key="gnm", on=False)).json() == ["mix:splats"]
+
+
+def test_fix_photos_and_order(tmp_path, monkeypatch):
+    import native, jobs
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    head = dict(kind="mesh", file="Output/x", source="p", native="atelier_a")
+    base = dict(moteur="gnm", focale=50, valeurs=native.head_options({}))
+    fix = lambda ident, key: dict(head, id=ident, name="x", parent="a", generation=dict(base, base="a", valeurs={**base["valeurs"], key: True}))
+    server.commit(d, [dict(id="p", name="p", kind="photo", file="Input/p.jpg", focal=50), dict(id="q", name="q", kind="photo", file="Input/q.jpg", focal=50),
+                      dict(head, id="a", name="maillage", head=True, generation=base), fix("f", "nez_forme"), fix("g", "menton")])
+    monkeypatch.setattr(native, "call", lambda *a, **k: dict(fini=False))
+    assert api.post("/api/one/fixes/a", json=dict(cles=["nez_profil"])).status_code == 422
+    assert api.post("/api/one/fixes/a", json=dict(cles=["nez_profil"], media=["p"])).status_code == 422
+    seen = []
+    monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=i[0].name, focale="50mm") for i in images])
+    monkeypatch.setattr(jobs, "start_side", lambda root, space, key, name, fill, request: seen.append(fill))
+    assert api.post("/api/one/fixes/a", json=dict(cles=["nez_profil"], media=["q"])).status_code == 200
+    assert seen[0]["demande"] == dict(cle="nez_profil", photos=[dict(chemin="q.jpg", focale="50mm")])
+    items = {x["id"]: x for x in api.post("/api/one/active/a", json=dict(ids=["f"], order=["g", "f"])).json()}
+    assert items["g"]["order"] == 0 and items["f"]["order"] == 1 and items["f"]["active"] and not items["g"]["active"]
+    assert api.post("/api/one/active/a", json=dict(ids=[], order=["p"])).status_code == 422

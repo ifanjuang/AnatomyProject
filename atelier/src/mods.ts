@@ -69,21 +69,29 @@ type Paint = Pixels & {
   /** Remplissage des zones vides : il recouvre, il ne s'additionne pas. */
   cover?: boolean;
 };
-/** Base + somme des différences ; l'arrondi à 0-255 se fait une seule fois, à la fin. */
+/** Calques de bas en haut : un réglage s'ajoute, un remplissage recouvre ; l'arrondi à 0-255 se fait une seule fois, à la fin. */
 export function blend(base: Uint8ClampedArray, layers: Paint[]) {
   const sum = new Int16Array(base),
-    covers = layers.filter((l) => l.cover && l.force !== 0),
-    filled = covers.length ? new Uint8Array(base.length / 4) : undefined;
-  for (const { index } of covers) for (const i of index) filled![i / 4] = 1;
+    filled = new Uint8Array(base.length / 4),
+    holes = layers.some((l) => l.cover && l.force !== 0);
   for (const { index, delta, force = 1, cover } of layers)
     for (let k = 0; k < index.length; k++) {
       const i = index[k];
-      if (filled && !cover) {
+      if (cover) {
+        // recouvre ce qui est dessous ; un fix placé au-dessus s'ajoute encore
+        if (!force) continue;
+        filled[i / 4] = 1;
+        for (let c = 0; c < 3; c++)
+          sum[i + c] += Math.round(
+            (base[i + c] + delta[k * 3 + c] - sum[i + c]) * Math.min(force, 1),
+          );
+        continue;
+      }
+      if (holes) {
         // les trous noirs d'un autre fix ne doivent pas revenir sur la peau remplie
-        if (filled[i / 4]) continue;
         const before = base[i] + base[i + 1] + base[i + 2],
           change = delta[k * 3] + delta[k * 3 + 1] + delta[k * 3 + 2];
-        if (change < -0.45 * before) continue;
+        if ((filled[i / 4] && before < 24) || change < -0.45 * before) continue;
       }
       for (let c = 0; c < 3; c++)
         sum[i + c] += Math.round(delta[k * 3 + c] * force);
@@ -116,7 +124,7 @@ export class Stack {
           this.bases[i].position.length,
       )
     )
-      throw Error("Ce fix n’a pas les mêmes points que la base");
+      throw Error("This fix does not have the same points as the base");
     return others.map((mesh, i) => {
       const base = this.bases[i],
         maps: Part["maps"] = {},

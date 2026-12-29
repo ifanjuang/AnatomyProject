@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { Item } from "./library";
 import type { Bridge, Values } from "./Native";
-import { family, tabOf, titleOf, toggled, type Side } from "./family";
+import { Media, type MediaTools } from "./Generate";
+import { FixStack } from "./Stack";
+import { stacked, tabOf, titleOf, type Side } from "./family";
 
 export function Tabs({
   names,
@@ -13,7 +15,7 @@ export function Tabs({
   change: (name: string) => void;
 }) {
   return (
-    <nav role="tablist" aria-label="Paramètres" className="tabs">
+    <nav role="tablist" aria-label="Settings" className="tabs">
       {names.map((name, i) => (
         <button
           key={name}
@@ -86,14 +88,12 @@ export function Recalculate({
       ? [{ nom: "Texture " + draft.texture }]
       : []),
   ];
-  if (!fixes.length)
-    return <p>Aucune correction connue pour le moteur de cet objet.</p>;
+  if (!fixes.length) return <p>No known fix for the engine of this object.</p>;
   if (!known(item, bridge))
     return (
       <p>
-        Objet calculé avant les sorties brutes : ses fix étaient actifs sans
-        être notés. Refaire une génération depuis l’onglet Génération pour
-        repartir d’une base brute.
+        Computed before raw outputs existed: its fixes were on but not recorded.
+        Generate again from the Generation tab to start from a raw output.
       </p>
     );
   const tick = (value: boolean) =>
@@ -107,10 +107,10 @@ export function Recalculate({
     >
       <div className="pair">
         <button type="button" onClick={() => tick(true)}>
-          Tout cocher
+          Tick all
         </button>
         <button type="button" onClick={() => tick(false)}>
-          Tout décocher
+          Untick all
         </button>
       </div>
       {Array.from(new Set(fixes.map((f) => f.groupe))).map((group) => (
@@ -127,7 +127,9 @@ export function Recalculate({
                 />
                 <span>
                   {f.nom}
-                  {Boolean(before[f.cle]) && <small>déjà dans l’objet</small>}
+                  {Boolean(before[f.cle]) && (
+                    <small>already in this object</small>
+                  )}
                 </span>
               </label>
             ))}
@@ -135,7 +137,7 @@ export function Recalculate({
       ))}
       {sized && (
         <label>
-          Taille de la texture
+          Texture size
           <select
             value={String(draft.texture ?? size)}
             onChange={(e) => set({ ...draft, texture: e.target.value })}
@@ -149,15 +151,15 @@ export function Recalculate({
       <small>
         {blocked ||
           (changed.length
-            ? "Change : " + changed.map((f) => f.nom).join(", ")
-            : "Cocher un seul fix à la fois permet de voir ce qu’il apporte.")}
+            ? "Changes: " + changed.map((f) => f.nom).join(", ")
+            : "Tick one fix at a time to see what it brings.")}
       </small>
       <button className="primary" disabled={!!blocked || !changed.length}>
-        Lancer les fix
+        Run the fixes
       </button>
       <small>
-        Le calcul est refait depuis la photo avec ces fix. Le résultat se range
-        à gauche sous la génération de base, qui n’est jamais modifiée.
+        Computed again from the photo with these fixes. The result goes on the
+        left, under the raw generation, which never changes.
       </small>
     </form>
   );
@@ -174,10 +176,13 @@ export function Modifiers({
   progress,
   queue,
   blocked,
+  tools,
+  main,
   bare,
   strip,
   compute,
   activate,
+  reorder,
   force,
   finish,
   together,
@@ -196,7 +201,11 @@ export function Modifiers({
   blocked: string;
   bare: boolean;
   strip: (bare: boolean) => void;
-  compute: (keys: string[]) => void;
+  compute: (keys: string[], media: string[], frames: number) => void;
+  reorder: (ids: string[]) => void;
+  tools: MediaTools;
+  /** Photo the head was made from. */
+  main?: Item;
   activate: (ids: string[]) => void;
   force: (item: Item, value: number, done: boolean) => void;
   finish: () => void;
@@ -204,15 +213,16 @@ export function Modifiers({
   open: (item: Item) => void;
   cancel: (key: string) => void;
 }) {
-  const [picked, choose] = useState<string[]>([]);
+  const [picked, choose] = useState<string[]>([]),
+    [media, add] = useState<string[]>([]),
+    [frames, take] = useState(16);
   const before: Values = base.generation?.valeurs ?? {},
     [size, resize] = useState(String(before.texture ?? "2048"));
   if (!known(base, bridge))
     return (
       <p>
-        Objet calculé avant les sorties brutes : ses fix étaient actifs sans
-        être notés. Refaire une génération depuis l’onglet Génération pour
-        repartir d’une base brute.
+        Computed before raw outputs existed: its fixes were on but not recorded.
+        Generate again from the Generation tab to start from a raw output.
       </p>
     );
   const { fixes, empty } = bridge.headOptions,
@@ -220,10 +230,12 @@ export function Modifiers({
     swap = base.kind === "gs",
     engine =
       { gnm: "GNM", p3d: "Pixel3DMM" }[base.generation?.moteur ?? ""] ?? "",
-    all = items.filter((v) => v.parent === base.id && v.modifier),
+    all = stacked(
+      items.filter((v) => v.parent === base.id && v.modifier),
+      empty,
+    ),
     here = (key: string) => tabOf(key, bridge) === side,
     mods = all.filter((v) => here(v.modifier!)),
-    on = mods.filter((v) => v.active),
     lit = all.filter((v) => v.active),
     free = fixes.filter(
       (f) =>
@@ -236,92 +248,72 @@ export function Modifiers({
         !before[f.cle],
     ),
     chosen = free.filter((f) => picked.includes(f.cle)),
-    minutes = chosen.reduce((n, f) => n + f.minutes, 0);
+    minutes = chosen.reduce((n, f) => n + f.minutes, 0),
+    needs = Math.max(0, ...chosen.map((f) => f.photos ?? 0)),
+    given = media.reduce((n, id) => {
+      const v = items.find((i) => i.id === id);
+      return n + (v ? (v.kind === "video" ? frames : 1) : 0);
+    }, 0);
   return (
     <>
       <div className="mod">
         <h3>
-          {
-            {
-              fix: swap
-                ? "Fix de la topologie · splats"
-                : "Fix de la topologie · tête",
-              details: "Détails de cette tête",
-              materiaux: "Peau de cette tête",
-            }[side]
-          }
+          Active zone
           <small>
             {bare
-              ? "base brute affichée"
-              : mods.length
-                ? `${on.length} actif${on.length > 1 ? "s" : ""} sur ${mods.length}`
-                : "aucun pour l’instant"}
+              ? "raw output shown"
+              : all.length
+                ? `${lit.length} of ${all.length} on`
+                : "no fix yet"}
           </small>
         </h3>
-        {lit.length > 0 && !(swap && !on.length) && (
+        {lit.length > 0 && (
           <button aria-pressed={bare} onClick={() => strip(!bare)}>
-            {bare ? "Revoir les fix" : "Voir la base"}
+            {bare ? "Show the fixes" : "Show the raw output"}
           </button>
         )}
       </div>
       {side === "fix" && (
         <small>
           {swap
-            ? "Valables pour des splats de n’importe quel moteur. Le résultat s’affiche à la place de la base ; un seul actif à la fois."
-            : "Valables pour une tête GNM ou Pixel3DMM : mêmes points, mêmes UV. Ils s’additionnent."}
+            ? "Work on splats from any engine. The result is shown instead of the raw output, one at a time."
+            : "Work on a GNM or Pixel3DMM head: same points, same UVs. They add up."}
         </small>
       )}
-      {mods.map((mod) => (
-        <div className="row" key={mod.id}>
-          <div className="mod" data-on={!!mod.active}>
-            <button
-              role="switch"
-              aria-checked={!!mod.active}
-              aria-label={titleOf(mod)}
-              onClick={() => {
-                strip(false);
-                activate(toggled(all, mod, empty));
-              }}
-            >
-              {mod.active ? "Actif" : "Coupé"}
-            </button>
-            <span>{titleOf(mod)}</span>
-            {family(mod.modifier!, empty) !== "cheveux" && (
-              <button onClick={() => open(mod)}>Voir seul</button>
-            )}
-          </div>
-          {mod.active &&
-            !swap &&
-            family(mod.modifier!, empty) !== "cheveux" && (
-              <label className="force">
-                Force
-                <input
-                  type="range"
-                  min={0}
-                  max={150}
-                  step={5}
-                  value={mod.force ?? 100}
-                  onChange={(e) => force(mod, +e.target.value, false)}
-                  onPointerUp={(e) => force(mod, +e.currentTarget.value, true)}
-                  onKeyUp={(e) => force(mod, +e.currentTarget.value, true)}
-                />
-                <output>{mod.force ?? 100} %</output>
-              </label>
-            )}
-        </div>
-      ))}
+      {all.length > 0 && (
+        <>
+          <FixStack
+            mods={all}
+            empty={empty}
+            single={swap}
+            activate={(ids) => {
+              strip(false);
+              activate(ids);
+            }}
+            reorder={reorder}
+            force={force}
+            open={open}
+          />
+          {!swap && all.length > 1 && (
+            <small>
+              Drag the handle to change the order. A fill or a repaint covers
+              what is below it; other fixes add up.
+            </small>
+          )}
+        </>
+      )}
       {running && here(running) && (
         <div className="row mod" role="status">
           <span>{fixName(fixes, running)}</span>
-          <small>{progress || "Calcul en cours"}</small>
+          <small>{progress || "Computing"}</small>
         </div>
       )}
       {queue.filter(here).map((key) => (
         <div className="row mod" key={key}>
           <span>{fixName(fixes, key)}</span>
-          <small>en attente</small>
+          <small>waiting</small>
           <button
-            aria-label={"Retirer de l’attente " + name(key)}
+            aria-label={"Remove from the queue " + name(key)}
             onClick={() => cancel(key)}
           >
             ✕
@@ -332,15 +324,15 @@ export function Modifiers({
       {side === "fix" && !swap && lit.length > 0 && (
         <>
           <button className="primary" disabled={bare} onClick={finish}>
-            Créer la version finale
+            Create the final version
           </button>
           <small>
-            Enregistre la tête telle qu’affichée, fix, détails et force compris,
-            dans un seul fichier à exporter.
+            Saves the head as shown, with fixes, details, order and strength, in
+            one file to export.
           </small>
         </>
       )}
-      {free.length > 0 && side === "fix" && <h3>Ajouter des fix</h3>}
+      {free.length > 0 && side === "fix" && <h3>Add fixes</h3>}
       {Array.from(new Set(free.map((f) => f.groupe))).map((group, i) => (
         <details key={group} open={i === 0}>
           <summary>
@@ -363,57 +355,65 @@ export function Modifiers({
                 />
                 <span>
                   {f.nom}
-                  {f.propre && <small>propre à {engine}</small>}
+                  {f.aide && <small>{f.aide}</small>}
+                  {f.propre && <small>{engine} only</small>}
                 </span>
               </label>
             ))}
-          {group === "Zones vides" && (
+          {group === "Empty areas" && (
             <small>
-              Remplit la peau que la photo ne voit pas : c’est inventé. Si
-              l’autre tête n’existe pas encore, elle est créée d’abord.
+              Fills the skin the photo does not see: it is invented. If the
+              other head does not exist yet, it is made first.
             </small>
           )}
         </details>
       ))}
-      {!swap && fixes.some((f) => f.onglet === side && f.manque) && (
-        <small>
-          Pas proposés avec une seule photo :{" "}
-          {fixes
-            .filter((f) => f.onglet === side && f.manque)
-            .map((f) => `${f.nom.replace(/ \(.*/, "")} (${f.manque})`)
-            .join(", ")}
-          .
-        </small>
+      {needs > 0 && (
+        <Media
+          main={main}
+          tools={tools}
+          value={media}
+          change={add}
+          frames={frames}
+          setFrames={take}
+          sequence
+        />
       )}
       {free.length > 0 && (
         <button
           className={chosen.length ? "stick primary" : undefined}
-          disabled={!chosen.length}
+          disabled={!chosen.length || given < needs}
           onClick={() => {
-            compute(chosen.map((f) => f.cle));
+            compute(
+              chosen.map((f) => f.cle),
+              needs ? media : [],
+              frames,
+            );
             choose([]);
           }}
         >
           {chosen.length
-            ? `Calculer ${chosen.length} fix · environ ${minutes} min`
-            : "Cocher des fix à calculer"}
+            ? given < needs
+              ? `Add ${needs} image${needs > 1 ? "s" : ""} in Input media`
+              : `Compute ${chosen.length} fix${chosen.length > 1 ? "es" : ""} · about ${minutes} min`
+            : "Tick fixes to compute"}
         </button>
       )}
       {side === "fix" && !swap && (
         <>
-          <h3>Fix du moteur · {engine}</h3>
+          <h3>Engine fixes · {engine}</h3>
           <small>
             {engine === "GNM"
-              ? "Cornée et iris, propres à GNM, sont dans l’onglet Détails."
-              : "Aucun fix propre à ce moteur."}
+              ? "Cornea and iris, for GNM only, are in the Details tab."
+              : "No fix specific to this engine."}
           </small>
         </>
       )}
       {side === "materiaux" && (
         <details>
-          <summary>Recalcul complet depuis la photo</summary>
+          <summary>Full recomputation from the photo</summary>
           <label>
-            Taille de la texture
+            Texture size
             <select value={size} onChange={(e) => resize(e.target.value)}>
               {bridge.headOptions.textures.map((n) => (
                 <option key={n}>{n}</option>
@@ -438,11 +438,11 @@ export function Modifiers({
               })
             }
           >
-            Recalculer avec les fix actifs
+            Compute again with the active fixes
           </button>
           <small>
             {blocked ||
-              "Plus long, à force 100 %. Utile pour changer la taille de la texture ou convertir en MHR ou MetaHuman. Les zones prises sur FlexAvatar ou FaceLift, les cheveux et l’iris n’y sont pas repris."}
+              "Slower, at 100% strength. Useful to change the texture size or convert to MHR or MetaHuman. Areas taken from FlexAvatar or FaceLift, hair and iris are not included."}
           </small>
         </details>
       )}
@@ -451,22 +451,28 @@ export function Modifiers({
 }
 const fixName = (fixes: Bridge["headOptions"]["fixes"], key: string) => {
   const f = fixes.find((v) => v.cle === key);
-  if (key.startsWith("cheveux_")) return "Cheveux";
+  if (key.startsWith("cheveux_")) return "Hair";
   if (key.startsWith("iris_")) return "Iris";
-  return f ? (f.groupe === "Zones vides" ? "Zones vides · " : "") + f.nom : key;
+  return f ? (f.groupe === "Empty areas" ? "Empty areas · " : "") + f.nom : key;
 };
 /** Ce qui a été demandé au moteur, en clair. */
 export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
   if (item.version)
     return (
       <p>
-        Version finale ·{" "}
-        {item.recipe?.map((r) => `${r.nom} ${r.force} %`).join(", ") ||
-          "sans fix"}
+        Final version ·{" "}
+        {item.recipe?.map((r) => `${r.nom} ${r.force}%`).join(", ") || "no fix"}
+      </p>
+    );
+  if (item.mix)
+    return (
+      <p>
+        Mix · {item.mix.names.join(" + ")} · {String(item.mix.zone)} ·{" "}
+        {String(item.mix.mode)}
       </p>
     );
   if (!item.generation)
-    return <p>Objet chargé sans génération : réglages inconnus.</p>;
+    return <p>Object loaded without a generation: settings unknown.</p>;
   const active = bridge
     ? [
         ...fixesOf(item, bridge, "fix"),
@@ -484,7 +490,7 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
   return (
     <>
       <p>
-        Moteur ·{" "}
+        Engine ·{" "}
         {{ gnm: "GNM", p3d: "Pixel3DMM" }[item.generation.moteur] ??
           bridge?.engines.find((e) => e.cle === item.generation!.moteur)?.nom ??
           item.generation.moteur}
@@ -492,13 +498,13 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
       </p>
       <p>
         {bridge && !known(item, bridge)
-          ? "Fix · actifs, non notés (ancienne version)"
+          ? "Fixes · on, not recorded (old version)"
           : active.length
-            ? "Fix · " + active.join(", ")
-            : "Sortie brute · aucun fix"}
+            ? "Fixes · " + active.join(", ")
+            : "Raw output · no fix"}
       </p>
       <details>
-        <summary>Paramètres demandés</summary>
+        <summary>Requested settings</summary>
         <pre>{JSON.stringify(item.generation, null, 2)}</pre>
       </details>
     </>
