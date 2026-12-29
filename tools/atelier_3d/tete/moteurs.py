@@ -320,6 +320,7 @@ POIDS = {
     'lam': [('modele', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500')],
     'iga': [('poids', 'checkpoints')],
     'gagavatar': [('poids', 'assets/GAGAvatar.pt')],
+    'uvfacefusion': [(None, 'pretrained_weights/vggt_weights.pt'), (None, 'pretrained_weights/fusion_net.pth')],
     'safehair': [('poids', 'checkpoints/safehair_hair20k.pt'), (None, 'assets/usc_template.npz')],
     'realdense': [(None, 'weights/realdenseface/{modele}.pth')],
     'up2you': [(None, 'pretrained_models'), (None, 'human_models')],
@@ -478,6 +479,8 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'safehair':
         o = ['--ckpt', Path(v['poids']).as_posix() if v['poids'] else 'checkpoints/safehair_hair20k.pt', '--image', photo, '--out', S, '--fill', str(v['fill']), '--iters', str(v['iters']), '--formats', v['formats']]
         o += (['--seed', str(v['seed'])] if v['seed'] >= 0 else []) + [f'--{k}' for k in ('no_refine', 'save_raw') if v[k]]
+        for k, f in (('parsing_model', 'parsing'), ('landmarker', 'face_landmarker.task')):      # poids poses a cote : sinon leur code les telecharge
+            if (d / 'checkpoints' / f).exists(): o += [f'--{k}', (d / 'checkpoints' / f).as_posix()]
         return [('meches', [P, '-m', 'safe_hair.infer_wild', *o], d, {})]
     if m == 'lhmpp':
         o = ['--model_name', v['modele'], '--images_dir', E, '--ref_view', str(v['ref_view']), '--output', f'{S}/corps.ply', '--work_dir', f'{S}/travail'] + (['--pose_dir', Path(v['pose']).as_posix()] if v['pose'] else [])
@@ -491,7 +494,9 @@ def commandes(m, v, entrees, sortie, tete=None):
         return [('detourage', [P, 'utils/remove_bg.py', '--path', E], d, {}), ('tri', [P, '-c', garde, E, detoure], d, {}),
                 ('maillage', [P, 'inference.py', '--config', 'configs/inference-768-6view.yaml', *(f'{k}={x}' for k, x in o.items())], d, {})]
     if m == 'uvfacefusion':
-        return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, {}), ('maillage', [P, 'infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
+        p3 = Path(CH['PIXEL3DMM']).as_posix(); T = Path(CH['P3D_TRAVAIL']).as_posix()
+        env = {'PIXEL3DMM_CODE_BASE': p3, 'PIXEL3DMM_PREPROCESSED_DATA': T + '/preprocessed', 'PIXEL3DMM_TRACKING_OUTPUT': T + '/tracking', 'TORCH_HOME': CH['FACE3D'] + '/torch_home'}
+        return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, env), ('maillage', [P, 'infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m != 'cap4d': raise ValueError(f'moteur externe inconnu : {m}')
     env = {'PIXEL3DMM_PATH': Path(CH['PIXEL3DMM']).as_posix(), 'CAP4D_PATH': d.as_posix(), 'PYTHONPATH': d.as_posix(), 'PATH': str(py.parent) + os.pathsep + os.environ.get('PATH', '')}
     exemple = d / 'examples/input/animation/sequence_00'

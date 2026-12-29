@@ -55,6 +55,7 @@ def test_commandes_externes():
     assert a[a.index('--outputs') + 1] == 'ply,raw' and '--use-predicted-poses' in a and a[a.index('--checkpoint') + 1].endswith('checkpoint.pt') and a[1].endswith('faceanything_complet.py')
     u2 = moteurs.commandes('uvfacefusion', moteurs.valeurs('uvfacefusion'), 'e', 's')
     assert u2[1][1][-1] == u2[0][1][-1] == 's/pretraite'
+    assert u2[0][3]['PIXEL3DMM_CODE_BASE'].endswith('pixel3dmm') and len(moteurs.poids('uvfacefusion', {})) == 2
 
 
 def test_commandes_des_nouveaux_moteurs():
@@ -574,3 +575,11 @@ def test_python_trouve_sans_le_lanceur_py(tmp_path, monkeypatch):
     p = tmp_path / 'Python310/python.exe'; p.parent.mkdir(); p.write_bytes(b''); monkeypatch.setenv('ProgramFiles', str(tmp_path)); monkeypatch.setenv('LOCALAPPDATA', str(tmp_path / 'x'))
     monkeypatch.setattr(installe.shutil, 'which', lambda n: 'py' if n == 'py' else None); monkeypatch.setattr(installe, 'sortie_de', lambda *a: None)      # « py » present, mais il ne connait pas cette version
     assert installe.python_de('3.10') == [str(p)] and installe.python_de('3.9') is None
+
+
+def test_safehair_prend_les_poids_poses_a_cote(tmp_path, monkeypatch):
+    """parsing et landmarker locaux : rien a telecharger au lancement"""
+    (tmp_path / 'checkpoints/parsing').mkdir(parents=True); (tmp_path / 'checkpoints/face_landmarker.task').write_bytes(b'x')
+    monkeypatch.setitem(moteurs.CH, 'SAFEHAIR', tmp_path.as_posix()); monkeypatch.setattr(moteurs, 'config', lambda: {'installations': {}})
+    a = moteurs.commandes('safehair', moteurs.valeurs('safehair'), 'e', 's')[0][1]
+    assert a[a.index('--parsing_model') + 1].endswith('checkpoints/parsing') and a[a.index('--landmarker') + 1].endswith('face_landmarker.task')

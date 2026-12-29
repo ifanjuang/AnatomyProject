@@ -46,7 +46,7 @@ _D = {
     'FACELIFT': (RAC + '/FaceLift'), 'FACELIFT_PYTHON': (RAC + '/FaceLift/venv/Scripts/python.exe'),
     'METAHUMAN_DNA': '', 'GNM_TETE': (RAC + '/models/gnm/v4_0/gnm_head.npz'),      # expressions_mh.py : SKM_Face.dna d'Unreal (Plugins/MetaHuman/MetaHumanCoreTechLib/Content/ArchetypeDNA)
     'CAP4D': (RAC + '/cap4d'), 'CAP4D_PYTHON': (RAC + '/cap4d/venv/Scripts/python.exe'),
-    'PIXEL3DMM': (RAC + '/pixel3dmm'), 'BASH': 'bash',
+    'PIXEL3DMM': next((p for p in (RAC + '/pixel3dmm', RAC + '/Face3D/pixel3dmm') if os.path.isdir(p)), RAC + '/pixel3dmm'), 'BASH': 'bash',
     'FACEANYTHING': (RAC + '/FaceAnything/src'), 'FACEANYTHING_PYTHON': (RAC + '/FaceAnything/venv/Scripts/python.exe'),   # installation que tete.py utilise deja
     'UVFACEFUSION': (RAC + '/UVFaceFusion'), 'UVFACEFUSION_PYTHON': (RAC + '/UVFaceFusion/venv/Scripts/python.exe'),
     **{k + s: RAC + '/' + d + fin for k, d in (('VGGTFACE', 'vggtface'), ('LAM', 'LAM'), ('IGA', 'InstantGaussianAvatar'), ('GAGAVATAR', 'GAGAvatar'), ('SAFEHAIR', 'SAFE-Hair/SAFE-Hair'),
