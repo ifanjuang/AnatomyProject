@@ -519,8 +519,11 @@ export function Recipe({ item, bridge }: { item: Item; bridge?: Bridge }) {
   if (item.mix)
     return (
       <p>
-        Mix · {item.mix.names.join(" + ")} · {String(item.mix.zone)} ·{" "}
-        {String(item.mix.mode)}
+        Mix ·{" "}
+        {item.mix.names
+          .map((n) => bridge?.cards.find((c) => c.cle === n)?.nom ?? n)
+          .join(" + ")}{" "}
+        · {String(item.mix.zone)} · {String(item.mix.mode)}
       </p>
     );
   if (!item.generation)

@@ -228,7 +228,8 @@ export function Viewer({
   useEffect(() => {
     if (stage.current) look(stage.current, mode);
   }, [mode]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(""),
+    [loading, load] = useState(true);
   // les poses changent en direct, sans recharger les fichiers
   const placed = useRef<T.Object3D[]>([]),
     poses = useRef<number[][]>([]);
@@ -551,7 +552,9 @@ export function Viewer({
       camera.updateProjectionMatrix();
       controls.update();
       renderer.setAnimationLoop(() => renderer.render(scene, camera));
+      load(false);
     }
+    load(true);
     start().catch((e) => {
       if (!abort.signal.aborted) setError(String(e));
     });
@@ -584,6 +587,7 @@ export function Viewer({
   return (
     <>
       <div className="viewer" ref={host} />
+      {loading && !error && <p role="status">Loading the 3D object…</p>}
       {error && <p role="alert">{error}</p>}
     </>
   );

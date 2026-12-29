@@ -740,3 +740,12 @@ h2.section {
     padding: 7px;
   }
 }
+.viewer + [role="status"] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  margin: 0;
+  color: var(--mute);
+  pointer-events: none;
+}

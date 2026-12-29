@@ -179,7 +179,7 @@ CARDS = {
     "sharp_natif": _card("gs", ["head", "body"], note="The whole photo, background included."),
     "match": _card("gs", ["head"], many=True, sequence=True, advised=3, note="Full head, softer."),
     "cap4d": _card("gs", ["head"], many=True, advised=4, note="Animatable head. Takes hours."),
-    "faceanything": _card("points", ["head"], many=True, sequence=True, note="Measured points only, no surface."),
+    "faceanything": _card("points", ["head"], many=True, sequence=True, note="Points seen from the main photo, no surface and no back. Other photos are read with it but not shown."),
 }
 BODIES = {"sam3d": ("sam3d", "SAM 3D Body"), "gnm_body": ("gnm", "GNM Body"), "anny": ("anny", "Anny Body")}
 FRONT = ("sharp_natif", "sapiens", "sapiens1")  # vus de face seulement

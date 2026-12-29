@@ -6,7 +6,7 @@ import numpy as np
 
 # moteur : (sortie, fichiers possibles, quarts de tour vers y en haut, visage vers +z)
 SORTIES = {'uvfacefusion': ('mesh', ('pretraite/result.ply',), np.eye(3)), 'vggtface': ('mesh', ('pretraite/result.ply',), np.eye(3)),
-           'faceanything': ('points', ('ply/*geometry*.ply', 'ply/*pointcloud*.ply', 'ply/*.ply', '**/*.ply'), np.diag([1., -1., -1.]))}
+           'faceanything': ('points', ('ply/geometry/frame_0000.ply', 'ply/*geometry*.ply', 'ply/*pointcloud*.ply', 'ply/*.ply', '**/*.ply'), np.diag([1., -1., -1.]))}
 HAUTEUR = .24                                                           # m, visage et haut du crane
 LIMITE = 1_500_000                                                      # points gardes a l'ecran
 
