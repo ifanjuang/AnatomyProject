@@ -1,10 +1,10 @@
 """Profondeur Face Anything de la photo principale, avec au plus une 2e photo en appui (venv FaceAnything, -X utf8).
 usage : faceanything.py <sortie.npz> <photo>|<cam.npz> [<photo 2>|<cam.npz 2>]
         faceanything.py <travaux.json>   liste [[sortie.npz, photo|cam.npz, (photo 2|cam.npz 2)], ...] : le modele n'est charge qu'une fois"""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import os, sys, json, shutil, tempfile
 os.environ['HF_HUB_OFFLINE'] = '1'
-sys.path.insert(0, (RAC + '/FaceAnything/src/src'))
+sys.path.insert(0, (moteur('FaceAnything') + '/src/src'))
 import torch, numpy as np, cv2
 from PIL import Image, ImageOps
 from depth_anything_3.api import DepthAnything3
@@ -13,7 +13,7 @@ from depth_anything_3.model import dpt
 def charger():
     model = DepthAnything3(model_name='da3-giant')
     model.model.deformation_head = dpt.DPT(3072, output_dim=4, head_name='deformation', use_sky_head=False, activation='linear')
-    c = torch.load((RAC + '/FaceAnything/weights/checkpoint.pt'), map_location='cpu', weights_only=True, mmap=True)
+    c = torch.load((moteur('FaceAnything') + '/weights/checkpoint.pt'), map_location='cpu', weights_only=True, mmap=True)
     miss, unexp = model.load_state_dict(c['model'] if 'model' in c else c, strict=False); del c
     if any('deformation_head' in k for k in miss): sys.exit('poids Face Anything incomplets')
     return model.cuda().eval()

@@ -241,7 +241,7 @@ Non intégré comme générateur : [HRM2Avatar](https://github.com/alibaba/Taoba
 Écartés après lecture : [IDOL](https://github.com/yiyuzhuang/IDOL) (entrées écrites en dur dans `run_demo.py`, poses SMPL-X exigées), [DiGS-Avatar](https://github.com/KLMAV-CUC/DiGS-Avatar) (ne lit que des lots prétraités), Fast SAM 3D Body et Human3R (orientés vitesse ou scène), 3DRealHead (lien du modèle en « TODO »), LHM (remplacé par LHM++).
 
 
-Par défaut : `<ATELIER_RACINE>/UIKA`, `/FaceLift`, `/cap4d`, `/UVFaceFusion`, etc. (voir `chemins.py`), avec `venv/Scripts/python.exe` ; Face Anything réutilise `<ATELIER_RACINE>/FaceAnything/src` et son `venv`, comme le reste de l’atelier. Le code de UVFaceFusion annonce un nettoyage à venir et attend `pretrained_weights/vggt_weights.pt` et `fusion_net.pth`. Si vos installations sont ailleurs, renseigner les variables.
+Par défaut : `<ATELIER_RACINE>/Engines/UIKA`, `Engines/FaceLift`, `Engines/UVFaceFusion`, etc. (voir `chemins.moteur` ; un moteur resté à la racine est encore trouvé), avec `venv/Scripts/python.exe` ; Face Anything réutilise `<ATELIER_RACINE>/FaceAnything/src` et son `venv`, comme le reste de l’atelier. Le code de UVFaceFusion annonce un nettoyage à venir et attend `pretrained_weights/vggt_weights.pt` et `fusion_net.pth`. Si vos installations sont ailleurs, renseigner les variables.
 
 Les sorties vont dans `<tête>/splats/externe/<moteur>/` avec `run.json` (paramètres et commandes). Elles sont **dans le repère du moteur, pas calées sur la tête de l’atelier**, donc absentes du studio. FaceLift fait exception (voir sa section). CAP4D demande un shell bash pour le suivi FLAME (WSL ou Git Bash, non essayé) et annonce plus de 64 Go de RAM.
 
@@ -681,7 +681,7 @@ Presets : **Défaut**, **Aperçu** (`iterations`=20000, `images_test`=20).
 
 Chaque moteur est rangé à son étape : *Visage* (RealDenseFace, Face Anything, UVFaceFusion, VGGTFace), *Cheveux* (SAFE-Hair), *Corps* (LHM++, PSHuman, UP2You, SIPP 2.0, ETCH-X, GaussianAvatar), *Splats* (les autres, plus l’orbite, ArtiFixer et le multi-vues). Sous chaque moteur :
 
-- **Installation** : dossier et python, enregistrés dans `<ATELIER_RACINE>/moteurs_local.json` (hors du dépôt) ; vide revient à `chemins.py` ;
+- **Installation** : dossier et python, enregistrés dans `<ATELIER_RACINE>/moteurs_local.json` (hors du dépôt, chemins relatifs à la racine) ; vide revient à `chemins.py` ;
 - les réglages sont **gardés par personne** dès qu’on les change (`<tête>/splats/moteurs.json`) ;
 - **Mon preset** enregistre le réglage courant sous un nom, pour toutes les personnes.
 

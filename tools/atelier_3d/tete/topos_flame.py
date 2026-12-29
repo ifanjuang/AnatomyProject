@@ -4,14 +4,14 @@ usage : topos_flame.py <cam_tete_repos.npz> <sortie dir>
 2. nuage de 32 768 points + normales : surface FLAME (sans globes) + gabarit la ou FLAME n'a rien (bas du cou, epaules du gabarit) ;
 3. TOPOS-VAE -> maillage MetaHuman, ramene dans le repere de la tete FLAME (metres) ; ecart au visage FLAME en mm.
 Sorties : <sortie>/metahuman.obj (repere FLAME camera), nuage.npz, rapport.json"""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import os, sys, json, subprocess, numpy as np, trimesh
 from pathlib import Path
 from scipy.spatial import cKDTree
 sys.path.insert(0, str(Path(__file__).parent))
 import types; sys.modules.setdefault("cv2", types.ModuleType("cv2"))   # flame_outils n utilise cv2 que dans des fonctions dont on n a pas besoin
 from flame_outils import F, idx
-TOPOS = Path((RAC + '/TOPOS/src')); X = np.load(sys.argv[1])['Xc'].astype(np.float64); O = Path(sys.argv[2]); O.mkdir(parents=True, exist_ok=True)
+TOPOS = Path((moteur('TOPOS') + '/src')); X = np.load(sys.argv[1])['Xc'].astype(np.float64); O = Path(sys.argv[2]); O.mkdir(parents=True, exist_ok=True)
 tv = np.load(TOPOS / 'data/template_vertices.npz')['vertices'].astype(np.float64); tf = np.load(TOPOS / 'data/faces.npy')
 gab = trimesh.Trimesh(tv, tf, process=False)
 def proche(m, n=300000):

@@ -1,11 +1,11 @@
 """Venv SAM3D-Body : corps sur plusieurs photos (un seul chargement), morphologie commune robuste, corps au repos. usage : corps_worker.py <job.json>"""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import json, os, sys, warnings
 os.environ['HF_HUB_OFFLINE'] = '1'; os.environ['MOMENTUM_ENABLED'] = '1'; warnings.simplefilter('ignore')
 import numpy as np, torch
 from pathlib import Path
 from PIL import Image
-J = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); B = Path((RAC + '/SAM3D-Body')); C = B / 'checkpoints/sam-3d-body-dinov3'; sys.path.insert(0, str(B / 'src'))
+J = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); B = Path((moteur('SAM3D-Body'))); C = B / 'checkpoints/sam-3d-body-dinov3'; sys.path.insert(0, str(B / 'src'))
 from sam_3d_body import load_sam_3d_body, SAM3DBodyEstimator
 model, cfg = load_sam_3d_body(str(C / 'model.ckpt'), device=torch.device('cuda'), mhr_path=str(C / 'assets/mhr_model.pt'))
 est = SAM3DBodyEstimator(sam_3d_body_model=model, model_cfg=cfg, human_detector=None, human_segmentor=None, fov_estimator=None); O = Path(J['sortie']); R = {}

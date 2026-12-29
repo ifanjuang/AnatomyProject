@@ -3,7 +3,7 @@ usage : analyse.py <travail.json>
 travail.json : {"sources": [fichiers], "moteurs": [cles de MOTEURS], "mots": ["person", ...], "seuil": .5, "debut": s, "duree": s, "ips": images par seconde, "taille": px, "brut": bool, "sortie": dossier}
 Ecrit, par moteur : une image par photo ou une video .mp4 a regarder, les donnees brutes si demandees (.npz), et resume.json. Rien n'est envoye dehors ; les originaux ne sont pas modifies.
 Une video est vue image par image : seuls les masques sont suivis (place et taille d'une image a la suivante)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import rbsm; from chemins import CH, RAC; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import rbsm; from chemins import CH, RAC, moteur; _sys.path.pop()
 import csv, json, os, re, subprocess, sys, time
 from pathlib import Path
 import numpy as np
@@ -21,7 +21,7 @@ MOTEURS.update({m: (n, 'Surface mammaire 3D estimée · vidéo entière · six r
 def etat():
     """ce que la page propose, avec ce qui manque sur ce poste"""
     import sam3_local
-    dp = [] if (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir() else ['DepthPro2 absent']; manque = {'sam3': sam3_local.absents(), 'profondeur': dp, 'scene': dp, 'reperes': [] if Path(CH['MP_PYTHON']).is_file() else ['MediaPipe absent']}
+    dp = [] if (Path(moteur('DepthPro2')) / 'poids/DepthPro2-L').is_dir() else ['DepthPro2 absent']; manque = {'sam3': sam3_local.absents(), 'profondeur': dp, 'scene': dp, 'reperes': [] if Path(CH['MP_PYTHON']).is_file() else ['MediaPipe absent']}
     manque.update({m: rbsm.absents(m) for m in rbsm.MODELES})
     return [{'cle': k, 'videoSeule': k in rbsm.MODELES, 'nom': n, 'texte': t, 'manque': manque.get(k, [])} for k, (n, t) in MOTEURS.items()]
 

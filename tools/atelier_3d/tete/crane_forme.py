@@ -1,14 +1,14 @@
 """Hauteur du crane : le haut de la tete, cache par les cheveux, est devine par le moteur de forme. On l'abaisse s'il ne laisse pas la place aux cheveux sur les photos. worker.
 usage : crane_forme.py <RAW> <tete (dossier)> [reglages json]     A passer apres nez_forme.py. Originaux gardes en *_avant_crane.npz.
 Ce sont les photos ou les cheveux sont le plus plats ou attaches qui decident (les deux plus faibles epaisseurs). Visage, front et oreilles ne bougent pas ; on n'agrandit jamais."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, os, json, shutil, subprocess, numpy as np, cv2
 from pathlib import Path
 T = Path(__file__).parent; sys.path.insert(0, str(T))
 from flame_outils import idx, proj, reperes
 from studio_serveur import repere, chemin_photo, dossiers
 REG = dict(epaisseur_mm=6.0, max_mm=14.0, ouverture=40)
-PY = Path((RAC + '/SAFE-Hair/venv/Scripts/python.exe'))
+PY = Path((moteur('SAFE-Hair') + '/venv/Scripts/python.exe'))
 
 
 def poids(V):

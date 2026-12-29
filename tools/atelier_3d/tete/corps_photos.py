@@ -1,5 +1,5 @@
 """Corps a partir d'une ou plusieurs photos : decoupe (Sapiens2) puis SAM-3D-Body. worker. usage : corps_photos.py <dossier sortie> <photo>... ; ecrit <n>.npz, <n>_seg.png, <n>_rgb.png, photos.json, morpho.npz"""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import os, sys, json, subprocess
 os.environ.update(HF_HOME=(RAC + '/HuggingFace'), HF_HUB_CACHE=(RAC + '/HuggingFace/hub'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 import numpy as np, torch
@@ -17,5 +17,5 @@ for i, f in enumerate(sys.argv[2:]):
     note = ndi.sum(S > 0, lb, range(1, k + 1)) * (ndi.sum(S == 3, lb, range(1, k + 1)) > 50); m = lb == 1 + np.argmax(note); S[~m] = 0; ys, xs = np.nonzero(m)      # la plus grande personne avec un visage
     im.save(O / f'{n}_rgb.png'); Image.fromarray(S).save(O / f'{n}_seg.png'); P[n] = dict(photo=Path(f).as_posix(), rgb=(O / f'{n}_rgb.png').as_posix(), bbox=[int(xs.min()), int(ys.min()), int(xs.max() + 1), int(ys.max() + 1)], classes={int(c): int(q) for c, q in zip(*np.unique(S, return_counts=True))})
 del sm; torch.cuda.empty_cache(); (O / 'photos.json').write_text(json.dumps(P, indent=1, ensure_ascii=False), encoding='utf-8'); j = O / 'job.json'; j.write_text(json.dumps(dict(sortie=O.as_posix(), photos=P)), encoding='utf-8')
-r = subprocess.run([(RAC + '/SAM3D-Body/venv/Scripts/python.exe'), '-I', '-X', 'utf8', str(Path(__file__).parent / 'corps_worker.py'), str(j)], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True, encoding='utf-8')
+r = subprocess.run([(moteur('SAM3D-Body') + '/venv/Scripts/python.exe'), '-I', '-X', 'utf8', str(Path(__file__).parent / 'corps_worker.py'), str(j)], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True, encoding='utf-8')
 print(r.stdout[-1500:]); sys.exit(0 if r.returncode == 0 else 'corps impossible : ' + r.stderr[-1500:])

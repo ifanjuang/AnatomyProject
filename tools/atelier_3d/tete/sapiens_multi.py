@@ -1,7 +1,7 @@
 """Nuage Sapiens2 a partir de TOUTES les photos, chacune calee en bloc (une rotation, une echelle, un deplacement), jamais point par point. worker.
 usage : sapiens_multi.py <dossier tete> [json des corrections, toutes actives sauf definition] [dossier de sortie]  -> splats/tete_sapiens.ply (repere camera de la photo principale), controle_sapiens.json
 1. chaque photo : la pointmap Sapiens2 est calee en bloc sur les points visibles de la tete. 2. affinage en bloc, nuage contre nuage, sur les zones qui ne bougent pas (front, nez, orbites). 3. couleur : la peau de chaque photo est ramenee a celle de la principale. 4. la principale garde ce qu'elle voit bien, les autres completent."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, subprocess, numpy as np
 from pathlib import Path
 from scipy.spatial import cKDTree
@@ -94,7 +94,7 @@ if OPT['definition']:                                                  # chaque 
     for c in ordre:
         f_ = SP / f"sr_{c['v']}.png"
         if 'miroir' not in c['v']: b_ = SP / f"brut_{c['v']}.png"; Image.fromarray(c['raw']).save(b_); J_.append(dict(photo=b_.as_posix(), boite=[0, 0, c['raw'].shape[1], c['raw'].shape[0]], sortie=f_.as_posix()))
-    (SP / 'agrandir.json').write_text(json.dumps(J_)); r = subprocess.run([(RAC + '/DAT-SR/venv/Scripts/python.exe'), '-I', str(T / 'sr_photo.py'), '4xNomos8kHAT-L-otf', str(SP / 'agrandir.json')], capture_output=True, text=True)
+    (SP / 'agrandir.json').write_text(json.dumps(J_)); r = subprocess.run([(moteur('DAT-SR') + '/venv/Scripts/python.exe'), '-I', str(T / 'sr_photo.py'), '4xNomos8kHAT-L-otf', str(SP / 'agrandir.json')], capture_output=True, text=True)
     if r.returncode: sys.exit('agrandissement : ' + r.stderr[-300:])
     for c in N:
         v_ = c['v'].replace('-miroir', ''); I = np.asarray(Image.open(SP / f'sr_{v_}.png').convert('RGB')); g = c['g']; te = g & np.isin(c['cl'], (2, 3, 4, 24, 25, 26, 27, 28)); a = np.where(te)[0]

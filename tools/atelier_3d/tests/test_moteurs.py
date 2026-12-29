@@ -583,3 +583,19 @@ def test_safehair_prend_les_poids_poses_a_cote(tmp_path, monkeypatch):
     monkeypatch.setitem(moteurs.CH, 'SAFEHAIR', tmp_path.as_posix()); monkeypatch.setattr(moteurs, 'config', lambda: {'installations': {}})
     a = moteurs.commandes('safehair', moteurs.valeurs('safehair'), 'e', 's')[0][1]
     assert a[a.index('--parsing_model') + 1].endswith('checkpoints/parsing') and a[a.index('--landmarker') + 1].endswith('face_landmarker.task')
+
+
+def test_dossier_engines_et_reglages_relatifs(tmp_path, monkeypatch):
+    import chemins
+    monkeypatch.setattr(chemins, 'RAC', tmp_path.as_posix()); (tmp_path / 'Ancien/venv').mkdir(parents=True)
+    assert chemins.moteur('Ancien') == tmp_path.as_posix() + '/Ancien'                       # pas encore range
+    (tmp_path / 'Engines/Ancien').mkdir(parents=True)
+    assert chemins.moteur('Ancien/code') == tmp_path.as_posix() + '/Engines/Ancien/code'
+    assert chemins.moteur('Absent') == tmp_path.as_posix() + '/Engines/Absent'
+    p = tmp_path.as_posix() + '/Engines/Ancien/venv/Scripts/python.exe'
+    assert chemins.relatif(p) == 'Engines/Ancien/venv/Scripts/python.exe' and chemins.absolu(chemins.relatif(p)) == p
+    assert chemins.absolu('') == '' and chemins.relatif('/ailleurs/x') == '/ailleurs/x'
+    monkeypatch.setattr(moteurs, 'CONFIG', tmp_path / 'moteurs_local.json')
+    moteurs.regle_installation('uvfacefusion', '', p)
+    assert moteurs.config()['installations']['uvfacefusion'] == {'python': 'Engines/Ancien/venv/Scripts/python.exe'}
+    assert moteurs.installation('uvfacefusion')[1].as_posix() == p

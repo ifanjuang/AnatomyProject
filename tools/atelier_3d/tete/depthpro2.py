@@ -1,14 +1,14 @@
 """Depth Pro 2 (Apple) en local : profondeur en metres et focale estimee. venv-p3d, -X utf8.
 usage : depthpro2.py <sortie dir> photo [photo ...]   -> <sortie>/<nom>.npz {depth (H,W) m, f_px estimee, f_px_exif, echelle}
 La photo est reduite a 1536 px de grand cote ; f_px est donnee pour la photo d'origine."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import os, sys, types, numpy as np
-os.environ.setdefault('HF_HUB_OFFLINE', '1'); os.environ.setdefault('HF_HOME', (RAC + '/DepthPro2/hf'))
+os.environ.setdefault('HF_HUB_OFFLINE', '1'); os.environ.setdefault('HF_HOME', (moteur('DepthPro2') + '/hf'))
 import torchvision, timm                                             # importes avant les faux modules (ils testent av)
 for _m in ('av', 'pillow_heif'):                                     # video et HEIC inutiles ici
     if _m not in sys.modules:
         _s = types.ModuleType(_m); _s.register_heif_opener = lambda *a, **k: None; sys.modules[_m] = _s
-sys.path.insert(0, (RAC + '/DepthPro2/code/src'))
+sys.path.insert(0, (moteur('DepthPro2') + '/code/src'))
 import torch
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -16,7 +16,7 @@ from safetensors.torch import load_file
 from depth_pro_2 import DepthPro2
 from depth_pro_2.model import to_normalized_tensor
 from depth_pro_2.network.fov import FOVEstimator
-P = Path((RAC + '/DepthPro2/poids')); GRAND = 1536
+P = Path((moteur('DepthPro2') + '/poids')); GRAND = 1536
 def charger():
     m = DepthPro2.from_pretrained(str(P / 'DepthPro2-L'), precision=torch.bfloat16)
     m.fov = FOVEstimator(torch.bfloat16); m.fov.load_state_dict(load_file(str(P / 'DepthPro2-focal/model.safetensors')))

@@ -176,7 +176,7 @@ def test_essai_focale_unique():
         code = (RACINE / 'tete' / nom).read_text(encoding='utf-8')
         assert 'len(F) > 1' in code
     code = (RACINE / 'tete/photos_outils.py').read_text(encoding='utf-8')
-    assert 'if not F and (Path(RAC)' in code
+    assert "if not F and (Path(moteur('DepthPro2'))" in code
     assert 'F = [estime]' in code and 'FOCALES' not in code
     fn = next(x for x in ast.parse(code).body if isinstance(x, ast.FunctionDef) and x.name == 'essai_focale')
     assert sum(isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == 'predict_image' for x in ast.walk(fn)) == 1

@@ -5,7 +5,7 @@ usage : gnm_flame.py construire                         -> gnm_flame_corr.npz (u
 Correspondance : le neutre FLAME est deforme sur le neutre GNM (68 reperes communs + surface la plus proche, lissage laplacien decroissant),
 puis chaque sommet FLAME est attache a un triangle GNM (barycentriques + petit ecart le long de la normale). GNM ayant une topologie fixe,
 la meme attache vaut pour toute personne et toute expression. Les globes suivent les globes GNM (similitude)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, donnee; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, donnee, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json
 from pathlib import Path
 import numpy as np
@@ -13,7 +13,7 @@ from scipy import sparse
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 T = Path(__file__).parent; sys.path.insert(0, str(T)); CORR = donnee('gnm_flame_corr.npz')
-GNM_M = (RAC + '/models/gnm/v4_0/gnm_head.npz'); GNM_L = (RAC + '/GNM/gnm/shape/data/landmarks/head_sparse_68.txt')
+GNM_M = (RAC + '/models/gnm/v4_0/gnm_head.npz'); GNM_L = (moteur('GNM') + '/gnm/shape/data/landmarks/head_sparse_68.txt')
 FLAME_P = (RAC + '/Face3D/RealDenseFace/weights/flame/flame2023.pkl'); EMB = (RAC + '/Face3D/MICA/data/FLAME2020/landmark_embedding.npy')
 
 

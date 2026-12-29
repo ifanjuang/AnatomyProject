@@ -26,14 +26,14 @@ options :
   --set cle=valeur           changer un reglage sans fichier, ex. --set pores=0.4
   --refaire                  ignorer ce qui est deja calcule
 """
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; RAC = _ch.RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; RAC = _ch.RAC; moteur = _ch.moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import argparse, json, os, shutil, subprocess, sys, time
 from pathlib import Path
 for f_ in (sys.stdout, sys.stderr): f_.reconfigure(encoding='utf-8', errors='replace')      # sinon un accent dans une erreur fait planter l'affichage de l'erreur
 F = Path((RAC + '/Face3D')); S = Path(_ch.CODE) / 'scripts'; T = Path(_ch.CODE) / 'tete'
 W = _ch.WORKER
-IV = (RAC + '/Intrinsic/venv/Scripts/python.exe')
-GNM_PY = (RAC + '/GNM/venv/Scripts/python.exe')
+IV = (moteur('Intrinsic') + '/venv/Scripts/python.exe')
+GNM_PY = (moteur('GNM') + '/venv/Scripts/python.exe')
 SHARP_PY = _ch.WORKER
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument('nom'); ap.add_argument('photos', nargs='+', type=Path)
@@ -245,7 +245,7 @@ if P3D:
     fz, marque = MAPS / 'faceanything.npz', MAPS / 'faceanything.txt'; ns = ordre_f[:2]
     if C['relief'] and (not fz.exists() or not marque.exists() or marque.read_text() != ' '.join(ns)):
         say('Face Anything (relief du visage)')
-        rc, _ = run([(RAC + '/FaceAnything/venv/Scripts/python.exe'), '-I', '-X', 'utf8', T / 'faceanything.py', fz, *(f'{views[n].as_posix()}|{(RAW / n / "cam.npz").as_posix()}' for n in ns)], check=False)
+        rc, _ = run([(moteur('FaceAnything') + '/venv/Scripts/python.exe'), '-I', '-X', 'utf8', T / 'faceanything.py', fz, *(f'{views[n].as_posix()}|{(RAW / n / "cam.npz").as_posix()}' for n in ns)], check=False)
         if rc: fz.unlink(missing_ok=True); say('  Face Anything impossible, forme sans relief (details : travail/journal.txt)')
         else: marque.write_text(' '.join(ns))
     if FORME_GNM:
@@ -274,7 +274,7 @@ if P3D:
         autres = ordre_f[1:4]; tr = [[(MAPS / f'fa_{n}.npz').as_posix(), f'{views[n].as_posix()}|{(RAW / n / "cam.npz").as_posix()}'] for n in autres if not (MAPS / f'fa_{n}.npz').exists()]
         if tr:
             say(f'Face Anything sur {len(tr)} autre(s) photo(s) (mediane)'); jt = tmp / 'fa_travaux.json'; jt.write_text(json.dumps(tr), encoding='utf-8')
-            run([(RAC + '/FaceAnything/venv/Scripts/python.exe'), '-I', '-X', 'utf8', T / 'faceanything.py', jt], check=False)
+            run([(moteur('FaceAnything') + '/venv/Scripts/python.exe'), '-I', '-X', 'utf8', T / 'faceanything.py', jt], check=False)
         rl = [[ordre_f[0], fz.as_posix()]] + [[n, (MAPS / f'fa_{n}.npz').as_posix()] for n in autres if (MAPS / f'fa_{n}.npz').exists()]
         if len(rl) > 2: src_relief = tmp / 'reliefs.json'; src_relief.write_text(json.dumps(rl), encoding='utf-8'); opt_f['mode'] = 'vecteurs'; say(f'  relief : mediane de {len(rl)} photos')
         else: say('  mediane impossible (moins de 3 reliefs), relief de la photo principale')
@@ -354,7 +354,7 @@ if not views: sys.exit('aucune photo exploitable')
 (INT / who).mkdir(parents=True, exist_ok=True); (INT / 'spec' / who).mkdir(parents=True, exist_ok=True)
 for label, script, d in (('albedo', 'run_albedo.py', INT / who), ('brillance', 'run_specular.py', INT / 'spec' / who)):
     jobs = [f'{views[n].as_posix()}|{(RAW / n / "cam.npz").as_posix()}|{(d / (n + ".png")).as_posix()}' for n in views if not (d / f'{n}.png').exists()]
-    if jobs: say(f'Intrinsic ({label})'); run([IV, '-I', '-u', (RAC + '/Intrinsic/') + script, *jobs])
+    if jobs: say(f'Intrinsic ({label})'); run([IV, '-I', '-u', (moteur('Intrinsic') + '/') + script, *jobs])
 say('projection des albedos')
 for n in views:
     b = INT / f'{who}-bake' / n; b.mkdir(parents=True, exist_ok=True)
@@ -412,7 +412,7 @@ if C['faceanything']:
     appui = [n for n in order if n in views and n != master] or [n for n in views if n != master]
     ns = [master] + appui[:1]; fz, marque = MAPS / 'faceanything.npz', MAPS / 'faceanything.txt'
     if not fz.exists() or not marque.exists() or marque.read_text() != ' '.join(ns):
-        rc, o_ = run([(RAC + '/FaceAnything/venv/Scripts/python.exe'), '-I', '-X', 'utf8', T / 'faceanything.py', fz, *(f'{views[n].as_posix()}|{(RAW / n / "cam.npz").as_posix()}' for n in ns)], check=False)
+        rc, o_ = run([(moteur('FaceAnything') + '/venv/Scripts/python.exe'), '-I', '-X', 'utf8', T / 'faceanything.py', fz, *(f'{views[n].as_posix()}|{(RAW / n / "cam.npz").as_posix()}' for n in ns)], check=False)
         if rc: fz.unlink(missing_ok=True); say('  Face Anything impossible, je continue avec FLAME seul (details : travail/journal.txt)')
         else: marque.write_text(' '.join(ns))
     if fz.exists():
@@ -446,7 +446,7 @@ if str(C.get('texture', 1024)) != '1024':
         rc = 0
         if jobs:
             (srd / 'travail.json').write_text(json.dumps(jobs), encoding='utf-8')
-            rc, _ = run([(RAC + '/DAT-SR/venv/Scripts/python.exe'), '-I', T / 'sr_photo.py', C.get('sr_modele', '4xNomos8kHAT-L-otf'), srd / 'travail.json'], check=False)
+            rc, _ = run([(moteur('DAT-SR') + '/venv/Scripts/python.exe'), '-I', T / 'sr_photo.py', C.get('sr_modele', '4xNomos8kHAT-L-otf'), srd / 'travail.json'], check=False)
         if rc or not srj: say('  super-resolution impossible, photos d origine (details : travail/journal.txt)')
         else: photos_j = srj
     pj = tmp / 'photos_hd.json'; pj.write_text(json.dumps(photos_j), encoding='utf-8')
@@ -464,7 +464,7 @@ if float(C.get('kandinsky', 0)) > 0:
     sig = f'{alb} {(MAPS / alb).stat().st_mtime_ns} c{cre}'
     rc = 0
     if not kx.exists() or not marque.exists() or marque.read_text() != sig:
-        KD = Path((RAC + '/Kandinsky'))
+        KD = Path((moteur('Kandinsky')))
         rc, _ = run([KD / 'venv/Scripts/python.exe', KD / 'src/scripts/run_inference.py', '--input', MAPS / alb, '--output', kx, '--model', KD / 'models/Kandinsky-ImageSR-2.0',
                      '--upscale-factor', '4', '--creativity', str(cre), '--seed', '0'], check=False, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HOME=str(KD / 'hf_home'))
         if not rc: marque.write_text(sig)

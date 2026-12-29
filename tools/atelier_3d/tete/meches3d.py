@@ -3,7 +3,7 @@ usage : meches3d.py <dossier tete> <meches.npz de SAFE-Hair> [reglages json]
 1. la tete modele (mm) est amenee sur la tete FLAME par les reperes du visage (rotation, translation, echelle par axe) ;
 2. chaque racine glisse sur notre crane, le deplacement s'eteint le long de la meche ; ce qui entre dans la tete est repousse dehors.
 Ecrit <tete>/cheveux/meches.npz, meches.glb (lignes avec tangentes) et cheveux.abc (cm, Unreal : x cote gauche du sujet, y avant, z haut, comme l'import glTF)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, struct, numpy as np
 from pathlib import Path
 from scipy.spatial import cKDTree
@@ -13,7 +13,7 @@ from studio_serveur import repere, dossiers, chemin_photo
 import coiffure
 REG = dict(fondu_mm=60., racine_mm=15., marge_mm=1.2, enfonce_mm=.6, points=40, finesse_studio=1)
 STABLE = {33, 133, 160, 159, 158, 144, 145, 153, 362, 263, 387, 386, 385, 373, 374, 380, 70, 63, 105, 66, 107, 336, 296, 334, 293, 300, 1, 2, 4, 5, 6, 168, 197, 195, 98, 327, 129, 358}      # yeux, sourcils, nez : la bouche bouge, le contour est mal vu sur la tete modele
-LM = Path((RAC + '/SAFE-Hair/code/SAFE-Hair/assets/usc_template_landmarks.npz'))
+LM = Path((moteur('SAFE-Hair') + '/code/SAFE-Hair/assets/usc_template_landmarks.npz'))
 
 
 def adapter(A, B):

@@ -3,7 +3,7 @@ usage : corps_echelle.py <dossier corps_photos> <cam tete repos .npz> [commun] [
 Notre tete est posee sur le visage de chaque photo (MediaPipe) : sa distance donne sa taille. Le corps commun, pose sur la meme photo avec la meme focale,
 donne la sienne. Le rapport des distances des yeux = facteur a appliquer au corps. Mediane des photos. Avant : on egalisait la tete du modele de corps
 a la notre, alors que cette tete-la n'est pas a la bonne taille par rapport a son propre corps."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, os, json, math, subprocess, numpy as np, cv2
 from pathlib import Path
 from PIL import Image, ImageOps
@@ -22,7 +22,7 @@ for n, p in P.items():
     f = D / f'{n}_rgb.png'; (O / n).mkdir(exist_ok=True); (O / n / 'mp.json').unlink(missing_ok=True); job[n] = dict(photo=f.as_posix(), dossier=(O / n).as_posix()); w, h = Image.open(f).size; hw[n] = h, w; q = focale(p['photo'], h)
     if q: foc[n] = q
 (O / 'job.json').write_text(json.dumps(job), encoding='utf-8'); subprocess.run([chemins.CH['MP_PYTHON'], '-I', str(Path(__file__).parent / 'mp_vue.py'), str(O / 'job.json')], capture_output=True)
-r = subprocess.run([(RAC + '/SAM3D-Body/venv/Scripts/python.exe'), '-I', '-X', 'utf8', str(Path(__file__).parent / 'corps_silhouette.py'), str(D), str(O / 'pose.npz'), json.dumps(dict(focales=foc, raide=5, mode='pose'))], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True, encoding='utf-8')
+r = subprocess.run([(moteur('SAM3D-Body') + '/venv/Scripts/python.exe'), '-I', '-X', 'utf8', str(Path(__file__).parent / 'corps_silhouette.py'), str(D), str(O / 'pose.npz'), json.dumps(dict(focales=foc, raide=5, mode='pose'))], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True, encoding='utf-8')
 if r.returncode: sys.exit('echelle du corps impossible : ' + r.stderr[-600:])
 Y = json.loads((O / 'pose.json').read_text(encoding='utf-8'))['yeux']; oe = np.stack([X[fo.idx(k)].mean(0) for k in ('left_eyeball', 'right_eyeball')]).mean(0); R = {}
 for n, y in Y.items():
@@ -37,5 +37,5 @@ if len(sys.argv) > 3 and sys.argv[3] == 'commun':
     G = [n for n in R if R[n]['garde']]; ii = [i for i in fo.ROW if i not in fo.OVAL]; d = dict(yeux=np.stack([X[fo.idx(k)].mean(0) for k in ('left_eyeball', 'right_eyeball')]), oreilles=np.stack([X[fo.idx(k)].mean(0) for k in ('left_ear', 'right_ear')]), points=X)
     for n in G: L = fo.mp(O / n); j = [i for i in ii if L[i, 1] < L[2, 1]]; d[n + '_P'] = fo.reperes(X, j); d[n + '_L'] = L[j] / hw[n][0]      # haut du visage : la bouche bouge avec le sourire
     np.savez(O / 'tete.npz', **d); (D / 'commun.npz').unlink(missing_ok=True); gr = json.loads(sys.argv[4]) if len(sys.argv) > 4 else None
-    r = subprocess.run([(RAC + '/SAM3D-Body/venv/Scripts/python.exe'), '-I', '-X', 'utf8', str(Path(__file__).parent / 'corps_commun.py'), str(D), str(D / 'commun.npz'), json.dumps(dict(tete=(O / 'tete.npz').as_posix(), focales=foc, sures=list(foc), echelle=m, groupes=gr, controle=gr is not None))], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True, encoding='utf-8')
+    r = subprocess.run([(moteur('SAM3D-Body') + '/venv/Scripts/python.exe'), '-I', '-X', 'utf8', str(Path(__file__).parent / 'corps_commun.py'), str(D), str(D / 'commun.npz'), json.dumps(dict(tete=(O / 'tete.npz').as_posix(), focales=foc, sures=list(foc), echelle=m, groupes=gr, controle=gr is not None))], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True, encoding='utf-8')
     print('\n'.join(l for l in r.stdout.splitlines() if l.startswith(('p', 'os', 'taille', 'cache', 'OK commun')))); r.returncode and sys.exit('calcul commun impossible : ' + r.stderr[-1500:])

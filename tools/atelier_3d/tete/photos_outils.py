@@ -1,7 +1,7 @@
 """Outils des photos avant de creer une tete : images tirees d'une video, fond cache, agrandissement (ComfyUI local), essai de focale. worker, -I.
 usage : photos_outils.py <travail.json>      travail.json : {"quoi": "variantes" | "video" | "focale", ..., "resultat": fichier}
 La photo deposee n'est jamais modifiee : chaque version est un autre fichier, dans <photos>/<nom>/versions, et index.json garde son origine."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, RAC
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, RAC, moteur
 import json, math, os, subprocess, sys, time
 from pathlib import Path
 import numpy as np
@@ -234,7 +234,7 @@ def essai_focale(j):
     a = np.array(im, copy=True); estime = None  # tampon writable/contigu pour torch.from_numpy
     F = [float(x) for x in j.get('focales') or []]
     if len(F) > 1 or any(not 8 <= x <= 2000 for x in F): raise ValueError('une seule focale valide par essai (8 à 2000 mm)')
-    if not F and (Path(RAC) / 'DepthPro2/poids/DepthPro2-L').is_dir():
+    if not F and (Path(moteur('DepthPro2')) / 'poids/DepthPro2-L').is_dir():
         import depthpro2; from depth_pro_2.model import to_normalized_tensor
         phase('Estimation Depth Pro 2 — mode automatique')
         M = depthpro2.charger()

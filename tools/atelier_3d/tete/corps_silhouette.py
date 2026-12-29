@@ -3,7 +3,7 @@ usage : corps_silhouette.py <dossier corps_photos> <sortie.npz> [json : focale d
 Une seule forme pour toutes les photos ; chaque photo garde sa pose et sa camera, reajustees avec un fort rappel.
 Contour utile : bras, buste, jambes. Ignores : tete, cheveux, mains, pieds, bords de l'image. Un habit ample est au-dela du noyau robuste : il ne tire pas.
 Controle : chaque groupe de photos est cache a tour de role, et la forme trouvee sans lui y est jugee (meme liberte de pose avant / apres)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import json, os, sys, warnings
 os.environ['HF_HUB_OFFLINE'] = '1'; os.environ['MOMENTUM_ENABLED'] = '1'; warnings.simplefilter('ignore')
 import numpy as np, torch, cv2
@@ -14,7 +14,7 @@ class Arbre:                                                           # plus pr
     def query(s, q, k=1):
         D_, I_ = zip(*[torch.cdist(b, s.x).topk(k, largest=False) for b in torch.as_tensor(np.asarray(q), dtype=torch.float32, device='cuda').split(1024)]); d, i = torch.cat(D_).cpu().numpy(), torch.cat(I_).cpu().numpy(); return (d[:, 0], i[:, 0]) if k == 1 else (d, i)
 D = Path(sys.argv[1]); SORTIE = Path(sys.argv[2]); G = {**dict(focale='defaut', force=1.0, controle=True, groupes=None, souple=1.0, raide=1.0, depart='photos'), **(json.loads(sys.argv[3]) if len(sys.argv) > 3 else {})}
-B = Path((RAC + '/SAM3D-Body')); C = B / 'checkpoints/sam-3d-body-dinov3'; sys.path.insert(0, str(B / 'src'))
+B = Path((moteur('SAM3D-Body'))); C = B / 'checkpoints/sam-3d-body-dinov3'; sys.path.insert(0, str(B / 'src'))
 from sam_3d_body import load_sam_3d_body, SAM3DBodyEstimator
 dev = 'cuda'; model, cfg = load_sam_3d_body(str(C / 'model.ckpt'), device=torch.device(dev), mhr_path=str(C / 'assets/mhr_model.pt')); model.requires_grad_(False); hd = model.head_pose; F = hd.faces.cpu().numpy().astype(int)
 est = SAM3DBodyEstimator(sam_3d_body_model=model, model_cfg=cfg, human_detector=None, human_segmentor=None, fov_estimator=None)

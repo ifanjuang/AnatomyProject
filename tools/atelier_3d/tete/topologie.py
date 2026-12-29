@@ -7,7 +7,7 @@ Avec nuage : les cheveux sont reperes sur 28 vues (Sapiens2), separes, et le cra
 les textures du moteur (albedo, relief, rugosite, reflets) passent d'un UV a l'autre, les photos sont projetees ; 4. ce qu'aucune photo ne montre vient du miroir, puis d'une couleur etalee.
 Sortie : <topologie>.glb et .obj, albedo.png, base.png (photos, avec leur lumiere), normal.png, displacement.png (16 bits, gris moyen = 0, +/- 0,5 mm), roughness.png, glossiness.png, specular.png, clearcoat.png, direction.png (sens des poils), maillage.npz, infos.json ; cheveux.glb avec un nuage ; meches.glb, meches.npz et cheveux.abc si la personne a des cheveux en meches (racines_cheveux.py).
 MetaHuman : l'UV de la tete en entier. MHR : les images sont le quart « tete » de l'atlas : u_atlas = u_image * QUART, idem v (origine en haut)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins; from chemins import CH, RAC
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins; from chemins import CH, RAC, moteur
 import json, math, relief_peau, struct, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
@@ -493,8 +493,8 @@ def vues_photo(R, raw, principale, agrandir, tmp):
         if (q == 4).sum() > 500: poil.append(np.median(im[q == 4], 0))
         k = 2 * int(np.ptp(u[:, 0]) / 40) + 1; peau = np.isin(q, PEAU) & ~(cv2.dilate((q == 4).astype(np.uint8), np.ones((k, k))) > 0)      # la lisiere des cheveux n'est pas de la peau
         L.append([im[a[1]:b[1], a[0]:b[0]], peau[a[1]:b[1], a[0]:b[0]], a.astype(np.float32), 1.]); J.append({'photo': str(p), 'boite': [int(a[0]), int(a[1]), int(b[0]), int(b[1])], 'sortie': str(garde / (empreinte(p)['sha256'][:16] + '_' + '_'.join(map(str, [*a, *b])) + '.png'))}); np.savez(tmp / f'vue_{len(J) - 1}.npz', X=c['Xc'], K=c['K'])
-    py = Path(RAC) / 'DAT-SR/venv/Scripts/python.exe'; inf = False
-    if agrandir and L and py.is_file() and (Path(RAC) / 'DAT-SR/models/4xFaceUpDAT.pth').is_file():
+    py = Path(moteur('DAT-SR')) / 'venv/Scripts/python.exe'; inf = False
+    if agrandir and L and py.is_file() and (Path(moteur('DAT-SR')) / 'models/4xFaceUpDAT.pth').is_file():
         k = [i for i, l in enumerate(L) if max(l[0].shape[:2]) < 1800]; faire = [J[i] for i in k if not Path(J[i]['sortie']).is_file()]; (tmp / 'sr.json').write_text(json.dumps(faire), encoding='utf-8')
         if k:
             r = subprocess.CompletedProcess([], 0, '', '') if not faire else subprocess.run([str(py), '-I', '-X', 'utf8', '-W', 'ignore', str(T / 'sr_photo.py'), '4xFaceUpDAT', str(tmp / 'sr.json')], capture_output=True, text=True, encoding='utf-8', errors='replace')

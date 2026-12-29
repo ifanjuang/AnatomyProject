@@ -170,7 +170,7 @@ et les données qui en sont tirées. Les placer dans `Face3D/tete/` sous la raci
 | `teint_yeux.png` | `teint.py fabrique` |
 | `iris_refs/cartes.npz` | `iris_refs.py` à partir des huit [images d'iris de référence](tete/iris_refs/README.md) |
 
-Deux outils externes demandent un correctif, à poser avec `git apply` dans leur dossier : `correctifs/pixel3dmm_focale_imposee.patch` (focale imposée par l'atelier) et `correctifs/deep_mvlm_numpy_recent.patch`.
+Un outil externe demande un correctif, à poser avec `git apply` dans son dossier : `correctifs/pixel3dmm_focale_imposee.patch` (focale imposée par l'atelier).
 
 Ne jamais ajouter de photo de personne, de sortie ni de carte de texture d'une personne : le `.gitignore` du dossier les écarte.
 
@@ -226,7 +226,7 @@ Exporter la coiffure en OBJ **en quadrilatères**. `paires.txt` (au moins quatre
 
 ## Corps Anny (étape Corps)
 
-Troisième moteur de corps, à côté de SAM-3D-Body et GNM Body : onze curseurs (genre, âge en années à partir de 18, musculature, poids, taille, proportions, poitrine, fermeté, trois origines). De 0 à 1 : plage du modèle ; de -0,5 à 1,5 : extrapolation. Bouton « Installer Anny » au premier usage (environnement séparé `<ATELIER_RACINE>/anny/venv`, PyTorch CPU, environ 1,5 Go). La stature saisie dans les mesures l’emporte sur le curseur « Taille ». Corps nu gris posé sous la tête, jonction non fondue, sans habits, texture ni export MetaHuman. Code Apache 2.0, données CC0 (Naver).
+Troisième moteur de corps, à côté de SAM-3D-Body et GNM Body : onze curseurs (genre, âge en années à partir de 18, musculature, poids, taille, proportions, poitrine, fermeté, trois origines). De 0 à 1 : plage du modèle ; de -0,5 à 1,5 : extrapolation. Bouton « Installer Anny » au premier usage (environnement séparé `<ATELIER_RACINE>/Engines/anny/venv`, PyTorch CPU, environ 1,5 Go). La stature saisie dans les mesures l’emporte sur le curseur « Taille ». Corps nu gris posé sous la tête, jonction non fondue, sans habits, texture ni export MetaHuman. Code Apache 2.0, données CC0 (Naver).
 
 ## Conversion (dernière étape)
 

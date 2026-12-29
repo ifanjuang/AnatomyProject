@@ -146,7 +146,6 @@ Menu Tk sur écran virtuel : 7 réussis. Dernière campagne Windows avec RTX 409
 | Cible | Fichier | Objet |
 |---|---|---|
 | Pixel3DMM | `tools/atelier_3d/correctifs/pixel3dmm_focale_imposee.patch` | focale imposée par l’atelier |
-| Deep-MVLM | `tools/atelier_3d/correctifs/deep_mvlm_numpy_recent.patch` | NumPy récent |
 | Renderer UE Guwinston (révision épinglée) | `tools/unreal/physics/patch_guwinston_async.py` | chargement asynchrone |
 | idem | `patch_guwinston_gpu_cache.py` | cache statique GPU |
 | idem | `patch_guwinston_mapping.py` | liaisons GS–maillage |

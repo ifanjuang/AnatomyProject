@@ -1,6 +1,6 @@
 """Corps Anny (Naver, code Apache 2.0, donnees CC0) regle par des curseurs, a la place de SAM-3D-Body.
 
-usage : anny_corps.py --installer                                    worker : cree <ATELIER_RACINE>/anny/venv
+usage : anny_corps.py --installer                                    worker : cree <ATELIER_RACINE>/Engines/anny/venv
         anny_corps.py <config.json> <sortie> [--stature-cm 175]       venv Anny : corps_anny.obj, .npz et .json
         anny_corps.py --raccord <sortie> <dossier corps> <dossier tete>   worker : corps.glb dans le repere de la tete
 
@@ -8,13 +8,14 @@ Adultes seulement : l'age d'Anny descend jusqu'au nourrisson, le curseur est don
 18, parce que l'atelier pose sous la tete d'une personne un corps nu. Avec --stature-cm, le curseur « taille » est calcule
 pour atteindre cette stature.
 """
-import argparse, json, subprocess, sys
+import argparse, json, os, subprocess, sys
 from pathlib import Path
 
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-from chemins import RAC
+from chemins import RAC, moteur
 
-ENV = Path(RAC) / 'anny' / 'venv'; MARQUE = ENV / 'atelier-installe'
+ENV = Path(moteur('anny')) / 'venv'; MARQUE = ENV / 'atelier-installe'
+os.environ.setdefault('ANNY_CACHE_DIR', RAC + '/models/anny')      # donnees du modele : avec les autres poids, pas dans le profil Windows
 TORCH = ['torch==2.7.1']; INDEX = 'https://download.pytorch.org/whl/cpu'
 PAQUETS = ['anny==0.6.2', 'numpy==2.2.6', 'packaging==25.0', 'roma==1.8.1', 'warp-lang==1.9.1', 'pillow==11.3.0', 'pyyaml==6.0.2', 'requests==2.32.5', 'safetensors==0.6.2', 'trimesh==4.8.3']
 # age en annees -> curseur d'Anny (reperes du modele : anny.shape_distribution, 0.67 y vaut 16 ans, 0.77 vaut 18)

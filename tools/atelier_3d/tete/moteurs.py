@@ -2,7 +2,7 @@
 usage : moteurs.py <dossier tete> <moteur externe, voir MOTEURS> [valeurs json] [--simuler]
 Les moteurs de l'atelier (splats_choix.py) lisent leurs parametres ici. Les moteurs externes sont installes a part (chemins.py) ; leurs
 sorties vont dans splats/externe/<moteur>/ et ne sont PAS calees sur la tete de l'atelier, sauf celles de POSES (FaceLift, facelift_tete.py)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, CUDA, RAC, WORKER; import mesures; import orbite360; import generations as registre_generations; _sys.path.pop()
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins; from chemins import CH, CUDA, RAC, WORKER; import mesures; import orbite360; import generations as registre_generations; _sys.path.pop()
 import json, math, os, re, shutil, subprocess, sys, time, tempfile, threading, uuid
 from pathlib import Path
 
@@ -243,7 +243,7 @@ def installation(m):
     """(dossier du depot, python) d'un moteur externe : reglage du poste (atelier), sinon chemins.py"""
     if m == 'sharp_natif': return Path(__file__).parent, Path(WORKER)
     k = m.upper(); r = config()['installations'].get(m, {})
-    return Path(r.get('dossier') or CH[k]), Path(r.get('python') or CH[k + '_PYTHON'])
+    return Path(chemins.absolu(r.get('dossier')) or CH[k]), Path(chemins.absolu(r.get('python')) or CH[k + '_PYTHON'])
 
 
 def python_sur(chemin_):
@@ -258,7 +258,7 @@ def regle_installation(m, dossier, python):
     dossier, python = (str(x or '').strip().strip('"') for x in (dossier, python))
     if python: python_sur(python)
     with VERROU_CONFIG:
-        c = config(); c['installations'][m] = {k: x for k, x in (('dossier', dossier), ('python', python)) if x}
+        c = config(); c['installations'][m] = {k: chemins.relatif(x) for k, x in (('dossier', dossier), ('python', python)) if x}
         if not c['installations'][m]: del c['installations'][m]
         ecrit_config(c)
 
@@ -394,7 +394,7 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'artifixer':
         scene = Path(v['scene']) if v['scene'] else R / 'splats/externe/orbite/sortie/orbite/colmap'
         if not v['scene'] and not scene.is_dir(): raise ValueError('ArtiFixer : lancer d’abord une orbite, ou indiquer une scène COLMAP')
-        o = [(Path(CH['ORBITE']) / 'artifixer_run.py').as_posix(), scene.as_posix(), '--depot', d.as_posix(), '--donnees', Path(v['donnees'] or f'{RAC}/ArtiFixer-data').as_posix(), '--ancres-toutes-les', str(v['ancres']), '--modele', v['modele']]
+        o = [(Path(CH['ORBITE']) / 'artifixer_run.py').as_posix(), scene.as_posix(), '--depot', d.as_posix(), '--donnees', Path(v['donnees'] or f'{chemins.moteur("ArtiFixer-data")}').as_posix(), '--ancres-toutes-les', str(v['ancres']), '--modele', v['modele']]
         return [('artifixer', [P, *o], d, {})]
     if m == 'multivues':
         if not v['source']: raise ValueError('Multi-vues : indiquer la vidéo ou le dossier de photos')

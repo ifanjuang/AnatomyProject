@@ -5,7 +5,7 @@ reglages : {"formats": ["obj", "ply", "glb", "usda", "splats_ply", "splat"], "ec
 Repere : celui de la visionneuse et des rendus (origine entre les yeux et la bouche, x a droite, y en haut, z vers l'avant, metres),
 c'est aussi le repere glTF. Les splats (dossier splats/, repere camera de la photo principale) sont ramenes dans ce repere,
 leurs covariances transformees exactement (echelle non uniforme comprise). Ecrit <dossier>/export/."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, io, json, struct, math, zipfile, pickle, shutil, numpy as np
 from pathlib import Path
 from PIL import Image
@@ -231,7 +231,7 @@ if fmt & {'splats_ply', 'splat'} and SP.exists():
             rec = np.empty(n, [('p', '<f4', 3), ('s', '<f4', 3), ('c', 'u1', 4), ('q', 'u1', 4)])
             rec['p'], rec['s'], rec['c'], rec['q'] = Pe[o_], ns[o_], rgba[o_], qb[o_]
             rec.tofile(O / src.with_suffix('.splat').name); ecrit.append(src.with_suffix('.splat').name)
-GNM_PY = Path(RAC + '/GNM/venv/Scripts/python.exe')                   # meme venv que l'ajustement GNM (tete.py)
+GNM_PY = Path(moteur('GNM') + '/venv/Scripts/python.exe')                   # meme venv que l'ajustement GNM (tete.py)
 if RG.get('dossier', 'export') == 'export' and (R / 'studio/expressions_gnm.npz').is_file() and GNM_PY.is_file():      # expressions en parametres OpenXR ; jamais bloquant
     import subprocess
     r = subprocess.run([str(GNM_PY), '-I', '-X', 'utf8', str(Path(__file__).parent / 'openxr.py'), str(R), str(O / f'{who}_openxr.json'), json.dumps(EX)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300)

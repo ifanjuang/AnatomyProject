@@ -2,12 +2,12 @@
 usage : comparer_methodes.py <tete> [dossier] [une seule methode]  -> controle/methodes.json, methodes.jpg
 LPIPS : ecart percu, 0 = identique. reperes : ecart des traits du visage, en % de sa hauteur, 0 = identique. identite : ressemblance de visage ArcFace, 1 = identique. contour : recouvrement de la tete, 1 = identique.
 Une photo qui a servi a la methode l'avantage : 'vue' dit si la photo a servi ; seules les photos non vues prouvent quelque chose."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, os, subprocess, tempfile, numpy as np, cv2, torch
 from pathlib import Path
 from PIL import Image, ImageOps
-T = Path(__file__).parent; sys.path[:0] = [str(T)]; sys.path.append((RAC + '/Essais3D/libs')); import controle_yeux as C, studio_serveur as S
-os.environ.setdefault('TORCH_HOME', (RAC + '/Metrics/torch_home'))
+T = Path(__file__).parent; sys.path[:0] = [str(T)]; sys.path.append((moteur('Essais3D') + '/libs')); import controle_yeux as C, studio_serveur as S
+os.environ.setdefault('TORCH_HOME', (moteur('Metrics') + '/torch_home'))
 DET = ['maillage', 'cornee', 'coins de l', 'bord interne', 'film de larme', 'sourcils', 'cils', 'cheveux en meches']
 # nom affiche : (couches, photos utilisees, reglage)
 M = {'Maillage GNM + details': (DET, 'toutes'), 'FlexAvatar + detail photo': (['avatar photo'], 'toutes'), 'Sapiens2 5B une photo': (['Sapiens2 brut'], 'principale'), 'Sapiens2 5B en bloc': (['splats Sapiens2'], 'toutes'), 'SHARP': (['splats SHARP'], 'principale'), 'MATCH + miroir': (['splats MATCH'], 'toutes'), 'Hybride': (['splats hybrides'], 'toutes'), 'FaceLift': (['splats FaceLift'], 'principale')}

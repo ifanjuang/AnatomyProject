@@ -1,10 +1,10 @@
 """Cheveux en meches d'une tete, de bout en bout : recadrage de la photo principale, SAFE-Hair (GPU), pose sur la tete, export studio et Unreal. worker.
 usage : groom.py <dossier tete> [photo | usc:<numero>]     coiffure de la photo, ou de la bibliotheque avec les couleurs de la photo ; sans second argument : celle de cheveux/coiffure.json. Ecrit <tete>/cheveux/ (meches.glb, cheveux.abc, meches.npz, meches.json).
 SAFE-Hair n'est relance que si la photo recadree ou nos reglages ont change (travail/meches/cle.txt). En cas d'echec, aucun cheveu perime n'est garde."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, os, hashlib, subprocess
 from pathlib import Path
-T = Path(__file__).parent; sys.path.insert(0, str(T)); S = Path((RAC + '/SAFE-Hair')); FICH = ('meches.glb', 'cheveux.abc', 'meches.npz', 'meches.json')
+T = Path(__file__).parent; sys.path.insert(0, str(T)); S = Path((moteur('SAFE-Hair'))); FICH = ('meches.glb', 'cheveux.abc', 'meches.npz', 'meches.json')
 
 
 def lance(cmd, cwd, quoi, **env):

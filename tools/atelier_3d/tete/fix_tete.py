@@ -95,7 +95,7 @@ def couleur(R, O, cle):
         if m == 'avatar': cree(R, 'avatar')
         lance(T / 'textures_choix.py', R, m); return (lambda im: ajuste(im, R / 'textures/choix' / f'{m}.png')), info
     def finition(im):
-        K = Path(chemins.RAC) / 'Kandinsky'; petit = O / 'base.png'; h = im.shape[0]; Image.fromarray(cv2.resize(im, (1024, 1024), interpolation=cv2.INTER_AREA).round().clip(0, 255).astype(np.uint8)).save(petit); grand = O / 'x4.png'
+        K = Path(chemins.moteur('Kandinsky')); petit = O / 'base.png'; h = im.shape[0]; Image.fromarray(cv2.resize(im, (1024, 1024), interpolation=cv2.INTER_AREA).round().clip(0, 255).astype(np.uint8)).save(petit); grand = O / 'x4.png'
         def f(a, b):
             lance(K / 'src/scripts/run_inference.py', '--input', petit, '--output', grand, '--model', K / 'models/Kandinsky-ImageSR-2.0', '--upscale-factor', '4', '--creativity', '0', '--seed', '0', py=K / 'venv/Scripts/python.exe', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HOME=str(K / 'hf_home'), PYTHONPATH='')
             return lance(T / 'kandinsky_finition.py', O, grand, a.name, '0.6', b.name)

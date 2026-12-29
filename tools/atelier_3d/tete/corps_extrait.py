@@ -1,5 +1,5 @@
 """Corps par SAM-3D-Body sur la photo maitresse, avec la camera de la tete. usage (worker) : corps_extrait.py <photo> <cam.npz> <sortie.npz>"""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; RAC = _ch.RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); import chemins as _ch; RAC = _ch.RAC; moteur = _ch.moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import os, sys, json, subprocess, tempfile
 os.environ.update(HF_HOME=(RAC + '/HuggingFace'), HF_HUB_CACHE=(RAC + '/HuggingFace/hub'), HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
 import numpy as np, torch
@@ -19,10 +19,10 @@ if not i: sys.exit('personne non trouvee sur la photo')
 m = lab == i; ys, xs = np.nonzero(m)
 box = [float(xs.min() / k), float(ys.min() / k), float((xs.max() + 1) / k), float((ys.max() + 1) / k)]
 tmp = tempfile.mkdtemp(dir=(RAC + '/tmp'))
-job = dict(src_dir=(RAC + '/SAM3D-Body/src'), checkpoint=(RAC + '/SAM3D-Body/checkpoints/sam-3d-body-dinov3/model.ckpt'), mhr=(RAC + '/SAM3D-Body/checkpoints/sam-3d-body-dinov3/assets/mhr_model.pt'),
+job = dict(src_dir=(moteur('SAM3D-Body') + '/src'), checkpoint=(moteur('SAM3D-Body') + '/checkpoints/sam-3d-body-dinov3/model.ckpt'), mhr=(moteur('SAM3D-Body') + '/checkpoints/sam-3d-body-dinov3/assets/mhr_model.pt'),
            image=photo, out_dir=tmp, runs=[dict(name='corps', bbox=box, focal_px=float(C['K'][0, 0]))])
 jp = os.path.join(tmp, 'job.json'); json.dump(job, open(jp, 'w'))
-r = subprocess.run([(RAC + '/SAM3D-Body/venv/Scripts/python.exe'), '-I', (_ch.SHARP2 + '/workers/sam3d_worker.py'), jp], env=dict(os.environ, TORCH_HOME=(RAC + '\\SAM3D-Body\\torch_home')), capture_output=True, text=True)
+r = subprocess.run([(moteur('SAM3D-Body') + '/venv/Scripts/python.exe'), '-I', (_ch.SHARP2 + '/workers/sam3d_worker.py'), jp], env=dict(os.environ, TORCH_HOME=(moteur('SAM3D-Body') + '/torch_home')), capture_output=True, text=True)
 p = os.path.join(tmp, 'corps.npz')
 if r.returncode or not os.path.exists(p): print(r.stdout[-800:], r.stderr[-1500:]); sys.exit('SAM-3D-Body a echoue')
 B = np.load(p)

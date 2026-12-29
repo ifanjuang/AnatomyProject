@@ -3,10 +3,10 @@ usage : hvdualformer_wb.py <entree.json : [chemins photo]> <sortie.json>
 Le reseau tourne sur une reduction de la photo (plus grand cote 512) ; on en tire une matrice 3x3 en RGB lineaire (moindres carres
 entree -> sortie) a appliquer a la photo pleine resolution (photo_couleur.py). Sortie : {photo: {"M": 3x3 (lignes = canaux sortie), "residu"}}.
 Code et poids : <racine>/HVDualformer (fichiers du depot ytpeng-aimlab/HVDualformer, branche master)."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, numpy as np, torch, cv2
 from PIL import Image, ImageOps
-HV = (RAC + '/HVDualformer'); sys.path.insert(0, HV)
+HV = (moteur('HVDualformer')); sys.path.insert(0, HV)
 import warnings; warnings.filterwarnings('ignore')
 from histoformer import Histoformer
 from visformer import CAFormer

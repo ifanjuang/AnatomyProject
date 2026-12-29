@@ -1,8 +1,8 @@
 """Avatar photo, etape 1 : FlexAvatar (leur reseau, leurs poids) sur nos photos. Son suivi est remplace par FLAME 2020 cale sur nos maillages.
 usage : avatar_flex.py <dossier tete> <pas de reglage fin>   ecrit travail/avatar/vues.pt (worker)"""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, os, types, math, json, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import gsplat_env; sys.path.pop(0)
-B0 = (RAC + '/Essais3D/'); sys.path[:0] = [B0 + 'flexavatar/src', B0 + 'lflex']; os.environ.update(TORCH_HOME=(RAC + '/models/torch'), HF_HOME=(RAC + '/HuggingFace'))
+B0 = (moteur('Essais3D') + '/'); sys.path[:0] = [B0 + 'flexavatar/src', B0 + 'lflex']; os.environ.update(TORCH_HOME=(RAC + '/models/torch'), HF_HOME=(RAC + '/HuggingFace'))
 from unittest.mock import MagicMock; from importlib.machinery import ModuleSpec
 for n in ('diff_gaussian_rasterization', 'diff_gaussian_rasterization_features', 'diff_gaussian_rasterization_radegs', 'diff_gaussian_rasterization_distwar', 'diff_gaussian_rasterization_distwar_features', 'simple_knn', 'simple_knn._C'):
     m = MagicMock(); m.__spec__ = ModuleSpec(n, None); m.__name__ = n; sys.modules[n] = m

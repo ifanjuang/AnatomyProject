@@ -3,11 +3,11 @@ usage : coiffure.py <dossier tete>      reecrit cheveux/cheveux.abc (Unreal) ave
         coiffure.py --vignettes         fabrique les vignettes et l'index de la bibliotheque
 L'apercu du studio (studio.html, cheveuxGPU) fait les memes calculs sur la carte graphique : toute formule changee ici doit l'etre la-bas.
 Rien n'est destructif : meches.npz garde la coiffure d'origine."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC, moteur; _sys.path.pop()  # racine des outils : ATELIER_RACINE
 import sys, json, struct, numpy as np
 from pathlib import Path
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-USC = Path((RAC + '/SAFE-Hair/usc/hairstyles')); VIG = USC.parent / 'vignettes'; DECALAGE = np.array([-1.209e-3, 1.7178046, 8.1104999e-3])      # metres -> repere mm de la tete modele SAFE-Hair (usc_template.npz)
+USC = Path((moteur('SAFE-Hair') + '/usc/hairstyles')); VIG = USC.parent / 'vignettes'; DECALAGE = np.array([-1.209e-3, 1.7178046, 8.1104999e-3])      # metres -> repere mm de la tete modele SAFE-Hair (usc_template.npz)
 LARGEUR_CM = .009; FRISE_MM = 6.
 # courbes de Bezier racine -> pointe : y0, x1, y1, x2, y2, y3
 DEFAUT = dict(couleur='#7a4a2a', force=0, teinte=0, saturation=100, clarte=0, epaisseur=100, frisottis=0, longueur=100, segments=39,
