@@ -16,14 +16,14 @@ Tout passe par le serveur local `http://127.0.0.1:8000`. Une IA fait exactement 
 | Étape | Appel | À lire dans la réponse |
 |---|---|---|
 | 1. Trouver la tête | `GET /api/{space}` | l'élément avec `head: true`, `generation.moteur` à `gnm` ou `p3d` (tête en maillage), ou `kind: "gs"` avec `generation` (splats), sans `modifier` ni `version` : son `id` est la base |
-| 2. Lister les fix possibles | `GET /native` | `headOptions.fixes` : garder ceux dont `moteurs` contient le moteur de la tête ; `manque` dit pourquoi un fix n'est pas possible |
+| 2. Lister les fix possibles | `GET /native` | `headOptions.fixes` : garder ceux dont `moteurs` contient le moteur de la tête ; `photos` : nombre de photos en plus à donner |
 | 3. Lancer | `POST /api/{space}/fixes/{base}` avec `{"cles": ["menton"]}` | `nom` : le calcul en cours ; `waiting` : nombre en attente |
 | 4. Suivre et ranger | `POST /native/job/{nom}` toutes les 5 s | `phase` : `running`, puis `done` ; `failed` ou `unknown` est un échec, raison dans `code` |
 | 5. Passer au suivant | `GET /native/job` | démarre le prochain fix en attente ; `null` quand tout est fini |
 | 6. Retrouver le résultat | `GET /api/{space}` | l'élément avec `parent` = base et `modifier` = la clé |
-| 7. Choisir les fix actifs | `POST /api/{space}/active/{base}` avec `{"ids": ["..."], "forces": {"...": 60}}` | la liste remplace la précédente ; vide : base seule ; force de 0 à 150 %, facultative |
+| 7. Choisir les fix actifs | `POST /api/{space}/active/{base}` avec `{"ids": ["..."], "forces": {"...": 60}}` | la liste remplace la précédente ; vide : base seule ; force de 0 à 150 %, facultative ; `order` : tous les fix du haut vers le bas, le premier passe par-dessus |
 
-Dans l'interface, « Tête GNM 1 » est la première tête GNM de cette liste pour sa photo, « Tête GNM 2 » la suivante.
+Dans l'interface, « GNM head 1 » est la première tête GNM de cette liste pour sa photo, « GNM head 2 » la suivante.
 
 L'étape 4 est obligatoire : c'est elle qui copie le résultat dans le workspace. L'interface ouverte dans le navigateur la fait aussi.
 
@@ -63,6 +63,14 @@ Les fix simples sont dans `headOptions.fixes`. Deux familles portent leur choix 
 
 - `cheveux_photo` ou `cheveux_<numéro>` : numéros dans `GET /native/coiffures`. Réglages ensuite avec `POST /api/{space}/hair/{id}`.
 - `iris_<auto ou 0 à 7>_<photo ou iris>_<pupille 20 à 60>` : par exemple `iris_3_iris_38`. Tête GNM seulement.
+
+## Photos en plus
+
+Les fix avec `photos` (`nez_profil`, `contour_profil`, `peau_photos`) lisent d'autres photos de la même personne : `{"cles": ["nez_profil"], "media": ["<id de photo>"], "frames": 16}`. Une vidéo ou une orbite donne `frames` images. Refus 422 s'il en manque.
+
+## Mélanges
+
+`GET /api/{space}/mix/{id}` liste les paires possibles, `POST /api/{space}/mix` lance celle choisie. Le résultat est une génération de plus, rangée sous A.
 
 ## Topologie ou moteur
 

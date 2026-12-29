@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { GripVertical } from "lucide-react";
+import { GripVertical, ScanEye } from "lucide-react";
 import type { Item } from "./library";
 import { family, moved, titleOf, toggled } from "./family";
 
@@ -88,7 +88,17 @@ export function FixStack({
                 {mod.active ? "On" : "Off"}
               </button>
               <span>{titleOf(mod)}</span>
-              {!hair && <button onClick={() => open(mod)}>View alone</button>}
+              {!hair && (
+                <button
+                  className="grip"
+                  style={{ cursor: "pointer" }}
+                  aria-label={"View alone " + titleOf(mod)}
+                  title="View this fix alone"
+                  onClick={() => open(mod)}
+                >
+                  <ScanEye />
+                </button>
+              )}
             </div>
             {mod.active && !single && !hair && (
               <label className="force">

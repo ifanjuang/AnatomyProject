@@ -525,6 +525,7 @@ summary:has(.star) {
 }
 .inspector .star,
 .stack .grip {
+  padding: 6px 2px;
   width: auto;
   min-height: 0;
 }

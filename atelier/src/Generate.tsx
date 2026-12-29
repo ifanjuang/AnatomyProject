@@ -818,7 +818,7 @@ export function Mixes({
                   </button>
                   <small>
                     {blocked ||
-                      "A and B stay unchanged. The mix is stored under A."}
+                      "A and B stay unchanged. The mix is stored under A. The first mix on a splat head takes a few minutes: its camera is measured first."}
                   </small>
                 </form>
               )}
