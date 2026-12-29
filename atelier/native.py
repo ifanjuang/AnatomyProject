@@ -186,6 +186,7 @@ CARDS = {
     "uika": _card("gs", ["head"], many=True, advised=3, note="Sharp from the front and sides, blurred at the back."),
     "gagavatar": _card("gs", ["head"], note="Good from the front, distorted in profile, face-coloured at the back."),
     "worldmirror": _card("gs", ["head", "body"], many=True, sequence=True, advised=8, note="The whole scene, background included. Move the camera, not the person."),
+    "worldmirror3": _card("points", ["head", "body"], many=True, sequence=True, advised=16, note="The whole scene as coloured points, no surface. Very precise when the camera moves around a still person; wrong when the person turns."),
     "cap4d": _card("gs", ["head"], many=True, advised=4, note="Animatable head. Takes hours."),
     "faceanything": _card("points", ["head"], many=True, sequence=True, note="Points seen from the main photo, no surface and no back. Other photos are read with it but not shown."),
 }
@@ -193,14 +194,14 @@ BODIES = {"sam3d": ("sam3d", "SAM 3D Body"), "gnm_body": ("gnm", "GNM Body"), "a
 FRONT = ("sharp_natif", "sapiens", "sapiens1")  # vus de face seulement
 AT_REST = ("lam", "uika", "gagavatar")  # moteurs d'avatar : seule leur tête au repos est prise
 SCENE = ("sharp_natif", "worldmirror")  # seuls moteurs qui gardent le décor
-WHOLE = ("worldmirror",)  # le décor sert à placer les caméras ; retiré avant, il devient un mur blanc
+WHOLE = ("worldmirror", "worldmirror3")  # le décor sert à placer les caméras ; retiré avant, il devient un mur blanc
 # À installer et essayer : (onglet, sortie, nom, ce qui manque). Affiché, jamais proposé comme utilisable.
 TODO = [
     ("generate", "mesh", "VGGTFace", "replaced by UVFaceFusion, same authors"), ("generate", "mesh", "UP2You", "needs the SMPL-X files"), ("generate", "mesh", "SPARK", "needs prepared videos"),
     ("generate", "gs", "LHM++", "needs the SMPL-X files (free account)"), ("generate", "gs", "GaussianAvatar", "installed, needs a prepared video"), ("generate", "gs", "UIKA", "not installed"), ("generate", "gs", "LAM", "not installed"),
     ("generate", "gs", "InstantGaussianAvatar", "download link refused, and needs the Basel face model (registration)"), ("generate", "gs", "GAGAvatar", "not installed"), ("generate", "gs", "PERSONA", "needs SMPL-X"), ("generate", "gs", "Disco4D", "needs SMPL-X"),
     ("generate", "gs", "GTAvatar", "Linux only"), ("generate", "gs", "WebAvatar", "needs a calibrated capture"), ("generate", "gs", "HeadsUp", "no code published"), ("generate", "gs", "FlexAvatar++", "no code published"),
-    ("generate", "gs", "WorldMirror 2", "not installed"), ("generate", "points", "WorldMirror 3", "weights only, no code published"),
+    ("generate", "gs", "WorldMirror 2", "not installed"), ("generate", "points", "WorldMirror 3", "not installed"),
     ("fix", "mesh", "ETCH-X", "body under clothes, needs SMPL-X"), ("fix", "gs", "ArtiFixer", "not installed, needs Docker"),
 ]
 
@@ -329,7 +330,7 @@ def single(base, item):
 
 def engine_name(key):
     return {"gnm": "GNM", "p3d": "Pixel3DMM", "avatar": "FlexAvatar", "facelift": "FaceLift", "orbite360": "Orbit 360", "sapiens": "Sapiens2", "sapiens1": "Sapiens2",
-            "sharp_natif": "SHARP", "match": "MATCH", "lam": "LAM", "uika": "UIKA", "gagavatar": "GAGAvatar", "worldmirror": "WorldMirror 2"}.get(key, key)
+            "sharp_natif": "SHARP", "match": "MATCH", "lam": "LAM", "uika": "UIKA", "gagavatar": "GAGAvatar", "worldmirror": "WorldMirror 2", "worldmirror3": "WorldMirror 3"}.get(key, key)
 
 
 def fix_name(request):

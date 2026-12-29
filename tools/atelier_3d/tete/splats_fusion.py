@@ -54,6 +54,14 @@ ZONES = ('front', 'yeux', 'nez', 'pommettes', 'joues', 'levres', 'machoire', 'me
 DEPART = {'mode': 'remplacer', 'raccord_mm': 20, 'decalage_mm': 0, 'douceur': 0, 'relief': 100, 'couleur': 100, **{f'z_{z}': 100 for z in ZONES}}
 
 
+def etirement(z, G, q):
+    """(e, plan (a, b, c), pixels gardes, reste moyen) : z = e x relief de G + a x + b y + c sur les pixels q ; x et y en fraction du grand cote. None : trop peu de pixels"""
+    if q.sum() < 500: return None
+    r = np.hypot(*np.gradient(np.where(np.isfinite(G), G, 0.))); q = q & (r <= np.percentile(r[q], 85)); h, l = z.shape; y, x = np.mgrid[:h, :l] / max(h, l); M = np.stack([G[q] - np.median(G[q]), x[q], y[q], np.ones(q.sum())], 1); Z = z[q]; k = np.ones(len(Z), bool)      # au bord, un pixel d'ecart vaut des centimetres
+    for _ in range(8): p = np.linalg.lstsq(M[k], Z[k], rcond=None)[0]; e = np.abs(Z - M @ p); k = e < 2.5 * np.median(e) + 1e-4
+    return float(p[0]), p[1:], float(k.mean()), float(e[k].mean())
+
+
 def prepare(B, V, bord, wz, K, vue, choix=None):
     """choix : distance au bord d'une partie du visage seulement ; les mesures se font toujours sur tout le recouvrement (bord). B base, V visage (dicts de lit) ; bord : distance signee au bord de la zone, en pixels ; wz : {zone: image} ; vue(nuage) -> (couleur, profondeur, opacite) vues de la photo. Retour : deux tables de CHAMPS"""
     import cv2; from scipy.ndimage import map_coordinates; from scipy.spatial import cKDTree
@@ -61,9 +69,12 @@ def prepare(B, V, bord, wz, K, vue, choix=None):
     if ok.sum() < 500: raise ValueError('les deux nuages ne se recouvrent pas sur le visage')
     r = float(np.median(zb[ok] / zv[ok])); V = {**V, 'P': V['P'] * r, 's': V['s'] * r}; zv = zv * r; mm = f / float(np.median(zv[ok])) / 1000; q, pente = None, 1.
     if choix is not None:                                                 # une seule partie : son relief est pose sur la base au bord de la zone, pas en moyenne sur le visage
-        m0 = float(np.median(zv[ok])); a, b = zv[ok] - m0, zb[ok] - m0; k = np.abs(a - b) < .04; pente = 1.
-        if k.sum() > 500 and a[k].std() > .003: pente = float(np.clip(b[k].std() / a[k].std(), .5, 1.5))      # un moteur qui etire la profondeur est ramene a l'amplitude de la base
-        zv = np.where(ok, m0 + (zv - m0) * pente, zv); z0 = V['P'][:, 2]; m = np.where(np.abs(z0 - m0) < .15, (m0 + (z0 - m0) * pente) / np.maximum(z0, 1e-6), 1.); V = {**V, 'P': V['P'] * m[:, None], 's': V['s'] * m[:, None]}
+        t = etirement(zv, zb, ok); m0 = float(np.median(zv[ok])); y, x = np.mgrid[:h, :l] / max(h, l); plan, but = (lambda x, y: m0 + 0 * x), m0
+        if t and t[0] > .3 and t[2] > .5 and t[3] / t[0] < .004:         # un moteur qui etire ou penche la profondeur est ramene a celle de la base ; le reste se juge a l'echelle de la base
+            pente, but = float(np.clip(1 / t[0], .35, 1.5)), float(np.median(zb[ok])); plan = lambda x, y: t[1][0] * x + t[1][1] * y + t[1][2]
+        else:                                                             # les deux formes different trop : seulement la meme amplitude
+            a, b = zv[ok] - m0, zb[ok] - m0; k = np.abs(a - b) < .04; pente = float(np.clip(b[k].std() / a[k].std(), .5, 1.5)) if k.sum() > 500 and a[k].std() > .003 else 1.
+        zv = np.where(ok, but + (zv - plan(x, y)) * pente, zv); z0 = V['P'][:, 2]; p = plan(*((V['P'][:, :2] / z0[:, None] * f + K[:2, 2]) / max(h, l)).T); m = np.where(np.abs(z0 - p) < .15, (but + (z0 - p) * pente) / np.maximum(z0, 1e-6), 1.); V = {**V, 'P': V['P'] * m[:, None], 's': V['s'] * m[:, None]}
         x = np.where(ok, zb / np.maximum(zv, 1e-6), 1.); g = ok & (np.abs(choix) < 3 * mm) & (np.abs(x - 1) < .05)
         if g.sum() > 50: L = [(cv2.GaussianBlur(np.where(g, x, 0).astype(np.float32), (0, 0), s * mm), cv2.GaussianBlur(g.astype(np.float32), (0, 0), s * mm), p) for s, p in ((3, 1.), (10, .05), (30, .002), (80, 1e-4))]; q = sum(a * p for a, b, p in L) / np.maximum(sum(b * p for a, b, p in L), 1e-12); q = np.where(sum(b * p for a, b, p in L) > 1e-9, q, 1.).astype(np.float32)
     if q is not None:

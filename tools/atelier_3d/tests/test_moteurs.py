@@ -49,6 +49,7 @@ def test_commandes_externes():
     w = moteurs.commandes('worldmirror', moteurs.valeurs('worldmirror', {'confidence_percentile': 20}), 'e', 's')[0][1]
     assert w[w.index('--strict_output_path') + 1] == 's' and '--apply_confidence_mask' in w and '--no_interactive' in w
     assert '--apply_confidence_mask' not in moteurs.commandes('worldmirror', moteurs.valeurs('worldmirror'), 'e', 's')[0][1]
+    (_, w, _, env), = moteurs.commandes('worldmirror3', moteurs.valeurs('worldmirror3'), 'e', 's'); assert w[w.index('--output') + 1] == 's/points' and '--no-visibility-filter' in w and env['WM_BACKEND'] == 'torch'
     f = moteurs.commandes('facelift', moteurs.valeurs('facelift', preset='Aperçu'), 'e', 's')[0][1]
     assert f[f.index('--step_2D') + 1] == '20' and f[f.index('--input_dir') + 1] == 'e'
     c = moteurs.commandes('cap4d', moteurs.valeurs('cap4d', preset='Rapide'), 'e', 's')
@@ -221,7 +222,7 @@ def test_lancement_simule(tmp_path, monkeypatch, capsys):
     assert 'MOTEUR_FINI=' in capsys.readouterr().out
     with pytest.raises(SystemExit, match='installe'):
         moteurs.lance(R, 'facelift', moteurs.valeurs('facelift'))
-    assert [x['cle'] for x in moteurs.externes(R)] == ['sharp_natif', 'uika', 'facelift', 'orbite360', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'worldmirror', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
+    assert [x['cle'] for x in moteurs.externes(R)] == ['sharp_natif', 'uika', 'facelift', 'orbite360', 'cap4d', 'faceanything', 'uvfacefusion', 'vggtface', 'lam', 'iga', 'gagavatar', 'worldmirror', 'worldmirror3', 'safehair', 'lhmpp', 'pshuman', 'realdense', 'up2you', 'sipp', 'etchx', 'gsavatar', 'gtavatar', 'persona', 'disco4d', 'spark', 'webavatar', 'orbite', 'artifixer', 'multivues']
     assert all(x['manque'] and not x['fait'] for x in moteurs.externes(R))
 
 

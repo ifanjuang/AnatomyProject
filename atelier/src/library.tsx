@@ -47,6 +47,7 @@ export const engines: Record<string, [string, string]> = {
   uika: ["UIKA", "#a7c7d9"],
   gagavatar: ["GAGAvatar", "#c7d9a7"],
   worldmirror: ["WorldMirror 2", "#d9c7a7"],
+  worldmirror3: ["WorldMirror 3", "#d9b487"],
   orbit: ["Generated orbit", "#79c98f"],
   uvfacefusion: ["UVFaceFusion", "#c9a0ff"],
   faceanything: ["Face Anything", "#ffb3a7"],

@@ -23,6 +23,7 @@ ENGINES = {
     "lam": ("https://github.com/aigc3d/LAM", "One photo to a full head in splats carried by a FLAME mesh. A tracker first finds the head shape, then one pass makes the splats."),
     "uika": ("https://github.com/robbyant-research/UIKA", "Full head in splats from one or several photos without known cameras. The head shape is the average one; the face comes from the splats."),
     "gagavatar": ("https://github.com/xg-chu/GAGAvatar", "One photo to a head in splats. Made for video: its second network repaints each image, which an exported cloud cannot contain."),
+    "worldmirror3": ("https://github.com/Wang-pengfei/WorldMirror-3", "Finds the cameras of many photos or a video, then gives one precise cloud of coloured points for the whole scene."),
     "worldmirror": ("https://github.com/Tencent-Hunyuan/HY-World-2.0", "Finds the cameras of several photos or a video, then gives depth, points and splats of the whole scene in one pass."),
     "cap4d": ("https://github.com/felixtaubner/cap4d", "Generates many views with a diffusion model, then trains an animatable head."),
     "faceanything": ("https://github.com/kocasariumut/FaceAnything", "Depth, normals, tracks and points of a face from images or a video."),
@@ -60,6 +61,10 @@ PARAMETERS = {
         "points_comble": ("Number of filler points for unseen areas. Only used by the filling fix.", "150000")},
     "sharp_natif": {
         "focale": ("Focal length used instead of the camera data, for example 50mm. A wrong value flattens or stretches the depth.", "empty when the photo has camera data; otherwise test it in Inspect")},
+    "worldmirror3": {
+        "voxel_size": ("Distance between two points. Smaller keeps more detail and more points.", "0.0005; 0.002 for a preview"),
+        "max_points": ("Most points kept. Lower is lighter to display.", "1500000, the most the view shows"),
+        "edge_threshold": ("Removes points smeared along the edges of objects. 0 is off.", "0.03 (repository)")},
     "worldmirror": {
         "target_size": ("Longest side of the images inside the model. Larger gives more detail and uses more memory.", "952 (repository), 518 for a preview"),
         "confidence_percentile": ("Drops this share of the least certain points. Too high opens holes.", "0, then 5 to 20 if points float"),

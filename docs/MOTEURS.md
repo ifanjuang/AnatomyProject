@@ -213,6 +213,7 @@ Presets : **Défaut**.
 | UIKA | [ant-research/UIKA](https://github.com/ant-research/UIKA) | voir `LICENSE` et `LICENSES/` du dépôt ; FLAME et DINOv3 à obtenir à part | `TETE_UIKA`, `TETE_UIKA_PYTHON` |
 | FaceLift | [weijielyu/FaceLift](https://github.com/weijielyu/FaceLift) | Apache 2.0 et *Adobe Research License* | `TETE_FACELIFT`, `TETE_FACELIFT_PYTHON` |
 | Orbite 360 | [zju3dv/InfiniSplat](https://github.com/zju3dv/InfiniSplat) (v3), MiniMax H3 et son LoRA ORB360 par ComfyUI | voir `LICENSE` du dépôt et les fiches des modèles | `TETE_ORBITE360`, `TETE_ORBITE360_PYTHON`, `TETE_COMFY`, `TETE_COMFY_MODELES` |
+| WorldMirror 3 | [Wang-pengfei/WorldMirror-3](https://github.com/Wang-pengfei/WorldMirror-3) | Apache 2.0 | `TETE_WORLDMIRROR3`, `_PYTHON` ; poids `weights/WorldMirror-3/model.safetensors` |
 | CAP4D | [felixtaubner/cap4d](https://github.com/felixtaubner/cap4d) | CC BY-NC 4.0 | `TETE_CAP4D`, `TETE_CAP4D_PYTHON`, `TETE_PIXEL3DMM`, `TETE_BASH` |
 | Face Anything | [kocasariumut/FaceAnything](https://github.com/kocasariumut/FaceAnything) | CC BY-NC 4.0 | `TETE_FACEANYTHING`, `TETE_FACEANYTHING_PYTHON` |
 | UVFaceFusion | [grignarder/UVFaceFusion](https://github.com/grignarder/UVFaceFusion) | GPL v3 ; VGGT et Pixel3DMM sous leurs propres licences | `TETE_UVFACEFUSION`, `TETE_UVFACEFUSION_PYTHON` |
@@ -415,6 +416,23 @@ Presets : **Défaut**, **Modèle de l’article** (`legacy`=oui).
 | Refaire le suivi (`resuivre`) | non | oui / non |
 
 Presets : **Défaut**.
+
+### WorldMirror 3
+
+- **Entrées** : Plusieurs photos du même moment, ou une vidéo
+- **Sorties** : pointcloud.ply (points colorés), caméras
+- **Durée** : 20 s
+
+| Paramètre | Défaut | Valeurs |
+|---|---|---|
+| Photos données au moteur (`photos`) | toutes | principale / toutes |
+| Écart entre les points (`voxel_size`) | 0.0005 | 0.0001 à 0.02 ; petit : plus de détail et de points |
+| Points au plus (`max_points`) | 1500000 | 100000 à 5000000 |
+| Retrait des points au bord des objets (`edge_threshold`) | 0.03 | 0.0 à 1.0 ; 0 : aucun |
+
+Presets : **Défaut**, **Aperçu** (`voxel_size`=0.002, `max_points`=500000).
+
+Essayé le 29 décembre 2026 sous Windows 11, RTX 4090 : 32 photos en 17 s. Très précis quand la caméra tourne autour d’un sujet immobile ; faux quand la personne tourne la tête d’une photo à l’autre. Python 3.11 avec l’environnement commun des têtes et `pypose==0.9.5`. Le filtre de visibilité demande Triton, il est coupé.
 
 ### WorldMirror 2
 

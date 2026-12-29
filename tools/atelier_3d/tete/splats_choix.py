@@ -23,7 +23,7 @@ def source(R, m):
     return g
 METHODES = {m: (moteurs.MOTEURS[m]['nom'], f, c, moteurs.MOTEURS[m]['texte']) for m, (f, c) in _F.items()}
 
-A_LA_CREATION = ('non', 'avatar', 'facelift', 'orbite360', 'sapiens', 'sapiens1', 'sharp_natif', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'worldmirror', 'lhmpp', 'disco4d', 'persona', 'faceanything', 'uvfacefusion', 'vggtface')      # moteurs de la tete en splats, choisis avant de creer la tete
+A_LA_CREATION = ('non', 'avatar', 'facelift', 'orbite360', 'sapiens', 'sapiens1', 'sharp_natif', 'match', 'hybride', 'lam', 'cap4d', 'uika', 'iga', 'gagavatar', 'worldmirror', 'worldmirror3', 'lhmpp', 'disco4d', 'persona', 'faceanything', 'uvfacefusion', 'vggtface')      # moteurs de la tete en splats, choisis avant de creer la tete
 AVEC_MAILLAGE = ('hybride',)                                          # sa peau vient du maillage texture
 
 
@@ -31,7 +31,7 @@ def a_la_creation():
     return [{**moteurs.fiche(m, moteurs.valeurs(m)), 'seul': m not in AVEC_MAILLAGE, 'genre': (nuage_libre.SORTIES.get(m) or ('tete',))[0], 'sortie': (formes_libres.SORTIES.get(m) or ('gs',))[0], 'pret': not moteurs.MOTEURS[m]['externe'] or not moteurs.manque(m)} for m in A_LA_CREATION[1:]]
 
 
-MESH_PLUS = ('faceanything', 'uvfacefusion', 'vggtface', 'spark', 'pshuman', 'up2you', 'etchx')      # autres sorties de forme, faites a part : la tete garde son maillage
+MESH_PLUS = ('faceanything', 'worldmirror3', 'uvfacefusion', 'vggtface', 'spark', 'pshuman', 'up2you', 'etchx')      # autres sorties de forme, faites a part : la tete garde son maillage
 
 
 def mesh_plus(): return [{**moteurs.fiche(m, moteurs.valeurs(m)), 'pret': not moteurs.manque(m)} for m in MESH_PLUS]

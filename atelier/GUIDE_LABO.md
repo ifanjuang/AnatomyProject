@@ -28,6 +28,7 @@ Return these five arrays, no other. The count may change, between 0.3 and 3 time
 | `im_photo` | the photo itself, when available |
 | `im_guide` | depth of the head fitted on the photo, moved to the offset and tilt of the cloud; NaN outside. What remains is a difference in shape |
 | `im_zone` | zone number per pixel, -1 outside; names in `noms` |
+| `etirement`, `plan` | depth stretch of the whole face against the fitted head (1 is right, NaN when unreadable), and the tilted plane it is measured from |
 | `px_mm` | pixels per millimetre |
 | `K` | camera matrix |
 | `tourne_deg` | angle between the face and the camera; above 20, one side of the nose is hidden |
@@ -45,6 +46,7 @@ Return these five arrays, no other. The count may change, between 0.3 and 3 time
 - Fade every correction at the edge of its zone, about 4 mm, or a crease appears. `crease_mm` in the report shows it.
 - Never tune a fix to one face. Express distances in millimetres and read them from the data.
 - `raise ValueError("reason")` when there is nothing to correct or the photo does not suit: the result is "not applicable", not a failure.
+- Look for one cause before pulling a zone. When nose, lips, chin and brows are all too far forward, the whole face is stretched: read `depth_stretch` and try `recette_profondeur` first.
 - The fitted head is plausible, not exact. Keep a tolerance (3 mm) so that a real feature of the person is not erased.
 
 ## Example, shipped as `recette_relief`

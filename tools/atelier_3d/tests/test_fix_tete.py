@@ -67,3 +67,9 @@ def test_formes_libres(tmp_path):
     p = f.affichage(tmp_path, 'faceanything'); assert p.name == 'faceanything.ply'
     Q, c, F = f.lit(p); assert abs(np.ptp(Q[:, 1]) - .24) < .003 and F is None and (c == 9).all()
     b = f.glb(P, np.array([[0, 1, 2]])); assert b[:4] == b'glTF' and struct.unpack('<I', b[8:12])[0] == len(b)
+
+
+def test_seul_un_visage_sapiens2_change_de_profondeur_avant_le_raccord(tmp_path, monkeypatch):
+    import fix_tete as X
+    monkeypatch.setattr(X, 'dans_camera', lambda R, H, m: m); monkeypatch.setattr(X, 'profondeur_juste', lambda H, f, g: (g, 1.4))
+    assert [X.pose_juste(tmp_path, tmp_path, m, 'juste') for m in ('sapiens1', 'sapiens', 'facelift', 'sharp_natif')] == ['juste', 'juste', 'facelift', 'sharp_natif']

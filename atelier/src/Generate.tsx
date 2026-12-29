@@ -331,7 +331,13 @@ export function EngineForm({
           />
           <span>
             Remove after generation
-            {!scene && <small>this engine keeps the person only</small>}
+            {!scene && (
+              <small>
+                {card.whole
+                  ? "this engine keeps the whole scene"
+                  : "this engine keeps the person only"}
+              </small>
+            )}
           </span>
           <Tip
             title="Remove after generation"

@@ -16,8 +16,8 @@ def splats(A, B, O, o):
     """les deux nuages dans la camera de la photo ; meme photo et meme focale, donc meme camera"""
     a, b = moteur(A), moteur(B); H, G = X.appui(A), X.appui(B); t = O / 'calcul.ply'
     r = {'mode': 'adapter' if o.get('mode') == 'adapt' else 'remplacer', 'zone': 'visage et cheveux' if o.get('zone') == 'hair' else 'visage', 'relief': int(o.get('shape', 100)), 'couleur': int(o.get('colour', 100)), 'raccord_mm': int(o.get('blend', 20))}
-    try: info = json_de(X.lance(T / 'splats_fusion.py', H, X.dans_camera(A, H, a), X.dans_camera(B, G, b), t, json.dumps(r)), 'OK fusion '); X.superpose(info); info['points'] = X.ecrit(t, O, *X.vers_ecran(A, H, a, info['echelle'] if a == 'sharp_natif' else 1.)); return info
-    finally: t.unlink(missing_ok=True)
+    try: info = json_de(X.lance(T / 'splats_fusion.py', H, X.pose_juste(A, H, a, O / 'juste_a.ply'), X.pose_juste(B, G, b, O / 'juste_b.ply'), t, json.dumps(r)), 'OK fusion '); X.superpose(info); info['points'] = X.ecrit(t, O, *X.vers_ecran(A, H, a, info['echelle'] if a == 'sharp_natif' else 1.)); return info
+    finally: [f.unlink(missing_ok=True) for f in (t, *O.glob('juste_*.ply'))]
 
 
 def pile(A, B, O, o):
@@ -27,8 +27,8 @@ def pile(A, B, O, o):
         R = A.parent / c['tete']; m = moteur(R); print(f'calque {c["tete"]}', flush=True)
         L.append({'fichier': str(X.dans_camera(R, R if m == 'sharp_natif' else X.appui(R), m)), 'zones': c['zones'], 'mode': 'adapter' if c.get('mode') == 'adapt' else 'remplacer', 'relief': int(c.get('shape', 100)), 'couleur': int(c.get('colour', 100)), 'raccord_mm': int(c.get('blend', 8))})
     j.write_text(json.dumps(L), encoding='utf-8')
-    try: info = json_de(X.lance(T / 'splats_pile.py', H, X.dans_camera(A, H, a), t, j), 'OK pile '); info['points'] = X.ecrit(t, O, *X.vers_ecran(A, H, a)); return info
-    finally: t.unlink(missing_ok=True)
+    try: info = json_de(X.lance(T / 'splats_pile.py', H, X.pose_juste(A, H, a, O / 'juste_a.ply'), t, j), 'OK pile '); info['points'] = X.ecrit(t, O, *X.vers_ecran(A, H, a)); return info
+    finally: [f.unlink(missing_ok=True) for f in (t, *O.glob('juste_*.ply'))]
 
 
 def corps(A, B, O, o):

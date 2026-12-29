@@ -121,6 +121,9 @@ MOTEURS = {
     'worldmirror': moteur('WorldMirror 2', 'Splats et points depuis plusieurs photos ou une vidéo, caméras trouvées seules. Garde le décor.', 'Plusieurs photos du même moment, ou une vidéo', 'gaussians.ply, points, caméras, cartes', '1 min', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'), entier('target_size', 'Taille de calcul', 952, 280, 952, 'côté long, en pixels ; baisser si la mémoire manque'),
         nombre('confidence_percentile', 'Points incertains retirés (%)', 0., 0., 90.), entier('compress_gs_max_points', 'Splats au plus', 5000000, 100000, 5000000)], {'Aperçu': {'target_size': 518}}, externe=True),
+    'worldmirror3': moteur('WorldMirror 3', 'Points colorés depuis plusieurs photos ou une vidéo, caméras trouvées seules. Précis si la caméra tourne autour d’un sujet immobile. Pas de splats.', 'Plusieurs photos du même moment, ou une vidéo', 'pointcloud.ply (points colorés), caméras', '20 s', [
+        choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'), nombre('voxel_size', 'Écart entre les points', .0005, .0001, .02, 'petit : plus de détail et de points'),
+        entier('max_points', 'Points au plus', 1500000, 100000, 5000000), nombre('edge_threshold', 'Retrait des points au bord des objets', .03, 0., 1., '0 : aucun')], {'Aperçu': {'voxel_size': .002, 'max_points': 500000}}, externe=True),
     'safehair': moteur('SAFE-Hair', 'Mèches 3D ancrées au crâne depuis un portrait.', 'Un portrait', 'mèches .npz, .ply, .obj, .hair, .data et aperçu', 'non mesurée', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), choix('formats', 'Formats', ('npz,ply,obj,hair,data', 'obj,ply', 'hair'), 'npz,ply,obj,hair,data'),
         entier('iters', 'Itérations d’affinage', 500, 0, 5000), case('no_refine', 'Sans affinage', False), nombre('fill', 'Hauteur de la tête dans l’image (max)', .5, .2, .9),
@@ -322,6 +325,7 @@ POIDS = {
     'faceanything': [('checkpoint', 'checkpoints/checkpoint.pt')],
     'lam': [('modele', 'model_zoo/lam_models/releases/lam/lam-20k/step_045500')],
     'uika': [(None, 'model_zoo/uika/uika.safetensors'), (None, 'model_zoo/human_parametric_models/flame2023.pkl')],
+    'worldmirror3': [(None, 'weights/WorldMirror-3/model.safetensors')],
     'worldmirror': [(None, 'weights/HY-WorldMirror-2.0/model.safetensors')],
     'iga': [('poids', 'checkpoints')],
     'gagavatar': [('poids', 'assets/GAGAvatar.pt')],
@@ -364,6 +368,9 @@ def commandes(m, v, entrees, sortie, tete=None):
     # splats au repos des moteurs d'avatar ; leurs caches restent dans leur dossier
     env = {'PYTHONUTF8': '1', 'HF_HOME': str(d / 'cache/huggingface'), 'HF_HUB_CACHE': str(d / 'cache/huggingface/hub'), 'TORCH_HOME': str(d / 'cache/torch'), 'HF_HUB_OFFLINE': '1'}
     splats = [('splats au repos', [P, '-I', '-u', '-X', 'utf8', (Path(__file__).parent / 'avatars_splats.py').as_posix(), m, d.as_posix(), E, S], d, env)]
+    if m == 'worldmirror3':      # sans Triton (Linux) : ni noyaux compiles, ni filtre de visibilite ; le ciel demanderait un modele de plus
+        o = {'input': E, 'output': f'{S}/points', 'checkpoint': (d / 'weights/WorldMirror-3/model.safetensors').as_posix(), 'voxel-size': v['voxel_size'], 'max-points': v['max_points'], 'edge-threshold': v['edge_threshold']}
+        return [('worldmirror3', [P, '-u', '-m', 'worldmirror3.pipeline', *(x for k, w in o.items() for x in (f'--{k}', str(w))), '--no-sky-filter', '--no-visibility-filter', '--export-format', 'ply'], d, {**env, 'WM_BACKEND': 'torch'})]
     if m == 'worldmirror':
         o = {'input_path': E, 'strict_output_path': S, 'pretrained_model_name_or_path': (d / 'weights').as_posix(), 'target_size': v['target_size'], 'confidence_percentile': v['confidence_percentile'], 'compress_gs_max_points': v['compress_gs_max_points']}
         return [('worldmirror', [P, '-u', '-m', 'hyworld2.worldrecon.pipeline', *(x for k, w in o.items() for x in (f'--{k}', str(w))), *(['--apply_confidence_mask'] if v['confidence_percentile'] else []), '--no_sky_mask', '--no_interactive'], d, {**env, 'PYTHONPATH': d.as_posix()})]
@@ -576,6 +583,7 @@ def capacites(m):
         'hybride': ['gs_statique', 'provenance_points'],
         'avatar': ['gs_statique'],
         'match': ['gs_statique'], 'fusion': ['gs_statique'], 'net': ['gs_statique'], 'tete_corps': ['gs_statique'],
+        'worldmirror3': ['nuage_points', 'cameras'],
         'worldmirror': ['gs_statique', 'nuage_points', 'cameras', 'cartes'],
         'uika': ['gs_canonique', 'video', 'images_rgba', 'metadata'],
         'facelift': ['gs_statique', 'images_multivues', 'video'],

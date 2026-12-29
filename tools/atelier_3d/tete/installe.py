@@ -23,6 +23,7 @@ DEPOTS = {
     'vggtface': ('grignarder/vggtface', 'ef3c7119bbf22acfed7ea9407107d09ea94668fa', False),
     'lam': ('aigc3d/LAM', '339573649dd93df4cba8093a964e85a80d1b61f3', False),
     'iga': ('RaymondJiangkw/InstantGaussianAvatar', 'be107e579f0434cc7f88f9abbaeab36ba99a2cb6', False),
+    'worldmirror3': ('Wang-pengfei/WorldMirror-3', 'bd46530fb78c7a935595ef8f376ab704ce67e4bf', False),
     'worldmirror': ('Tencent-Hunyuan/HY-World-2.0', 'df9988efb87bfc0f4947eb3889411cf957478b06', False),
     'gagavatar': ('xg-chu/GAGAvatar', '8aa3ddfcd4416aa2434a0ef4c533fd2a6570bbb6', True),
     'safehair': ('SAFE-Hair/Code', '6d0bada7f0a3f9011337b60675db60b3df7c990c', False),

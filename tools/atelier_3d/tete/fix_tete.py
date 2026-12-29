@@ -191,6 +191,23 @@ def points(f):
     v = PlyData.read(str(f))['vertex']; return np.stack([np.asarray(v[k], np.float64) for k in 'xyz'], 1)
 
 
+def profondeur_juste(H, f, g):
+    """visage Sapiens2 remis a la profondeur de la tete ajustee avant d'etre pose sur une autre tete, sinon le raccord force un relief etire ; (fichier, etirement lu)"""
+    import labo
+    from calage_rayons import ecrire_ply
+    from recettes.profondeur import corrige
+    from splats_fusion import lit
+    N = {k: np.asarray(v, np.float64) for k, v in lit(f).items() if k in 'Pcosq'}; S = labo.donnees(N, labo.contexte(H))
+    try: M = corrige(N, S, {})
+    except ValueError: return f, None
+    ecrire_ply(g, *(M[k] for k in ('P', 'c', 'o', 's', 'q'))); return g, round(S['etirement'], 2)
+
+
+def pose_juste(R, H, m, g):
+    """dans_camera, avec la profondeur juste pour Sapiens2 : ce qui va etre raccorde a une autre tete"""
+    f = dans_camera(R, H, m); return profondeur_juste(H, f, g)[0] if m in ('sapiens', 'sapiens1') else f
+
+
 def vers_ecran(R, H, m, echelle=1.):
     """(s, Q, t) : camera de la photo -> repere ou la base est affichee"""
     import moteurs
@@ -234,10 +251,11 @@ def splats(R, O, cle):
             else: f = dans_camera(R, R, base); S = vers_ecran(R, R, base)
             info = {'modele': k, 'texte': lance(T / 'splats_net.py', f, tmp, json.dumps({'modele': k}))[-300:]}
         else:
-            complet, visage = (x or base for x in FUSION[cle]); H = appui(R); E = [dans_camera(R, H, m) for m in (complet, visage)]
-            x = lance(T / 'splats_fusion.py', H, *E, tmp, json.dumps({'zone': 'visage' if FUSION[cle][0] is None else 'visage et cheveux'})); info = json.loads(x[x.rindex('OK fusion ') + 10:].splitlines()[0]); superpose(info); S = vers_ecran(R, H, base, info['echelle'] if base == 'sharp_natif' else 1.); info['base'], info['visage'] = complet, visage
+            complet, visage = (x or base for x in FUSION[cle]); H = appui(R); E = [dans_camera(R, H, m) for m in (complet, visage)]; e = None
+            if visage in ('sapiens', 'sapiens1'): E[1], e = profondeur_juste(H, E[1], O / 'visage_juste.ply')
+            x = lance(T / 'splats_fusion.py', H, *E, tmp, json.dumps({'zone': 'visage' if FUSION[cle][0] is None else 'visage et cheveux'})); info = json.loads(x[x.rindex('OK fusion ') + 10:].splitlines()[0]); superpose(info); S = vers_ecran(R, H, base, info['echelle'] if base == 'sharp_natif' else 1.); info['base'], info['visage'], info['etirement_corrige'] = complet, visage, e
         info['points'] = ecrit(tmp, O, *S); return info
-    finally: tmp.unlink(missing_ok=True); Path(str(tmp) + '.json').unlink(missing_ok=True); (O / 'droit.ply').unlink(missing_ok=True)
+    finally: tmp.unlink(missing_ok=True); Path(str(tmp) + '.json').unlink(missing_ok=True); [(O / x).unlink(missing_ok=True) for x in ('droit.ply', 'visage_juste.ply')]
 
 
 ECART = 30                                                               # sur 255 ; mesure : 5 a 13 quand les deux tetes se superposent, 55 quand l'une est mal calee

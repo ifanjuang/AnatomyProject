@@ -6,7 +6,9 @@ import numpy as np
 
 # moteur : (sortie, fichiers possibles, quarts de tour vers y en haut, visage vers +z)
 SORTIES = {'uvfacefusion': ('mesh', ('pretraite/result.ply',), np.eye(3)), 'vggtface': ('mesh', ('pretraite/result.ply',), np.eye(3)),
-           'faceanything': ('points', ('ply/geometry/frame_0000.ply', 'ply/*geometry*.ply', 'ply/*pointcloud*.ply', 'ply/*.ply', '**/*.ply'), np.diag([1., -1., -1.]))}
+           'faceanything': ('points', ('ply/geometry/frame_0000.ply', 'ply/*geometry*.ply', 'ply/*pointcloud*.ply', 'ply/*.ply', '**/*.ply'), np.diag([1., -1., -1.])),
+           'worldmirror3': ('points', ('points/pointcloud.ply',), np.diag([1., -1., -1.]))}
+SCENES = {'worldmirror3': .6}                                           # m, hauteur montree d'une scene entiere
 HAUTEUR = .24                                                           # m, visage et haut du crane
 LIMITE = 1_500_000                                                      # points gardes a l'ecran
 
@@ -28,9 +30,9 @@ def lit(p):
     f = d['face'].data if 'face' in d else (); return P, c, np.stack([np.asarray(x) for x in f[f.dtype.names[0]]]).astype(np.uint32) if len(f) else None
 
 
-def pose(P, M):
+def pose(P, M, H=HAUTEUR):
     """droit, a l'echelle d'une tete, centre ; les points egares ne comptent pas"""
-    P = P @ M.T; b, h = np.percentile(P, [.5, 99.5], axis=0); return (P - (b + h) / 2) * (HAUTEUR / max(h[1] - b[1], 1e-9))
+    P = P @ M.T; b, h = np.percentile(P, [.5, 99.5], axis=0); return (P - (b + h) / 2) * (H / max(h[1] - b[1], 1e-9))
 
 
 def glb(P, F, c=None):
@@ -65,7 +67,7 @@ def affichage(R, m):
         if F is None or not bon.all(): return None
         b = glb(pose(P, M), F, c)
     else:
-        i = np.flatnonzero(bon); i = i if len(i) <= LIMITE else np.random.default_rng(0).choice(i, LIMITE, replace=False); b = nuage(pose(P[i], M), None if c is None else c[i])
+        i = np.flatnonzero(bon); i = i if len(i) <= LIMITE else np.random.default_rng(0).choice(i, LIMITE, replace=False); b = nuage(pose(P[i], M, SCENES.get(m, HAUTEUR)), None if c is None else c[i])
     f.parent.mkdir(exist_ok=True); tmp = f.with_suffix('.partiel'); tmp.write_bytes(b); os.replace(tmp, f); t.write_text(json.dumps(cle), encoding='utf-8'); return f
 
 

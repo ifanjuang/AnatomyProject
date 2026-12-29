@@ -43,3 +43,10 @@ def test_demande_verifiee():
     for L in ([], [{'zones': []}], [{'zones': ['bf:chest:L']}], None):
         with pytest.raises(ValueError): P.verifie(L)
     assert len(P.TOUT) == 34
+
+
+def test_etirement_et_inclinaison_lus_separement():
+    """profondeur doublee et demie, penchee : les deux sont retrouves, un visage sans rapport est refuse par le reste"""
+    y, x = np.mgrid[:200, :200] / 200; G = .5 - .03 * np.exp(-((x - .5) ** 2 + (y - .5) ** 2) / .02) + .02 * (x - .5) ** 2; q = np.ones(G.shape, bool)
+    e, plan, garde, reste = F.etirement(2.5 * G + .1 * x - .2 * y, G, q); assert abs(e - 2.5) < .01 and np.allclose(plan[:2], [.1, -.2], atol=.01) and garde > .5 and reste / e < .001
+    assert F.etirement(G, G, np.zeros(G.shape, bool)) is None

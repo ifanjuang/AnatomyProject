@@ -9,6 +9,7 @@ T = Path(__file__).parent; sys.path.insert(0, str(T))
 import splats_fusion as F, splats_pile as P
 from labo_isole import relit
 DUREE = 120; VUES = ((0, 'front'), (40, '3/4 (40 deg)'), (90, 'profile (90 deg)'), (150, 'back (150 deg)')); NEZ_MM = 6      # d'un moteur complet a l'autre, 1 a 4 mm : au-dela de 6, le relief est suspect
+VISAGE = ('forehead', 'brow', 'eye', 'nose', 'cheekbone', 'cheek', 'lips', 'chin')
 APPUI = ('cheek', 'cheekbone', 'forehead', 'jaw')
 RECETTES = sorted(p.stem for p in (T / 'recettes').glob('*.py'))
 
@@ -50,6 +51,17 @@ def redresse(e, appui):
     return e - A @ p
 
 
+def raide(G, q):
+    """pixels au bord du visage, ou un pixel d'ecart vaut des centimetres : illisibles pour le relief"""
+    g = np.hypot(*np.gradient(np.where(np.isfinite(G), G, 0.))); return g > np.percentile(g[q], 85)
+
+
+def etirement(z, a, G, zone):
+    """(etirement, plan) du visage contre la tete ajustee. 1 : juste ; None : illisible"""
+    t = F.etirement(z, G, (a > .8) & np.isfinite(G) & np.isin(zone, [P.AVANT.index(k) for k in VISAGE]))
+    return t[:2] if t and t[2] > .5 and t[3] < .004 and .5 < t[0] < 2.5 else None
+
+
 # ---- mesures
 
 def saillie(z, ok, zone):
@@ -62,15 +74,17 @@ def mesures(N, S, tourne=None):
     """par zone : vide (%), avance (mm, + : sort plus que la tete ajustee), ecart de relief (mm), ecart de couleur avec la photo (/255)"""
     c, z, a = S['vue'](N); zone, G = S['zone'], S['guide']; plein = a > .8; ok = plein & np.isfinite(G); n = P.AVANT.index; appui = ok & np.isin(zone, [n(k) for k in APPUI])
     e = np.where(ok, G - z, 0.); e = redresse(e, appui) if appui.sum() > 500 else e - np.median(e[ok]) if ok.any() else e; e2 = lisse(e, ok, 3 / S['px_mm']) * 1000; pli = np.abs(z - lisse(z, plein, 2 / S['px_mm'])) * 1000; Z = {}
+    bord = raide(G, ok) if ok.sum() > 500 else np.zeros_like(ok)
     for i, nom in enumerate(P.AVANT):
         m = zone == i
         if m.sum() < 200: continue
-        q = m & ok; d = {'empty_pct': round(100 * float((~plein[m]).mean()), 1)}
+        q = m & ok & ~bord; d = {'empty_pct': round(100 * float((~plein[m]).mean()), 1)}
         if q.sum() > 100 and nom not in ('hair', 'neck', 'ear'): d |= {'forward_mm': round(float(np.median(e2[q])), 1), 'depth_error_mm': round(float(np.percentile(np.abs(e2[q]), 90)), 1), 'crease_mm': round(float(np.percentile(pli[q], 97)), 2)}
         if S['photo'] is not None and (m & plein).sum() > 100: d['colour_255'] = round(float(np.abs(c - S['photo'])[m & plein].mean()) * 255, 1)
         Z[nom] = d
     nez, juste = saillie(z, plein, zone), saillie(G, np.isfinite(G), zone); r = {'zones': Z, 'points': len(N['P'])}
     if nez and juste: r['nose_mm'], r['nose_expected_mm'] = round(nez, 1), round(juste, 1)
+    if t := etirement(z, a, G, zone): r['depth_stretch'] = round(t[0], 2)
     if tourne: r['holes_pct'] = {str(g): trous(tourne(N, g)[1]) for g in (-40, 40)}
     return r
 
@@ -83,6 +97,8 @@ def trous(a):
 def defauts(M):
     """ce qui sort de l'ordinaire, en clair ; vide ne veut pas dire parfait"""
     L = []
+    e = M.get('depth_stretch', 1)
+    if not .9 <= e <= 1.1: L.append({'zone': 'face', 'what': f"Whole face {'stretched' if e > 1 else 'flattened'} in depth: {e} times the fitted head", 'try': ['recette_profondeur']})
     if 'nose_mm' in M and abs(d := M['nose_mm'] - M['nose_expected_mm']) > NEZ_MM: L.append({'zone': 'nose', 'what': f"Nose too {'long' if d > 0 else 'flat'} in profile: {M['nose_mm']} mm, about {M['nose_expected_mm']} expected", 'try': ['recette_relief']})
     for n, d in M['zones'].items():
         if n not in ('hair', 'neck', 'ear') and d['empty_pct'] > 5: L.append({'zone': n, 'what': f"{d['empty_pct']} % of this zone is empty", 'try': ['completer_facelift', 'completer_avatar']})
@@ -100,9 +116,10 @@ def avis(A, B, zones):
         if b < a - pas and vise: gains.append(f'{nom}: {a} -> {b}')
         elif b > a + pas: pertes.append(f'{nom}: {a} -> {b}')
     if 'nose_mm' in A and 'nose_mm' in B: compare('nose length error, mm', *(round(abs(x['nose_mm'] - x['nose_expected_mm']), 1) for x in (A, B)), 1.5, not zones or 'nose' in zones)
-    for n in A['zones']:
+    if 'depth_stretch' in A and 'depth_stretch' in B: compare('depth stretch error, %', *(round(abs(x['depth_stretch'] - 1) * 100) for x in (A, B)), 5, True)
+    for n in A['zones']:                                        # relief de la machoire non juge : sous les cheveux, la tete ajustee s'ecarte de 9 a 15 mm de tous les moteurs
         a, b = A['zones'][n], B['zones'].get(n, {}); v = not zones or n in zones
-        for k, p in (('depth_error_mm', 1.), ('empty_pct', 2.), ('colour_255', 2.), ('crease_mm', .4)): compare(f'{n} {k}', a.get(k), b.get(k), p, v and k != 'crease_mm')
+        for k, p in (('depth_error_mm', 1.5), ('empty_pct', 2.), ('colour_255', 2.), ('crease_mm', .4)): (n, k) != ('jaw', 'depth_error_mm') and compare(f'{n} {k}', a.get(k), b.get(k), p, v and k != 'crease_mm')
     for k in A.get('holes_pct', {}): compare(f'holes at {k} deg, %', A['holes_pct'][k], B['holes_pct'][k], 1., not zones)
     return {'verdict': 'worse' if pertes and not gains else 'mixed' if pertes else 'better' if gains else 'no clear change', 'gains': gains, 'losses': pertes}
 
@@ -141,8 +158,8 @@ def guide_cale(S, z, a):
 def donnees(N, S):
     """ce que recoit corrige(N, S, r), en plus du nuage"""
     from scipy.ndimage import map_coordinates
-    K = S['K']; c, z, a = S['vue'](N); px = N['P'][:, :2] / N['P'][:, 2:] * K[0, 0] + K[:2, 2]; ij = [px[:, 1], px[:, 0]]; h, l = z.shape; prend = lambda x, o=0: map_coordinates(x, ij, order=o, mode='constant', cval=-1); dans = ((px >= 0) & (px <= [l - 1, h - 1])).all(1) & (N['P'][:, 2] > 0)
-    return {'px': px, 'px_mm': S['px_mm'], 'K': K, 'tourne_deg': float(np.degrees(np.arccos(np.clip(-S['R'][2, 2], -1, 1)))), 'tete': (N['P'] - S['o']) @ S['R'], 'zone': np.where(dans, prend(S['zone'].astype(float)), -1).astype(int), 'gauche': np.where(dans, prend((S['lab'] >= 100).astype(float)), 0) > .5, 'surface': np.where(dans, prend(z.astype(float)), np.nan), 'noms': np.array(P.AVANT),
+    K = S['K']; c, z, a = S['vue'](N); t = etirement(z, a, S['guide'], S['zone']) or (np.nan, np.full(3, np.nan)); px = N['P'][:, :2] / N['P'][:, 2:] * K[0, 0] + K[:2, 2]; ij = [px[:, 1], px[:, 0]]; h, l = z.shape; prend = lambda x, o=0: map_coordinates(x, ij, order=o, mode='constant', cval=-1); dans = ((px >= 0) & (px <= [l - 1, h - 1])).all(1) & (N['P'][:, 2] > 0)
+    return {'etirement': t[0], 'plan': t[1], 'px': px, 'px_mm': S['px_mm'], 'K': K, 'tourne_deg': float(np.degrees(np.arccos(np.clip(-S['R'][2, 2], -1, 1)))), 'tete': (N['P'] - S['o']) @ S['R'], 'zone': np.where(dans, prend(S['zone'].astype(float)), -1).astype(int), 'gauche': np.where(dans, prend((S['lab'] >= 100).astype(float)), 0) > .5, 'surface': np.where(dans, prend(z.astype(float)), np.nan), 'noms': np.array(P.AVANT),
             'im_z': z, 'im_a': a, 'im_c': c, 'im_zone': S['zone'], 'im_guide': guide_cale(S, z, a), **({'im_photo': S['photo']} if S['photo'] is not None else {})}
 
 
