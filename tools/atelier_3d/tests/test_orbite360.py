@@ -19,6 +19,7 @@ def test_les_vues_gardees_font_le_tour_sans_doubler_la_premiere():
 def test_un_splat_sur_le_fond_est_compte_un_splat_cache_ou_hors_cadre_non():
     K = np.array([[100., 0, 50], [0, 100, 50], [0, 0, 1]]); C = {0: (np.eye(4), K)}; m = np.zeros((100, 100), np.uint8); m[30:70, 30:70] = 255
     X = np.array([[0, 0, 1], [.4, 0, 1], [3, 0, 1], [0, 0, -1.]]); n, vu = o.dehors(X, C, [0], [m]); assert n.tolist() == [0, 1, 0, 0] and vu.tolist() == [1, 0, 0, 0]
+    assert o.gardes(np.array([0, 7, 8, 0]), np.array([16, 9, 8, 7]), 16).tolist() == [True, True, False, False]
 
 
 def test_cameras_relues_dans_le_bon_sens():

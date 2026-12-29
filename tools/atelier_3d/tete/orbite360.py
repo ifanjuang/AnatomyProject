@@ -113,12 +113,15 @@ def dehors(X, C, F, M, marge=4):
     return n, vu
 
 
+def gardes(n, vu, k): return (n < k / 2) & (vu >= k / 2)
+
+
 def nettoie(S):
-    """retire le fond blanc reconstruit : un splat vu sur le fond dans trois vues, ou hors du cadre dans plus de la moitie, n'appartient pas a la personne"""
+    """retire le fond blanc reconstruit : un splat vu sur le fond, ou hors du cadre, dans la moitie des vues n'appartient pas a la personne. Un seuil plus bas troue le visage et les cheveux : les vues generees ne se superposent pas exactement"""
     from plyfile import PlyData, PlyElement; from PIL import Image
     B = S / 'brut/scene'; v = PlyData.read(str(B / 'gaussians.ply'), mmap=False)['vertex'].data; C = cameras(json.loads((B / 'cameras.json').read_text(encoding='utf-8')))
     with np.load(S / 'masques.npz') as z: F, M = z['images'], z['m']
-    n, vu = dehors(np.c_[v['x'], v['y'], v['z']].astype(float), C, F, M); g = (n < 3) & (vu >= len(F) / 2)
+    n, vu = dehors(np.c_[v['x'], v['y'], v['z']].astype(float), C, F, M); g = gardes(n, vu, len(F))
     if g.sum() < 20000: raise ValueError('presque tous les splats sont hors de la personne : le tour généré n’est pas cohérent, changer la graine')
     PlyData([PlyElement.describe(v[g].copy(), 'vertex')]).write(str(S / 'gaussians.ply')); shutil.copy2(B / 'cameras.json', S / 'cameras.json'); (S / 'vues').mkdir()
     for f in F: Image.open(S / f'tour/{f:03d}.png').convert('RGB').save(S / f'vues/{f:03d}.jpg', quality=94)

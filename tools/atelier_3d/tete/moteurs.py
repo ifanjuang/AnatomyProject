@@ -495,7 +495,7 @@ def commandes(m, v, entrees, sortie, tete=None):
                 ('maillage', [P, 'inference.py', '--config', 'configs/inference-768-6view.yaml', *(f'{k}={x}' for k, x in o.items())], d, {})]
     if m == 'uvfacefusion':
         p3 = Path(CH['PIXEL3DMM']).as_posix(); T = Path(CH['P3D_TRAVAIL']).as_posix()
-        env = {'PIXEL3DMM_CODE_BASE': p3, 'PIXEL3DMM_PREPROCESSED_DATA': T + '/preprocessed', 'PIXEL3DMM_TRACKING_OUTPUT': T + '/tracking', 'TORCH_HOME': CH['FACE3D'] + '/torch_home'}
+        env = {'PIXEL3DMM_CODE_BASE': p3, 'PIXEL3DMM_PREPROCESSED_DATA': T + '/preprocessed', 'PIXEL3DMM_TRACKING_OUTPUT': T + '/tracking', 'TORCH_HOME': CH['FACE3D'] + '/torch_home', 'TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD': '1'}      # comme lance_p3d.py : leur uv.ckpt contient sa configuration
         return [('pretraitement', [P, 'preprocess.py', '--image_folder', E, '--output_folder', f'{S}/pretraite'], d, env), ('maillage', [P, 'infer.py', '--BASE_PATHS', f'{S}/pretraite'], d, {})]
     if m != 'cap4d': raise ValueError(f'moteur externe inconnu : {m}')
     env = {'PIXEL3DMM_PATH': Path(CH['PIXEL3DMM']).as_posix(), 'CAP4D_PATH': d.as_posix(), 'PYTHONPATH': d.as_posix(), 'PATH': str(py.parent) + os.pathsep + os.environ.get('PATH', '')}
