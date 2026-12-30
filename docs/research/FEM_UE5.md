@@ -58,3 +58,24 @@ Sans repères, la commande extrait et audite les surfaces dans le repère atlas.
 Le fichier report.json relie chaque structure aux tableaux vertices_i et faces_i de surfaces.npz et conserve les empreintes des sources. Sur Écorché 320805e, les deux côtés donnent les mêmes comptages. Radius et ulna sont candidats au contrôle volumique. Le brachioradial, le carré pronateur et les chefs huméral et ulnaire du rond pronateur présentent respectivement 1, 20, 16 et 4 arêtes incidentes à plus de deux faces. Aucune réparation automatique. Une rotation de 90° autour de Y avec translation synthétique sur les six surfaces de chaque côté est reproduite à moins de 1e-12 m par coordonnée.
 
 Prochaine étape avant FEM-07 : examiner les jonctions non-manifold et les auto-intersections, contrôler la réparation contre les surfaces sources, puis valider les attaches sur une cible MetaHuman conformée. Les insertions sur l’humérus nécessitent un recalage du bras en plus de celui de l’avant-bras. Aucun volume, contact, mouvement ou paramètre musculaire qualifié à cette étape.
+
+## Pilote multicouche CPU — compression passive
+
+Depuis tools/unreal/physics avec NumPy et SciPy, lancer `python layered_press.py SORTIE --xpbd` dans une nouvelle sortie locale. Le script produit neuf cas sur grille uniforme et trois cas alignés au format commun NPZ, ainsi que results.json. Pour varier un profil, ajouter `--profile profil.json`, par exemple `{"fat":0.15,"skin":0.125,"transition":0.1,"muscle_pa":30000,"fat_pa":8000,"skin_pa":60000}`. Les fractions sont rapportées à la profondeur locale du bloc, jamais au poids du sujet. Le muscle occupe le reste. La largeur de transition concerne uniquement le mode lissé.
+
+Bloc synthétique de 60 mm, faces haute et basse bloquées tangentiellement, compression imposée de 0,6 mm suivant Y, côtés libres, sans gravité ni contact. Poisson commun 0,4. Interfaces solidaires. Modules illustratifs et densités de 1050, 920 et 1100 kg/m³ pour muscle, graisse et peau. La densité intervient seulement en dynamique. Le témoin homogène reprend le matériau muscle. La peau de 7,5 mm est volontairement grossière pour ce test numérique.
+
+| Variante | Réaction FEM statique en N, 4 / 8 / 12 cellules par axe | Bombement XPBD en mm, 4 / 12 itérations |
+|---|---|---|
+| Homogène | 1,361 / 1,275 / 1,251 | 0,178 / 0,164 |
+| Couches par barycentre | 1,175 / 0,866 / 0,917 | 0,178 / 0,171 |
+| Transition logarithmique | 1,127 / 0,873 / 0,892 | 0,184 / 0,176 |
+| Interfaces alignées | 0,948 / 0,866 / 0,846 | 0,187 / 0,167 |
+
+FEM linéaire en petites déformations, contrôlé à Poisson nul contre la solution en série. XPBD utilise la grille de 4 cellules et 12 pas à 300 Hz, sans amortissement. La dernière image de cette rampe dynamique ne représente pas un équilibre statique. Sur les 20 états finaux, J minimal 0,9809. Le transfert par tet_bridge des centres des triangles latéraux diffère de leur moyenne nodale déformée de moins de 2e-17 m. Ce test contrôle l’interpolation sur une face synthétique uniquement.
+
+Retenir les interfaces alignées pour poursuivre le raffinement. Entre 8 et 12 cellules, la force change encore de 2,2 % et le maximum latéral échantillonné passe de 0,179 à 0,200 mm. Refaire le contrôle sur points matériels fixes avant toute conclusion sur le bombement.
+
+**Calibration.** Sur 12 cellules alignées, modifier uniquement fat à 0,15 ou 0,40 donne 1,0145 ou 0,6561 N. Modifier uniquement muscle_pa à 45000 donne 1,0132 N avec 25 % de graisse. Deux combinaisons donnent donc une force presque identique. Pour chaque région et chaque côté, conserver séparément épaisseurs, loi passive, état d’activation et incertitude. Chercher des mesures indépendantes d’épaisseur et plusieurs charges réservées selon [les données biomécaniques](../../tools/unreal/physics/BiomechanicsDatasets.md). Les mesures globales d’indentation ne déterminent pas chaque module. Modifier la rigidité passive ne simule pas la contraction.
+
+**Chaos Flesh.** [Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/chaos-flesh-overview) décrit le couplage d’un volume peu résolu au Skeletal Mesh. [Meat Cube](https://github.com/EvelynSchwab/Chaos-flesh-meat-cube) illustre le montage. Le test d’export existant vérifie les indices, unités et orientation du cas à paroi fixe. Cet export v1 exclut les régions multiples et les ancres mobiles. Pour essayer le bloc dans UE, prévoir un contrat distinct préservant les propriétés par élément et la trajectoire, vérifier leur lecture dans Dataflow puis comparer le mouvement des mêmes marqueurs à charge identique. Aucun résultat natif Flesh ou MetaHuman dans cette série.
