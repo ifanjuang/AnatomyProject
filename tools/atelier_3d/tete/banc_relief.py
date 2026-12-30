@@ -1,5 +1,5 @@
 """Trois notes de plus pour le banc : relief, contour et sante de la surface. Elles departagent des tetes que les reperes ramenent a la meme moyenne.
-usage (worker Sapiens2, -I) : banc_relief.py <photo.png> <sortie.npz> -> normales et zones de la photo temoin, une seule fois par temoin
+usage (worker Sapiens2, -I) : banc_relief.py <photo.png> <sortie.npz> [autre photo, autre sortie...] -> normales et zones de la photo temoin, une seule fois par temoin
 relief  : ecart (degres) entre les pentes du rendu et celles que Sapiens2 lit sur la photo, sur la peau. Sapiens2 peut se tromper, mais de la meme facon pour tous.
 contour : la ou la peau touche le fond sur la photo, distance au bord du rendu, en % de l'ecart des yeux. None si trop peu de bord visible (cheveux).
 sante   : part du visage ou la surface fait une arete vive ou manque, loin des yeux, narines et levres : interieur de la bouche qui traverse, pli, trou. Maillages seulement : la surface granuleuse d'un nuage de splats fait de fausses aretes.
@@ -11,12 +11,12 @@ PEAU, FOND, LEVRES = 3, 0, (22, 23, 24, 25, 26)
 ARETE, ABIME = 20., 1.                         # une joue ou un front ne tourne pas de plus de 20 degres en quelques millimetres ; % du visage a partir duquel on signale
 
 
-def photo(im_png, sortie):
-    """normales (n,n,3) et zones (n,n) de la photo temoin deja recadree"""
+def photo(*F):
+    """photos temoins deja recadrees -> normales (n,n,3) et zones (n,n) ; F : image, sortie, image, sortie... un seul chargement des modeles"""
     import sapiens2_modeles as M
     from PIL import Image
-    im = Image.open(im_png).convert('RGB'); m = M.charge('normales'); N = M.normales(m, im); del m; M.liberer(); m = M.charge('seg'); S = M.zones(m, im)
-    np.savez_compressed(sortie, normales=N.astype(np.float16), seg=S)
+    P = [Image.open(a).convert('RGB') for a in F[::2]]; m = M.charge('normales'); N = [M.normales(m, x) for x in P]; del m; M.liberer(); m = M.charge('seg')
+    for x, y, s in zip(P, N, F[1::2]): np.savez_compressed(s, normales=y.astype(np.float16), seg=M.zones(m, x))
 
 
 def profondeur(T, R, t, K, n):
@@ -68,7 +68,7 @@ def contour(a, seg, iod, visage):
     """distance moyenne du bord peau/fond de la photo au bord du rendu, en % de l'ecart des yeux"""
     from scipy import ndimage as ndi
     p = np.isin(seg, (PEAU, *LEVRES)); b = p & ~ndi.binary_erosion(p) & ndi.binary_dilation(seg == FOND, iterations=3) & visage; b[[0, -1]] = b[:, [0, -1]] = False
-    if b.sum() < .5 * iod: return None
+    if b.sum() < .5 * iod or (a[seg == FOND] > .5).mean() > .6: return None      # bord cache par les cheveux, ou decor garde dans le rendu : rien a comparer
     r = a > .5; d = ndi.distance_transform_edt(~(r ^ ndi.binary_erosion(r))); return round(float(np.minimum(100 * d[b] / iod, 25).mean()), 2)
 
 
@@ -83,4 +83,4 @@ def sante(z, a, K, L, contour_ids):
     return round(float(100 * ((~m) | ((N * M).sum(-1) < np.cos(np.radians(ARETE))))[v].mean()), 2) if v.sum() > 500 else None
 
 
-if __name__ == '__main__': sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); photo(*sys.argv[1:3])
+if __name__ == '__main__': sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); photo(*sys.argv[1:])

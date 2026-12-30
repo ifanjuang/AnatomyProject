@@ -186,6 +186,89 @@ export function Analyses({
     </form>
   );
 }
+/** Scores the heads of this photo on photos no engine has seen. */
+export function Likeness({
+  item,
+  items,
+  bridge,
+  blocked,
+  run,
+}: {
+  item: Item;
+  items: Item[];
+  bridge: Bridge;
+  blocked: string;
+  run: (values: object) => void;
+}) {
+  const [picked, pick] = useState<string[]>([]),
+    [control, choose] = useState("");
+  const raw = items.filter(
+      (v) => v.kind === "gs" && v.generation && !v.generation.base && !v.parent,
+    ),
+    heads = raw.filter((v) => v.source === item.id).length,
+    photos = items.filter((v) => v.kind === "photo" && v.id !== item.id),
+    others = photos.filter(
+      (v) => !picked.includes(v.id) && raw.some((h) => h.source === v.id),
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        run({ tool: "likeness", photos: picked, control: control || null });
+      }}
+    >
+      <h3>
+        Likeness test <Tip title="Likeness test" about={bridge.help.likeness} />
+      </h3>
+      {!heads ? (
+        <small>Generate a splat head from this photo first.</small>
+      ) : !photos.length ? (
+        <small>Import other photos of the same person first.</small>
+      ) : (
+        <>
+          <small>
+            {heads} head{heads > 1 && "s"} to score. Choose other photos of the
+            same person:
+          </small>
+          {photos.map((p) => (
+            <label key={p.id} className="check">
+              <input
+                type="checkbox"
+                checked={picked.includes(p.id)}
+                disabled={!picked.includes(p.id) && picked.length > 7}
+                onChange={(e) => {
+                  pick(
+                    e.target.checked
+                      ? [...picked, p.id]
+                      : picked.filter((k) => k !== p.id),
+                  );
+                  if (control === p.id) choose("");
+                }}
+              />
+              <span>{p.name}</span>
+            </label>
+          ))}
+          <label>
+            Control, another person{" "}
+            <Tip title="Control" about={bridge.help.control} />
+            <select value={control} onChange={(e) => choose(e.target.value)}>
+              <option value="">None</option>
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primary" disabled={!!blocked || !picked.length}>
+            Test
+          </button>
+          {blocked && <small>{blocked}</small>}
+        </>
+      )}
+    </form>
+  );
+}
 /** Follows points placed by hand on one image of the video. */
 export function Tracking({
   item,

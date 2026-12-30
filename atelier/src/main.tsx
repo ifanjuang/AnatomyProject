@@ -35,7 +35,14 @@ import {
   type Side,
 } from "./family";
 import { Segment, FuzzPanel, FacePanel } from "./Extras";
-import { Analyses, FocalTest, Frame, Tracking, type Point } from "./Inspect";
+import {
+  Analyses,
+  FocalTest,
+  Frame,
+  Likeness,
+  Tracking,
+  type Point,
+} from "./Inspect";
 import { HairPanel, EyePanel, Maps } from "./Details";
 import { plain, type Hair } from "./hair";
 import { Layers, type Offer, type Saved } from "./Layers";
@@ -946,6 +953,16 @@ function App() {
                           />
                         )}
                       </>
+                    )}
+                    {x.kind === "photo" && (
+                      <Likeness
+                        key={"likeness" + x.id}
+                        item={x}
+                        items={items}
+                        bridge={bridge}
+                        blocked={blocked}
+                        run={(v) => side("/inspect/" + x.id, v)}
+                      />
                     )}
                     <Analyses
                       key={x.id}

@@ -61,14 +61,25 @@ Pour chaque sortie : le visage est cherché tout autour de l'objet (repère et u
 - Visage étiré de moitié en profondeur : le relief passe de 11 à 16 degrés à environ 25, il est donc bien vu.
 - Nez élargi ou aplati, ou tête d'une **autre personne** : le relief ne change que de 0 à 2 degrés. Il ne prouve donc pas la ressemblance.
 - Sur des splats, la surface est granuleuse : l'alerte « abîmé » n'y est pas calculée.
-- Le détecteur peut lire un visage à l'envers, et un décor lointain éloigne la recherche : le banc essaie les deux sens et se recale jusqu'à cinq fois. Au-delà de 25 % d'écart, la tête est déclarée mal posée et **n'est pas notée**.
+- Le détecteur peut lire un visage à l'envers, et un décor lointain éloigne la recherche : le banc essaie les deux sens et se recale jusqu'à cinq fois. Au-delà de 15 % d'écart, la tête est déclarée mal posée et **n'est pas notée**.
 - De profil, la plupart des repères sont devinés : les notes y sont peu fiables, et un maillage gris peut ne pas être reconnu.
+
+## Test de ressemblance (plusieurs photos cachées)
+
+Dans l'atelier : une photo, onglet *Inspect*, *Likeness test*. On coche d'autres photos de la même personne ; toutes les têtes en splats faites depuis la photo sont notées sur chacune. Script : `tete/banc_test.py` (planche, tableau CSV et `resume.json`).
+
+- **Photos écartées** : la même image que l'entrée ou qu'une autre photo du test, un visage non lu, ou une personne qu'ArcFace ne reconnaît pas (moins de 0,30). Une photo donnée à un moteur est refusée comme photo cachée.
+- **Ressemblance** : ArcFace du rendu contre la photo cachée, en % de ce qu'obtient la photo d'entrée elle-même. L'âge, l'angle et la lumière de la photo cachée ne pénalisent donc plus la tête seule.
+- **Contrôle** : des têtes d'une autre personne notées sur les mêmes photos. Essai sur 32 comparaisons : la bonne tête bat celle d'une autre personne 21 fois sur les repères, 19 fois sur le relief, 32 fois sur la ressemblance. Seule cette dernière dit « c'est la bonne personne ».
+- **Sens de lecture** : quand les deux sens de lecture du visage tombent juste, l'identité (ou le relief pour un maillage) choisit. Avant cela, des têtes étaient notées à l'envers.
+- **Scène complète** (SHARP) : le visage est d'abord cherché depuis la caméra d'origine. Le contour n'est pas noté quand le décor est gardé dans le rendu.
+- Limites : de profil, la caméra se retrouve mal et la plupart des têtes ne sont pas notées ; deux à quatre photos par personne ne donnent pas une moyenne solide.
 
 ## Vérifié / non vérifié
 
 Vérifié en conteneur, sans GPU : chaîne complète avec le détecteur MediaPipe réel sur visages synthétiques, lancement depuis la page, tests automatiques avec pastilles de couleur.
 
-Vérifié sur poste, avec gsplat, sur deux personnes et quatre photos témoins : Sapiens2, SHARP, FaceLift, FlexAvatar, UIKA, LAM et des maillages GNM, avec face-alignment et ArcFace.
+Vérifié sur poste, avec gsplat, sur cinq personnes et dix-huit photos témoins : Sapiens2, SHARP, FaceLift, FlexAvatar, UIKA, LAM et des maillages GNM, avec face-alignment et ArcFace.
 
 Non vérifié : les autres moteurs, et la fiabilité du classement sur davantage de personnes.
 

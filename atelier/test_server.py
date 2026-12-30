@@ -719,6 +719,26 @@ def test_inspection(tmp_path, monkeypatch):
     assert (d / "Input/film/film.mp4").read_bytes() == b"x"
 
 
+def test_likeness(monkeypatch):
+    """Têtes brutes de la photo, photos jamais vues par un moteur, contrôle venu d'une autre personne."""
+    import native
+    import pytest
+    from fastapi import HTTPException
+    monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=str(f)) for f, _ in images])
+    head = lambda key, source, engine="sharp_natif", media=(), **more: dict(id=key, kind="gs", name=engine+" splats", engine=engine, native="n_"+key, source=source, generation=dict(media=list(media)), **more)
+    photos = [dict(id=k, kind="photo", name=k+".png") for k in "abcz"]
+    items = [*photos, head("1", "a"), head("2", "a"), head("fix", "a", parent="1"), head("9", "z")]
+    ask = lambda found=items, key="a", **v: native.likeness(found, key, native.Inspection(tool="likeness", **v), lambda x: x["id"])
+    sent = ask(photos=["b", "c", "b"], control="z")["demande"]
+    assert sent["temoins"] == ["b", "c"] and sent["photo"] == "a" and sent["controle"] == "z"
+    assert [x["nom"] for x in sent["tetes"]] == ["sharp_natif", "sharp_natif +"] and sent["autres"] == [dict(tete="n_9", nom="sharp_natif (other person)")]
+    assert ask(photos=["b"])["demande"]["controle"] is None
+    for bad in (dict(photos=[]), dict(photos=["a"]), dict(photos=["1"]), dict(photos=["b"], control="b"), dict(photos=["b"], control="c"),
+                dict(key="c", photos=["b"]), dict(found=[*items, head("3", "a", media=["b"])], photos=["b"])):
+        with pytest.raises(HTTPException):
+            ask(**bad)
+
+
 def test_aide_complete(monkeypatch):
     """Chaque moteur, fix et analyse proposé a son explication en anglais."""
     import guide

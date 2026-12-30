@@ -386,7 +386,7 @@ class Point(BaseModel):
 
 class Inspection(BaseModel):
     """Essai de focale, analyses d'image, ou suivi de points dans une vidéo."""
-    tool: Literal["focal", "analyse", "track"]
+    tool: Literal["focal", "analyse", "track", "likeness"]
     focal: str = Field(default="auto", pattern=r"^(auto|exif|\d{1,4}([.]\d{1,3})?mm)$")
     engines: list[str] = Field(default_factory=list, max_length=12)
     words: list[str] = Field(default_factory=list, max_length=12)
@@ -399,6 +399,8 @@ class Inspection(BaseModel):
     capture: float = Field(default=0, ge=0, le=1000)
     scale: float = Field(default=0, ge=0, le=100)
     points: list[Point] = Field(default_factory=list, max_length=12)
+    photos: list[str] = Field(default_factory=list, max_length=8)
+    control: str | None = None
 
 
 def inspection(item, file, req):
@@ -425,6 +427,50 @@ def inspection(item, file, req):
              "track": lambda: dict(quoi="suivi", debut=req.start, duree=req.duration, camera=req.camera, pose=req.pose, ips=req.capture, mm_par_px=req.scale,
                                    points=[p.model_dump() for p in req.points])}[req.tool]()
     return dict(tete=name, route="inspecte", inspect=req.tool, demande={**source, **asked})
+
+
+def likeness(items, key, req, file):
+    """Test de ressemblance : les têtes en splats faites depuis cette photo, notées sur d'autres photos de la même personne."""
+    known = {x["id"]: x for x in items}
+
+    def heads(photo):
+        made = {}
+        for y in items:                                   # la génération brute seulement : ni fix, ni version, ni mix
+            if y.get("source") == photo and y.get("kind") == "gs" and y.get("native") and y.get("generation") and not any(y.get(k) for k in ("parent", "modifier", "mix", "version")) and not y["generation"].get("base"):
+                made.setdefault(y["native"], y)
+        return list(made.values())
+    if known[key]["kind"] != "photo":
+        raise HTTPException(422, "The likeness test starts from a photo")
+    hidden = list(dict.fromkeys(req.photos))
+    if not hidden or any(known.get(k, {}).get("kind") != "photo" or k == key for k in hidden):
+        raise HTTPException(422, "Choose at least one other photo of the same person")
+    tested = heads(key)[:12]
+    if not tested:
+        raise HTTPException(422, "Generate at least one splat head from this photo first")
+    for y in tested:
+        used = {*(y["generation"].get("media") or []), *(y["generation"].get("parts") or [])}
+        if seen := [known[k]["name"] for k in hidden if k in used]:
+            raise HTTPException(422, f"{seen[0]} was used to build {english.name(y['name'])}: it cannot test it")
+    other = []
+    if req.control:
+        if known.get(req.control, {}).get("kind") != "photo" or req.control in (key, *hidden):
+            raise HTTPException(422, "The control must be a photo of another person")
+        same = {y["engine"] for y in tested}
+        other = sorted(heads(req.control), key=lambda y: y["engine"] not in same)[:2]
+        if not other:
+            raise HTTPException(422, "The control photo has no splat head yet")
+    names = {}
+    for y in (*tested, *other):
+        title = english.name(y["name"]).removesuffix(" splats") + (" (other person)" if y in other else "")
+        while title in names.values():
+            title += " +"
+        names[y["native"]] = title
+    name = "photo_"+key[:12]
+    photos = [known[k] for k in (key, *hidden, *([req.control] if req.control else []))]
+    sent = [p["chemin"] for p in deposit(name, [(file(x), x.get("focal", 50)) for x in photos])]
+    listed = lambda group: [dict(tete=y["native"], nom=names[y["native"]]) for y in group]
+    return dict(tete=name, route="inspecte", inspect="likeness",
+                demande=dict(quoi="ressemblance", photo=sent[0], temoins=sent[1:1+len(hidden)], controle=sent[-1] if req.control else None, tetes=listed(tested), autres=listed(other)))
 
 
 def filled(fill, folder):

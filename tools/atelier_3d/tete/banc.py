@@ -28,7 +28,7 @@ REGIONS = {'oeil droit': (246, 161, 160, 159, 158, 157, 173, 33, 7, 163, 144, 14
            'contour du visage': (10, 109, 67, 103, 54, 127, 234, 93, 132, 172, 152, 397, 361, 323, 454, 356, 284, 332, 297, 338)}
 CONTOUR = REGIONS['contour du visage']
 # points peu sensibles a l'expression, loin du bord de la silhouette : eux seuls placent la camera
-MAL_POSE = 25.                                                         # % entre les yeux : au-dela, c'est la camera qui est fausse, pas la tete
+MAL_POSE = 15.                                                         # % entre les yeux : au-dela, c'est la camera qui est fausse, pas la tete
 RIGIDES = (33, 133, 362, 263, 168, 6, 197, 1, 98, 327, 10, 67, 297, 152, 234, 454)
 SPLATS_INTERNES = {'FlexAvatar (atelier)': 'avatar_photo.ply', 'Sapiens2': 'tete_sapiens.ply', 'SHARP': 'tete_sharp.ply', 'Hybride': 'tete_hybride.ply', 'MATCH': 'tete_match.ply'}
 
@@ -198,6 +198,15 @@ def camera_autour(centre, rayon, direction, roulis, n, zoom=1.0):
     return R, -R @ oeil, np.array([[f, 0, n / 2], [0, f, n / 2], [0, 0, 1.]])
 
 
+def camera_origine(P, n):
+    """une scene faite depuis une photo est posee devant sa camera, a l'origine : la revoir de la evite de chercher le visage autour du decor. [] si l'origine n'est pas devant tout le nuage"""
+    if np.percentile(P[:, 2], 1) <= 0 or np.percentile(P[:, 2], 1) < .1 * np.median(P[:, 2]): return []
+    u = P[:, :2] / np.maximum(P[:, 2:], 1e-6); a, b = np.percentile(u, 2, 0), np.percentile(u, 98, 0); m = (a + b) / 2; f = n / max(float((b - a).max()), 1e-6); C = []
+    for zoom, dy in ((1, 0), (2, -.25), (2, 0), (3.5, -.25), (3.5, -.12)):     # le visage est d'habitude dans la moitie haute
+        x, y = m[0], m[1] + dy * (b - a)[1]; C.append((np.eye(3), np.zeros(3), np.array([[f * zoom, 0, n / 2 - f * zoom * x], [0, f * zoom, n / 2 - f * zoom * y], [0, 0, 1.]])))
+    return C
+
+
 def releve(L, a, z, R, t, K):
     """reperes 2D -> 3D dans le repere de l'actif, par la profondeur du rendu (NaN hors du rendu)"""
     n = a.shape[0]; P = np.full((len(L), 3), np.nan)
@@ -231,8 +240,8 @@ def reperes_3d(A, detecte, rendre, n=640, tous=False):
     c = np.median(A['P'], 0); e = np.linalg.norm(A['P'] - c, axis=1); r98, r50 = float(np.percentile(e, 98)), 1.6 * float(np.median(e))
     D = [d for d in itertools.product((-1, 0, 1), repeat=3) if any(d)]
     D.sort(key=lambda d: np.count_nonzero(d))                            # les six faces d'abord
-    for (r, zoom), lot in itertools.product(((r98, 1.0), (r98, 2.2), *(((r50, 1.0),) if r50 < .5 * r98 else ())), (D[:6], D[6:])):     # on s'arrete au premier lot qui montre un visage de face ; r50 : sujet devant un decor lointain
-        cams = [camera_autour(c, r, d, k * np.pi / 2, n, zoom) for d in lot for k in range(4)]
+    lots = [[camera_autour(c, r, d, k * np.pi / 2, n, zoom) for d in lot for k in range(4)] for (r, zoom), lot in itertools.product(((r98, 1.0), (r98, 2.2), *(((r50, 1.0),) if r50 < .5 * r98 else ())), (D[:6], D[6:]))]     # r50 : sujet devant un decor lointain
+    for cams in [*(x for x in (camera_origine(A['P'], n),) if x), *lots]:     # on s'arrete au premier lot qui montre un visage de face
         ims = [rendre(A, *cam, n) for cam in cams]
         Ls = detecte([(x[0] * 255).astype(np.uint8) for x in ims])
         cand = []
@@ -381,23 +390,44 @@ def refuse_si_vu(R, temoin):
         raise ValueError(f'{Path(temoin).name} a servi a construire la tete : choisir une autre photo')
 
 
-def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=1024, fin=None, hors=(), relief=None, gardes=None):
+def recadre(photo, L, n=1024):
+    """(image n x n entre 0 et 1, matrice) : le visage au centre, avec une marge"""
+    import cv2
+    h = L[list(CONTOUR)]; c = (np.nanmin(h, 0) + np.nanmax(h, 0)) / 2; s = n / (float(np.nanmax(np.nanmax(h, 0) - np.nanmin(h, 0))) * 1.6); M = np.array([[s, 0, n / 2 - s * c[0]], [0, s, n / 2 - s * c[1]]])
+    return cv2.warpAffine(photo, M, (n, n), flags=cv2.INTER_AREA).astype(np.float64) / 255, M
+
+
+def tete_lue(f, detecte, rendre):
+    """(tete chargee, ses reperes 3D dans les deux sens de lecture) : ne depend pas de la photo temoin"""
+    A = charge(f); return A, reperes_3d(A, detecte, rendre, tous=True)
+
+
+def bon_sens(E, photo, Lp, couleur, NS):
+    """E : [(ecart, rang, (R, t, foc, K, rgb, a, z, im, Lr))], un par sens de lecture. Le detecteur lit aussi un visage a l'envers et ses reperes tombent alors presque juste : l'identite (en couleur) ou le relief (maillage) departage"""
+    E = sorted(e for e in E if e[0] <= MAL_POSE)
+    if len(E) > 1 and np.degrees(np.arccos(np.clip((np.trace(E[0][2][0] @ E[1][2][0].T) - 1) / 2, -1, 1))) > 60:
+        I = identite_locale([photo, *(e[2][7] for e in E)], [Lp, *(e[2][8] for e in E)]) if couleur else None
+        if I and max(I) - min(I) > .1: return E[int(np.argmax(I))][2]
+        N = [BR.relief(e[2][6], e[2][5], e[2][3], *NS) for e in E] if NS else []
+        if N and all(N) and max(x[0] for x in N) - min(x[0] for x in N) > 4: return E[int(np.argmin([x[0] for x in N]))][2]
+    return E[0][2]
+
+
+def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=1024, fin=None, hors=(), relief=None, gardes=None, vus=None):
     """L : [(etiquette, fichier)]. Ecrit sortie/resultats.json, planche.jpg et aveugle.jpg ; renvoie le rapport
-    detecte : releve rapide des vues de recherche ; fin : releve note, le meme pour la photo et les rendus"""
+    detecte : releve rapide des vues de recherche ; fin : releve note, le meme pour la photo et les rendus ; vus : {fichier: tete_lue(...)} deja faits, repris d'une photo a l'autre"""
     import cv2
     fin = fin or detecte
     rendre_, nom_rendu = moteur_de_rendu() if rendre is None else (rendre, 'fourni')
-    Lw = temoin_L; h = Lw[list(CONTOUR)]; c = (np.nanmin(h, 0) + np.nanmax(h, 0)) / 2; cote = float(np.nanmax(np.nanmax(h, 0) - np.nanmin(h, 0))) * 1.6
-    s = n / cote; M = np.array([[s, 0, n / 2 - s * c[0]], [0, s, n / 2 - s * c[1]]])
-    p = cv2.warpAffine(photo, M, (n, n), flags=cv2.INTER_AREA).astype(np.float64) / 255; Lp = Lw * s + M[:, 2]
+    Lw = temoin_L; p, M = recadre(photo, Lw, n); s = M[0, 0]; Lp = Lw * s + M[:, 2]
     x = fin([(p * 255).astype(np.uint8)])[0]
     if x is not None: Lp = x                                             # meme methode des deux cotes
     sortie = Path(sortie); sortie.mkdir(parents=True, exist_ok=True); res, rendus = [], []; NS = relief(p, sortie) if relief else None; iod = np.linalg.norm(np.nanmean(Lp[[362, 263]], 0) - np.nanmean(Lp[[33, 133]], 0))
     for etiquette, f in L:
         r = dict(nom=etiquette, fichier=Path(f).as_posix())
         try:
-            A = charge(f); C = []
-            for P in reperes_3d(A, detecte, rendre_, tous=True):
+            A, lus = (vus or {}).get(str(f)) or tete_lue(f, detecte, rendre_); C = []
+            for P in lus:
                 try: C.append((pose(P, Lw, hw, f_exif, cout=True)[3], P))
                 except (ValueError, np.linalg.LinAlgError): pass
             if not C: raise ValueError('aucun visage trouve sur les rendus')
@@ -415,7 +445,7 @@ def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=10
                 if bon: E.append((ecarts(bon[-1], Lp)['global_pct'], len(E), bon))
             if not E: raise ValueError('visage non detecte sur le rendu au point de vue du temoin')
             if min(E)[0] > MAL_POSE: raise ValueError(f'tete mal posee sur la photo ({min(E)[0]:.0f} % d ecart) : pas de note')
-            R, t, foc, K, rgb, a, z, im, Lr = min(E)[2]
+            R, t, foc, K, rgb, a, z, im, Lr = bon_sens(E, (p * 255).astype(np.uint8), Lp, A['couleur'], NS)
             r.update(ecarts(Lr, Lp), largeurs=largeurs(Lr, Lp), couleur=A['couleur'], focale_px=round(foc), focale_exif=bool(f_exif))
             r.update(apparence(rgb, a, p, Lp) if A['couleur'] else {'couverture_pct': apparence(rgb, a, p, Lp).get('couverture_pct')})
             if 'T' in A: z, a = BR.profondeur(A['T'], R, t, K, n)          # maillage : profondeur exacte, sans le flou des points
@@ -423,7 +453,7 @@ def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=10
             if NS:
                 q = BR.relief(z, a, K, *NS); r['relief_deg'], r['relief_median_deg'] = q or (None, None)
                 r['contour_pct'] = BR.contour(a, NS[1], iod, BR.coque(Lp, CONTOUR, n, int(.15 * iod)))
-            if gardes is not None: gardes[etiquette] = dict(z=z, a=a, K=K, L=Lr, Lp=Lp, N=None if not NS else NS[0], seg=None if not NS else NS[1])
+            if gardes is not None: gardes[etiquette] = dict(im=im, z=z, a=a, K=K, L=Lr, Lp=Lp, N=None if not NS else NS[0], seg=None if not NS else NS[1])
             rendus.append((r, im, Lr))
         except Exception as e: r['echec'] = f'{type(e).__name__} : {e}'
         res.append(r); print(etiquette, ':', r.get('echec') or 'rendu et note', flush=True)

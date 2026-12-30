@@ -315,7 +315,7 @@ def inspect(space: str, key: str, req: native.Inspection):
     x = asset(items, key)
     if x["kind"] not in ("photo", "video"):
         raise HTTPException(422, "Photo or video required")
-    fill = native.inspection(x, path(d, x), req)
+    fill = native.likeness(items, key, req, lambda y: path(d, y)) if req.tool == "likeness" else native.inspection(x, path(d, x), req)
     name = "inspect_"+uid()[:12]
     jobs.start_side(ROOT, space, key, name, fill, dict(moteur="inspect", focale=x.get("focal", 50), valeurs={}, base=None))
     return dict(ok=True, nom=name)
@@ -364,6 +364,7 @@ def _collect_inspection(space, name, ticket):
             native.call(native.quote(f["url"]), output=file)
             title = {"focal": lambda: f"Focal test · {result['focale']:g} mm" + (" (estimated)" if result["estimee"] else ""),
                      "analyse": lambda: guide.ANALYSES[f["nom"]][0],
+                     "likeness": lambda: "Likeness test · " + ("board" if ext == ".png" else "table"),
                      "track": lambda: {".mp4": "Tracking · video", ".png": "Tracking · curve", ".csv": "Tracking · table"}[ext]}[tool]()
             made.append(dict(id=uid(), job=name, parent=source["id"], kind=kinds[ext], name=title, file=file.relative_to(d).as_posix(),
                              engine="sharp_natif" if tool == "focal" else None, focal=result["focale"] if tool == "focal" else source.get("focal", 50),

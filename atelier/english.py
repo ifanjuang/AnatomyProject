@@ -98,6 +98,8 @@ def name(text):
         return NAMES[text]
     if found := re.fullmatch(r"Test de focale · (.*)", text or ""):
         return "Focal length test · " + found[1]
+    if found := re.fullmatch(r"nuage (.+)", text or ""):
+        return found[1] + " splats"
     return text
 
 

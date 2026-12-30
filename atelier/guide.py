@@ -125,6 +125,8 @@ COMMON = {
     "camera": ("Fixed for a tripod. Moving removes the hand shake seen in the background. Auto decides from the background.", "auto"),
     "pose": ("Follows the body segments first, so that points stay on the person when they lean or walk. Needs the body in view.", "on when the whole body is visible"),
     "capture": ("Real filming rate when the file is slowed down, for example 120. 0 keeps the rate of the file.", "0, or the slow-motion rate of the phone"),
+    "likeness": ("Scores the splat heads made from this photo on other photos of the same person, which no engine has seen. Likeness is a percentage of what this photo itself gets.", "3 or 4 sharp photos, up to three-quarter view"),
+    "control": ("Heads of another person, scored on the same photos. A score that the other person matches proves nothing.", "a photo of someone else, with heads already generated"),
     "scale_mm": ("Millimetres per pixel, from an object of known size next to the person. 0 gives distances in pixels.", "0 when nothing was measured"),
 }
 # fix: (what it does)

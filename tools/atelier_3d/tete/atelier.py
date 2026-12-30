@@ -288,6 +288,16 @@ def inspecte(nom, j):
         O = ANALYSES / nom / time.strftime('%Y%m%d-%H%M%S'); O.mkdir(parents=True, exist_ok=True); f = O / 'travail.json'
         f.write_text(json.dumps({'video': src.as_posix(), 'sortie': O.as_posix(), 'debut': n('debut', 0, 0, 36000), 'duree': n('duree', 10, .2, 120), 'camera': j.get('camera') if j.get('camera') in ('auto', 'fixe', 'mobile') else 'auto', 'pose': bool(j.get('pose')), 'ips': n('ips', 0, 0, 1000), 'mm_par_px': n('mm_par_px', 0, 0, 100), 'points': P, 'modele': chemins.CH['POSE'], 'mp': chemins.CH['MP_PYTHON']}), encoding='utf-8')
         seul_calcul('suivi.py', nom, f); u = f'/analyses/{nom}/{O.name}/'; return {'ok': True, **json.loads((O / 'resume.json').read_text(encoding='utf-8')), 'fichiers': [{'nom': k, 'fichier': k, 'video': k.endswith('.mp4'), 'info': '', 'url': u + k} for k in ('suivi.mp4', 'courbe.png', 'suivi.csv')]}
+    if q == 'ressemblance':
+        def tete(x):
+            R = S.SORTIE / nom_ok(x['tete']); L = banc.actifs(R, R.name) if R.is_dir() else []
+            if not L: raise ValueError(f"No splat file found for {x['nom']}")
+            return {'nom': str(x['nom'])[:60], 'fichier': str(L[0][1])}
+        O = ANALYSES / nom / time.strftime('%Y%m%d-%H%M%S'); O.mkdir(parents=True, exist_ok=True); f = O / 'travail.json'
+        f.write_text(json.dumps({'entree': str(src), 'temoins': [str(une_photo(p)) for p in (j.get('temoins') or [])[:8]], 'tetes': [tete(x) for x in (j.get('tetes') or [])[:12]], 'controles': [tete(x) for x in (j.get('autres') or [])[:2]], 'controle': str(une_photo(j['controle'])) if j.get('controle') else None,
+                                 'sortie': O.as_posix(), 'cache': (ANALYSES / nom / 'normales').as_posix()}), encoding='utf-8')
+        seul_calcul('banc_test.py', nom, f); u = f'/analyses/{nom}/{O.name}/'; r = json.loads((O / 'resume.json').read_text(encoding='utf-8'))
+        return {'ok': True, 'bilan': r['bilan'], 'ecartees': r['ecartees'], 'fichiers': [{'nom': k, 'fichier': k, 'info': '', 'url': u + k} for k in r['fichiers']]}
     raise ValueError('outil inconnu')
 
 
