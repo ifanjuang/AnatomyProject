@@ -79,3 +79,19 @@ Retenir les interfaces alignées pour poursuivre le raffinement. Entre 8 et 12 c
 **Calibration.** Sur 12 cellules alignées, modifier uniquement fat à 0,15 ou 0,40 donne 1,0145 ou 0,6561 N. Modifier uniquement muscle_pa à 45000 donne 1,0132 N avec 25 % de graisse. Deux combinaisons donnent donc une force presque identique. Pour chaque région et chaque côté, conserver séparément épaisseurs, loi passive, état d’activation et incertitude. Chercher des mesures indépendantes d’épaisseur et plusieurs charges réservées selon [les données biomécaniques](../../tools/unreal/physics/BiomechanicsDatasets.md). Les mesures globales d’indentation ne déterminent pas chaque module. Modifier la rigidité passive ne simule pas la contraction.
 
 **Chaos Flesh.** [Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/chaos-flesh-overview) décrit le couplage d’un volume peu résolu au Skeletal Mesh. [Meat Cube](https://github.com/EvelynSchwab/Chaos-flesh-meat-cube) illustre le montage. Le test d’export existant vérifie les indices, unités et orientation du cas à paroi fixe. Cet export v1 exclut les régions multiples et les ancres mobiles. Pour essayer le bloc dans UE, prévoir un contrat distinct préservant les propriétés par élément et la trajectoire, vérifier leur lecture dans Dataflow puis comparer le mouvement des mêmes marqueurs à charge identique. Aucun résultat natif Flesh ou MetaHuman dans cette série.
+
+## Contact symétrique multicouche et frises
+
+Depuis tools/unreal/physics, lancer `python paired_press.py SORTIE` puis `python paired_strips.py SORTIE` avec NumPy, SciPy et Matplotlib. Refaire avec `--fine` puis séparément `--fat 0.4`, chaque série dans un dossier neuf. Conserver pour chaque expérience les frises à échelle fixe, les tableaux NPZ et les mesures JSON hors Git.
+
+Le bras est un manchon sur noyau fixé. Le profil fessier est un dôme thoracique élargi. Ces géométries synthétiques ne sont pas des régions extraites d’un MetaHuman. Les indices restent fixes dans chaque série. La frise suit une section matérielle médiane, l’étirement du bras est longitudinal et hors du plan de coupe. Les couleurs indiquent les couches nominales, les coefficients varient progressivement dans les éléments.
+
+Deux corps identiques en miroir sous gravité tangentielle permettent de résoudre une seule moitié avec borne unilatérale au plan de symétrie. Le NPZ contient cette moitié dans le repère du plan. Pas de friction, de glissement entre couches, d’inertie ni de rebond. Six équilibres indépendants avec initialisation par l’état précédent. Repos sans gravité, gravité, étirement des supports de 6 %, retour des supports à leur taille initiale et compression de 2 puis 6 mm par côté, enfin séparation sous gravité. La réaction est celle d’un côté.
+
+| Région | Réaction à 6 mm en N (base / fin / base avec graisse 40 %) | J minimal fin à 6 mm |
+|---|---|---|
+| Bras | 40,27 / 43,75 / 32,66 | 0,729 |
+| Fessier | 12,33 / 12,17 / 9,57 | 0,861 |
+| Poitrine | 9,89 / 9,51 / 7,76 | 0,832 |
+
+Rejeter inversion, pénétration, dérive des attaches ou défaut de convergence. Examiner séparément réaction, variation de volume, étirements principaux, retour à l’équilibre, affaissement et surface des facettes entièrement aplaties. Cette dernière mesure est sensible au maillage (bras à 6 mm, zéro facette complète sur grille de base malgré la réaction). Aucune validation physiologique. Pour des volumes différents il faudra un contact bilatéral entre surfaces indépendantes, avec transfert vers les indices de la topologie cible.
