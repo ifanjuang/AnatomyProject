@@ -9,6 +9,7 @@ KEY = re.compile(r"ia_[0-9a-f]{12}|recette_[a-z]{2,20}")
 # Fix livrés avec l'outil, au même format que ceux d'une IA : (nom, ce qu'il corrige, zones)
 RECIPES = {
     "recette_profondeur": ("Whole face depth", "Face stretched in depth, as Sapiens2 often does: nose, lips, chin and brows all too far forward. One scale for the whole head, so no crease. The front view does not change.", ["nose", "lips", "chin", "brow"]),
+    "recette_equerre": ("Straighten face depth", "Whole face leaning or twisted in depth, one side too deep. Read on the axis of the face and the eye, nose and mouth lines. Natural asymmetry is kept, and the front view does not change.", ["nose", "lips", "cheek", "eye"]),
     "recette_relief": ("Nose and lips depth", "Nose too long or lips too far forward in profile. Compared with the head fitted on the photo; the front view does not change.", ["nose", "lips"]),
 }
 ZONES = ("hair", "forehead", "brow", "eye", "nose", "cheekbone", "cheek", "lips", "chin", "jaw", "ear", "neck")

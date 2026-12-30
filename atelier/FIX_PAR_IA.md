@@ -96,6 +96,7 @@ Un seul élément actif dans chacune de ces familles : zones vides (`freeuv`, `r
 | Splats vides sur les côtés ou derrière | `completer_facelift`, puis `completer_avatar`, puis `completer_orbite360` (le plus long, tout est généré) |
 | Tête en splats complète mais visage peu ressemblant | `visage_sapiens` |
 | Visage entier étiré en profondeur, `depth_stretch` au-dessus de 1,1 (Sapiens2 surtout) : à essayer en premier | `recette_profondeur` |
+| Visage penché ou tordu en bloc dans sa profondeur (`face_axis`, `refused` vide) | `recette_equerre` |
 | Nez trop long ou lèvres trop en avant de profil (Sapiens2 surtout) | `recette_relief` |
 | Splats complets mais visage flou ou peu ressemblant | `visage_sapiens`, puis `visage_sharp`, puis `net` |
 

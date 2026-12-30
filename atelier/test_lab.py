@@ -70,7 +70,7 @@ def test_lab(tmp_path, monkeypatch):
     assert read("wait_for_result", seconds=10)["finished"][0]["state"] == "failed"
     assert lab.read(second["key"])["trials"][0]["verdict"] == "failed"
     assert read("record_user_verdict", key=first["key"], verdict="drop", note="still long")["verdict"] == "drop"
-    assert {h["key"] for h in read("history", zone="nose")} == {first["key"], second["key"], "recette_profondeur", "recette_relief"}
+    assert {h["key"] for h in read("history", zone="nose")} == {first["key"], second["key"], "recette_profondeur", "recette_equerre", "recette_relief"}
     assert tool("show_board", board="labo_" + "0" * 12)["isError"]
     assert tool("try_new_fix", **dict(ask, zones=["elbow"]))["isError"] and tool("read_fix", key="../x")["isError"]
     assert not native.known("ia_" + "0" * 12)

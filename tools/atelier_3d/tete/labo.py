@@ -6,7 +6,7 @@ import json, os, re, subprocess, sys
 from pathlib import Path
 import numpy as np
 T = Path(__file__).parent; sys.path.insert(0, str(T))
-import splats_fusion as F, splats_pile as P
+import equerre as Q, splats_fusion as F, splats_pile as P
 from labo_isole import relit
 DUREE = 120; VUES = ((0, 'front'), (40, '3/4 (40 deg)'), (90, 'profile (90 deg)'), (150, 'back (150 deg)')); NEZ_MM = 6      # d'un moteur complet a l'autre, 1 a 4 mm : au-dela de 6, le relief est suspect
 VISAGE = ('forehead', 'brow', 'eye', 'nose', 'cheekbone', 'cheek', 'lips', 'chin')
@@ -23,7 +23,7 @@ def valide(f):
     else: code = f.get('code')
     relit(code); r = f.get('reglages') or {}; Z = [z for z in f.get('zones') or [] if z in P.AVANT]
     if not isinstance(r, dict) or len(r) > 20 or not all(re.fullmatch(r'\w{1,40}', k) and isinstance(v, (int, float, bool)) for k, v in r.items()): raise ValueError('réglages : des nombres seulement')
-    return {'code': code, 'reglages': r, 'zones': Z, 'titre': re.sub(r'[^\w ,.+-]', '', str(f.get('titre') or 'fix'))[:60]}
+    return {'recette': f.get('recette'), 'code': code, 'reglages': r, 'zones': Z, 'titre': re.sub(r'[^\w ,.+-]', '', str(f.get('titre') or 'fix'))[:60]}
 
 
 # ---- ce que la photo et la tete ajustee disent
@@ -34,7 +34,7 @@ def contexte(H):
     from flame_outils import F as FACES; from PIL import Image, ImageOps; from studio_serveur import chemin_photo
     S = P.photo(H); raw = X.brut(H); v = X.principale(raw); V = np.load(raw / v / 'cam_tete.npz')['Xc'].astype(np.float64); K = S['K']; h, l = S['lab'].shape; w = P.sommets((V - S['o']) @ S['R']); uv = V[:, :2] / V[:, 2:] * K[0, 0] + K[:2, 2]
     z0 = V[:, 2].min(); g = F.poids_image(uv, FACES, {'nez': w['nez'], 'z': (V[:, 2] - z0) / 2 + .05}, h, l)['z']; S['guide'] = np.where(g > .045, (g - .05) * 2 + z0, np.nan)
-    p = chemin_photo(X.reglages(H), v, Path(H).name); s = np.load(raw / v / 'sapiens_raw_0.npz'); a, b = (int(x) for x in s['crop_xy']); y, x = s['seg'].shape; S['photo'] = None
+    p = chemin_photo(X.reglages(H), v, Path(H).name); s = np.load(raw / v / 'sapiens_raw_0.npz'); a, b = (int(x) for x in s['crop_xy']); y, x = s['seg'].shape; S['photo'] = None; m = raw / v / 'mp.json'; S['reperes'] = (np.array(next(iter(json.loads(m.read_text(encoding='utf-8')).values()))['L'], np.float64)[:, :2] - [a, b]) / max(1, round(max(y, x) / 1600)) if m.is_file() else None
     if p: im = np.asarray(ImageOps.exif_transpose(Image.open(p)).convert('RGB').crop((a, b, a + x, b + y))); S['photo'] = cv2.resize(im, (l, h), interpolation=cv2.INTER_AREA) / 255.
     n = S['lab'] % 100; S['zone'] = np.where(S['lab'] < 0, -1, n); return S
 
@@ -85,6 +85,7 @@ def mesures(N, S, tourne=None):
     nez, juste = saillie(z, plein, zone), saillie(G, np.isfinite(G), zone); r = {'zones': Z, 'points': len(N['P'])}
     if nez and juste: r['nose_mm'], r['nose_expected_mm'] = round(nez, 1), round(juste, 1)
     if t := etirement(z, a, G, zone): r['depth_stretch'] = round(t[0], 2)
+    if q := Q.lit(z, a, S['K'], S['px_mm'], S.get('reperes')): r['face_axis'] = {'leans_sideways': round(q['penche'], 2), 'twisted': round(q['tordu'], 2), 'turn_deg': round(q['tour_deg']), **{k + '_line_mm': round(60 * v, 1) for k, v in q['lignes'].items()}, 'refused': Q.refus(q, t[0] if t else np.nan)}      # ecart de profondeur d'un cote a l'autre, sur 60 mm
     if tourne: r['holes_pct'] = {str(g): trous(tourne(N, g)[1]) for g in (-40, 40)}
     return r
 
@@ -99,6 +100,7 @@ def defauts(M):
     L = []
     e = M.get('depth_stretch', 1)
     if not .9 <= e <= 1.1: L.append({'zone': 'face', 'what': f"Whole face {'stretched' if e > 1 else 'flattened'} in depth: {e} times the fitted head", 'try': ['recette_profondeur']})
+    if 'face_axis' in M and not (q := M['face_axis'])['refused']: L.append({'zone': 'face', 'what': f"Whole face leaning or twisted in depth: one side {abs(max((q[k + '_line_mm'] for k in Q.LIGNES), key=abs))} mm deeper", 'try': ['recette_equerre']})
     if 'nose_mm' in M and abs(d := M['nose_mm'] - M['nose_expected_mm']) > NEZ_MM: L.append({'zone': 'nose', 'what': f"Nose too {'long' if d > 0 else 'flat'} in profile: {M['nose_mm']} mm, about {M['nose_expected_mm']} expected", 'try': ['recette_relief']})
     for n, d in M['zones'].items():
         if n not in ('hair', 'neck', 'ear') and d['empty_pct'] > 5: L.append({'zone': n, 'what': f"{d['empty_pct']} % of this zone is empty", 'try': ['completer_facelift', 'completer_avatar']})
@@ -117,6 +119,8 @@ def avis(A, B, zones):
         elif b > a + pas: pertes.append(f'{nom}: {a} -> {b}')
     if 'nose_mm' in A and 'nose_mm' in B: compare('nose length error, mm', *(round(abs(x['nose_mm'] - x['nose_expected_mm']), 1) for x in (A, B)), 1.5, not zones or 'nose' in zones)
     if 'depth_stretch' in A and 'depth_stretch' in B: compare('depth stretch error, %', *(round(abs(x['depth_stretch'] - 1) * 100) for x in (A, B)), 5, True)
+    if 'face_axis' in A and 'face_axis' in B and abs(A['face_axis']['turn_deg']) <= Q.TOUR:
+        for k in ('leans_sideways', 'twisted'): compare(f'face {k}, beyond natural', *(round(max(abs(x['face_axis'][k]) - Q.NATUREL, 0.), 2) for x in (A, B)), .03, True)
     for n in A['zones']:                                        # relief de la machoire non juge : sous les cheveux, la tete ajustee s'ecarte de 9 a 15 mm de tous les moteurs
         a, b = A['zones'][n], B['zones'].get(n, {}); v = not zones or n in zones
         for k, p in (('depth_error_mm', 1.5), ('empty_pct', 2.), ('colour_255', 2.), ('crease_mm', .4)): (n, k) != ('jaw', 'depth_error_mm') and compare(f'{n} {k}', a.get(k), b.get(k), p, v and k != 'crease_mm')
@@ -130,19 +134,26 @@ def camera_libre(S, l=600, h=680):
     """(nuage, angle) -> image et opacite, en tournant autour de la tete"""
     import gsplat_env, torch; from gsplat import rasterization
     t = lambda x: torch.from_numpy(np.asarray(x, np.float32)).cuda()
+    def pose(g):
+        a = np.radians(g); c, s = np.cos(a), np.sin(a); o = np.array([s * 1.1, .02, c * 1.1]); z = -o / np.linalg.norm(o); x = np.cross(z, [0, 1, 0]); x /= np.linalg.norm(x); M = np.stack([x, np.cross(z, x), z]); E = np.eye(4); E[:3, :3] = M @ S['R'].T; E[:3, 3] = -M @ (o + S['R'].T @ S['o']); return E
     def vue(N, g):
-        a = np.radians(g); c, s = np.cos(a), np.sin(a); o = np.array([s * 1.1, .02, c * 1.1]); z = -o / np.linalg.norm(o); x = np.cross(z, [0, 1, 0]); x /= np.linalg.norm(x); M = np.stack([x, np.cross(z, x), z]); E = np.eye(4); E[:3, :3] = M @ S['R'].T; E[:3, 3] = -M @ (o + S['R'].T @ S['o'])
+        E = pose(g)
         with torch.no_grad(): r, al, _ = rasterization(t(N['P']), t(N['q']), t(N['s']), t(N['o']), t(N['c']), t(E)[None], t([[1500, 0, l / 2], [0, 1500, h / 2], [0, 0, 1]])[None], l, h, near_plane=.01, packed=False, backgrounds=t([[.09, .1, .13]]))
         return (r[0].clamp(0, 1).cpu().numpy() * 255).astype(np.uint8), al[0, ..., 0].cpu().numpy()
-    return vue
+    vue.place = lambda X, g: (lambda Y: Y[:, :2] / Y[:, 2:] * 1500 + [l / 2, h / 2])(X @ pose(g)[:3, :3].T + pose(g)[:3, 3]); return vue
 
 
-def planche(L, vue, f, titre):
+def planche(L, vue, f, titre, axes=None):
     from PIL import Image, ImageDraw, ImageFont
     q = lambda s: ImageFont.load_default(s); g = Image.new('RGB', (2400, 56 + 724 * len(L)), (11, 14, 18)); d = ImageDraw.Draw(g); d.text((12, 12), titre, font=q(28), fill='white')
     for i, (t, N) in enumerate(L):
         d.text((12, 60 + i * 724), t, font=q(26), fill=(120, 225, 196))
         for j, (a, n) in enumerate(VUES): g.paste(Image.fromarray(vue(N, a)[0]), (600 * j, 100 + i * 724)); d.text((600 * j + 12, 104 + i * 724), n, font=q(20), fill=(160, 170, 185))
+        for j, (a, _) in enumerate(VUES[:2]):                         # axe du visage et lignes des yeux, du nez, de la bouche
+            if not (axes and axes[i]): continue
+            X = axes[i]['points']; p = vue.place(np.nan_to_num(X), a) + [600 * j, 100 + i * 724]; c = lambda I: [tuple(p[k]) for k in I if np.isfinite(X[k]).all()]
+            d.line(c((10, 8, 6, 4, 2, 0, 17, 175)), fill=(255, 210, 90), width=3)
+            for k, I in (('eyes', (33, 133, 168, 362, 263)), ('nose', (129, 2, 358)), ('mouth', (61, 0, 291))): q_ = c(I); d.line(q_, fill=(110, 220, 255), width=3); d.text((q_[-1][0] + 8, q_[-1][1] - 12), f"{60 * axes[i]['lignes'][k]:+.0f} mm", font=q(20), fill=(110, 220, 255))
     g.save(f, quality=88)
 
 
@@ -158,8 +169,8 @@ def guide_cale(S, z, a):
 def donnees(N, S):
     """ce que recoit corrige(N, S, r), en plus du nuage"""
     from scipy.ndimage import map_coordinates
-    K = S['K']; c, z, a = S['vue'](N); t = etirement(z, a, S['guide'], S['zone']) or (np.nan, np.full(3, np.nan)); px = N['P'][:, :2] / N['P'][:, 2:] * K[0, 0] + K[:2, 2]; ij = [px[:, 1], px[:, 0]]; h, l = z.shape; prend = lambda x, o=0: map_coordinates(x, ij, order=o, mode='constant', cval=-1); dans = ((px >= 0) & (px <= [l - 1, h - 1])).all(1) & (N['P'][:, 2] > 0)
-    return {'etirement': t[0], 'plan': t[1], 'px': px, 'px_mm': S['px_mm'], 'K': K, 'tourne_deg': float(np.degrees(np.arccos(np.clip(-S['R'][2, 2], -1, 1)))), 'tete': (N['P'] - S['o']) @ S['R'], 'zone': np.where(dans, prend(S['zone'].astype(float)), -1).astype(int), 'gauche': np.where(dans, prend((S['lab'] >= 100).astype(float)), 0) > .5, 'surface': np.where(dans, prend(z.astype(float)), np.nan), 'noms': np.array(P.AVANT),
+    K = S['K']; c, z, a = S['vue'](N); t = etirement(z, a, S['guide'], S['zone']) or (np.nan, np.full(3, np.nan)); q = Q.lit(z, a, K, S['px_mm'], S.get('reperes')); eq = {'equerre': np.array([q['penche'], q['tordu'], Q.NATUREL, Q.HAUT]), 'equerre_centre': q['centre'], 'equerre_u': q['u'], 'equerre_v': q['v']} if q else {}; px = N['P'][:, :2] / N['P'][:, 2:] * K[0, 0] + K[:2, 2]; ij = [px[:, 1], px[:, 0]]; h, l = z.shape; prend = lambda x, o=0: map_coordinates(x, ij, order=o, mode='constant', cval=-1); dans = ((px >= 0) & (px <= [l - 1, h - 1])).all(1) & (N['P'][:, 2] > 0)
+    return {**eq, 'equerre_refus': np.array(Q.refus(q, t[0]) or ''), 'etirement': t[0], 'plan': t[1], 'px': px, 'px_mm': S['px_mm'], 'K': K, 'tourne_deg': float(np.degrees(np.arccos(np.clip(-S['R'][2, 2], -1, 1)))), 'tete': (N['P'] - S['o']) @ S['R'], 'zone': np.where(dans, prend(S['zone'].astype(float)), -1).astype(int), 'gauche': np.where(dans, prend((S['lab'] >= 100).astype(float)), 0) > .5, 'surface': np.where(dans, prend(z.astype(float)), np.nan), 'noms': np.array(P.AVANT),
             'im_z': z, 'im_a': a, 'im_c': c, 'im_zone': S['zone'], 'im_guide': guide_cale(S, z, a), **({'im_photo': S['photo']} if S['photo'] is not None else {})}
 
 
@@ -203,7 +214,8 @@ def principal(j):
         try: X.ecrit(t, O, *T_)
         finally: t.unlink(missing_ok=True)
         (O / 'resultat.ply').unlink(missing_ok=True); r |= {'after': b, 'remaining': defauts(b), **avis(a, b, f['zones'])}; L.append((f"After · {f['titre']} · {json.dumps(f['reglages'])}", M))
-    planche(L, vue, O / 'planche.jpg', f'Lab · {j.get("nom") or m} · one photo · direct splat render · estimate, not a measurement'); (O / 'rapport.json').write_text(json.dumps(r, indent=1), encoding='utf-8'); print('OK labo', r.get('verdict', len(r['problems'])))
+    axes = [Q.lit(*S['vue'](n)[1:], S['K'], S['px_mm'], S['reperes']) for _, n in L] if f and f['recette'] == 'equerre' else None
+    planche(L, vue, O / 'planche.jpg', f'Lab · {j.get("nom") or m} · one photo · direct splat render · estimate, not a measurement', axes); (O / 'rapport.json').write_text(json.dumps(r, indent=1), encoding='utf-8'); print('OK labo', r.get('verdict', len(r['problems'])))
 
 
 if __name__ == '__main__':
