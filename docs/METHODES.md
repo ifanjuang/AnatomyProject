@@ -196,3 +196,5 @@ Un moteur à une photo devine le relief ; Sapiens2 le sous-estime souvent, déj�
 - Une photo seule doit être tournée d'au moins 25° ; à plusieurs, l'une d'elles d'au moins 15°.
 - Avec plusieurs photos, chacune est cachée à son tour : si la forme lue sur les autres tombe moins bien sur elles, le fix se refuse.
 - C'est une estimation : `metric_validated` reste faux. Une photo tournée de moins de 30° environ laisse une réponse incertaine.
+
+Contrôle indépendant (DenseMarks, points de peau appariés entre photos, sans les repères MediaPipe), écart moyen sur photo cachée en % de la hauteur du visage, sortie brute puis fix : Sujets 1 à 5, sans ordre : 2,10 → 1,85 ; 2,18 → 2,04 ; 1,50 → 1,41 ; 1,42 → 1,38 ; 1,72 → 1,70. La note ArcFace ne monte pas (0 à −0,02). Une correction gardée ou refusée zone par zone d'après les photos cachées a été essayée : aucun gain, non gardée.
