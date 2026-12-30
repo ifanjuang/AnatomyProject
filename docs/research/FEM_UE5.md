@@ -101,3 +101,9 @@ Rejeter inversion, pénétration, dérive des attaches ou défaut de convergence
 Depuis tools/unreal/physics, lancer `OPENBLAS_NUM_THREADS=1 python paired_motion.py SORTIE` puis `python paired_video.py SORTIE` (Pillow, Matplotlib, ffmpeg). 0,8 s simulée, sorties à 200 Hz, lecture à 25 images/s. Le solveur CPU part de l’équilibre sous gravité. Masse concentrée, élasticité néo-hookéenne, Euler symplectique, amortissement massique 18 s⁻¹, projection sans friction et vitesse normale annulée au contact. La réaction est une impulsion cumulée sur 5 ms divisée par cet intervalle.
 
 Sur les volumes synthétiques de base, inversion au fessier à 10 et 16 kHz. À 32 kHz les trois séquences se terminent, avec forces maximales moyennées de 40,57 N (bras), 12,83 N (fessier) et 10,07 N (poitrine). Pas de convergence démontrée ni de qualification anatomique, Unreal ou temps réel. Le graphique suit le premier sommet le plus avancé au repos stabilisé après la fin du retrait.
+
+## Extraction régionale depuis un corps local
+
+Depuis tools/unreal/physics, lancer `python regional_shell.py corps.obj zone.json zone.npz`. Utiliser un OBJ au repos avec UV, triangles ou quads orientés vers l’extérieur et repère droit Y haut. Le JSON contient sha256 (empreinte du fichier OBJ), region (nom et côté), frame (RH_Y_UP_cm ou RH_Y_UP_m), faces (indices de polygones à partir de zéro) et thickness_mm (trois épaisseurs locales peau, graisse, muscle). Exemple synthétique testé sur une grille courbe de 64 quads avec [1,5,8] mm.
+
+Les faces sont triangulées uniquement pour le proxy. Les premiers nœuds correspondent à source_vertices, chaque triangle conserve source_faces et corner_uv. Les couches sont déduites par décalage suivant les normales du patch. Vérifier les frontières, les auto-intersections distantes, les supports osseux et les attaches avant simulation. Le contrôle local des tétraèdres ne certifie ni l’origine MetaHuman ni la physiologie. Garder les sorties hors dépôt.
