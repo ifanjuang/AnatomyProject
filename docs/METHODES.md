@@ -188,6 +188,7 @@ Un moteur à une photo devine le relief ; Sapiens2 le sous-estime souvent, déj�
 
 - Chaque repère du visage garde son rayon dans la photo de base, seule sa distance est cherchée, avec la pose de la tête sur chaque photo ajoutée. La vue de la photo de base ne change pas.
 - Au-delà de 45°, le bord du front, du nez, des lèvres et du menton est lu sur la photo découpée. Un bord caché par des cheveux, une main ou un habit ne compte pas.
+- Le bord n'est la ligne du milieu que de vrai profil. À 60° environ, celui du front peut être à 3 cm du milieu (l'arcade) et celui du bas du visage est l'autre joue ; seul le nez reste au milieu. Le bord lu est donc comparé au point du visage qui dépasse le plus à cette hauteur, pas à une ligne fixe. L'essentiel de la mesure vient des repères ; le bord ne fait que l'affiner.
 - La correction est la même à gauche et à droite autant que possible ; le visage, lui, garde ses asymétries.
 - Une photo seule doit être tournée d'au moins 25° ; à plusieurs, l'une d'elles d'au moins 15°.
 - Avec plusieurs photos, chacune est cachée à son tour : si la forme lue sur les autres tombe moins bien sur elles, le fix se refuse.

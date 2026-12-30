@@ -13,7 +13,7 @@ MILIEU = (10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 18, 200, 199,
 REPERES = np.array(sorted({i for p in PAIRES for i in p} | set(MILIEU)))
 TOUR, SEULE = 15., 25.                                                                # degres : en dessous, une photo ne montre pas la profondeur ; SEULE : quand il n'y en a qu'une
 MAUVAIS = 12.                                                             # % de la hauteur du visage : au-dela, ce n'est pas ce visage (profil juste : 5 a 8)
-PROFIL = 45.                                                             # degres : a partir de la, le bord du visage est la ligne du milieu
+PROFIL = 45.                                                             # degres : a partir de la, le bord du visage est lu sur la photo
 SILHOUETTE = (151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 18, 200, 199, 175)
 INSTABLE = 4.                                                           # % de l'ecart des yeux
 BORD = 2.                                                                # poids du contour : 18 points contre 120 reperes
@@ -64,8 +64,10 @@ def mesure(Q, photos, lisse=.5, garde=.05, sym=1.5, bloc=.6, debut=None):
         R = rot(vu[k][:3]); g = -R[:2, 2]
         if p.get('masque') is None or abs(tour(R)) < PROFIL: continue
         v = R[:2, 1] / np.linalg.norm(R[:2, 1]); u = np.array([v[1], -v[0]]); u = u if u @ g > 0 else -u; q = projette(d0, vu[k], k, f0[k]); o = q.mean(0); C = contour(p['masque'], p['boite'], u, v, o); a_, b_ = (q - o) @ u, (q - o) @ v
-        J_ = [ix[i] for i in SILHOUETTE if i in ix]; J_ = [i for i in J_ if a_[i] >= a_[np.abs(b_ - b_[i]) < .03 * h[k]].max() - .02 * h[k]]                        # rien d'autre ne depasse a cette hauteur
-        if len(C) > 9 and len(J_) >= 5: bon = np.isfinite(C[:, 1]); B.append((k, np.array(J_), u, v, o, C[bon, 0], C[bon, 1], C[:, 0], bon)); V[k] = V[k] * .5
+        voisins = [a_[np.abs(b_ - y) < .05 * h[k]].max() for y in b_]                                                          # le bord n'est la ligne du milieu que de vrai profil : de trois quarts, le front montre l'arcade et le bas du visage l'autre joue
+        J_ = np.array([i for i in range(n) if a_[i] >= voisins[i] - (.006 * h[k] if I[i] in SILHOUETTE else 1e-9)], int)
+        bon = np.isfinite(C[:, 1]) if len(C) else np.zeros(0, bool)
+        if bon.sum() > 9 and len(J_) >= 5: B.append((k, J_, u, v, o, C[bon, 0], C[bon, 1], C[:, 0], bon)); V[k] = V[k] * .5
     def bords(d, x):
         L_ = []
         for k, J_, u, v, o, hh, aa, h0, bon in B:
@@ -115,7 +117,8 @@ def essaie(Q, photos):
         if max(abs(M['tours'][i]) for i in range(len(L)) if i != k) < TOUR: continue                                          # sans elle, plus rien ne montre la profondeur
         m = mesure(Q, L[:k] + L[k + 1:]); C.append((M['reste_avant'][k], pose_seule(pose_sur(Q, m), L[k])))
     if C and np.mean([b for _, b in C]) > np.mean([a for a, _ in C]): raise ValueError('the photos disagree: the measured depth does not hold on a hidden photo')
-    x, y, z = saillie(Q), saillie(pose_sur(Q, M)), saillie(pose_sur(Q, mesure(Q, L, bloc=1e4)))                              # deux facons de resoudre le meme probleme : des photos suffisantes donnent la meme reponse
+    R = [{k: v for k, v in p.items() if k != 'masque'} for p in L]                                                           # sur les reperes seuls : le bord depend de la forme de depart, il ne peut pas juger
+    x, y, z = saillie(Q), saillie(pose_sur(Q, mesure(Q, R))), saillie(pose_sur(Q, mesure(Q, R, bloc=1e4)))                              # deux facons de resoudre le meme probleme : des photos suffisantes donnent la meme reponse
     if abs(y - z) > max(INSTABLE, .5 * abs(y - x)): raise ValueError('these photos do not settle the depth: add a sharper or more turned one')
     return M, {'photos': len(L), 'ecartees': len(photos) - len(L), 'tours_deg': [round(t) for t in M['tours']], 'reste_avant': [round(x, 2) for x in M['reste_avant']], 'reste': [round(x, 2) for x in M['reste']], 'contours': [[round(x, 2) for x in M['bords'][k]] if k in M['bords'] else None for k in range(len(L))], 'cachees': [[round(a, 2), round(b, 2)] for a, b in C]}
 

@@ -88,3 +88,9 @@ def test_contour_lu_et_bord_cache_ignore():
     lu = lambda y: C[np.abs(C[:, 0] - (y - 200)).argmin(), 1]
     assert abs(lu(205) - 90) < 4 and abs(lu(300) - 50) < 3 and np.isnan(lu(90))                                              # des cheveux devant le front : pas un bord
     assert len(RP.contour(np.zeros((400, 400), np.uint8), b, u, v, o)) == 0
+
+
+def test_bord_entierement_cache_n_arrete_pas_la_mesure():
+    V = tete(); Q = plate(V, .6); p = photo(V, 60); L = p['L']; a, b = L.min(0) - 200, L.max(0) + 200; m = np.full((400, 400), 2, np.uint8); e = (b - a) / 400
+    i = ((L - a) / e).astype(int); m[i[:, 1].min():i[:, 1].max(), i[:, 0].min():i[:, 0].max()] = 1                              # visage colle a des cheveux de tous cotes : aucun bord lisible
+    M = RP.mesure(Q, [dict(p, masque=m, boite=np.r_[a, b])]); assert not M['bords']; assert avance(RP.pose_sur(Q, M)) > avance(Q)
