@@ -301,6 +301,7 @@ Presets : **Défaut**, **Aperçu** (`step_2D`=20), **Poussé** (`step_2D`=75).
 | Force du LoRA d’orbite (`force`) | 1.0 | 0.0 à 1.5 |
 | Style d’orbite (`style`) | orb360 | orb360, fige ; orb360 : tour horaire minuté ; fige : instant figé, la photo au début et à la fin |
 | Turbo, 4 étapes (`turbo`) | non | oui / non ; bien plus rapide, moins régulier |
+| Entraîner les splats sur tout le tour (`entrainer`) | non | oui / non ; environ 2 min de plus ; gardé seulement s’il fait mieux sur des images jamais apprises |
 
 Presets : **Défaut**, **Aperçu** (`etapes`=12, `vues`=12).
 

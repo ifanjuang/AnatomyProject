@@ -46,6 +46,7 @@ PARAMETERS = {
         "vues": ("Frames of the turn given to InfiniSplat. More views cover better but need more memory.", "16; above that a 24 GB card slows down a lot"),
         "force": ("Strength of the orbit LoRA. Too low, the camera stops turning; too high, the image gets worse.", "1"),
         "style": ("orb360 follows a timed clockwise turn. fige freezes the moment, with the photo as first and last frame.", "orb360"),
+        "entrainer": ("Refines the splats on every frame of the turn, person only, with the real photo weighing more. One frame in eight is kept aside: the result is used only if it is better there. Sides and back stay invented.", "on when you have 2 more minutes"),
         "turbo": ("4 steps instead of 20. Much faster, less regular.", "off")},
     "sapiens": {"normales": ("Turns each splat along the skin surface with the Sapiens2 normals. Off, the skin looks grainy from the side.", "on")},
     "sapiens1": {

@@ -40,6 +40,8 @@
 - [x] Agrandir une photo (Modify) : FIBO 2, FLUX 3 Klein, Ideogram 4.6, 4xFaceUpDAT ou Kandinsky, avec consignes couleur, lumière, détail et texte libre pour les modèles qui les suivent. Comparés à de vraies photos réduites : SeedVR2 s’éloigne le plus du visage, il est réservé aux orbites, à demi-force : à pleine force, cils et taches sont exagérés et le détail suit moins bien le mouvement. Tuiles et raccords faits dans `tete/agrandir.py`, tests `test_agrandir.py`.
 - [ ] Ideogram 4.6 : poids absents du poste d’essai, jamais lancé.
 - [x] Orbite : trois styles de caméra, chacun avec son LoRA et sa consigne, dont un avec une vraie photo de dos ; mode turbo à 4 étapes.
+- [x] Orbit 360 : splats affinés sur tout le tour (`tete/entraine_tour.py`, gsplat), personne seule, vraie photo prioritaire. Une image sur huit gardée de côté ; résultat rendu seulement s’il y fait mieux. Au choix, coupé au départ.
+- [ ] Tour sans décor : les personnes collées au sujet restent dans l’image.
 - [ ] Peau des côtés prise sur la vraie photo de profil : essai concluant sur deux personnes, faible sur une photo de face surexposée ; pas encore un fix.
 - [x] Section « Transform » avant « Fix » : position, rotation, échelle, trapèze, cisaillement, torsion (nouvelle) et courbure présentés de la même façon, avec une remise à zéro par réglage. Un réglage non appliqué est gardé en changeant d’onglet. Essayé sur des splats ; torsion pas encore vue sur un maillage.
 - [x] Fix « Straighten face depth » : axe du visage et lignes des yeux, du nez, de la bouche ; retire l’inclinaison et la torsion d’ensemble au-delà de l’asymétrie naturelle. L’avant-arrière n’est pas corrigé : une seule photo ne le distingue pas d’une tête penchée.

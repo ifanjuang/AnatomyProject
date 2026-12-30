@@ -2,7 +2,7 @@
 usage : orbite360.py tour <entrees> <sortie> [reglages json]      photo_000.png -> <sortie>/recadre.png, tour/*.png
         orbite360.py video <photo> <sortie> [reglages json]       tour genere -> orbite.mp4, images/000.jpg..., orbite.json ; reglages : avant, apres (degres), taille (px), style, turbo, texte, dos (photo de dos), sans_fond, agrandi (methode video de agrandir.py)
         orbite360.py detoure <sortie> <nombre de vues>            -> scene/images/*.png (fond blanc), masques.npz
-        orbite360.py nettoie <sortie>                             brut/scene -> gaussians.ply, cameras.json, vues/ ; travail efface
+        orbite360.py nettoie <sortie> [garde-tour]                brut/scene -> gaussians.ply, cameras.json, vues/ ; travail efface
         orbite360.py pose <dossier tete> <sortie> <depot> [nom]   -> <sortie>/tete_orbite360.ply, pose sur la tete comme FaceLift
         orbite360.py redresse <sortie> <depot>                    meme fichier, sans tete : droit, yeux ecartes de 63 mm
 Seule la vue 0 est une vraie photo : les cotes et l'arriere sont generes, pas mesures."""
@@ -188,7 +188,7 @@ def gardes(X, C, F, M, marge=12, colle=.005):
     return g
 
 
-def nettoie(S):
+def nettoie(S, garde_tour=False):
     """retire le fond blanc reconstruit : voir gardes()"""
     from plyfile import PlyData, PlyElement; from PIL import Image
     B = S / 'brut/scene'; v = PlyData.read(str(B / 'gaussians.ply'), mmap=False)['vertex'].data; C = cameras(json.loads((B / 'cameras.json').read_text(encoding='utf-8')))
@@ -197,7 +197,7 @@ def nettoie(S):
     if g.sum() < 20000: raise ValueError('presque tous les splats sont hors de la personne : le tour généré n’est pas cohérent, changer la graine')
     PlyData([PlyElement.describe(v[g].copy(), 'vertex')]).write(str(S / 'gaussians.ply')); shutil.copy2(B / 'cameras.json', S / 'cameras.json'); (S / 'vues').mkdir()
     for f in F: Image.open(S / f'tour/{f:03d}.png').convert('RGB').save(S / f'vues/{f:03d}.jpg', quality=94)
-    for d in ('brut', 'scene', 'tour'): shutil.rmtree(S / d)
+    for d in ('brut', 'scene', 'tour')[:2 if garde_tour else 3]: shutil.rmtree(S / d)      # l'entrainement relit le tour, puis l'efface
     print(f'OK {int(g.sum())} splats gardes sur {len(g)}', flush=True)
 
 
@@ -212,7 +212,7 @@ def principal(a):
     if a[0] == 'tour': tour(Path(a[1]), Path(a[2]), json.loads(a[3]) if len(a) > 3 else {})
     elif a[0] == 'video': video(Path(a[1]), Path(a[2]), json.loads(a[3]) if len(a) > 3 else {})
     elif a[0] == 'detoure': detoure(Path(a[1]), int(a[2]))
-    elif a[0] == 'nettoie': nettoie(Path(a[1]))
+    elif a[0] == 'nettoie': nettoie(Path(a[1]), a[2:] == ['garde-tour'])
     elif a[0] == 'pose': f.pose(Path(a[1]), Path(a[2]), None, a[4] if len(a) > 4 else nom + '.ply', visage, 'Orbite 360')
     elif a[0] == 'redresse': f.redresse(Path(a[1]), None, visage, nom, 'Orbite 360')
     else: sys.exit(__doc__)

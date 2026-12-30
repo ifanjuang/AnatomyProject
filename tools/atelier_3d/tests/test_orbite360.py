@@ -37,7 +37,8 @@ def test_etapes_avec_et_sans_maillage(tmp_path):
     v = moteurs.valeurs('orbite360')
     for forme, fin in (('aucune', 'redresse'), ('gnm', 'pose')):
         R = tmp_path / forme; R.mkdir(); (R / 'reglages.json').write_text(json.dumps({'forme': forme}), encoding='utf-8'); C = moteurs.commandes('orbite360', v, 'e', 's', R)
-        assert [n for n, *_ in C] == ['tour généré (H3)', 'détourage', 'splats (InfiniSplat v3)', 'fond retiré', 'pose'] and fin in C[-1][1]
+        assert [n for n, *_ in C] == ['tour généré (H3)', 'détourage', 'splats (InfiniSplat v3)', 'fond retiré', 'pose'] and fin in C[-1][1] and 'garde-tour' not in C[3][1]
+        C = moteurs.commandes('orbite360', {**v, 'entrainer': True}, 'e', 's', R); assert C[4][0] == 'entraînement' and C[4][1][-2].endswith('entraine_tour.py') and 'garde-tour' in C[3][1] and C[-1][0] == 'pose'
     assert set(moteurs.POSEURS) == set(moteurs.POSES) and 'orbite360' in splats_choix.A_LA_CREATION
 
 
@@ -50,3 +51,11 @@ def test_modele_range_dans_un_sous_dossier(tmp_path, monkeypatch):
 
 def test_le_graphe_prend_les_reglages():
     g = o.graphe({'seed': 9, 'etapes': 12, 'force': .8}, 'p.png', {d: d for d in o.MODELES}); assert g['10']['inputs']['steps'] == 12 and g['7']['inputs']['noise_seed'] == 9 and g['6']['inputs']['strength_model'] == .8 and g['5']['inputs']['length'] == 124
+
+
+def test_cameras_du_tour_entier():
+    """tour de 40 images dont 8 connues : les autres tombent sur le cercle ; la photo n'est jamais une image gardee"""
+    import entraine_tour as e
+    def cam(a): R = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]]); W = np.eye(4); W[:3, :3] = R; W[:3, 3] = R @ [0, 0, -3]; return np.linalg.inv(W)
+    V = e.chemin({f: (cam(2 * np.pi * f / 40), np.eye(3)) for f in range(0, 40, 5)}, 40); assert max(np.abs(V[i] - cam(2 * np.pi * i / 40)).max() for i in range(40)) < .02
+    a, j = e.partage(123); assert 0 in a and not set(a) & set(j) and len(a) + len(j) == 123 and len(j) == 15
