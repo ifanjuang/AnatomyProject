@@ -38,6 +38,7 @@ python -I tours_hauteur.py entraine SORTIE court 3000 30 -30
 ## À tester
 
 Voir les [neuf pistes complémentaires et le protocole FEM réduit pour UE5](research/ATELIER_PISTES.md). Les essais GPU à ±30° restent prioritaires.
+Pour la physique, voir les [14 dépôts et les sept cas de comparaison FEM pour UE5](research/FEM_UE5.md).
 
 ### Tours en hauteur (`tools/atelier_3d/tete/tours_hauteur.py`)
 1. **La version nettoyée du script n'a jamais tourné sur carte graphique** : refaire d'abord ±30° et retrouver les chiffres ci-dessus. L'essai réussi utilisait une phrase longue ; le script envoie le seul mot « crossview », légende d'entraînement du LoRA. Comparer les deux.
