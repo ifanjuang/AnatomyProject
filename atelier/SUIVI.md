@@ -27,6 +27,8 @@
 - [x] Fix proposés seulement s’ils agissent : selon le moteur, et avec une seule photo (`native.fits`).
 - [x] Fix séparés en deux sections : ceux de la topologie (tête en maillage, ou splats de n’importe quel moteur) et ceux du moteur, refaits depuis la photo. `tete/fix_tete.py`, tests `test_fix_par_topologie` et `test_fix_tete.py`.
 - [x] Tête : ajout de forme du crâne, relief Sapiens2, balance des blancs, teinte des lèvres, peau de la photo, peau de FlexAvatar, détail Kandinsky. Splats : côtés et arrière pris sur FaceLift ou FlexAvatar, visage pris sur Sapiens2 ou SHARP, netteté. Un fix de splats remplace la base à l’affichage, un seul actif.
+- [x] Juge commun : relief, contour, identité locale et surface abîmée ajoutés au banc sur photo cachée ; visage lu à l’envers ou devant un décor lointain corrigé, tête mal posée non notée. `tete/banc_relief.py`, tests `test_banc.py`, limites dans `docs/BANC.md`.
+- [ ] Juge commun : visible dans la page React, et essayé sur plus de deux personnes.
 - [ ] Compléter des splats par un autre moteur demande une photo de face : de profil, les deux têtes ne se superposent pas et le fix s’arrête en le disant. MATCH écarté pour ce fix avec une seule photo : taches sombres derrière la tête.
 - [x] Splats affichés sur 16 bits par couleur : sur 8 bits, les arrondis de centaines de points presque transparents viraient au vert et au rose.
 - [x] Serveur MCP limité aux fix, avec labo pour en écrire de nouveaux : `mcp_server.py`, `FIX_PAR_IA.md`. Splats seulement ; bouton « Not fixed » et maillages à venir.

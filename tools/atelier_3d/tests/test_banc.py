@@ -88,6 +88,21 @@ def test_classe_la_bonne_tete_avant_la_deformee(tmp_path):
     assert json.loads((tmp_path / 'b/resultats.json').read_text(encoding='utf-8'))['resultats']
 
 
+def test_visage_lu_a_l_envers_puis_redresse(tmp_path, monkeypatch):
+    photo, hw, Lw = temoin(tmp_path); P, C = nuage(); ecrit_ply(tmp_path / 'juste.ply', deplace(P), C); vrai = banc.reperes_3d; vus = []
+    def envers(A, d, r, n=640, tous=False):
+        S = vrai(A, d, r, n, tous); assert tous and S; faux = S[0].copy(); faux[:, :] = np.nanmean(S[0], 0) - (S[0] - np.nanmean(S[0], 0)); vus.append(1); return [faux, S[0]]
+    monkeypatch.setattr(banc, 'reperes_3d', envers)
+    r = banc.juge([('juste', tmp_path / 'juste.ply')], photo, hw, Lw, tmp_path / 'b', detecte, rendre=banc.rendu_points, n=640)
+    assert vus and r['resultats'][0]['global_pct'] < 3
+
+
+def test_visage_trouve_devant_un_decor_lointain(tmp_path):
+    P, C = nuage(); g = np.random.default_rng(0); k = len(P) // 9; loin = np.c_[g.uniform(-30, 30, (k, 2)), g.uniform(-90, -60, k)]
+    ecrit_ply(tmp_path / 'scene.ply', np.r_[P, loin], np.r_[C, np.full((k, 3), C.mean())]); A = banc.charge(tmp_path / 'scene.ply')
+    assert banc.reperes_3d(A, detecte, banc.rendu_points) is not None
+
+
 def test_maillage_sans_couleur_note_sur_la_forme(tmp_path):
     (tmp_path / 'm.obj').write_text('v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nf 1 2 4 3\n')
     A = banc.charge(tmp_path / 'm.obj')
@@ -124,3 +139,39 @@ def test_classement_a_l_aveugle(tmp_path):
     assert banc.classe(tmp_path, ['b', 'a'])['classement'] == ['LAM', 'FaceLift']
     assert banc.dernier(tmp_path)['classement'][0] == 'LAM'
     assert json.loads((tmp_path / 'banc/classements.jsonl').read_text(encoding='utf-8'))['temoin'] == 't.jpg'
+
+
+def tete_lisse(n=120, creux=0.):
+    """demi-ellipsoide en triangles ; creux : un rond enfonce d'un coup dans la joue, comme un interieur de bouche qui traverse"""
+    x, y = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1.2, 1.2, n)); z = np.sqrt(np.clip(1.05 - x ** 2 - (y / 1.2) ** 2, 0, None)) * .8; z = z - creux * (np.hypot(x + .5, y + .15) < .2)
+    V = np.stack([x, y, z], -1).reshape(-1, 3); i = np.arange(n * n).reshape(n, n); q = np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4); q = q[(V[q, 2] > .05).all(1)]
+    return V[np.r_[q[:, :3], q[:, [0, 2, 3]]]]
+
+
+def vue(T, n=400):
+    import banc_relief as BR
+    R = np.diag([1., -1, -1]); t = np.array([0, 0, 14.]); K = np.array([[2000, 0, n / 2], [0, 2000, n / 2], [0, 0, 1.]]); z, a = BR.profondeur(T, R, t, K, n); L = np.full((478, 2), np.nan)
+    for i, (x, y) in POINTS.items():
+        d = 14 - profondeur(x, y); L[i] = 2000 * x / d + n / 2, -2000 * y / d + n / 2
+    return z, a, K, L
+
+
+def test_profondeur_exacte_d_un_maillage():
+    z, a, K, L = vue(tete_lisse())
+    assert abs(z[200, 200] - (14 - .8 * np.sqrt(1.05))) < .002 and a[200, 200] == 1 and a[5, 5] == 0 and z[5, 5] == 0
+
+
+def test_surface_abimee_reperee():
+    import banc_relief as BR
+    note = lambda c: BR.sante(*vue(tete_lisse(creux=c)), banc.CONTOUR)
+    assert note(0.) < BR.ABIME / 2 and note(.12) > BR.ABIME
+    z, a, K, L = vue(tete_lisse()); a[175:225, 120:150] = 0                       # trou dans la joue
+    assert BR.sante(z, a, K, L, banc.CONTOUR) > BR.ABIME
+
+
+def test_relief_et_contour():
+    import banc_relief as BR
+    z, a, K, L = vue(tete_lisse()); N, m = BR.pentes(z, a, K); seg = np.where(a > 0, BR.PEAU, BR.FOND); iod = np.linalg.norm(L[[362, 263]].mean(0) - L[[33, 133]].mean(0)); tout = np.ones_like(m)
+    assert BR.relief(z, a, K, N, seg)[0] < 1 and BR.contour(a, seg, iod, tout) < 1.5
+    T = tete_lisse(); T[..., 2] *= 1.5; z2, a2, _, _ = vue(T); assert BR.relief(z2, a2, K, N, seg)[0] > 5                    # visage etire en profondeur
+    assert BR.contour(np.roll(a, 12, 1), seg, iod, tout) > 5 and BR.contour(a, np.where(a > 0, BR.PEAU, 4), iod, tout) is None      # cheveux tout autour : pas de bord a juger

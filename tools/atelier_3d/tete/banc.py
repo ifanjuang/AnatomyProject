@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
-T = Path(__file__).resolve().parent
+T = Path(__file__).resolve().parent; sys.path.insert(0, str(T)); import banc_relief as BR
 # memes regions que le comparateur MetaHuman (tools/head_eyes/metahuman_likeness.py)
 REGIONS = {'oeil droit': (246, 161, 160, 159, 158, 157, 173, 33, 7, 163, 144, 145, 153, 154, 155, 133),
            'oeil gauche': (466, 388, 387, 386, 385, 384, 398, 263, 249, 390, 373, 374, 380, 381, 382, 362),
@@ -28,6 +28,7 @@ REGIONS = {'oeil droit': (246, 161, 160, 159, 158, 157, 173, 33, 7, 163, 144, 14
            'contour du visage': (10, 109, 67, 103, 54, 127, 234, 93, 132, 172, 152, 397, 361, 323, 454, 356, 284, 332, 297, 338)}
 CONTOUR = REGIONS['contour du visage']
 # points peu sensibles a l'expression, loin du bord de la silhouette : eux seuls placent la camera
+MAL_POSE = 25.                                                         # % entre les yeux : au-dela, c'est la camera qui est fausse, pas la tete
 RIGIDES = (33, 133, 362, 263, 168, 6, 197, 1, 98, 327, 10, 67, 297, 152, 234, 454)
 SPLATS_INTERNES = {'FlexAvatar (atelier)': 'avatar_photo.ply', 'Sapiens2': 'tete_sapiens.ply', 'SHARP': 'tete_sharp.ply', 'Hybride': 'tete_hybride.ply', 'MATCH': 'tete_match.ply'}
 
@@ -93,7 +94,7 @@ def surface(V, F, col=None, U=None, FU=None, tex=None, n=400_000, graine=0):
     elif col is not None: c = (col[F[i]] * w[..., None]).sum(1)
     else: c, couleur = None, False
     ech = np.sqrt(aire.sum() / 2 / n) * .9
-    return dict(P=P, c=c, N=N, s=np.full((len(P), 3), ech), q=np.tile([1., 0, 0, 0], (len(P), 1)), o=np.ones(len(P)), couleur=couleur)
+    return dict(P=P, c=c, N=N, s=np.full((len(P), 3), ech), q=np.tile([1., 0, 0, 0], (len(P), 1)), o=np.ones(len(P)), couleur=couleur, T=t)
 
 
 def charge(p):
@@ -225,12 +226,12 @@ def en_relief(P, R, t):
     return bool(np.isfinite(nez).all() and np.isfinite(yeux).all(1).any() and nez[0, 2] < np.nanmedian(yeux[:, 2]))
 
 
-def reperes_3d(A, detecte, rendre, n=640):
-    """cherche le visage tout autour de l'actif, puis le releve de face"""
-    c = np.median(A['P'], 0); r = float(np.percentile(np.linalg.norm(A['P'] - c, axis=1), 98))
+def reperes_3d(A, detecte, rendre, n=640, tous=False):
+    """cherche le visage tout autour de l'actif, puis le releve de face. tous=True : [releve, releve tete en bas] ; un detecteur peut lire un visage a l'envers, la photo departage (juge)"""
+    c = np.median(A['P'], 0); e = np.linalg.norm(A['P'] - c, axis=1); r98, r50 = float(np.percentile(e, 98)), 1.6 * float(np.median(e))
     D = [d for d in itertools.product((-1, 0, 1), repeat=3) if any(d)]
     D.sort(key=lambda d: np.count_nonzero(d))                            # les six faces d'abord
-    for zoom, lot in itertools.product((1.0, 2.2), (D[:6], D[6:])):     # on s'arrete au premier lot qui montre un visage de face
+    for (r, zoom), lot in itertools.product(((r98, 1.0), (r98, 2.2), *(((r50, 1.0),) if r50 < .5 * r98 else ())), (D[:6], D[6:])):     # on s'arrete au premier lot qui montre un visage de face ; r50 : sujet devant un decor lointain
         cams = [camera_autour(c, r, d, k * np.pi / 2, n, zoom) for d in lot for k in range(4)]
         ims = [rendre(A, *cam, n) for cam in cams]
         Ls = detecte([(x[0] * 255).astype(np.uint8) for x in ims])
@@ -245,17 +246,24 @@ def reperes_3d(A, detecte, rendre, n=640):
             milieu = np.nanmean(L[[33, 133, 362, 263]], 0); face = 1 - min(abs(L[1][0] - milieu[0]) / max(iod, 1), 1) if np.isfinite(L[1][0]) else 0
             cand.append((iod * face ** 2, P))
         if cand: break
-    else: return None
+    else: return [] if tous else None
     P = max(cand, key=lambda x: x[0])[1]
     R, m, iod = repere_visage(P); K = np.array([[n * 1.6, 0, n / 2], [0, n * 1.6, n / 2], [0, 0, 1.]])
-    t = np.array([0, 0, iod * K[0, 0] / (n * .22)]) - R @ m              # ecart des yeux = 22 % de l'image
-    rgb, a, z = rendre(A, R, t, K, n); L = detecte([(rgb * 255).astype(np.uint8)])[0]
-    if L is None: return P
-    Q = releve(L, a, z, R, t, K)
-    return np.where(np.isfinite(Q), Q, P)
+    S = []                                                               # ecart des yeux = 22 % de l'image
+    for R in (R, np.diag([-1., -1, 1]) @ R)[:2 if tous else 1]:
+        m2, iod2, Q = m, iod, None
+        for _ in range(3 if tous else 1):                                # premier releve de travers : on se remet en face et on relit
+            t = np.array([0, 0, iod2 * K[0, 0] / (n * .22)]) - R @ m2; rgb, a, z = rendre(A, R, t, K, n); L = detecte([(rgb * 255).astype(np.uint8)])[0]
+            if L is None: break
+            Q = releve(L, a, z, R, t, K); Rn, m2, iod2 = repere_visage(Q)
+            if not np.isfinite(Rn).all() or np.degrees(np.arccos(np.clip((np.trace(Rn @ R.T) - 1) / 2, -1, 1))) < 4: break
+            R = Rn
+        if Q is not None: S.append(np.where(np.isfinite(Q), Q, P) if not S else Q)
+        elif not S: S.append(P)
+    return S if tous else S[0]
 
 
-def pose(P, L, hw, f_exif=None):
+def pose(P, L, hw, f_exif=None, cout=False):
     """camera du temoin (R, t, f) : reperes rigides 3D de l'actif poses sur ceux de la photo ; point principal au centre"""
     H, W = hw; k = [i for i in RIGIDES if np.isfinite(P[i]).all() and np.isfinite(L[i]).all()]
     if len(k) < 6: raise ValueError(f'trop peu de reperes communs ({len(k)})')
@@ -271,7 +279,7 @@ def pose(P, L, hw, f_exif=None):
     borne = None if f_exif else (np.r_[[-np.inf] * 6, np.log(.6 * max(H, W))], np.r_[[np.inf] * 6, np.log(6 * max(H, W))])
     s = least_squares(res, q0, loss='soft_l1', f_scale=.05, **({} if borne is None else {'bounds': borne}))
     R = Rotation.from_rotvec(s.x[:3]).as_matrix() @ R0; f = float(f_exif or np.exp(s.x[6]))
-    return R, s.x[3:6] * iod - R @ m, f
+    return (R, s.x[3:6] * iod - R @ m, f) + ((float(np.median(np.abs(res(s.x)[:2 * len(k)]))),) if cout else ())
 
 
 # --- mesures --------------------------------------------------------------------------------------------------------
@@ -326,6 +334,30 @@ def apparence(r, a, p, L):
                 psnr_db=round(float(10 * np.log10(1 / max(np.mean((rf - p[m]) ** 2), 1e-10))), 2))
 
 
+def temoin_relief(p, D):
+    """normales et zones Sapiens2 de la photo temoin recadree ; None si les modeles manquent"""
+    a, b = Path(D) / 'temoin.png', Path(D) / 'temoin_relief.npz'; Image.fromarray((p * 255).astype(np.uint8)).save(a)
+    r = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(T / 'banc_relief.py'), str(a), str(b)], capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if r.returncode or not b.exists(): print('relief : indisponible —', r.stderr.strip()[-200:]); return None
+    z = np.load(b); return z['normales'].astype(np.float32), z['seg']
+
+
+ARC = np.float32([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]])
+def identite_locale(images, reperes):
+    """ArcFace de l'atelier : temoin contre chaque rendu, tous deux redresses par leurs propres reperes ; None s'il n'est pas installe"""
+    import cv2
+    if len(images) < 2 or not Path(_ch.CH['ARCFACE']).is_file() or not Path(_ch.CH['P3D_PYTHON']).is_file(): return None
+    with tempfile.TemporaryDirectory() as d:
+        for i, (im, L) in enumerate(zip(images, reperes)):
+            A = np.array([np.nanmean(L[[33, 133]], 0), np.nanmean(L[[362, 263]], 0), L[1], L[61], L[291]], float); a, b = A.mean(0), ARC.mean(0); u, w, v = np.linalg.svd((ARC - b).T @ (A - a))
+            f = np.array([1, np.sign(np.linalg.det(u @ v))]); r = u @ np.diag(f) @ v; k = (w * f).sum() / ((A - a) ** 2).sum(); g = max(1 / k / 2, .1)
+            Image.fromarray(cv2.warpAffine(cv2.GaussianBlur(im, (0, 0), g), np.c_[k * r, b - k * r @ a], (112, 112))).save(Path(d) / f'{i}.png')
+        j = Path(d) / 'p.json'; j.write_text(json.dumps({str(i): [str(Path(d) / '0.png'), str(Path(d) / f'{i}.png')] for i in range(1, len(images))}), encoding='utf-8')
+        r = subprocess.run([_ch.CH['P3D_PYTHON'], '-I', '-X', 'utf8', str(T / 'identite.py'), str(j)], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if r.returncode: print('identite : indisponible —', r.stderr.strip()[-200:]); return None
+        q = json.loads(r.stdout.strip().splitlines()[-1]); return [q[str(i)] for i in range(1, len(images))]
+
+
 def identite(images):
     """cosinus d'identite (InsightFace) du temoin contre chaque rendu, si TETE_ID_PYTHON designe un python qui l'a ; sinon None"""
     py = os.environ.get('TETE_ID_PYTHON')
@@ -349,7 +381,7 @@ def refuse_si_vu(R, temoin):
         raise ValueError(f'{Path(temoin).name} a servi a construire la tete : choisir une autre photo')
 
 
-def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=1024, fin=None, hors=()):
+def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=1024, fin=None, hors=(), relief=None, gardes=None):
     """L : [(etiquette, fichier)]. Ecrit sortie/resultats.json, planche.jpg et aveugle.jpg ; renvoie le rapport
     detecte : releve rapide des vues de recherche ; fin : releve note, le meme pour la photo et les rendus"""
     import cv2
@@ -360,29 +392,45 @@ def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=10
     p = cv2.warpAffine(photo, M, (n, n), flags=cv2.INTER_AREA).astype(np.float64) / 255; Lp = Lw * s + M[:, 2]
     x = fin([(p * 255).astype(np.uint8)])[0]
     if x is not None: Lp = x                                             # meme methode des deux cotes
-    res, rendus = [], []
+    sortie = Path(sortie); sortie.mkdir(parents=True, exist_ok=True); res, rendus = [], []; NS = relief(p, sortie) if relief else None; iod = np.linalg.norm(np.nanmean(Lp[[362, 263]], 0) - np.nanmean(Lp[[33, 133]], 0))
     for etiquette, f in L:
         r = dict(nom=etiquette, fichier=Path(f).as_posix())
         try:
-            A = charge(f); P = reperes_3d(A, detecte, rendre_)
-            if P is None: raise ValueError('aucun visage trouve sur les rendus')
-            for passe in range(2):
-                R, t, foc = pose(P, Lw, hw, f_exif)
-                K = np.array([[foc * s, 0, s * hw[1] / 2 + M[0, 2]], [0, foc * s, s * hw[0] / 2 + M[1, 2]], [0, 0, 1.]])
-                rgb, a, z = rendre_(A, R, t, K, n); im = (rgb * 255).astype(np.uint8); Lr = fin([im])[0]
-                if Lr is None: raise ValueError('visage non detecte sur le rendu au point de vue du temoin')
-                if passe == 0:       # seconde passe : reperes 3D releves sous l'angle du temoin, la camera ne depend plus de la vue de recherche
-                    Q = releve(Lr, a, z, R, t, K); P = np.where(np.isfinite(Q), Q, P)
+            A = charge(f); C = []
+            for P in reperes_3d(A, detecte, rendre_, tous=True):
+                try: C.append((pose(P, Lw, hw, f_exif, cout=True)[3], P))
+                except (ValueError, np.linalg.LinAlgError): pass
+            if not C: raise ValueError('aucun visage trouve sur les rendus')
+            E = []
+            for _, P in sorted(C, key=lambda x: x[0]):                       # chaque sens de lecture va jusqu'au rendu : celui qui tombe le mieux sur la photo est garde
+                bon = None
+                for passe in range(5):
+                    R, t, foc = pose(P, Lw, hw, f_exif)
+                    K = np.array([[foc * s, 0, s * hw[1] / 2 + M[0, 2]], [0, foc * s, s * hw[0] / 2 + M[1, 2]], [0, 0, 1.]])
+                    rgb, a, z = rendre_(A, R, t, K, n); im = (rgb * 255).astype(np.uint8); Lr = fin([im])[0]
+                    if Lr is None: break                                 # visage perdu en recalant : la derniere pose reussie reste
+                    bon = (R, t, foc, K, rgb, a, z, im, Lr)
+                    if passe and (passe == 4 or ecarts(Lr, Lp)['global_pct'] < 6): break
+                    Q = releve(Lr, a, z, R, t, K); P = np.where(np.isfinite(Q), Q, P)      # reperes 3D releves sous l'angle du temoin ; encore si la pose reste mauvaise
+                if bon: E.append((ecarts(bon[-1], Lp)['global_pct'], len(E), bon))
+            if not E: raise ValueError('visage non detecte sur le rendu au point de vue du temoin')
+            if min(E)[0] > MAL_POSE: raise ValueError(f'tete mal posee sur la photo ({min(E)[0]:.0f} % d ecart) : pas de note')
+            R, t, foc, K, rgb, a, z, im, Lr = min(E)[2]
             r.update(ecarts(Lr, Lp), largeurs=largeurs(Lr, Lp), couleur=A['couleur'], focale_px=round(foc), focale_exif=bool(f_exif))
             r.update(apparence(rgb, a, p, Lp) if A['couleur'] else {'couverture_pct': apparence(rgb, a, p, Lp).get('couverture_pct')})
+            if 'T' in A: z, a = BR.profondeur(A['T'], R, t, K, n)          # maillage : profondeur exacte, sans le flou des points
+            r['abime_pct'] = BR.sante(z, a, K, Lr, CONTOUR) if 'T' in A else None; r['abime'] = bool((r['abime_pct'] or 0) > BR.ABIME)
+            if NS:
+                q = BR.relief(z, a, K, *NS); r['relief_deg'], r['relief_median_deg'] = q or (None, None)
+                r['contour_pct'] = BR.contour(a, NS[1], iod, BR.coque(Lp, CONTOUR, n, int(.15 * iod)))
+            if gardes is not None: gardes[etiquette] = dict(z=z, a=a, K=K, L=Lr, Lp=Lp, N=None if not NS else NS[0], seg=None if not NS else NS[1])
             rendus.append((r, im, Lr))
         except Exception as e: r['echec'] = f'{type(e).__name__} : {e}'
         res.append(r); print(etiquette, ':', r.get('echec') or 'rendu et note', flush=True)
     tous = [(p * 255).astype(np.uint8), *(x[1] for x in rendus)]
-    for cle, vals in (('identite', identite(tous)), ('face_alignment_pct', second_juge(tous, [Lp, *(x[2] for x in rendus)]))):
-        for x, v in zip(rendus, vals or []): x[0][cle] = v
+    for cle, vals in (('identite', identite(tous) or identite_locale(tous, [Lp, *(x[2] for x in rendus)])), ('face_alignment_pct', second_juge(tous, [Lp, *(x[2] for x in rendus)]))):
+        for x, v in zip(rendus, vals or []): x[0][cle] = v if cle != 'identite' or x[0]['couleur'] else None      # un maillage gris n'a pas la peau de la personne
     res += list(hors); res.sort(key=lambda r: ('echec' in r, r.get('global_pct', 0)))
-    sortie = Path(sortie); sortie.mkdir(parents=True, exist_ok=True)
     p8 = (p * 255).astype(np.uint8)
     planche([('Temoin', p8)] + [(r['nom'], im) for r, im, _ in sorted(rendus, key=lambda x: x[0]['global_pct'])], sortie / 'planche.jpg')
     melange = random.sample(rendus, len(rendus)); lettres = [chr(65 + i) for i in range(len(melange))]     # ordre sans lien avec les notes
@@ -450,7 +498,7 @@ def main(argv=None):
         from focale_exif import focale; q, _ = focale(temoin); f = q['f_px'] if q else None
     except Exception: f = None
     photo = np.asarray(ImageOps.exif_transpose(Image.open(temoin)).convert('RGB'))
-    rapport = juge(L, photo, hw, Lw, D, detecteur_mediapipe, f_exif=f, fin=detecteur_fin, hors=hors)
+    rapport = juge(L, photo, hw, Lw, D, detecteur_mediapipe, f_exif=f, fin=detecteur_fin, hors=hors, relief=temoin_relief)
     (R / 'banc/dernier.json').write_text(json.dumps(rapport | {'temoin': temoin.name, 'dossier': cle}, ensure_ascii=False), encoding='utf-8')
     print(f'BANC_FINI={D.as_posix()}')
 

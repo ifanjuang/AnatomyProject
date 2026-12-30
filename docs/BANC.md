@@ -40,7 +40,10 @@ Pour chaque sortie : le visage est cherché tout autour de l'objet (repère et u
 | Largeurs | Nez, bouche, visage : % de plus ou de moins que la photo ; 0 = identique |
 | Structure | Corrélation des détails (LoG) dans le visage ; absente pour un maillage sans couleur |
 | 2e juge | face-alignment, si le venv de l'atelier existe |
-| Identité | Cosinus InsightFace, seulement si `TETE_ID_PYTHON` désigne un Python qui a `insightface` (poids à usage non commercial) ; non installé par l'atelier |
+| Identité | Cosinus ArcFace du témoin contre le rendu : outil local de l’atelier s’il est installé, ou Python désigné par `TETE_ID_PYTHON`. Vide pour un maillage sans couleur |
+| Relief | Écart moyen, en degrés, entre les pentes du rendu et celles que Sapiens2 lit sur la photo, sur la peau, au même flou |
+| Contour | Distance entre le bord peau / fond de la photo et le bord du rendu, en % de l’écart des yeux ; vide si les cheveux cachent le bord |
+| Abîmé | Maillages seulement : % du visage qui fait une arête vive ou manque ; signalé au-delà de 1 % |
 
 `resultats.json` contient aussi le détail par région, le PSNR après ajustement de la couleur, la couverture et la focale retrouvée.
 
@@ -52,11 +55,22 @@ Pour chaque sortie : le visage est cherché tout autour de l'objet (repère et u
 - La structure et le PSNR dépendent de l'éclairage du témoin : à ne comparer qu'à témoin identique.
 - Sans GPU, le rendu par points est approximatif pour des splats.
 
+## Essai des notes de relief et de surface
+
+- Joue traversée fabriquée exprès, vue sous trois angles : 1,8 à 2,8 % de surface abîmée, contre 0,65 % au plus pour les autres têtes d'essai. Elle est signalée ; les autres défauts fabriqués ne le sont pas.
+- Visage étiré de moitié en profondeur : le relief passe de 11 à 16 degrés à environ 25, il est donc bien vu.
+- Nez élargi ou aplati, ou tête d'une **autre personne** : le relief ne change que de 0 à 2 degrés. Il ne prouve donc pas la ressemblance.
+- Sur des splats, la surface est granuleuse : l'alerte « abîmé » n'y est pas calculée.
+- Le détecteur peut lire un visage à l'envers, et un décor lointain éloigne la recherche : le banc essaie les deux sens et se recale jusqu'à cinq fois. Au-delà de 25 % d'écart, la tête est déclarée mal posée et **n'est pas notée**.
+- De profil, la plupart des repères sont devinés : les notes y sont peu fiables, et un maillage gris peut ne pas être reconnu.
+
 ## Vérifié / non vérifié
 
 Vérifié en conteneur, sans GPU : chaîne complète avec le détecteur MediaPipe réel sur visages synthétiques, lancement depuis la page, tests automatiques avec pastilles de couleur.
 
-Non vérifié : rendu gsplat, sorties réelles des moteurs (formats, repères, noms de fichiers lus dans leur code seulement), photo réelle, face-alignment, InsightFace.
+Vérifié sur poste, avec gsplat, sur deux personnes et quatre photos témoins : Sapiens2, SHARP, FaceLift, FlexAvatar, UIKA, LAM et des maillages GNM, avec face-alignment et ArcFace.
+
+Non vérifié : les autres moteurs, et la fiabilité du classement sur davantage de personnes.
 
 ## Avant le premier banc : diagnostic du poste
 
