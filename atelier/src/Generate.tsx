@@ -799,16 +799,21 @@ export function OrbitForm({
     cutout: true,
     upscale: false,
     back: "",
+    refs: [] as string[],
+    invent_back: false,
   });
   const style = bridge?.orbits?.find((o) => o.cle === v.style),
-    twoSided = v.style === "face_dos";
+    twoSided = v.style === "face_dos",
+    guided = v.style === "orb360";
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         run({
           ...v,
-          back: twoSided ? v.back : null,
+          back: (v.style !== "fige" && v.back) || null,
+          refs: guided ? v.refs : [],
+          invent_back: guided && v.invent_back && !v.back,
           turbo: v.turbo && !!style?.turbo,
         });
       }}
@@ -834,22 +839,59 @@ export function OrbitForm({
       </label>
       {style && <small>{style.texte}</small>}
       {!!style?.manque.length && <small>{style.manque.join(", ")}</small>}
-      {twoSided && (
+      {guided && photos.length > 0 && (
+        <fieldset>
+          <legend>
+            Side photos of the same person{" "}
+            <Tip title="Side photos" about={bridge?.help.orbit_refs} />
+          </legend>
+          {photos.map((p) => (
+            <label key={p.id}>
+              <input
+                type="checkbox"
+                checked={v.refs.includes(p.id)}
+                disabled={v.refs.length >= 6 && !v.refs.includes(p.id)}
+                onChange={(e) =>
+                  set({
+                    ...v,
+                    refs: e.target.checked
+                      ? [...v.refs, p.id]
+                      : v.refs.filter((r) => r !== p.id),
+                  })
+                }
+              />{" "}
+              {p.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {(twoSided || (guided && photos.length > 0)) && (
         <label>
           Photo of the back{" "}
           <Tip title="Photo of the back" about={bridge?.help.orbit_back} />
           <select
-            required
+            required={twoSided}
             value={v.back}
             onChange={(e) => set({ ...v, back: e.target.value })}
           >
-            <option value="">Choose a photo</option>
+            <option value="">{twoSided ? "Choose a photo" : "None"}</option>
             {photos.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
+        </label>
+      )}
+      {guided && !v.back && (
+        <label>
+          <input
+            type="checkbox"
+            checked={v.invent_back}
+            onChange={(e) => set({ ...v, invent_back: e.target.checked })}
+          />{" "}
+          Invent the back from the outline{" "}
+          <Tip title="Invented back" about={bridge?.help.orbit_invent_back} />
         </label>
       )}
       <label>

@@ -179,7 +179,7 @@ CARDS = {
     "vggtface": _card("mesh", ["head"], many=True, sequence=True, advised=16),
     "avatar": _card("gs", ["head"], many=True, note="Full head with hair."),
     "facelift": _card("gs", ["head"], note="Full head from one photo."),
-    "orbite360": _card("gs", ["head"], note="Full head from one generated orbit."),
+    "orbite360": _card("gs", ["head"], many=True, advised=2, note="Full head from one generated orbit. A real profile photo guides the turn."),
     "sapiens": _card("gs", ["head", "body"], many=True, sequence=True, advised=3, note="Needs several photos of the same moment."),
     "sapiens1": _card("gs", ["head", "body"], note="Very faithful from the front, empty on the sides."),
     "sharp_natif": _card("gs", ["head", "body"], note="The whole photo, background included."),
@@ -574,6 +574,8 @@ class Orbit(BaseModel):
     cutout: bool = True
     upscale: bool = False
     back: str | None = None
+    refs: list[str] = Field(default=[], max_length=6)
+    invent_back: bool = False
 
 
 class Upscale(BaseModel):

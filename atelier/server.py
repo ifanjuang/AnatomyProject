@@ -301,16 +301,23 @@ def orbit(space: str, key: str, req: native.Orbit):
     if req.before + req.after < 3:
         raise HTTPException(422, "Choose an angle of at least 3 degrees")
     images = [(path(d, x), req.focal)]
-    if req.style == "face_dos":
-        back = asset(items, req.back) if req.back else None
-        if not back or back["kind"] != "photo" or back["id"] == key:
-            raise HTTPException(422, "Choose a photo of the back")
-        images.append((path(d, back), back.get("focal", 50)))
+    if req.style == "face_dos" and not req.back:
+        raise HTTPException(422, "Choose a photo of the back")
+    if req.style != "orb360" and (req.refs or req.invent_back) or req.style == "fige" and req.back:
+        raise HTTPException(422, "This style does not take these photos")
+    for ident in [req.back]*bool(req.back) + req.refs:
+        other = asset(items, ident)
+        if other["kind"] != "photo" or ident == key:
+            raise HTTPException(422, "Choose other photos of the same person")
+        images.append((path(d, other), other.get("focal", 50)))
     name = "orbite_"+uid()[:12]
     sent = native.deposit(name, images)
     photo, more = sent[0]["chemin"], dict(style=req.style, texte=req.text, turbo=req.turbo, sans_fond=req.cutout)
-    if len(sent) > 1:
+    if req.back:
         more["dos"] = sent[1]["chemin"]
+    if req.refs:
+        more["refs"] = [s["chemin"] for s in sent[1+bool(req.back):]]
+    more["dos_auto"] = req.invent_back and not req.back
     if req.upscale and req.size > 768:
         more["agrandi"] = "seedvr2"
     fill = dict(tete=name, route="orbite", dossier="orbite", orbit=True,

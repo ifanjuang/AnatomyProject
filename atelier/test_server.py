@@ -600,7 +600,9 @@ def test_inputs_mix_and_order(tmp_path, monkeypatch):
     turn = lambda **v: api.post("/api/one/orbit/p", json=dict(before=30, after=90, **v)).status_code
     assert turn(style="face_dos") == 422 and turn(style="face_dos", back="p") == 422 and turn(style="face_dos", back="q", size=1024, upscale=True) == 200
     assert asked[-1][0]["demande"]["dos"].endswith("x.jpg") and asked[-1][0]["demande"]["agrandi"] == "seedvr2"
-    assert turn(upscale=True) == 200 and "agrandi" not in asked[-1][0]["demande"]
+    assert turn(upscale=True) == 200 and "agrandi" not in asked[-1][0]["demande"] and asked[-1][0]["demande"]["dos_auto"] is False
+    assert turn(style="fige", refs=["q"]) == 422 and turn(refs=["p"]) == 422 and turn(refs=["q"], invent_back=True) == 200
+    assert len(asked[-1][0]["demande"]["refs"]) == 1 and asked[-1][0]["demande"]["dos_auto"] and "dos" not in asked[-1][0]["demande"]
 
 
 def test_upscale(tmp_path, monkeypatch):

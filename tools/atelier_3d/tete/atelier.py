@@ -200,6 +200,7 @@ def orbite(nom, j):
     """tour genere autour d'une photo : video et images, rangees dans <sorties>/<nom>/orbite"""
     p = une_photo(j.get('photo')); v = {k: float(j[k]) for k in ('avant', 'apres', 'force') if k in j} | {k: int(j[k]) for k in ('taille', 'seed', 'etapes') if k in j} | {k: bool(j.get(k)) for k in ('turbo', 'sans_fond')} | {k: str(j[k])[:500] for k in ('style', 'texte', 'agrandi') if j.get(k)}
     if j.get('dos'): v['dos'] = une_photo(j['dos']).as_posix()
+    v['refs'] = [une_photo(p).as_posix() for p in (j.get('refs') or [])[:6]]; v['dos_auto'] = bool(j.get('dos_auto'))
     O = S.SORTIE / nom / 'orbite'
     if O.exists(): raise ValueError('orbite déjà faite sous ce nom')
     seul_calcul('orbite360.py', nom, 'video', p, O, json.dumps(v)); return {'ok': True, 'url': f'/tetes/{nom}/orbite/', **json.loads((O / 'orbite.json').read_text(encoding='utf-8'))}
