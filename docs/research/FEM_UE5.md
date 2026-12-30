@@ -43,3 +43,18 @@ Fixer les unités SI, la masse, les matériaux, les ancrages, le maillage, la du
 3. Étudier ensuite les grandes déformations avec un modèle néo-hookéen stable, puis ajouter anisotropie, activation et viscoélasticité séparément. Documenter les paramètres et leur provenance. Les tissus internes ajustés à une photo restent inférés.
 4. Dans UE5, comparer le skinning seul, ML Deformer, la dynamique complémentaire et Chaos Flesh local. Éviter de cumuler deux corrections du même mouvement. Transférer positions et vitesses lors des transitions et mesurer les sauts d’énergie.
 5. Pour chaque configuration, consigner matériel, versions, mémoire, durée médiane et 95e percentile par image, stabilité sur plusieurs cycles et écarts aux [tolérances du projet](SIMULATION_TOLERANCES.md). Valider séparément la mécanique, le rendu et le temps réel.
+
+## Programme B — premier recalage de l’avant-bras
+
+Pilote CPU [forearm_atlas.py](../../tools/unreal/physics/forearm_atlas.py), NumPy et trimesh 4.x. Depuis la racine, pointer vers le dossier model du [dépôt Écorché](https://github.com/Charleeh/ecorche) conservé hors Git. Utiliser une nouvelle sortie locale par essai et garder les [crédits du modèle CC BY-SA 4.0](https://github.com/Charleeh/ecorche/blob/main/ATTRIBUTION.md) avec toute adaptation.
+
+```sh
+python tools/unreal/physics/forearm_atlas.py ATLAS/model SORTIE --side left
+python tools/unreal/physics/forearm_atlas.py ATLAS/model SORTIE_CIBLE --side left --marks reperes.json
+```
+
+Sans repères, la commande extrait et audite les surfaces dans le repère atlas. Pour le recalage initial, renseigner dans le JSON les clés side (left ou right), units (m), frame (RH_Y_UP), atlas et target. Ces deux derniers objets contiennent chacun quatre points [x,y,z] homologues en pose neutre, nommés elbow_ulna, elbow_radius, wrist_ulna et wrist_radius. Convertir les repères UE au préalable. L’axe relie les milieux des deux paires. La direction ulna vers radius fixe le roulis. Seule la longueur axiale est ajustée. Le résidu maximal sur les quatre points mesure l’accord de calage, sans valider la morphologie.
+
+Le fichier report.json relie chaque structure aux tableaux vertices_i et faces_i de surfaces.npz et conserve les empreintes des sources. Sur Écorché 320805e, les deux côtés donnent les mêmes comptages. Radius et ulna sont candidats au contrôle volumique. Le brachioradial, le carré pronateur et les chefs huméral et ulnaire du rond pronateur présentent respectivement 1, 20, 16 et 4 arêtes incidentes à plus de deux faces. Aucune réparation automatique. Une rotation de 90° autour de Y avec translation synthétique sur les six surfaces de chaque côté est reproduite à moins de 1e-12 m par coordonnée.
+
+Prochaine étape avant FEM-07 : examiner les jonctions non-manifold et les auto-intersections, contrôler la réparation contre les surfaces sources, puis valider les attaches sur une cible MetaHuman conformée. Les insertions sur l’humérus nécessitent un recalage du bras en plus de celui de l’avant-bras. Aucun volume, contact, mouvement ou paramètre musculaire qualifié à cette étape.
