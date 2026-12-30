@@ -69,3 +69,5 @@ Bath BATH-01341 (25 femmes/25 hommes), données individuelles C3D plutôt qu'une
 5. Viewer : exposer sélecteur ANAT-1/2/3 avant activation physique, statuts et raisons ; lier aux profils réellement disponibles, puis tester transitions/rejet/rollback, invariance du rendu et A/B. Mesurer mémoire, latence, temps image p50/p95/p99 et coût stéréo RTX 4090/Quest 3. Aucune valeur FPS affirmée.
 
 Respecter le budget numérique dur, géométrique local et enveloppe de réponse du sujet. Réessais bornés, rollback transactionnel (positions, vitesses, état solveur, contacts et activation), gel du domaine couplé si échec ; pas de correction visuelle masquant une invalidité. Aucun changement de flags de qualification.
+
+Voir aussi le [protocole de réduction temporelle FEM dans UE5](ATELIER_PISTES.md#ue5--réduction-temporelle-des-déformations-fem) et la comparaison avec NeDO.
