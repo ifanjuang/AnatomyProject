@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parent)); import banc as B
 AUTRE = .30                            # vraies photos essayees : personnes differentes 0,22 au plus, meme personne 0,44 au moins
-NOTES = {'ressemblance_pct': 1, 'global_pct': -1, 'relief_deg': -1, 'contour_pct': -1}      # sens de chaque note
-TITRES = {'ressemblance_pct': 'Likeness, % of input', 'global_pct': 'Landmark gap, %', 'relief_deg': 'Relief gap, degrees', 'contour_pct': 'Outline gap, %'}
+NOTES = {'ressemblance_pct': 1, 'global_pct': -1, 'relief_deg': -1, 'contour_pct': -1, 'manque_pct': -1}      # sens de chaque note
+TITRES = {'ressemblance_pct': 'Likeness, % of input', 'global_pct': 'Landmark gap, %', 'relief_deg': 'Relief gap, degrees', 'contour_pct': 'Outline gap, %', 'manque_pct': 'Missing skin, %'}
 
 
 def tour(L):
@@ -62,7 +62,7 @@ def police(k):
 def planche(photos, noms, controles, R, titre, chemin, c=230):
     """une ligne par photo cachee, une colonne par tete ; puis le tableau des notes"""
     T = [*noms, *controles]; W = 40 + (len(T) + 1) * c; W = max(W, 1180); H = 90 + len(photos) * (c + 52) + 90 + 34 * (len(noms) + 1); im = Image.new('RGB', (W, H), '#15171a'); d = ImageDraw.Draw(im); t = lambda x, y, s, k=15, q='#e8e8e8': d.text((x, y), s, font=police(k), fill=q)
-    t(20, 12, titre, 24); t(20, 46, 'Hidden photos were not used to build the heads. L = likeness in % of what the input photo itself gets. Control = head of another person.', 15, '#aab'); y = 78
+    t(20, 12, titre, 24); t(20, 46, 'Hidden photos were not used to build the heads. L = likeness in % of what the input photo itself gets. Control = head of another person; a/b = beats it on a photos of b.', 15, '#aab'); y = 78
     for i, n in enumerate(['Hidden photo', *T]): t(20 + i * c, y, ('Control: ' if n in controles else '') + n[:22], 15, '#e0a060' if n in controles else '#9fd0ff')
     y += 24
     for p in photos:
@@ -72,16 +72,16 @@ def planche(photos, noms, controles, R, titre, chemin, c=230):
             if v is not None: im.paste(Image.fromarray(v).resize((c - 8, c - 8)), (x, y))
             else: t(x + 8, y + c // 2 - 10, 'not scored', 15, '#e88')
             q = r.get(n, {}); g = lambda k, f: '—' if q.get(k) is None else f.format(q[k])
-            t(x, y + c - 4, f"{p['photo'][:16]}  turn {p['tour']:+.2f}" if not n else f"L {g('ressemblance_pct', '{:.0f}')}  gap {g('global_pct', '{:.1f}')}  relief {g('relief_deg', '{:.0f}')}", 14, '#ccc')
+            t(x, y + c - 4, f"{p['photo'][:16]}  turn {p['tour']:+.2f}" if not n else f"L {g('ressemblance_pct', '{:.0f}')}  gap {g('global_pct', '{:.1f}')}  relief {g('relief_deg', '{:.0f}')}  miss {g('manque_pct', '{:.0f}')}", 14, '#ccc')
         y += c + 28
     y += 10; t(20, y, 'Median over the photos', 16, '#9fd0ff')
-    for j, k in enumerate(NOTES): t(290 + j * 215, y, TITRES[k][:28], 13, '#9ab')
+    for j, k in enumerate(NOTES): t(270 + j * 175, y, TITRES[k][:28], 13, '#9ab')
     t(1150 if W > 1250 else W - 110, y, 'scored', 13, '#9ab'); y += 26
     for n in noms:
         r = R[n]; t(20, y, n[:32], 16)
         for j, (k, s) in enumerate(NOTES.items()):
             v = [R[m][k] for m in noms if R[m][k] is not None]; b = r[k] is not None and r[k] == (max if s > 0 else min)(v); a, z = r['controle'][k]
-            t(290 + j * 215, y, '—' if r[k] is None else f'{r[k]:.1f}' + (f'   beats control {a}/{z}' if z else ''), 15, '#7ee08a' if b else '#ccc')
+            t(270 + j * 175, y, '—' if r[k] is None else f'{r[k]:.1f}' + (f'  control {a}/{z}' if z else ''), 15, '#7ee08a' if b else '#ccc')
         t(1150 if W > 1250 else W - 110, y, f"{r['notees']}/{r['photos']}", 15, '#ccc'); y += 30
     im.crop((0, 0, W, y + 12)).save(chemin)
 

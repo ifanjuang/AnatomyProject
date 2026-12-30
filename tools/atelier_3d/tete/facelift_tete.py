@@ -35,11 +35,16 @@ def semblable(a, b):
 
 
 def semblable_robuste(a, b, tours=6):
-    """les reperes tombes sur les cheveux ou le fond sont ecartes"""
-    k = np.ones(len(a), bool)
+    """les reperes tombes sur les cheveux ou le fond sont ecartes ; b en metres. Depart : le plus grand groupe de reperes d'accord a 1 cm (tirages de 4, toujours les memes), car une moyenne sur tous peut rester prise entre le visage et l'arriere de la tete"""
+    if len(a) < 40: raise ValueError(f'trop peu de reperes ({len(a)})')
+    g = np.random.default_rng(0); k = np.ones(len(a), bool); n = 0
+    for _ in range(400):
+        i = g.choice(len(a), 4, replace=False); s, Q, t = semblable(a[i], b[i]); m = np.linalg.norm(s * a @ Q.T + t - b, axis=1) < .01
+        if m.sum() > n: n, k = m.sum(), m
     for _ in range(tours):
         s, Q, t = semblable(a[k], b[k]); e = np.linalg.norm(s * a @ Q.T + t - b, axis=1); k = e < max(2.5 * np.median(e), .002)
         if k.sum() < 40: raise ValueError(f'trop peu de reperes concordants ({int(k.sum())})')
+    if np.median(e[k]) > .01: raise ValueError(f'visage mal superpose ({np.median(e[k]) * 1000:.0f} mm)')
     return s, Q, t, e, k
 
 

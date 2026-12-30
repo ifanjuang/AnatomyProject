@@ -37,3 +37,10 @@ def test_la_pose_publiee_disparait_quand_elle_est_decochee(tmp_path, monkeypatch
     assert moteurs.lance(R, 'facelift', {})['cale_sur_la_tete'] and (R / 'splats/tete_facelift.ply').is_file() and fiche()['couche'] == 'splats FaceLift'
     ecrit[0] = 'gaussians.ply'
     assert not moteurs.lance(R, 'facelift', {})['cale_sur_la_tete'] and not (R / 'splats/tete_facelift.ply').exists() and fiche()['couche'] is None
+
+
+def test_pose_pas_prise_par_l_arriere_de_la_tete():
+    """un cinquieme des reperes lus sur l'arriere : la moyenne se trompait d'echelle, le plus grand groupe d'accord donne la bonne"""
+    g = np.random.default_rng(3); a = np.c_[g.uniform(-.4, .4, (250, 2)), 2.2 + g.uniform(-.1, .1, 250)]; b = .2 * a + [0, 0, .8] + g.normal(0, .001, (250, 3)); a[:75, 2] += 1.1
+    s, Q, t, e, k = F.semblable_robuste(a, b); assert abs(s - .2) < .005 and np.median(e[k]) < .003 and not k[:75].any()
+    with pytest.raises(ValueError): F.semblable_robuste(a, g.uniform(-1, 1, (250, 3)))

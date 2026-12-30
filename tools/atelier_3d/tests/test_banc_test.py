@@ -76,3 +76,16 @@ def test_vue_de_la_camera_d_origine():
 def test_pas_de_contour_avec_le_decor():
     R = T.B.BR; seg = np.full((200, 200), R.FOND); y, x = np.mgrid[:200, :200]; d = np.hypot(x - 100, y - 100) < 60; seg[d] = R.PEAU; v = np.ones((200, 200), bool)
     assert R.contour(d * 1., seg, 60, v) < 3 and R.contour(np.ones((200, 200)), seg, 60, v) is None
+
+
+def test_peau_manquante():
+    R = T.B.BR; seg = np.full((200, 200), R.FOND); seg[40:160, 40:160] = R.PEAU; a = np.ones((200, 200)); assert R.manque(a, seg, 60) == 0
+    a[:, 100:] = 0; assert 45 < R.manque(a, seg, 60) < 55 and R.manque(a, np.full((200, 200), R.FOND), 60) is None
+
+
+def test_faux_visage_ecarte(monkeypatch):
+    """le plus grand candidat est un faux, perdu une fois regarde de face : le suivant, confirme, est garde"""
+    B = T.B; vrai, faux = np.zeros((478, 3)), np.ones((478, 3)); L = [np.r_[[[0., 0]] * 478]] * 24; g = np.random.default_rng(0); A = {'P': g.normal(0, .1, (200, 3))}
+    for i, x in ((33, -1), (133, -1), (362, 1), (263, 1)): L[0][i] = [x, 0]
+    R = iter([faux, vrai, *[vrai] * 400]); monkeypatch.setattr(B, 'releve', lambda *a: next(R)); monkeypatch.setattr(B, 'en_relief', lambda *a: True); monkeypatch.setattr(B, 'camera_origine', lambda *a: [])
+    monkeypatch.setattr(B, 'de_face', lambda A, P, *a: ([P], P is vrai)); assert B.reperes_3d(A, lambda I: L[:len(I)], lambda A, *c: (np.zeros((9, 9, 3)), 0, 0), tous=True)[0] is vrai

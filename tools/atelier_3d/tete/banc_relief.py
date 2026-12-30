@@ -72,6 +72,13 @@ def contour(a, seg, iod, visage):
     r = a > .5; d = ndi.distance_transform_edt(~(r ^ ndi.binary_erosion(r))); return round(float(np.minimum(100 * d[b] / iod, 25).mean()), 2)
 
 
+def manque(a, seg, iod):
+    """% de la peau visible sur la photo (visage et cou, loin des bords) ou le rendu est vide : joue dechiree, cou absent"""
+    from scipy import ndimage as ndi
+    p = ndi.distance_transform_edt(np.pad(np.isin(seg, (PEAU, *LEVRES)), 1, mode='edge'))[1:-1, 1:-1] > .12 * iod
+    return round(float(100 * (a[p] < .5).mean()), 2) if p.sum() > 500 else None
+
+
 def sante(z, a, K, L, contour_ids):
     """% du visage ou la surface fait une arete vive ou manque ; L : reperes releves sur ce rendu"""
     n = len(z); iod = np.linalg.norm(np.nanmean(L[[362, 263]], 0) - np.nanmean(L[[33, 133]], 0)); v = coque(L, contour_ids, n, -int(.12 * iod)); g = int(.10 * iod)

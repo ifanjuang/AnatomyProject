@@ -256,9 +256,18 @@ def reperes_3d(A, detecte, rendre, n=640, tous=False):
             cand.append((iod * face ** 2, P))
         if cand: break
     else: return [] if tous else None
-    P = max(cand, key=lambda x: x[0])[1]
+    cand = [P for _, P in sorted(cand, key=lambda x: -x[0])]; premier = None
+    for P in cand[:8]:                                                   # un faux visage, dans une meche ou un pli, se perd des qu'on le regarde de face : on passe au suivant
+        S, sur = de_face(A, P, detecte, rendre, n, tous); premier = premier or S
+        if sur: break
+    else: S = premier
+    return S if tous else S[0]
+
+
+def de_face(A, P, detecte, rendre, n, tous):
+    """([releve de face, releve tete en bas si tous], confirme) : confirme quand le visage est encore lu une fois regarde de face"""
     R, m, iod = repere_visage(P); K = np.array([[n * 1.6, 0, n / 2], [0, n * 1.6, n / 2], [0, 0, 1.]])
-    S = []                                                               # ecart des yeux = 22 % de l'image
+    S, sur = [], False                                                               # ecart des yeux = 22 % de l'image
     for R in (R, np.diag([-1., -1, 1]) @ R)[:2 if tous else 1]:
         m2, iod2, Q = m, iod, None
         for _ in range(3 if tous else 1):                                # premier releve de travers : on se remet en face et on relit
@@ -267,9 +276,10 @@ def reperes_3d(A, detecte, rendre, n=640, tous=False):
             Q = releve(L, a, z, R, t, K); Rn, m2, iod2 = repere_visage(Q)
             if not np.isfinite(Rn).all() or np.degrees(np.arccos(np.clip((np.trace(Rn @ R.T) - 1) / 2, -1, 1))) < 4: break
             R = Rn
+        sur |= Q is not None
         if Q is not None: S.append(np.where(np.isfinite(Q), Q, P) if not S else Q)
         elif not S: S.append(P)
-    return S if tous else S[0]
+    return S, sur
 
 
 def pose(P, L, hw, f_exif=None, cout=False):
@@ -452,7 +462,7 @@ def juge(L, photo, hw, temoin_L, sortie, detecte, rendre=None, f_exif=None, n=10
             r['abime_pct'] = BR.sante(z, a, K, Lr, CONTOUR) if 'T' in A else None; r['abime'] = bool((r['abime_pct'] or 0) > BR.ABIME)
             if NS:
                 q = BR.relief(z, a, K, *NS); r['relief_deg'], r['relief_median_deg'] = q or (None, None)
-                r['contour_pct'] = BR.contour(a, NS[1], iod, BR.coque(Lp, CONTOUR, n, int(.15 * iod)))
+                r['manque_pct'] = BR.manque(a, NS[1], iod); r['contour_pct'] = BR.contour(a, NS[1], iod, BR.coque(Lp, CONTOUR, n, int(.15 * iod)))
             if gardes is not None: gardes[etiquette] = dict(im=im, z=z, a=a, K=K, L=Lr, Lp=Lp, N=None if not NS else NS[0], seg=None if not NS else NS[1])
             rendus.append((r, im, Lr))
         except Exception as e: r['echec'] = f'{type(e).__name__} : {e}'
