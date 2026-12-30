@@ -12,7 +12,7 @@ T = Path(__file__).parent; sys.path.insert(0, str(T))
 import studio_serveur as S, coiffure, yeux_choix, textures_choix, splats_choix, moteurs, mesures, banc, verif, gestion, erreurs, memoire, formes, versions, diagnostic, installe, splats_seuls, anny_corps
 import chemins, conversion_mhc, topologie, analyse, deja, nuage_libre
 from focale_exif import focale as f_exif, optique, en_pixels, en_mm, taille_orientee, DIAG, crop_centre
-import comfy_local, photos_outils, pile, file_calcul
+import agrandir, comfy_local, orbite360, photos_outils, pile, file_calcul
 
 PHOTOS = Path(S._ch.PHOTOS); IMG = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}; CFG = json.loads((T / 'config.json').read_text(encoding='utf-8'))
 # seuls reglages que la page peut changer : le reste vient de config.json
@@ -198,7 +198,8 @@ def generer(j):
 
 def orbite(nom, j):
     """tour genere autour d'une photo : video et images, rangees dans <sorties>/<nom>/orbite"""
-    p = une_photo(j.get('photo')); v = {k: float(j[k]) for k in ('avant', 'apres', 'force') if k in j} | {k: int(j[k]) for k in ('taille', 'seed', 'etapes') if k in j}
+    p = une_photo(j.get('photo')); v = {k: float(j[k]) for k in ('avant', 'apres', 'force') if k in j} | {k: int(j[k]) for k in ('taille', 'seed', 'etapes') if k in j} | {k: bool(j.get(k)) for k in ('turbo', 'sans_fond')} | {k: str(j[k])[:500] for k in ('style', 'texte', 'agrandi') if j.get(k)}
+    if j.get('dos'): v['dos'] = une_photo(j['dos']).as_posix()
     O = S.SORTIE / nom / 'orbite'
     if O.exists(): raise ValueError('orbite déjà faite sous ce nom')
     seul_calcul('orbite360.py', nom, 'video', p, O, json.dumps(v)); return {'ok': True, 'url': f'/tetes/{nom}/orbite/', **json.loads((O / 'orbite.json').read_text(encoding='utf-8'))}
@@ -312,6 +313,18 @@ def seul_calcul(script, nom, *a):
     if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
     with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / script), *map(str, a)], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
     if r.returncode: erreurs.note('erreur', f'{Path(script).stem} ({nom})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stderr or r.stdout).strip()[-300:] or 'calcul en échec')
+
+
+def agrandit(nom, j):
+    """photo ou images d'une video agrandies par la methode choisie, rangees dans <sorties>/<nom>/agrandi"""
+    L = [une_photo(p).as_posix() for p in (j.get('images') or [])[:200]]; O = S.SORTIE / nom / 'agrandi'; m = str(j.get('methode'))
+    if not L: raise ValueError('aucune image')
+    if O.exists(): raise ValueError('agrandissement déjà fait sous ce nom')
+    v = {'methode': m, 'images': L, 'sortie': O.as_posix(), 'facteur': min(max(float(j.get('facteur') or 2), 1), 4), 'cote_max': min(max(int(j.get('cote_max') or 4096), 256), 8192), 'detail': min(max(float(j.get('detail', 1)), 0), 1), 'graine': int(j.get('graine') or 4), 'video': bool(j.get('video')), 'texte': str(j.get('texte') or ''), 'buts': [b for b in agrandir.BUTS if b in (j.get('buts') or [])]}
+    O.mkdir(parents=True); f = O / 'travail.json'; f.write_text(json.dumps(v), encoding='utf-8')
+    try: seul_calcul('agrandir.py', nom, f)
+    except Exception: shutil.rmtree(O, ignore_errors=True); raise
+    f.unlink(); return {'ok': True, **json.loads((O / 'agrandi.json').read_text(encoding='utf-8'))}
 
 
 def moteur_externe(nom, j):
@@ -633,6 +646,7 @@ class A(S.H):
             if s[0] == 'analyses' and len(s) == 4:
                 p = S.dans(ANALYSES / nom_ok(s[1]), '/'.join(s[2:])); return self.fichier(p) if p else self.envoie(404, {'erreur': 'introuvable'})
             if s == ['api', 'agrandir']: return self.envoie(200, comfy_local.etat())
+            if s == ['api', 'methodes_agrandir']: return self.envoie(200, {'methodes': agrandir.etat(), 'orbites': {k: orbite360.manque(k) for k in orbite360.STYLES}, 'turbo': {k: not orbite360.manque(k, True) for k in orbite360.STYLES}})
             if s[0] == 'videos' and len(s) == 3: return self.fichier(video_ok(s[1], s[2]))
             if s[:2] == ['api', 'image_video'] and len(s) == 4:                # apercu quand le navigateur ne sait pas lire la video
                 v = video_ok(s[2], s[3]); t = max(0., float(q.get('t', ['0'])[0])); im = photos_outils.decode(v, [t], 900)[0][1]; b = io.BytesIO(); im.save(b, 'JPEG', quality=84); return self.envoie(200, b.getvalue(), 'image/jpeg')
@@ -655,7 +669,7 @@ class A(S.H):
             if s[:2] == ['api', 'topologie_cartes'] and len(s) == 4:           # adresses des cartes d'une topologie, par role (apercu WebGPU)
                 if s[3] not in topologie.NOMS: raise ValueError('topologie inconnue')
                 R = S.SORTIE / nom_ok(s[2]); F = topologie.fichiers(R / 'topologie' / s[3], s[3]); return self.envoie(200, {k: f'/tetes/{R.name}/topologie/{s[3]}/{p.name}?{int(p.stat().st_mtime)}' for k, p in F.items()}) if F else self.envoie(404, {'erreur': 'introuvable'})
-            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite', 'segment', 'labo')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] == ['orbite', 'images'] or s[2] == 'topologie' and s[3] in topologie.NOMS):
+            if s[0] == 'tetes' and len(s) == 4 and (s[2] in ('controle', 'metahuman', 'conversion', 'orbite', 'agrandi', 'segment', 'labo')) or s[0] == 'tetes' and len(s) == 5 and (s[2] in ('banc', 'remplissage', 'details', 'fix', 'mix') or s[2:4] in (['orbite', 'images'], ['agrandi', 'images']) or s[2] == 'topologie' and s[3] in topologie.NOMS):
                 p = S.dans(S.SORTIE, '/'.join(s[1:])); return self.envoie(200, p.read_bytes(), S.TYPES.get(p.suffix.lower(), 'application/octet-stream')) if p else self.envoie(404, {'erreur': 'introuvable'})
         except ConnectionError: self.close_connection = True; return                     # page fermée ou rechargée pendant l'envoi : rien à signaler
         except Exception as e:
@@ -815,6 +829,7 @@ class A(S.H):
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'remplir_texture.py'), str(R), m], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'remplissage {m} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stdout + r.stderr).strip()[-300:] or 'calcul en échec')
                 return self.envoie(200, {'ok': True, 'url': f'/tetes/{R.name}/remplissage/{m}/', 'texte': r.stdout.strip()[-300:]})
+            if s[:2] == ['api', 'agrandit'] and len(s) == 3: return self.envoie(200, agrandit(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'orbite'] and len(s) == 3: return self.envoie(200, orbite(nom_ok(s[2]), lit()))
             if s[:2] == ['api', 'segment_depot'] and len(s) == 4: return self.envoie(200, segment_depot(nom_ok(s[2]), s[3], b))
             if s[:2] == ['api', 'labo_depot'] and len(s) == 4: return self.envoie(200, labo_depot(nom_ok(s[2]), s[3], b))

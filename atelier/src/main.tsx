@@ -11,6 +11,7 @@ import {
   Engines,
   Mixes,
   OrbitForm,
+  UpscaleForm,
   Todo,
   type Inputs,
   type MediaTools,
@@ -81,7 +82,8 @@ function tabsFor(item: Item) {
     ];
   if (item.kind === "map") return ["Map"];
   if (item.kind === "photo") return ["Inspect", "Modify", "Generate"];
-  if (item.kind === "video") return ["Inspect"];
+  if (item.kind === "video")
+    return item.count ? ["Inspect", "Modify"] : ["Inspect"];
   return ["Definition"];
 }
 type Catalog = {
@@ -663,7 +665,7 @@ function App() {
     x?.kind === "photo" &&
     tools
       // the real test, with a 3D render, replaces the old one
-      .filter(([id, v]) => v[0] === current && id !== "focus")
+      .filter(([id, v]) => v[0] === current && id !== "focus" && id !== "scale")
       .map(([id, [, title]]) => (
         <div key={id}>
           {id === "crop" && (
@@ -999,7 +1001,29 @@ function App() {
               {x.track && <TrackTable track={x.track} />}
               {current !== "Generate" && toolbox}
               {current === "Modify" && (
+                <UpscaleForm
+                  key={"up" + x.id}
+                  bridge={bridge}
+                  blocked={stop}
+                  video={x.kind === "video"}
+                  run={(v) => side("/upscale/" + x.id, v)}
+                  plain={() =>
+                    task(async () => {
+                      const list: Item[] = await request(
+                        root + "/run/" + x.id,
+                        { tool: "scale", focal },
+                      );
+                      set(list);
+                      pick(list[list.length - 1]);
+                    })
+                  }
+                />
+              )}
+              {current === "Modify" && x.kind === "photo" && (
                 <OrbitForm
+                  photos={items.filter(
+                    (v) => v.kind === "photo" && v.id !== x.id,
+                  )}
                   bridge={bridge}
                   blocked={stop}
                   run={(v) => side("/orbit/" + x.id, { ...v, focal })}

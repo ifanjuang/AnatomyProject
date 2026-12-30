@@ -49,6 +49,7 @@ export const engines: Record<string, [string, string]> = {
   worldmirror: ["WorldMirror 2", "#d9c7a7"],
   worldmirror3: ["WorldMirror 3", "#d9b487"],
   orbit: ["Generated orbit", "#79c98f"],
+  upscale: ["Upscaled", "#c9b3f0"],
   uvfacefusion: ["UVFaceFusion", "#c9a0ff"],
   faceanything: ["Face Anything", "#ffb3a7"],
   sam3d: ["SAM 3D Body", "#81b5eb"],

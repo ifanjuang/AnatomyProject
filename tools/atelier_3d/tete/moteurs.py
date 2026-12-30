@@ -87,7 +87,7 @@ MOTEURS = {
         case('detourage', 'Détourer avec Sapiens2', True, 'le détourage de FaceLift garde aussi les personnes derrière'), case('poser', 'Poser sur la tête', True, 'en bloc : une rotation, une échelle, une position ; décoché, pas d’affichage ni de note')], {'Aperçu': {'step_2D': 20}, 'Poussé': {'step_2D': 75}}, externe=True),
     'orbite360': moteur('Orbite 360', 'Tour complet généré depuis une photo (H3), puis tête en splats (InfiniSplat v3). Côtés et arrière inventés.', 'Une photo de face, ComfyUI local avec MiniMax H3', 'tete_orbite360.ply, vues/ (images générées)', '4 à 6 min', [
         choix('photos', 'Photos données au moteur', ('principale',), 'principale'), entier('seed', 'Graine', 4, 0, 2**31 - 1), entier('etapes', 'Étapes de diffusion', 20, 8, 50),
-        entier('vues', 'Vues gardées pour les splats', 16, 10, 24, 'au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup'), nombre('force', 'Force du LoRA d’orbite', 1., 0., 1.5)], {'Aperçu': {'etapes': 12, 'vues': 12}}, externe=True),
+        entier('vues', 'Vues gardées pour les splats', 16, 10, 24, 'au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup'), nombre('force', 'Force du LoRA d’orbite', 1., 0., 1.5), choix('style', 'Style d’orbite', ('orb360', 'fige'), 'orb360', 'orb360 : tour horaire minuté ; fige : instant figé, la photo au début et à la fin'), case('turbo', 'Turbo, 4 étapes', False, 'bien plus rapide, moins régulier')], {'Aperçu': {'etapes': 12, 'vues': 12}}, externe=True),
     'cap4d': moteur('CAP4D', 'Vues générées puis avatar animable. Long.', '1 à 100 photos ; suivi FLAME par Pixel3DMM', 'images générées, modèle d’avatar, animation et exported_animation.ply', 'des heures (annoncé par le dépôt)', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'),
         choix('generation', 'Vues générées', ('debug', 'low_quality', 'medium_quality', 'default'), 'default', '28, 210, 420 ou 840 images de 512 px'),
@@ -387,7 +387,7 @@ def commandes(m, v, entrees, sortie, tete=None):
     if m == 'orbite360':
         t = [sys.executable, '-I', '-u', '-X', 'utf8', (Path(__file__).parent / 'orbite360.py').as_posix()]; ici = Path(__file__).parent; c = d / 'cache'
         env = {'PYTHONUTF8': '1', 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch'), 'HF_HUB_OFFLINE': '1'}; pose = ['redresse', S, d.as_posix()] if tete and sans_maillage(tete) else ['pose', Path(tete).as_posix(), S, d.as_posix()] if tete else None
-        return [('tour généré (H3)', [*t, 'tour', E, S, json.dumps({k: v[k] for k in ('seed', 'etapes', 'force')})], ici, {}), ('détourage', [*t, 'detoure', S, str(v['vues'])], ici, {}),
+        return [('tour généré (H3)', [*t, 'tour', E, S, json.dumps({k: v[k] for k in ('seed', 'etapes', 'force', 'style', 'turbo')})], ici, {}), ('détourage', [*t, 'detoure', S, str(v['vues'])], ici, {}),
                 ('splats (InfiniSplat v3)', [P, 'inference.py', '--input_path', f'{S}/scene', '--mode', 'rgb', '--output_path', f'{S}/brut', '--no_depth_rgb'], d, env), ('fond retiré', [*t, 'nettoie', S], ici, {})] + ([('pose', [*t, *pose], ici, {})] if pose else [])
     if m == 'faceanything':
         o = ['--outputs', v['outputs'], '--process-mode', v['process_mode'], '--process-res', str(v['process_res']), '--render-size', str(v['render_size']), '--orbit', v['orbit'],

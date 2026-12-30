@@ -618,14 +618,173 @@ export function Engines({
     </>
   );
 }
+/** Enlarged copy of a photo or of a generated orbit; the original stays. */
+export function UpscaleForm({
+  bridge,
+  blocked,
+  video,
+  run,
+  plain,
+}: {
+  bridge?: Bridge;
+  blocked: string;
+  video: boolean;
+  run: (values: object) => void;
+  plain: () => void;
+}) {
+  const [v, set] = useState({
+    method: video ? "seedvr2" : "fibo2",
+    factor: 2,
+    detail: video ? 50 : 100,
+    text: "",
+    goals: [] as string[],
+  });
+  const list = bridge?.upscale?.filter((m) => video === m.video) ?? [],
+    chosen = list.find((m) => m.cle === v.method),
+    simple = v.method === "lanczos";
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (simple) plain();
+        else
+          run({
+            ...v,
+            ...(chosen?.redraw ? {} : { goals: [], text: "" }),
+          });
+      }}
+    >
+      <h3>Upscale</h3>
+      <label>
+        Method <Tip title="Method" about={bridge?.help.upscale_method} />
+        <select
+          value={v.method}
+          onChange={(e) => set({ ...v, method: e.target.value })}
+        >
+          {list.map((m) => (
+            <option key={m.cle} value={m.cle} disabled={!!m.manque.length}>
+              {m.nom}
+              {m.manque.length ? " (missing files)" : ""}
+            </option>
+          ))}
+          {!video && <option value="lanczos">Plain resize ×2 (no AI)</option>}
+        </select>
+      </label>
+      {chosen && <small>{chosen.texte}</small>}
+      {list
+        .filter((m) => m.manque.length)
+        .map((m) => (
+          <small key={m.cle}>
+            {m.nom} needs: {m.manque.join(", ")}
+          </small>
+        ))}
+      {!simple && (
+        <label>
+          Factor <Tip title="Factor" about={bridge?.help.upscale_factor} />
+          <select
+            value={v.factor}
+            onChange={(e) => set({ ...v, factor: +e.target.value })}
+          >
+            <option value={1}>×1 (clean only)</option>
+            <option value={2}>×2</option>
+            <option value={4}>×4</option>
+          </select>
+        </label>
+      )}
+      {!simple && (
+        <label>
+          Added detail · {v.detail}%{" "}
+          <Tip
+            title="Added detail"
+            about={bridge?.help.upscale_detail}
+            range={{ value: 100, min: 0, max: 100, unit: "%" }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={v.detail}
+            onChange={(e) => set({ ...v, detail: +e.target.value })}
+          />
+        </label>
+      )}
+      {chosen?.redraw && (
+        <fieldset>
+          <legend>
+            Also correct{" "}
+            <Tip title="Also correct" about={bridge?.help.upscale_goals} />
+          </legend>
+          {(
+            [
+              ["colour", "Colours (white balance, cast)"],
+              ["light", "Light (harsh shadows, flash)"],
+              ["detail", "Fine detail (skin, lashes, hair)"],
+            ] as const
+          ).map(([k, title]) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={v.goals.includes(k)}
+                onChange={(e) =>
+                  set({
+                    ...v,
+                    goals: e.target.checked
+                      ? [...v.goals, k]
+                      : v.goals.filter((g) => g !== k),
+                  })
+                }
+              />{" "}
+              {title}
+            </label>
+          ))}
+          <label>
+            Your own prompt (optional, in English){" "}
+            <Tip title="Your own prompt" about={bridge?.help.upscale_text} />
+            <textarea
+              rows={3}
+              maxLength={500}
+              placeholder="Green eyes, freckles, no earring"
+              value={v.text}
+              onChange={(e) => set({ ...v, text: e.target.value })}
+            />
+          </label>
+        </fieldset>
+      )}
+      <button
+        className="primary"
+        disabled={
+          (!simple && !!blocked) ||
+          (!simple && (!chosen || !!chosen.manque.length))
+        }
+      >
+        Create upscaled copy
+      </button>
+      {blocked && !simple && <small>{blocked}</small>}
+      {!simple && <Comfy />}
+    </form>
+  );
+}
+function Comfy() {
+  return (
+    <small>
+      Uses a private ComfyUI that starts and stops by itself: yours does not
+      need to be open. If yours is open, unload its models first, they share the
+      graphics card.
+    </small>
+  );
+}
 /** Generated camera move around a photo, saved as a video with its frames. */
 export function OrbitForm({
   bridge,
   blocked,
+  photos,
   run,
 }: {
   bridge?: Bridge;
   blocked: string;
+  /** Other photos of the workspace, for the back view. */
+  photos: Item[];
   run: (values: object) => void;
 }) {
   const [v, set] = useState({
@@ -634,12 +793,24 @@ export function OrbitForm({
     size: 768,
     seed: 4,
     steps: 20,
+    style: "orb360",
+    text: "",
+    turbo: false,
+    cutout: true,
+    upscale: false,
+    back: "",
   });
+  const style = bridge?.orbits?.find((o) => o.cle === v.style),
+    twoSided = v.style === "face_dos";
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        run(v);
+        run({
+          ...v,
+          back: twoSided ? v.back : null,
+          turbo: v.turbo && !!style?.turbo,
+        });
       }}
     >
       <h3>Orbit</h3>
@@ -647,6 +818,50 @@ export function OrbitForm({
         Turns the camera around the photo. Every other view is generated, so it
         is invented. The result is a video that engines can use as a sequence.
       </small>
+      <label>
+        Camera style <Tip title="Style" about={bridge?.help.orbit_style} />
+        <select
+          value={v.style}
+          onChange={(e) => set({ ...v, style: e.target.value })}
+        >
+          {bridge?.orbits?.map((o) => (
+            <option key={o.cle} value={o.cle} disabled={!!o.manque.length}>
+              {o.nom}
+              {o.manque.length ? " (missing files)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {style && <small>{style.texte}</small>}
+      {!!style?.manque.length && <small>{style.manque.join(", ")}</small>}
+      {twoSided && (
+        <label>
+          Photo of the back{" "}
+          <Tip title="Photo of the back" about={bridge?.help.orbit_back} />
+          <select
+            required
+            value={v.back}
+            onChange={(e) => set({ ...v, back: e.target.value })}
+          >
+            <option value="">Choose a photo</option>
+            {photos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Scene (optional, in English){" "}
+        <Tip title="Scene" about={bridge?.help.orbit_text} />
+        <input
+          maxLength={500}
+          placeholder="Brown hair tied in a low bun, garden behind"
+          value={v.text}
+          onChange={(e) => set({ ...v, text: e.target.value })}
+        />
+      </label>
       {(
         [
           ["before", "Rotation before the photo"],
@@ -687,6 +902,36 @@ export function OrbitForm({
           <option value={1536}>1536 px (enlarged)</option>
         </select>
       </label>
+      {v.size > 768 && (
+        <label>
+          <input
+            type="checkbox"
+            checked={v.upscale}
+            onChange={(e) => set({ ...v, upscale: e.target.checked })}
+          />{" "}
+          AI upscale, half strength (SeedVR2){" "}
+          <Tip title="AI upscale" about={bridge?.help.orbit_upscale} />
+        </label>
+      )}
+      <label>
+        <input
+          type="checkbox"
+          checked={v.cutout}
+          onChange={(e) => set({ ...v, cutout: e.target.checked })}
+        />{" "}
+        Remove background{" "}
+        <Tip title="Remove background" about={bridge?.help.orbit_cutout} />
+      </label>
+      {style?.turbo && (
+        <label>
+          <input
+            type="checkbox"
+            checked={v.turbo}
+            onChange={(e) => set({ ...v, turbo: e.target.checked })}
+          />{" "}
+          Turbo, 4 steps <Tip title="Turbo" about={bridge?.help.orbit_turbo} />
+        </label>
+      )}
       <label>
         Seed{" "}
         <Tip
@@ -720,11 +965,18 @@ export function OrbitForm({
       </label>
       <button
         className="primary"
-        disabled={!!blocked || v.before + v.after < 5}
+        disabled={
+          !!blocked ||
+          v.before + v.after < 5 ||
+          !style ||
+          !!style.manque.length ||
+          (twoSided && !v.back)
+        }
       >
         Create orbit
       </button>
       {blocked && <small>{blocked}</small>}
+      <Comfy />
     </form>
   );
 }

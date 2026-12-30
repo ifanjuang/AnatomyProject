@@ -44,7 +44,9 @@ PARAMETERS = {
         "seed": ("Random start of the generated turn. Change it when the turn is not consistent.", "4, then any other number"),
         "etapes": ("Diffusion steps of the generated turn. Time grows in proportion.", "20 (our tests), 30 for finer hair"),
         "vues": ("Frames of the turn given to InfiniSplat. More views cover better but need more memory.", "16; above that a 24 GB card slows down a lot"),
-        "force": ("Strength of the orbit LoRA. Too low, the camera stops turning; too high, the image gets worse.", "1")},
+        "force": ("Strength of the orbit LoRA. Too low, the camera stops turning; too high, the image gets worse.", "1"),
+        "style": ("orb360 follows a timed clockwise turn. fige freezes the moment, with the photo as first and last frame.", "orb360"),
+        "turbo": ("4 steps instead of 20. Much faster, less regular.", "off")},
     "sapiens": {"normales": ("Turns each splat along the skin surface with the Sapiens2 normals. Off, the skin looks grainy from the side.", "on")},
     "sapiens1": {
         "force_calage": ("How far the depth is pulled onto the head shape. Only used by the alignment fix.", "0.7"),
@@ -82,7 +84,36 @@ PARAMETERS = {
         "use_predicted_poses": ("Puts all views in one space with the predicted cameras.", "on with several angles, off with one photo"),
         "no_background_removal": ("Keeps the whole image instead of the person only.", "off")},
 }
+# méthodes d'agrandissement : (nom, ce qu'elles font). Le détail ajouté est toujours deviné.
+UPSCALE = {
+    "fibo2": ("FIBO 2 (Bria)", "Best balance in our test: sharp, and close to the real photo. Follows instructions."),
+    "klein3": ("FLUX 3 Klein", "Faithful, softer than FIBO 2. Follows instructions."),
+    "ideogram": ("Ideogram 4.6", "Redraws with an upscale LoRA. Follows instructions. Not tested here yet."),
+    "faceup": ("4xFaceUpDAT", "Closest to the photo, but soft. Made for faces. No instructions."),
+    "kandinsky": ("Kandinsky ImageSR 2", "Very detailed. It makes spots and small skin marks stronger than they are. No instructions."),
+}
+# vidéos et orbites. Trop loin du visage d'origine pour une photo seule.
+UPSCALE_VIDEO = {
+    "seedvr2": ("SeedVR2 3B", "Treats the frames together, in batches. At full strength it exaggerates lashes and spots; half is safer."),
+}
+# mouvements d'orbite : (nom, ce que ça fait). Chacun a son LoRA et sa consigne.
+ORBITS = {
+    "orb360": ("Clockwise orbit · ORB360 LoRA", "Follows a timed clockwise turn. The one our 3D engine uses."),
+    "fige": ("Frozen moment · 360 Orbit LoRA", "The photo is the first and the last frame. Describe the place behind a plain wall."),
+    "face_dos": ("Turntable · front and back photos", "Uses a real photo of the back, so only the sides are invented. No LoRA."),
+}
 COMMON = {
+    "orbit_style": ("Each style has its own camera LoRA and its own prompt, filled in for you.", "ORB360"),
+    "orbit_back": ("Photo from behind, same day, same hair and clothes. It is placed at half turn.", ""),
+    "orbit_text": ("Added to the prompt: the place, the hair, what the back looks like. In English.", "empty first"),
+    "orbit_cutout": ("Keeps the person on white. The generated room is invented and can mislead a 3D engine. Orbit 360 already does this by itself.", "on for 3D, off to look at the video"),
+    "orbit_turbo": ("4 steps instead of 20. Much faster, less regular.", "off; on for a quick look"),
+    "orbit_upscale": ("Enlarges the frames together with SeedVR2, at half strength. Sharper, but fine detail follows the movement a little less well.", "off for 3D, on for a video to look at"),
+    "upscale_method": ("How the photo is enlarged. Added detail is always guessed.", "FIBO 2 for photos, SeedVR2 for videos"),
+    "upscale_factor": ("Final size compared with the photo. The longest side stops at 4096 px.", "2"),
+    "upscale_goals": ("Colours and light are corrected on the whole photo first, then detail is redrawn. Only broad colour and light change, not the drawing of the face.", "only what the photo needs"),
+    "upscale_text": ("Your own words, in English. Say what is wrong or what must stay: green eyes, no earring, warmer skin. For a colour or light request, tick the matching box too.", "empty first"),
+    "upscale_detail": ("Share of the guessed detail that is kept. 0 is a plain enlargement.", "100 for a photo, 50 for a video; less if the face looks different"),
     "focal": ("Angle of view, as on a 35 mm camera. Too short makes the nose big and the ears small; too long flattens the face. Test it in Inspect when the photo has no camera data.", "24 to 28 for a phone, 50 to 85 for a portrait lens"),
     "before": ("Cuts the person out of the photo before the engine sees it. Useful with a busy background or several people.", "off, on when the engine picks the wrong person"),
     "after": ("Removes the background from the finished result, as a fix that can be turned off.", "on when only the person is needed"),

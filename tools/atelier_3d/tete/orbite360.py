@@ -1,6 +1,6 @@
 """Orbite 360 : une photo -> tour complet genere (MiniMax H3, LoRA ORB360, par ComfyUI local) -> splats (InfiniSplat v3). worker, -I.
 usage : orbite360.py tour <entrees> <sortie> [reglages json]      photo_000.png -> <sortie>/recadre.png, tour/*.png
-        orbite360.py video <photo> <sortie> [reglages json]       tour genere -> orbite.mp4, images/000.jpg..., orbite.json ; reglages : avant, apres (degres), taille (px)
+        orbite360.py video <photo> <sortie> [reglages json]       tour genere -> orbite.mp4, images/000.jpg..., orbite.json ; reglages : avant, apres (degres), taille (px), style, turbo, texte, dos (photo de dos), sans_fond, agrandi (methode video de agrandir.py)
         orbite360.py detoure <sortie> <nombre de vues>            -> scene/images/*.png (fond blanc), masques.npz
         orbite360.py nettoie <sortie>                             brut/scene -> gaussians.ply, cameras.json, vues/ ; travail efface
         orbite360.py pose <dossier tete> <sortie> <depot> [nom]   -> <sortie>/tete_orbite360.ply, pose sur la tete comme FaceLift
@@ -40,12 +40,25 @@ N/A
 
 non_diegetic_music:
 N/A"""
+FIGE = 'One frozen instant. Only the camera moves. In a continuous 360 orbit. Preserve every person and object in exactly the same world position, orientation, shape and pose throughout the shot. Airborne objects remain suspended at the captured height and angle: no wobbling, shaking, spinning, drifting, falling or continued action. Keep faces, hands, clothing, liquids and the background motionless while retaining their natural appearance. Camera parallax is the only source of apparent movement. No cuts, zoom, morphing or added objects.'
+FACE_DOS = """integrated_multimodal_description: [Shot 1] A single continuous shot. The person shown in the first frame stands perfectly still, like a statue on a motorized turntable that is already spinning. Across the full 5 seconds the person rotates around their own vertical axis at a perfectly constant speed, exactly one complete 360-degree revolution, always turning in the same direction, and the rotation never slows down, never pauses and never stops, from the first frame to the last frame: at 1.25 seconds one side of the head faces the camera in profile, at 2.5 seconds the back of the head sweeps past the camera without stopping, exactly as in the back view keyframe, at 3.75 seconds the other side faces the camera in profile, and only at the very last frame the face looks at the camera again as in the first frame, still in motion. The person stays rigid: the expression, the eyes, the hair, the clothes and the accessories keep their shape, only the rotation moves. No blinking. The camera is locked off on a tripod at a fixed distance and height and never moves, the person stays centered and the same size in frame, even soft light.
+
+overall_soundscape: Quiet studio room tone.
+
+non_diegetic_music: N/A"""
+# envers : ce LoRA tourne dans l'autre sens ; ses images sont relues a l'envers pour que « avant » et « apres » veuillent dire la meme chose
+# une consigne par LoRA : chacun n'obeit bien qu'a la sienne. ref : la photo sert de reference ; bornes : elle est la premiere et la derniere image ; dos : une vraie photo de dos est fixee au milieu
+FL2VA = {**MODELES, 'diffusion_models': 'minimax_h3_fl2va_pruned_int8_convrot.safetensors'}
+STYLES = {'orb360': dict(modeles=MODELES, texte=TEXTE, entree='ref', turbo='minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors'),
+          'fige': dict(modeles={**FL2VA, 'loras': 'minimax_h3_flf2v_lora_v1.safetensors'}, texte=FIGE, entree='bornes', envers=True, turbo='minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors'),
+          'face_dos': dict(modeles={k: v for k, v in FL2VA.items() if k != 'loras'}, texte=FACE_DOS, entree='dos', turbo='minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors')}
 
 
-def manque():
+def manque(style='orb360', turbo=False):
     """ce qui manque pour lancer, en clair"""
     import comfy_local
-    a = comfy_local.absents(); return a or [f'modèle absent : {d}/{f}' for d, f in MODELES.items() if not comfy_local.cherche(d, f)]
+    m = STYLES[style]; F = [*m['modeles'].items()] + [('loras', m['turbo'])] * bool(turbo)
+    a = comfy_local.absents(); return a or [f'modèle absent : {d}/{f}' for d, f in F if not comfy_local.cherche(d, f)]
 
 
 def cadre(L, l, h):
@@ -54,26 +67,51 @@ def cadre(L, l, h):
     return round(float(np.clip(x - c / 2, 0, l - c))), round(float(np.clip(y - .47 * c, 0, h - c))), int(c)
 
 
-def graphe(v, photo, noms):
-    N = lambda c, **i: {'class_type': c, 'inputs': i}
-    return {'1': N('UNETLoader', unet_name=noms['diffusion_models'], weight_dtype='default'), '2': N('CLIPLoader', clip_name=noms['text_encoders'], type='minimax', device='default'), '3': N('VAELoader', vae_name=noms['vae']), '4': N('LoadImage', image=photo),
-            '5': N('MiniMaxH3ReferenceToVideo', **{'clip': ['2', 0], 'vae': ['3', 0], 'prompt': TEXTE, 'width': COTE, 'height': COTE, 'length': IMAGES, 'ref_image_size': 'match', 'ref_images.ref_image_0': ['4', 0]}),
-            '6': N('LoraLoaderModelOnly', model=['1', 0], lora_name=noms['loras'], strength_model=float(v['force'])), '7': N('RandomNoise', noise_seed=int(v['seed'])), '8': N('BasicGuider', model=['6', 0], conditioning=['5', 0]), '9': N('KSamplerSelect', sampler_name='res_multistep'),
-            '10': N('BasicScheduler', model=['6', 0], scheduler='simple', steps=int(v['etapes']), denoise=1.), '11': N('SamplerCustomAdvanced', noise=['7', 0], guider=['8', 0], sampler=['9', 0], sigmas=['10', 0], latent_image=['5', 1]),
+def graphe(v, photo, noms, dos=None):
+    """noms : {dossier de modeles: fichier}, plus 'turbo' s'il est demande"""
+    N = lambda c, **i: {'class_type': c, 'inputs': i}; m = STYLES[v.get('style', 'orb360')]; texte = ' '.join(x for x in (str(v.get('texte') or '').strip(), m['texte']) if x) if m['entree'] != 'ref' else m['texte']
+    if m['entree'] == 'ref' and str(v.get('texte') or '').strip(): texte = texte.replace('\n\noverall_soundscape:', '\n\nThe scene: ' + str(v['texte']).strip() + '\n\noverall_soundscape:', 1)
+    g = {'1': N('UNETLoader', unet_name=noms['diffusion_models'], weight_dtype='default'), '2': N('CLIPLoader', clip_name=noms['text_encoders'], type='minimax', device='default'), '3': N('VAELoader', vae_name=noms['vae']), '4': N('LoadImage', image=photo)}
+    commun = {'clip': ['2', 0], 'vae': ['3', 0], 'prompt': texte, 'width': COTE, 'height': COTE, 'length': IMAGES}; M, C_ = ['1', 0], ['5', 0]
+    if m['entree'] == 'ref': g['5'] = N('MiniMaxH3ReferenceToVideo', **commun, **{'ref_image_size': 'match', 'ref_images.ref_image_0': ['4', 0]})
+    else: g['5'] = N('MiniMaxH3ImageToVideo', **commun, first_frame=['4', 0], **({'last_frame': ['4', 0]} if m['entree'] == 'bornes' else {}))
+    if m['entree'] == 'dos': g |= {'14': N('LoadImage', image=dos), '15': N('MiniMaxH3AddGuide', positive=['5', 0], vae=['3', 0], latent=['5', 1], image=['14', 0], frame_idx=IMAGES // 2)}; C_ = ['15', 0]
+    if 'loras' in noms: g['6'] = N('LoraLoaderModelOnly', model=M, lora_name=noms['loras'], strength_model=float(v['force'])); M = ['6', 0]
+    if noms.get('turbo'): g |= {'16': N('LoraLoaderModelOnly', model=M, lora_name=noms['turbo'], strength_model=1.), '17': N('MiniMaxH3SigmaShift', model=['16', 0], shift_video=6., shift_audio=3.)}; M = ['17', 0]
+    return g | {'7': N('RandomNoise', noise_seed=int(v['seed'])), '8': N('BasicGuider', model=M, conditioning=C_), '9': N('KSamplerSelect', sampler_name='res_multistep'),
+            '10': N('BasicScheduler', model=M, scheduler='simple', steps=4 if noms.get('turbo') else int(v['etapes']), denoise=1.), '11': N('SamplerCustomAdvanced', noise=['7', 0], guider=['8', 0], sampler=['9', 0], sigmas=['10', 0], latent_image=['5', 1]),
             '12': N('VAEDecode', samples=['11', 0], vae=['3', 0]), '13': N('SaveImage', images=['12', 0], filename_prefix='tour')}
+
+
+def cadre_dos(p, face):
+    """photo de dos au cadre de la photo de face : meme hauteur de personne, meme sommet du crane, centree"""
+    from analyse import Analyse; from photos_outils import droite; from PIL import Image
+    d = droite(p).convert('RGB'); d.thumbnail((2048, 2048)); A = [personne(np.asarray(a, np.float32)) > .5 for a in Analyse({}, None).alphas('dos', [face, d])]
+    def boite(a):
+        y = np.flatnonzero(a.any(1)); h = y[0] + int(.12 * a.shape[0]); x = np.flatnonzero(a[y[0]:h].any(0)); return y[0], x[0], x[-1]      # sommet et largeur du crane, sans les epaules
+    (y0, a0, b0), (y1, a1, b1) = map(boite, A); k = (b1 - a1) / max(b0 - a0, 1); c = k * COTE; x, y = (a1 + b1) / 2 - (a0 + b0) / 2 * k, y1 - y0 * k
+    return d.crop((round(x), round(y), round(x + c), round(y + c))).resize((COTE, COTE), Image.LANCZOS)
 
 
 def tour(E, S, v):
     import comfy_local; from facelift_tete import reperes; from memoire import ram; from PIL import Image
-    v = {'seed': 4, 'etapes': 20, 'force': 1., **v}; p = E / 'photo_000.png'; j = S / 'reperes.json'; j.write_text(json.dumps({'entree': {'photo': p.as_posix(), 'dossier': S.as_posix()}}), encoding='utf-8')
+    v = {'seed': 4, 'etapes': 20, 'force': 1., 'style': 'orb360', 'turbo': False, 'dos': '', **v}
+    if v['style'] not in STYLES: raise ValueError('style d’orbite inconnu')
+    if a := manque(v['style'], v['turbo']): raise ValueError(' ; '.join(a))
+    m = STYLES[v['style']]; p = E / 'photo_000.png'; j = S / 'reperes.json'; j.write_text(json.dumps({'entree': {'photo': p.as_posix(), 'dossier': S.as_posix()}}), encoding='utf-8')
     r = subprocess.run([RAC + '/Face3D/venv-mp/Scripts/python.exe', '-I', str(T / 'mp_vue.py'), str(j)], capture_output=True, text=True, errors='replace')
     if not (S / 'mp.json').is_file(): raise ValueError('visage non repéré sur la photo : ' + (r.stdout + r.stderr)[-200:])
     with Image.open(p) as im: x, y, c = cadre(reperes(S / 'mp.json'), *im.size); im = im.convert('RGB').crop((x, y, x + c, y + c)).resize((COTE, COTE), Image.LANCZOS)
     im.save(S / 'recadre.png'); (S / 'mp.json').unlink()
+    if m['entree'] == 'dos':
+        if not v['dos'] or not Path(v['dos']).is_file(): raise ValueError('ce style demande une photo de dos')
+        cadre_dos(v['dos'], im).save(S / 'dos.png')
     def veille():
         if (ram(True)[1] or 1e9) < 3000: raise ValueError('mémoire vive presque pleine : fermer des programmes puis relancer')
     with comfy_local.Comfy(options=('--cache-none',)) as C:
-        shutil.copy2(S / 'recadre.png', C.D / 'entree/photo.png'); L = C.execute(C.complete(graphe(v, 'photo.png', {d: comfy_local.cherche(d, f) for d, f in MODELES.items()})), '13', veille); (S / 'tour').mkdir()
+        shutil.copy2(S / 'recadre.png', C.D / 'entree/photo.png'); noms = {d: comfy_local.cherche(d, f) for d, f in m['modeles'].items()} | ({'turbo': comfy_local.cherche('loras', m['turbo'])} if v['turbo'] else {})
+        if m['entree'] == 'dos': shutil.copy2(S / 'dos.png', C.D / 'entree/dos.png')
+        L = C.execute(C.complete(graphe(v, 'photo.png', noms, 'dos.png')), '13', veille); (S / 'tour').mkdir()
         for i, f in enumerate(L): shutil.move(f, S / f'tour/{i:03d}.png')
     print(f'OK tour : {len(L)} images', flush=True)
 
@@ -84,16 +122,25 @@ def arc(n, avant, apres):
     return [(i % m, round(i / m * 360, 2)) for i in range(a, b + 1)]
 
 
+def seule(I):
+    """personne seule sur fond blanc, image par image : le decor invente ne trompe plus les moteurs 3D"""
+    from analyse import Analyse; from facelift_tete import sur_blanc; from PIL import Image
+    M = Analyse({}, None).alphas('orbite', I); return [Image.fromarray(sur_blanc(np.asarray(i, np.float32), personne(np.asarray(m, np.float32)))) for i, m in zip(I, M)]
+
+
 def video(P, S, v):
     """video et images d'un arc choisi. Le tour entier est toujours genere : le modele ne sait faire que lui"""
-    import imageio_ffmpeg; from PIL import Image; from photos_outils import droite
+    import imageio_ffmpeg; from PIL import Image; from photos_outils import droite; v = {k: x for k, x in v.items() if x not in ('', None)}
     av, ap, t = float(v.get('avant', 180)), float(v.get('apres', 180)), int(v.get('taille', COTE)) // 2 * 2
     if not (0 <= av <= 360 and 0 <= ap <= 360 and av + ap >= 3 and 256 <= t <= 2048): raise ValueError('angles ou taille hors limites')
-    E = S / 'entrees'; E.mkdir(parents=True); droite(P).save(E / 'photo_000.png'); tour(E, S, {k: v[k] for k in ('seed', 'etapes', 'force') if k in v}); L = sorted((S / 'tour').glob('*.png')); A = arc(len(L), av, ap); (S / 'images').mkdir()
+    E = S / 'entrees'; E.mkdir(parents=True); droite(P).save(E / 'photo_000.png'); tour(E, S, {k: v[k] for k in ('seed', 'etapes', 'force', 'style', 'turbo', 'texte', 'dos') if k in v}); L = sorted((S / 'tour').glob('*.png')); L = L[::-1] if STYLES[v.get('style', 'orb360')].get('envers') else L; A = arc(len(L), av, ap); (S / 'images').mkdir()
+    I = [Image.open(L[i]).convert('RGB') for i, _ in A]
+    if v.get('sans_fond'): I = seule(I)
+    if (g := v.get('agrandi')) and t > COTE: import agrandir; I = agrandir.images(I, g, t / COTE, t, .5, video=True)
     w = imageio_ffmpeg.write_frames(str(S / 'orbite.mp4'), (t, t), fps=24, codec='libx264', quality=8, macro_block_size=2, output_params=['-movflags', '+faststart']); w.send(None)
-    for k, (i, _) in enumerate(A):
-        im = Image.open(L[i]).convert('RGB'); im = im if t == COTE else im.resize((t, t), Image.LANCZOS); im.save(S / f'images/{k:03d}.jpg', quality=95); w.send(im.tobytes())
-    w.close(); (S / 'orbite.json').write_text(json.dumps({'images': len(A), 'angles': [a for _, a in A], 'taille': t, 'genere': COTE, **v}), encoding='utf-8'); shutil.rmtree(S / 'tour'); shutil.rmtree(E); print(f'OK orbite : {len(A)} images', flush=True)
+    for k, im in enumerate(I):
+        im = im if im.size == (t, t) else im.resize((t, t), Image.LANCZOS); im.save(S / f'images/{k:03d}.jpg', quality=95); w.send(im.tobytes())
+    w.close(); (S / 'orbite.json').write_text(json.dumps({'images': len(A), 'angles': [a for _, a in A], 'taille': t, 'genere': COTE, **{k: x for k, x in v.items() if k != 'dos'}}), encoding='utf-8'); shutil.rmtree(S / 'tour'); shutil.rmtree(E); print(f'OK orbite : {len(A)} images', flush=True)
 
 
 def choisies(n, k):

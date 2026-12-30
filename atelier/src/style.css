@@ -545,6 +545,7 @@ summary:has(.star) {
 }
 .inspector label > select {
   margin-left: 8px;
+  max-width: calc(100% - 8px);
 }
 /* compact interface */
 :root {
@@ -895,4 +896,16 @@ dialog.zones {
   .mannequin[data-wide="true"] figure svg {
     height: 34vh !important;
   }
+}
+.inspector textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 5px 7px;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+  background: var(--soft);
+  border: 1px solid var(--line);
 }

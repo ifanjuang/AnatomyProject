@@ -299,6 +299,8 @@ Presets : **Défaut**, **Aperçu** (`step_2D`=20), **Poussé** (`step_2D`=75).
 | Étapes de diffusion (`etapes`) | 20 | 8 à 50 |
 | Vues gardées pour les splats (`vues`) | 16 | 10 à 24 ; au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup |
 | Force du LoRA d’orbite (`force`) | 1.0 | 0.0 à 1.5 |
+| Style d’orbite (`style`) | orb360 | orb360, fige ; orb360 : tour horaire minuté ; fige : instant figé, la photo au début et à la fin |
+| Turbo, 4 étapes (`turbo`) | non | oui / non ; bien plus rapide, moins régulier |
 
 Presets : **Défaut**, **Aperçu** (`etapes`=12, `vues`=12).
 
