@@ -1,5 +1,5 @@
 """Splats d'un tour genere, affines sur toutes ses images (gsplat). worker, -I.
-usage : entraine_tour.py <sortie d'Orbite 360> [pas]      lit gaussians.ply, cameras.json, tour/*.png ; reecrit gaussians.ply, garde l'ancien dans gaussians_brut.ply, ecrit entrainement.json
+usage : entraine_tour.py <sortie d'Orbite 360> [pas] [--garde-tour]      lit gaussians.ply, cameras.json, tour/*.png ; reecrit gaussians.ply, garde l'ancien dans gaussians_brut.ply, ecrit entrainement.json
 Personne seule : le decor genere est masque. La vraie photo (image 0) est tiree 15 % du temps. Camera et teinte de chaque image generee peuvent bouger un peu, celles de la photo jamais.
 Une image sur huit n'est jamais apprise : si l'affinage n'y fait pas mieux, le nuage de depart est rendu tel quel. Aucun splat ajoute ; les cotes et l'arriere restent inventes."""
 import json, shutil, sys, time
@@ -21,13 +21,74 @@ def chemin(C, n):
     W[:, :3, :3] = Slerp(x, Rotation.from_matrix(np.r_[E[:, :3, :3], E[:1, :3, :3]]))(k).as_matrix(); W[:, :3, 3] = CubicSpline(x, np.r_[E[:, :3, 3], E[:1, :3, 3]], bc_type='periodic')(k); return np.linalg.inv(W)
 
 
-def principal(S, pas):
+def centre(V):
+    """point le plus proche de tous les axes optiques"""
+    W = np.linalg.inv(V); o, d = W[:, :3, 3], W[:, :3, 2]; P = np.eye(3) - d[:, :, None] * d[:, None, :]; return np.linalg.solve(P.sum(0), (P @ o[:, :, None]).sum(0))[:, 0]
+
+
+def leve(V, deg):
+    """cameras monde -> camera tournees autour du centre, sur leur axe horizontal (y vers le bas)"""
+    from scipy.spatial.transform import Rotation
+    c = centre(V); W = np.linalg.inv(V); R = Rotation.from_rotvec(-np.radians(deg) * W[:, :3, 0]).as_matrix(); X = W.copy(); X[:, :3, :3] = R @ W[:, :3, :3]; X[:, :3, 3] = (R @ (W[:, :3, 3] - c)[:, :, None])[:, :, 0] + c; return np.linalg.inv(X)
+
+
+def vues(S, C, degres, essai=False):
+    """Associe chaque PNG à sa caméra, sans la répétition de fin de tour."""
+    import orbite360 as O
+    if len(set((0, *degres))) != len(degres) + 1:
+        raise ValueError('hauteur répétée')
+    images, poses = [], []
+    for angle in (0, *degres):
+        dossier = S / (f'cv_{angle}' if angle else 'tour')
+        fichiers = sorted(dossier.glob('*.png'))
+        if essai or degres:
+            n = O.IMAGES - 1
+            if len(fichiers) not in (n, n + 1) or any(f.stem != f'{i:03d}' for i, f in enumerate(fichiers)):
+                raise ValueError(f'tour incomplet ou mal numéroté : {dossier.name}')
+        else:
+            n = len(fichiers) - 1
+            if n < 5:
+                raise ValueError('tour incomplet')
+        images.extend(fichiers[:n])
+        poses.append(leve(poses[0], angle) if angle else chemin(C, n))
+    return images, np.concatenate(poses)
+
+
+def scores(notes, juges, angles, n):
+    """Même partage global qu'au premier essai, avec le détail par hauteur."""
+    taille = n // len(angles)
+    return {str(angle): round(float(np.mean([x for i, x in zip(juges, notes) if i // taille == j])), 2)
+            for j, angle in enumerate(angles)}
+
+
+def principal(S, pas, *, nom=None, degres=(), depuis_brut=False):
+    import orbite360 as O
+    if pas <= 0:
+        raise ValueError('nombre de pas non positif')
+    if nom is None and (degres or depuis_brut):
+        raise ValueError('nom requis pour un essai')
+    if nom is not None and (not nom or nom.lower() == 'brut' or any(c in nom for c in '/\\:')):
+        raise ValueError("nom d'essai invalide ou réservé")
+    suffixe = '' if nom is None else '_' + nom
+    entree = S / ('gaussians_brut.ply' if depuis_brut else 'gaussians.ply')
+    sortie = S / f'gaussians{suffixe}.ply'
+    if not entree.is_file():
+        raise ValueError(f'nuage de départ absent : {entree.name}')
+    reglages = {}
+    for angle in degres:
+        fiche = S / f'cv_{angle}' / 'crossview.json'
+        if fiche.is_file():
+            reglages[str(angle)] = json.loads(fiche.read_text(encoding='utf-8'))
+    t0 = time.time()
+    C = O.cameras(json.loads((S / 'cameras.json').read_text(encoding='utf-8')))
+    L, poses = vues(S, C, degres, essai=nom is not None)
+    n, c, D = len(L), O.CADRE, 'cuda'
+    angles = (0, *degres)
     import gsplat_env, torch, torch.nn.functional as Fn; from gsplat import rasterization; from PIL import Image; from plyfile import PlyData, PlyElement
-    import orbite360 as O; from analyse import Analyse
-    t0 = time.time(); L = sorted((S / 'tour').glob('*.png'))[:-1]; n = len(L); C = O.cameras(json.loads((S / 'cameras.json').read_text(encoding='utf-8'))); c = O.CADRE; D = 'cuda'      # la derniere image refait la premiere
+    from analyse import Analyse
     I = [Image.open(f).convert('RGB').resize((c, c), Image.LANCZOS) for f in L]; A = Analyse({}, None); M = np.stack([O.personne(np.asarray(m, np.float32)) for m in A.alphas('tour', I)]); del A; import gc; gc.collect(); torch.cuda.empty_cache()
-    I = torch.tensor(np.stack([np.asarray(i) for i in I])); M = torch.tensor(np.uint8(M * 255))[..., None]; V0 = torch.tensor(chemin(C, n)).float().to(D); K = torch.tensor(np.median([k for _, k in C.values()], 0)).float().to(D)
-    v = PlyData.read(str(S / 'gaussians.ply'), mmap=False)['vertex'].data; lot = lambda *N: torch.tensor(np.stack([v[x] for x in N], -1).astype(np.float32), device=D)
+    I = torch.tensor(np.stack([np.asarray(i) for i in I])); M = torch.tensor(np.uint8(M * 255))[..., None]; V0 = torch.tensor(poses).float().to(D); K = torch.tensor(np.median([k for _, k in C.values()], 0)).float().to(D)
+    v = PlyData.read(str(entree), mmap=False)['vertex'].data; lot = lambda *N: torch.tensor(np.stack([v[x] for x in N], -1).astype(np.float32), device=D)
     p0 = dict(m=lot('x', 'y', 'z'), q=lot(*[f'rot_{i}' for i in range(4)]), s=lot(*[f'scale_{i}' for i in range(3)]), o=lot('opacity')[:, 0], c=lot(*[f'f_dc_{i}' for i in range(3)]) * C0 + .5)
     apprises, juges = partage(n); taille = float(np.linalg.norm(np.percentile(p0['m'].cpu().numpy(), 95, 0) - np.percentile(p0['m'].cpu().numpy(), 5, 0))); un = torch.tensor(UN, device=D)
 
@@ -50,9 +111,9 @@ def principal(S, pas):
             d = torch.zeros(6, device=D, requires_grad=True); g = un.clone().requires_grad_(True); o = torch.optim.Adam([dict(params=[d], lr=1e-3), dict(params=[g], lr=5e-3)])
             for _ in range(60): o.zero_grad(); ecart(q, i, d, g, noir)[0].backward(); o.step()
             with torch.no_grad(): N.append(-10 * float(torch.log10(ecart(q, i, d, g, noir)[1])))
-        return round(float(np.mean(N)), 2)
+        return round(float(np.mean(N)), 2), scores(N, juges, angles, n)
 
-    avant = note(p0); p = {k: x.clone().requires_grad_(True) for k, x in p0.items()}; d = torch.zeros(n, 6, device=D, requires_grad=True); g = un.repeat(n, 1).requires_grad_(True); al = np.random.default_rng(0); torch.manual_seed(0)
+    avant, par_angle_avant = note(p0); p = {k: x.clone().requires_grad_(True) for k, x in p0.items()}; d = torch.zeros(n, 6, device=D, requires_grad=True); g = un.repeat(n, 1).requires_grad_(True); al = np.random.default_rng(0); torch.manual_seed(0)
     R = [(p['c'], 2.5e-3), (p['o'], 2e-2), (p['s'], 4e-3), (p['q'], 1e-3), (p['m'], 1.6e-4 * taille), (d, 3e-4), (g, 1e-3)]; o = torch.optim.Adam([dict(params=[x], lr=l) for x, l in R])
     for e in range(pas):
         for x, (_, l) in zip(o.param_groups, R): x['lr'] = l * .05**(e / pas)
@@ -62,19 +123,35 @@ def principal(S, pas):
         x.backward(); o.step()
         with torch.no_grad(): p['c'].clamp_(0, 1)
         if e % 500 == 0: print(f'pas {e} / {pas}', flush=True)
-    apres = note(p); mieux = apres > avant + .1
+    apres, par_angle_apres = note(p); mieux = apres > avant + .1
     if mieux:
-        shutil.copy2(S / 'gaussians.ply', S / 'gaussians_brut.ply'); w = v.copy(); q = {k: x.detach().cpu().numpy() for k, x in p.items()}; q['c'] = (q['c'] - .5) / C0
+        if nom is None:
+            shutil.copy2(entree, S / 'gaussians_brut.ply')
+        w = v.copy(); q = {k: x.detach().cpu().numpy() for k, x in p.items()}; q['c'] = (q['c'] - .5) / C0
         for k, N in (('m', ('x', 'y', 'z')), ('q', [f'rot_{i}' for i in range(4)]), ('s', [f'scale_{i}' for i in range(3)]), ('c', [f'f_dc_{i}' for i in range(3)])):
             for i, x in enumerate(N): w[x] = q[k][:, i]
-        w['opacity'] = q['o']; w = w[1 / (1 + np.exp(-q['o'])) > .005]; PlyData([PlyElement.describe(w, 'vertex')]).write(str(S / 'gaussians.ply'))
-    (S / 'entrainement.json').write_text(json.dumps({'pas': pas, 'avant_db': avant, 'apres_db': apres, 'garde': mieux, 'images_apprises': len(apprises), 'images_gardees': len(juges), 'secondes': round(time.time() - t0)}), encoding='utf-8')
+        w['opacity'] = q['o']; w = w[1 / (1 + np.exp(-q['o'])) > .005]; PlyData([PlyElement.describe(w, 'vertex')]).write(str(sortie))
+    elif nom is not None:
+        shutil.copy2(entree, sortie)  # un ancien essai du même nom ne doit pas sembler retenu
+    (S / f'entrainement{suffixe}.json').write_text(json.dumps({
+        'depart': entree.name, 'crossview': reglages,
+        'avant_db_par_angle': par_angle_avant, 'apres_db_par_angle': par_angle_apres,
+        'pas': pas, 'avant_db': avant, 'apres_db': apres, 'garde': mieux, 'images_apprises': len(apprises), 'images_gardees': len(juges), 'secondes': round(time.time() - t0)}), encoding='utf-8')
     print(f"OK entraînement : {avant} -> {apres} dB sur {len(juges)} images jamais apprises, {'gardé' if mieux else 'pas mieux, nuage de départ gardé'}, {time.time() - t0:.0f} s", flush=True)
 
 
+def main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('sortie', type=Path)
+    parser.add_argument('pas', type=int, nargs='?', default=3000)
+    parser.add_argument('--garde-tour', action='store_true', help='conserver les images pour les essais en hauteur')
+    args = parser.parse_args(argv)
+    principal(args.sortie, args.pas)
+    if not args.garde_tour:
+        shutil.rmtree(args.sortie / 'tour', ignore_errors=True)
+
+
 if __name__ == '__main__':
-    if len(sys.argv) < 2: sys.exit(__doc__)
-    S = Path(sys.argv[1])
-    try: principal(S, int(sys.argv[2]) if len(sys.argv) > 2 else 3000)
+    try: main()
     except ValueError as e: sys.exit(f'Entraînement : {e}')
-    finally: shutil.rmtree(S / 'tour', ignore_errors=True)

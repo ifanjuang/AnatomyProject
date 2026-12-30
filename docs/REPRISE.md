@@ -18,6 +18,23 @@ Notes prises sur une photo cachée au calcul, un seul tirage par essai.
 - Le dos par contour inversé sert à **tenir la forme**, pas à améliorer le visage : le juger sur la silhouette et la cohérence.
 - Sans zones en magenta, CrossView recopie les défauts du guide.
 
+## Reprise des essais en hauteur
+
+Corrections 3 et 4 vérifiées sur CPU uniquement. Depuis `tools/atelier_3d/tete/`, avec le Python du worker, partir d’une sortie InfiniSplat **avant** affinage. Remplacer `SORTIE` par son dossier. Si le tour à 0° est déjà affiné et que `tour/` est conservé, commencer à `guides`.
+
+```sh
+python -I orbite360.py nettoie SORTIE garde-tour
+python -I entraine_tour.py SORTIE 3000 --garde-tour
+python -I tours_hauteur.py guides SORTIE SORTIE/gaussians.ply 30 -30
+python -I tours_hauteur.py redessine SORTIE 30
+python -I tours_hauteur.py redessine SORTIE -30
+python -I tours_hauteur.py entraine SORTIE court 3000 30 -30
+```
+
+- Noter les résultats et examiner `gaussians_court.ply` en 3D. Le bilan `entrainement_court.json` donne les dB avant/après par hauteur sur les images réservées et les réglages CrossView. Si `garde` vaut `false`, le PLY de l’essai est une copie du nuage de départ.
+- Pour comparer, conserver les mêmes guides et la même graine (4). Sauvegarder les dossiers `cv_30/` et `cv_-30/` hors de la sortie avant de refaire les deux `redessine` avec `--consigne "…"` (phrase originale à retrouver). Ces commandes remplacent les images. Relancer `entraine` avec le nom `long`.
+- Témoin à 0° seul, depuis le nuage initial : `python -I tours_hauteur.py entraine SORTIE temoin 6000 --depuis-brut`. Si le premier affinage a été refusé, `gaussians.ply` est déjà le nuage initial, omettre `--depuis-brut`.
+
 ## À tester
 
 ### Tours en hauteur (`tools/atelier_3d/tete/tours_hauteur.py`)
@@ -61,8 +78,8 @@ Notes prises sur une photo cachée au calcul, un seul tirage par essai.
 
 1. Photo de côté qui réapparaît au dos : aujourd'hui détectée et refusée, cause non trouvée. L'ordre des références ne suffit pas.
 2. Angle mesuré d'une photo de côté : 7 à 18° d'écart avec les anciennes mesures sur deux personnes sur trois. Dire lequel est juste.
-3. `tours_hauteur.py entraine` réécrit le code d'`entraine_tour.py` à la volée : remplacer par un vrai paramètre avant de le brancher.
-4. `entraine_tour.py` efface `tour/` : le garder quand des hauteurs suivent.
+3. **Corrigé sur CPU** : `tours_hauteur.py entraine` passe les angles et le nom de l’essai à `entraine_tour.principal`.
+4. **Corrigé sur CPU** : `entraine_tour.py --garde-tour` conserve `tour/` pour les hauteurs. Le parcours ordinaire le supprime après succès.
 5. Focale très courte (28 mm) : plantage dans `flame_outils.pose`.
 6. « Remove background » garde les personnes qui touchent le sujet.
 7. Défauts connus des moteurs : relief SHARP faux de côté, FaceLift trop large, nez étroit avec UIKA et LAM, taches sombres avec LAM.
