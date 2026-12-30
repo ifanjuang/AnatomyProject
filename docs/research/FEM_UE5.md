@@ -95,3 +95,9 @@ Deux corps identiques en miroir sous gravité tangentielle permettent de résoud
 | Poitrine | 9,89 / 9,51 / 7,76 | 0,832 |
 
 Rejeter inversion, pénétration, dérive des attaches ou défaut de convergence. Examiner séparément réaction, variation de volume, étirements principaux, retour à l’équilibre, affaissement et surface des facettes entièrement aplaties. Cette dernière mesure est sensible au maillage (bras à 6 mm, zéro facette complète sur grille de base malgré la réaction). Aucune validation physiologique. Pour des volumes différents il faudra un contact bilatéral entre surfaces indépendantes, avec transfert vers les indices de la topologie cible.
+
+## Rebond dynamique sur le même plan de symétrie
+
+Depuis tools/unreal/physics, lancer `OPENBLAS_NUM_THREADS=1 python paired_motion.py SORTIE` puis `python paired_video.py SORTIE` (Pillow, Matplotlib, ffmpeg). 0,8 s simulée, sorties à 200 Hz, lecture à 25 images/s. Le solveur CPU part de l’équilibre sous gravité. Masse concentrée, élasticité néo-hookéenne, Euler symplectique, amortissement massique 18 s⁻¹, projection sans friction et vitesse normale annulée au contact. La réaction est une impulsion cumulée sur 5 ms divisée par cet intervalle.
+
+Sur les volumes synthétiques de base, inversion au fessier à 10 et 16 kHz. À 32 kHz les trois séquences se terminent, avec forces maximales moyennées de 40,57 N (bras), 12,83 N (fessier) et 10,07 N (poitrine). Pas de convergence démontrée ni de qualification anatomique, Unreal ou temps réel. Le graphique suit le premier sommet le plus avancé au repos stabilisé après la fin du retrait.
