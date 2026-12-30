@@ -828,7 +828,7 @@ class A(S.H):
                 import fix_tete; R = S.SORTIE / nom_ok(s[2]); q_ = lit(); k = q_.get('cle')
                 if not (R / 'reglages.json').exists(): raise ValueError('personne inconnue')
                 if k not in (*fix_tete.TETE, *fix_tete.SPLATS): raise ValueError('fix inconnu')
-                if k in fix_tete.PLUS: f_ = R / 'fix' / k / 'photos.json'; L_ = [{'chemin': str(une_photo(p['chemin'])), 'focale': str(p.get('focale') or 'auto')} for p in q_.get('photos') or []]; f_.parent.mkdir(parents=True, exist_ok=True); f_.write_text(json.dumps(L_, ensure_ascii=False), encoding='utf-8')
+                if k in fix_tete.PHOTOS: f_ = R / 'fix' / k / 'photos.json'; L_ = [{'chemin': str(une_photo(p['chemin'])), 'focale': str(p.get('focale') or 'auto')} for p in q_.get('photos') or []]; f_.parent.mkdir(parents=True, exist_ok=True); f_.write_text(json.dumps(L_, ensure_ascii=False), encoding='utf-8')
                 if not TACHE['fini'] or not EXTERNE['fini']: raise ValueError('un calcul est en cours, attends sa fin')
                 with VC: r = subprocess.run([S.W, '-I', '-W', 'ignore', '-X', 'utf8', str(T / 'fix_tete.py'), str(R), k], capture_output=True, text=True, encoding='utf-8', errors='replace', env=S.ENV)
                 if r.returncode: erreurs.note('erreur', f'{k} ({R.name})', f'calcul en échec (code {r.returncode})', r.stdout + r.stderr); raise ValueError((r.stderr or r.stdout).strip()[-300:] or 'calcul en échec')

@@ -148,6 +148,7 @@ FIXES = {
     "crane": "Checks the top of the skull against the hair in the photo and corrects its height.",
     "nez_profil": "Reads the line of the nose on a profile photo.",
     "contour_profil": "Reads forehead, cheeks and chin on photos from other angles.",
+    "profondeur_photos": "For a face that looks flat from the side. Measures how far the nose, cheeks and chin really stand out, on one or more other photos. The front view does not change. Each photo is hidden in turn to check the result; if it does not hold, nothing is changed. Compute it before Complete the head, which then uses this depth instead of its own estimate.",
     "peau_photos": "Averages the skin of at least 4 photos, to remove light and shadows that change between them.",
     "meches": "Removes strands of hair painted on the skin.",
     "peau_visage": "Removes coloured light and strands from the skin.",

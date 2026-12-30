@@ -759,3 +759,13 @@ def test_fond_des_moteurs_de_scene(monkeypatch):
     assert "lam" not in {c["cle"] for c in cards} and "LAM" in {t["nom"] for t in todo}
     for engine in native.SCENE:
         assert native.fits(native.backdrop(engine), engine)
+
+
+def test_profondeur_mesuree_sur_photos():
+    """Fix de splats qui demande d'autres photos : proposé avec son besoin, rendu en splats, un seul actif à la fois."""
+    import native
+    k = "profondeur_photos"
+    assert native.WITH_PHOTOS[k][4] == 1 and k not in native.HEADS and native.family(k) == "splats"
+    assert all(native.fits(k, m) for m in native.PLACED) and not native.fits(k, "gnm") and not native.fits(k, "lam")
+    fill = native.side(k, "atelier_x", [dict(chemin="a", focale="auto")])
+    assert fill["demande"] == dict(cle=k, photos=[dict(chemin="a", focale="auto")]) and fill["fichiers"][0][2] == "gs"

@@ -116,6 +116,8 @@ SPLATS = {
     "fond": ("Background", "Background removed", ("sharp_natif",), None, 1),
     "net": ("Sharpness", "Sharper splats (guessed detail)", (*_FULL, "sapiens", "sapiens1"), None, 4),
 }
+WITH_PHOTOS["profondeur_photos"] = ("fix", "With extra photos", "Face depth measured on other photos", 2, 1, "Add at least one profile or three-quarter photo of the same person. Starts from the raw output, never from another fix.")
+SPLATS["profondeur_photos"] = ("With extra photos", "Face depth measured on other photos", PLACED, None, 2)
 # Propres à un moteur : ils s'appuient sur ses données à lui, pas sur la topologie.
 ENGINE = ("cornee",)
 EMPTY = ("freeuv", *FILLS)  # trois façons de remplir les mêmes zones : une seule active à la fois
@@ -354,7 +356,8 @@ def offered():
                  **(dict(photos=WITH_PHOTOS[k][4], aide=WITH_PHOTOS[k][5]) if k in WITH_PHOTOS else {}))
             for k, (t, g, n, m) in HEADS.items() if k != "peau_avatar" or "avatar" in ready]
     sharper = any(not m["manque"] for m in call("/api/agrandir") if m["cle"] != "dlss5")
-    more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe=g, nom=n, minutes=m, moteurs=list(b), manque=None)
+    more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe=g, nom=n, minutes=m, moteurs=list(b), manque=None,
+                  **(dict(photos=WITH_PHOTOS[k][4], aide=WITH_PHOTOS[k][5]) if k in WITH_PHOTOS else {}))
              for k, (g, n, b, need, m) in SPLATS.items() if (need in ready if need else sharper or k != "net")]
     more += [dict(cle=k, onglet="fix", topologie="splats", propre=False, groupe="Shape", nom=n, minutes=1, moteurs=[*PLACED], manque=None) for k, (n, _, _) in lab.RECIPES.items()]
     found = fixes[:1] + [dict(cle=k, onglet="fix", topologie="tete", propre=False, groupe="Empty areas", nom=n, minutes=2,

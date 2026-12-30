@@ -181,3 +181,14 @@ Appliqués par `tools/unreal/PrepareRenderer.ps1` sur une copie de laboratoire ;
 | Génération (H3, ArtiFixer, Kandinsky) | contenu **inventé** ; ArtiFixer prend les images générées pour vraies ; ni cheveux ni vêtements dans le guide maillage |
 | Multi-vues | sujet parfaitement immobile ; repère et échelle arbitraires |
 | Licences | à relire avant tout usage hors laboratoire |
+
+## Profondeur du visage mesurée sur d'autres photos (`tete/relief_photos.py`)
+
+Un moteur à une photo devine le relief ; Sapiens2 le sous-estime souvent, déjà dans sa sortie brute. La focale n'y change presque rien (avancée du nez de 27 à 28 % entre 50 et 100 mm sur le Sujet le plus plat, contre 44 % sur ses autres photos).
+
+- Chaque repère du visage garde son rayon dans la photo de base, seule sa distance est cherchée, avec la pose de la tête sur chaque photo ajoutée. La vue de la photo de base ne change pas.
+- Au-delà de 45°, le bord du front, du nez, des lèvres et du menton est lu sur la photo découpée. Un bord caché par des cheveux, une main ou un habit ne compte pas.
+- La correction est la même à gauche et à droite autant que possible ; le visage, lui, garde ses asymétries.
+- Une photo seule doit être tournée d'au moins 25° ; à plusieurs, l'une d'elles d'au moins 15°.
+- Avec plusieurs photos, chacune est cachée à son tour : si la forme lue sur les autres tombe moins bien sur elles, le fix se refuse.
+- C'est une estimation : `metric_validated` reste faux. Une photo tournée de moins de 30° environ laisse une réponse incertaine.

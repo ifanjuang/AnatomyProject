@@ -1,8 +1,8 @@
 """Fix de topologie : ils agissent sur le resultat (tete FLAME en maillage, ou splats), quel que soit le moteur qui l'a fait. worker, -I.
 usage : fix_tete.py <dossier tete> <cle> [photos.json]
-photos.json : [{chemin, focale}] photos ajoutees, pour nez_profil, contour_profil et peau_photos
+photos.json : [{chemin, focale}] photos ajoutees, pour nez_profil, contour_profil, peau_photos et profondeur_photos
 Tete  : crane, sapiens_forme, balance, levres_teinte, peau_photo, peau_avatar, kandinsky         -> fix/<cle>/tete.glb, albedo.png
-Splats : visage_sapiens, visage_sharp, completer_facelift, completer_avatar, completer_orbite360, net, fond                  -> fix/<cle>/resultat.splat, resultat.ply
+Splats : visage_sapiens, visage_sharp, completer_facelift, completer_avatar, completer_orbite360, net, fond, profondeur_photos                  -> fix/<cle>/resultat.splat, resultat.ply
 La tete de base n'est jamais modifiee. L'autre moteur est cree d'abord s'il manque. Un fix sans effet s'arrete en le disant."""
 import json, os, shutil, subprocess, sys
 from pathlib import Path
@@ -11,7 +11,7 @@ T = Path(__file__).parent; sys.path.insert(0, str(T))
 TETE = ('crane', 'sapiens_forme', 'balance', 'levres_teinte', 'peau_photo', 'peau_avatar', 'kandinsky', 'nez_profil', 'contour_profil', 'peau_photos')
 PLUS = {'nez_profil': ('nez_dos', 'dos', 1), 'contour_profil': ('visage_contour', 'contour', 1), 'peau_photos': ('peau_commune', None, 3)}      # (reglage de tete.py, copie gardee avant lui, photos ajoutees au moins)
 FUSION = {'visage_sapiens': (None, 'sapiens1'), 'visage_sharp': (None, 'sharp'), **{f'completer_{m}': (m, None) for m in ('facelift', 'avatar', 'orbite360')}}      # (tete complete, visage) ; None : la base
-SPLATS = (*FUSION, 'net', 'fond')
+SPLATS = (*FUSION, 'net', 'fond', 'profondeur_photos'); PHOTOS = (*PLUS, 'profondeur_photos')
 FICHIERS = {'sapiens': 'tete_sapiens.ply', 'sapiens1': 'tete_sapiens.ply', 'sharp': 'tete_sharp.ply', 'avatar': 'avatar_photo.ply', 'facelift': 'tete_facelift.ply', 'orbite360': 'tete_orbite360.ply', 'match': 'tete_match.ply'}
 
 
@@ -203,6 +203,49 @@ def profondeur_juste(H, f, g):
     ecrire_ply(g, *(M[k] for k in ('P', 'c', 'o', 's', 'q'))); return g, round(S['etirement'], 2)
 
 
+def contours(O, ph):
+    """decoupe du visage sur chaque photo ajoutee, pour y lire le bord du profil. L'outil de decoupe peut manquer : les reperes suffisent alors"""
+    import cv2
+    from crane_forme import PY
+    if not Path(PY).is_file(): print('decoupe du visage absente : contour non lu', flush=True); return
+    T_ = []
+    for i, p in enumerate(ph):
+        q = p['L'][:468, :2]; c, n = q.mean(0), 1.1 * np.ptp(q, 0).max(); l, h = p['taille']; p['boite'] = np.array([max(0, int(c[0] - n)), max(0, int(c[1] - n)), min(l, int(c[0] + n)), min(h, int(c[1] + n))], float); T_.append([str(p['chemin']), *map(int, p['boite']), str(O / f'masque_{i}.png')])
+    j = O / 'masques.json'; j.write_text(json.dumps(T_), encoding='utf-8')
+    try:
+        lance(T / 'masques_visage.py', j, py=PY, HF_HUB_OFFLINE='1')
+        for t, p in zip(T_, ph): p['masque'] = cv2.imdecode(np.fromfile(t[-1], np.uint8), 0)
+    finally: j.unlink(missing_ok=True); [Path(t[-1]).unlink(missing_ok=True) for t in T_]
+
+
+def profondeur_photos(R, H, O, m, g):
+    """profondeur du visage mesuree sur les photos ajoutees. Part toujours de la sortie brute du moteur, jamais d'une tete deja corrigee"""
+    import banc, equerre, focale_exif, labo, relief_photos as RP
+    from calage_rayons import ecrire_ply
+    from splats_fusion import lit
+    (O / 'mesure.npz').unlink(missing_ok=True); f = O / 'photos.json'; L = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else []; ph = []      # un refus ne laisse pas une ancienne mesure servir ailleurs
+    for i, x in enumerate(L):
+        try: q, (h, l) = banc.temoin_reperes(Path(x['chemin']), O / f'reperes_{i}')
+        except ValueError: print('photo', i + 1, 'ignoree : visage non lu', flush=True); continue
+        finally: shutil.rmtree(O / f'reperes_{i}', ignore_errors=True)
+        v = str(x.get('focale') or 'auto'); ph.append({'L': q, 'taille': (l, h), 'f': None if v == 'auto' else focale_exif.en_pixels(v, (l, h)), 'chemin': x['chemin']})
+    if not ph: sys.exit('Fix sans objet : no face can be read on the added photos')
+    contours(O, ph); N = {k: np.asarray(v, np.float64) for k, v in lit(dans_camera(R, H, m)).items() if k in 'Pcosq'}; S = labo.contexte(H); _, z, a = S['vue'](N); Q = equerre.points(z, a, S['K'], S['px_mm'], S['reperes'])
+    try: M, info = RP.essaie(Q, ph)
+    except ValueError as e: sys.exit(f'Fix sans objet : {e}')
+    np.savez(O / 'mesure.npz', Q=Q, K=S['K'], **{k: M[k] for k in ('reperes', 'k', 'hauteur')}); N = RP.applique(N, Q, M, S['K']); ecrire_ply(g, *(N[k] for k in ('P', 'c', 'o', 's', 'q'))); return {**info, 'nez_joues': [round(RP.saillie(Q), 1), round(RP.saillie(RP.pose_sur(Q, M)), 1)]}
+
+
+def visage_juste(R, H, f, g):
+    """(fichier, etirement estime, profondeur mesuree ou non) : la mesure sur photos, si elle existe, REMPLACE l'estimation ; jamais les deux l'une sur l'autre"""
+    d = R / 'fix/profondeur_photos/mesure.npz'
+    if not d.is_file(): return *profondeur_juste(H, f, g), False
+    import relief_photos as RP
+    from calage_rayons import ecrire_ply
+    from splats_fusion import lit
+    M = np.load(d); N = RP.applique({k: np.asarray(v, np.float64) for k, v in lit(f).items() if k in 'Pcosq'}, M['Q'], M, M['K']); ecrire_ply(g, *(N[k] for k in ('P', 'c', 'o', 's', 'q'))); return g, None, True
+
+
 def pose_juste(R, H, m, g):
     """dans_camera, avec la profondeur juste pour Sapiens2 : ce qui va etre raccorde a une autre tete"""
     f = dans_camera(R, H, m); return profondeur_juste(H, f, g)[0] if m in ('sapiens', 'sapiens1') else f
@@ -244,6 +287,7 @@ def splats(R, O, cle):
         if cle == 'fond':
             if base != 'sharp_natif': sys.exit('Ce moteur ne garde déjà que la personne.')
             x = lance(T / 'fond.py', 'apres', R, tmp); info = json.loads(x[x.rindex('OK fond ') + 8:].splitlines()[0]); S = vers_ecran(R, R, base)
+        elif cle == 'profondeur_photos': H = appui(R); info = profondeur_photos(R, H, O, base, tmp); S = vers_ecran(R, H, base)
         elif cle == 'net':
             k = agrandisseur()
             if not k: sys.exit('Aucun modèle d’agrandissement local n’est prêt.')
@@ -252,8 +296,10 @@ def splats(R, O, cle):
             info = {'modele': k, 'texte': lance(T / 'splats_net.py', f, tmp, json.dumps({'modele': k}))[-300:]}
         else:
             complet, visage = (x or base for x in FUSION[cle]); H = appui(R); E = [dans_camera(R, H, m) for m in (complet, visage)]; e = None
-            if visage in ('sapiens', 'sapiens1'): E[1], e = profondeur_juste(H, E[1], O / 'visage_juste.ply')
-            x = lance(T / 'splats_fusion.py', H, *E, tmp, json.dumps({'zone': 'visage' if FUSION[cle][0] is None else 'visage et cheveux'})); info = json.loads(x[x.rindex('OK fusion ') + 10:].splitlines()[0]); superpose(info); S = vers_ecran(R, H, base, info['echelle'] if base == 'sharp_natif' else 1.); info['base'], info['visage'], info['etirement_corrige'] = complet, visage, e
+            vrai = False
+            if visage in ('sapiens', 'sapiens1') and visage == base: E[1], e, vrai = visage_juste(R, H, E[1], O / 'visage_juste.ply')
+            elif visage in ('sapiens', 'sapiens1'): E[1], e = profondeur_juste(H, E[1], O / 'visage_juste.ply')
+            x = lance(T / 'splats_fusion.py', H, *E, tmp, json.dumps({'zone': 'visage' if FUSION[cle][0] is None else 'visage et cheveux'})); info = json.loads(x[x.rindex('OK fusion ') + 10:].splitlines()[0]); superpose(info); S = vers_ecran(R, H, base, info['echelle'] if base == 'sharp_natif' else 1.); info['base'], info['visage'], info['etirement_corrige'], info['profondeur_mesuree'] = complet, visage, e, vrai
         info['points'] = ecrit(tmp, O, *S); return info
     finally: tmp.unlink(missing_ok=True); Path(str(tmp) + '.json').unlink(missing_ok=True); [(O / x).unlink(missing_ok=True) for x in ('droit.ply', 'visage_juste.ply')]
 
