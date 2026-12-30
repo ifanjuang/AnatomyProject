@@ -1,5 +1,5 @@
 import { useGeneration } from "./useGeneration";
-import { Fix, identity } from "./Fix";
+import { Transform, identity } from "./Transform";
 import { flat } from "./warp";
 import { bake } from "./splat";
 import { useEffect, useState, useRef } from "react";
@@ -61,6 +61,7 @@ function tabsFor(item: Item) {
     return [
       "Generation",
       "Inspect",
+      "Transform",
       "Fix",
       ...(head ? ["Details"] : []),
       "Materials",
@@ -73,6 +74,7 @@ function tabsFor(item: Item) {
     return [
       "Generation",
       "Inspect",
+      "Transform",
       "Fix",
       ...(item.kind === "gs" ? ["Mix"] : []),
       "Export",
@@ -370,9 +372,12 @@ function App() {
     id;
   const warping = (id: string) => {
     const item = items.find((v) => v.id === id),
-      values = current === "Fix" && moved?.id === id ? moved.warp : item?.warp;
+      values =
+        current === "Transform" && moved?.id === id ? moved.warp : item?.warp;
     return item?.axis && { axis: item.axis, values: values ?? flat };
   };
+  /** Réglage en cours, pas encore appliqué : gardé en changeant d'onglet. */
+  const drawn = x && moved?.id === x.id ? moved : undefined;
   const names = x ? tabsFor(x) : [],
     current = names.includes(tab) ? tab : names[0];
   const photo = x?.kind === "photo" ? x : items.find((v) => v.id === x?.source),
@@ -826,11 +831,11 @@ function App() {
                     layers={ids.map((id) => ({
                       url: file(worn(id)),
                       pose:
-                        (current === "Fix" && moved?.id === id
+                        (current === "Transform" && moved?.id === id
                           ? moved.pose
                           : items.find((it) => it.id === id)?.pose) ?? identity,
                       warp: warping(id),
-                      pivot: current === "Fix" && moved?.id === id,
+                      pivot: current === "Transform" && moved?.id === id,
                       parts: items
                         .filter(
                           (it) =>
@@ -1110,6 +1115,31 @@ function App() {
                   {assistant}
                 </>
               )}
+              {current === "Transform" && (
+                <Transform
+                  key={x.id + "pose"}
+                  pose={drawn?.pose ?? x.pose ?? identity}
+                  warp={drawn?.warp ?? x.warp ?? flat}
+                  axis={x.axis}
+                  find={
+                    x.kind === "gs" || (x.head && x.native)
+                      ? () =>
+                          task(async () => {
+                            await request(root + "/axis/" + x.id, {});
+                            set(await request(root));
+                            move({
+                              id: x.id,
+                              pose: x.pose ?? identity,
+                              warp: x.warp ?? flat,
+                            });
+                          })
+                      : undefined
+                  }
+                  splat={x.kind === "gs"}
+                  live={(pose, warp) => move({ id: x.id, pose, warp })}
+                  apply={(values, warp) => deform(x, values, warp)}
+                />
+              )}
               {current === "Fix" && (
                 <>
                   {bridge && holder ? (
@@ -1169,29 +1199,6 @@ function App() {
                     <p>{blocked}</p>
                   )}
                   {bridge && <Todo bridge={bridge} tab="fix" output={x.kind} />}
-                  <Fix
-                    key={x.id + "pose"}
-                    pose={x.pose ?? identity}
-                    warp={x.warp ?? flat}
-                    axis={x.axis}
-                    find={
-                      x.kind === "gs" || (x.head && x.native)
-                        ? () =>
-                            task(async () => {
-                              await request(root + "/axis/" + x.id, {});
-                              set(await request(root));
-                              move({
-                                id: x.id,
-                                pose: x.pose ?? identity,
-                                warp: x.warp ?? flat,
-                              });
-                            })
-                        : undefined
-                    }
-                    splat={x.kind === "gs"}
-                    live={(pose, warp) => move({ id: x.id, pose, warp })}
-                    apply={(values, warp) => deform(x, values, warp)}
-                  />
                 </>
               )}
               {current === "Mix" && x.kind === "gs" && bridge && (

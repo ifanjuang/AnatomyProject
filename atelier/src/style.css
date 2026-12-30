@@ -369,9 +369,23 @@ dialog pre {
 }
 .slide {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 74px;
+  grid-template-columns: 62px minmax(0, 1fr) 62px 24px;
   align-items: center;
   gap: 8px;
+}
+.slide button {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 4px 0;
+  width: 24px;
+}
+.slide button svg {
+  width: 13px;
+  height: 13px;
+}
+.slide button:disabled {
+  opacity: 0.25;
 }
 .slide input {
   margin: 2px 0;

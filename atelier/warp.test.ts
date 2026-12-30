@@ -21,7 +21,7 @@ const axis = {
 test("rien à zéro, et le centre entre les pupilles ne bouge jamais", () => {
   assert.equal(active(warp(0, 0)), false);
   near(bend([0.05, -0.04, 0.02], warp(0, 0)), [0.05, -0.04, 0.02]);
-  for (let k = 0; k < 7; k++)
+  for (let k = 0; k < 8; k++)
     near(bend(axis.centre, warp(k, 0.3)), axis.centre);
 });
 test("trapèze : plus large en haut, plus étroit en bas", () => {
@@ -44,6 +44,22 @@ test("courbure : la longueur de l'axe est conservée", () => {
     last = p;
   }
   assert.ok(Math.abs(length - 0.4) < 1e-6);
+});
+test("torsion : front et menton tournent en sens inverse, la ligne des yeux reste", () => {
+  const w = warp(7, 90),
+    side = (y: number) => bend([0.05, 0.03 + y, 0.01], w);
+  near(side(0), [0.05, 0.03, 0.01]);
+  const up = side(0.085),
+    down = side(-0.085),
+    s = 0.04 * Math.SQRT1_2;
+  near(up, [0.01 + s, 0.115, 0.01 - s]);
+  near(down, [0.01 + s, -0.055, 0.01 + s]);
+  // un réglage enregistré avant la torsion donne le même résultat
+  const old = { axis, values: [0.1, 0, 5, 0, 0, 10, 0] };
+  near(
+    bend([0.05, 0.1, 0.02], old),
+    bend([0.05, 0.1, 0.02], { axis, values: [...old.values, 0] }),
+  );
 });
 test("splat déformé : position et taille suivent, base et couleurs intactes", () => {
   const source = new ArrayBuffer(32),

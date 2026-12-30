@@ -521,7 +521,7 @@ def test_deformation_autour_du_visage(tmp_path, monkeypatch):
     asked = []
     monkeypatch.setattr(native, "call", lambda route, data=None, output=None: asked.append((route, data)) or dict(centre=[0, 0, 0]))
     pose = [0, 0, 0, 0, 0, 0, 1, 1, 1]
-    warp = [0.1, 0, 0, 0, 0, 30, 0]
+    warp = [0.1, 0, 0, 0, 0, 30, 0, 12]
     assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=warp)).status_code == 422  # axe pas encore cherché
     for key in ("base", "tete", "tete"):
         assert api.post("/api/one/axis/"+key).json() == dict(centre=[0, 0, 0])
@@ -531,6 +531,9 @@ def test_deformation_autour_du_visage(tmp_path, monkeypatch):
     assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=warp)).status_code == 200 and item("tete")["warp"] == warp
     api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0]*7))
     assert "warp" not in item("tete")
+    assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0.1]+[0]*6)).status_code == 200 and item("tete")["warp"] == [0.1]+[0]*7  # réglage d'avant la torsion
+    assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0]*7+[91])).status_code == 422
+    api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0]*8))
     assert api.post("/api/one/pose/tete", json=dict(values=pose, warp=[0.6]+[0]*6)).status_code == 422
     send = lambda v: api.post("/api/one/transform/fix", files={"file": ("s.splat", b"y"*32)}, data={"values": json.dumps(v)})
     made = send(pose+warp).json()[-1]

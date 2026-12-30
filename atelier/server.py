@@ -894,12 +894,13 @@ def unload(space: str, key: str, back: bool = False):
 
 class Pose(BaseModel):
     values: list[float] = Field(min_length=9, max_length=9)
-    warp: list[float] | None = Field(None, min_length=7, max_length=7)
+    warp: list[float] | None = Field(None, min_length=7, max_length=8)
 
 
 def warped(values):
-    """Trapèze (largeur, profondeur) puis angles : cisaillements et courbures. Mêmes bornes que l'interface."""
-    if values and not all(math.isfinite(v) and abs(v) <= m for v, m in zip(values, (0.5, 0.5, 45, 45, 45, 90, 90))):
+    """Trapèze (largeur, profondeur) puis angles : cisaillements, courbures, torsion (absente des anciens réglages). Mêmes bornes que l'interface."""
+    values = values and [*values, 0][:8]
+    if values and not all(math.isfinite(v) and abs(v) <= m for v, m in zip(values, (0.5, 0.5, 45, 45, 45, 90, 90, 90))):
         raise HTTPException(422, "Invalid deformation")
     return values if values and any(values) else None
 

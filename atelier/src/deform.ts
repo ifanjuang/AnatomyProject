@@ -99,7 +99,7 @@ export function curve(gs: SplatMesh, d: Dyno) {
     centre = d.dynoVec3(new T.Vector3()),
     axes = d.dynoMat3(new T.Matrix3()),
     a = d.dynoVec4(new T.Vector4()),
-    b = d.dynoVec3(new T.Vector3());
+    b = d.dynoVec4(new T.Vector4());
   gs.covObjectModifiers = [
     d.dynoBlock(
       { covsplat: d.CovSplat },
@@ -113,7 +113,7 @@ export function curve(gs: SplatMesh, d: Dyno) {
             centre: "vec3",
             axes: "mat3",
             a: "vec4",
-            b: "vec3",
+            b: "vec4",
           },
           outTypes: { covsplat: d.CovSplat },
           inputs: { covsplat, on, height, centre, axes, a, b },
