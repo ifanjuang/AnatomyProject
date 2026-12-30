@@ -6,17 +6,30 @@ C'est la CORRECTION qui est symetrique, jamais le visage : ses vraies difference
 De profil, le bord du front, du nez, des levres et du menton est lu sur la photo elle-meme (contour) : le detecteur de reperes, lui, devine une partie du visage."""
 import numpy as np
 
-SOURIRE = {61, 291, 0, 17, 13, 14, 78, 308, 37, 267, 84, 314, 40, 270, 91, 321, 18, 200, 199, 175, 152, 148, 377, 176, 400, 149, 378, 150, 379, 136, 365, 172, 397, 58, 288}
-PAIRES = ((33, 263), (133, 362), (159, 386), (145, 374), (105, 334), (70, 300), (107, 336), (66, 296), (98, 327), (48, 278), (129, 358), (45, 275), (50, 280), (205, 425), (36, 266), (117, 346), (101, 330), (118, 347), (123, 352),
-          (116, 345), (187, 411), (207, 427), (61, 291), (37, 267), (84, 314), (40, 270), (91, 321), (103, 332), (67, 297), (54, 284), (21, 251), (162, 389), (127, 356), (234, 454), (93, 323), (132, 361), (58, 288), (172, 397), (136, 365), (150, 379), (149, 378), (148, 377), (104, 333), (108, 337), (69, 299), (188, 412), (196, 419), (126, 355), (142, 371), (203, 423), (212, 432), (214, 434), (202, 422), (204, 424))
+# levres, menton et machoire : bougent quand la bouche s'ouvre
+BAS = np.array([0, 13, 14, 17, 18, 32, 37, 39, 40, 43, 58, 61, 78, 80, 81, 82, 83, 84, 87, 88, 91, 95, 106, 132, 135, 136, 140, 146, 148, 149, 150, 152, 169, 170, 171, 172, 175, 176, 178, 181, 182, 185, 191, 192, 194, 199, 200, 201, 202, 204, 208, 210, 211, 212, 214, 262, 267, 269, 270, 273, 288, 291, 308, 310, 311, 312, 313, 314, 317, 318, 321, 324, 335, 361, 364, 365, 369, 375, 377, 378, 379, 394, 395, 396, 397, 400, 402, 405, 406, 409, 415, 416, 418, 421, 422, 424, 428, 430, 431, 432, 434])
+# les 468 reperes du visage, gauche et droite : miroir exact du visage type de MediaPipe
+PAIRES = ((3, 248), (7, 249), (20, 250), (21, 251), (22, 252), (23, 253), (24, 254), (25, 255), (26, 256), (27, 257), (28, 258), (29, 259), (30, 260), (31, 261), (32, 262), (33, 263), (34, 264), (35, 265), (36, 266), (37, 267),
+          (38, 268), (39, 269), (40, 270), (41, 271), (42, 272), (43, 273), (44, 274), (45, 275), (46, 276), (47, 277), (48, 278), (49, 279), (50, 280), (51, 281), (52, 282), (53, 283), (54, 284), (55, 285), (56, 286), (57, 287),
+          (58, 288), (59, 289), (60, 290), (61, 291), (62, 292), (63, 293), (64, 294), (65, 295), (66, 296), (67, 297), (68, 298), (69, 299), (70, 300), (71, 301), (72, 302), (73, 303), (74, 304), (75, 305), (76, 306), (77, 307),
+          (78, 308), (79, 309), (80, 310), (81, 311), (82, 312), (83, 313), (84, 314), (85, 315), (86, 316), (87, 317), (88, 318), (89, 319), (90, 320), (91, 321), (92, 322), (93, 323), (95, 324), (96, 325), (97, 326), (98, 327),
+          (99, 328), (100, 329), (101, 330), (102, 331), (103, 332), (104, 333), (105, 334), (106, 335), (107, 336), (108, 337), (109, 338), (110, 339), (111, 340), (112, 341), (113, 342), (114, 343), (115, 344), (116, 345),
+          (117, 346), (118, 347), (119, 348), (120, 349), (121, 350), (122, 351), (123, 352), (124, 353), (125, 354), (126, 355), (127, 356), (128, 357), (129, 358), (130, 359), (131, 360), (132, 361), (133, 362), (134, 363),
+          (135, 364), (136, 365), (137, 366), (138, 367), (139, 368), (140, 369), (141, 370), (142, 371), (143, 372), (144, 373), (145, 374), (146, 375), (147, 376), (148, 377), (149, 378), (150, 379), (153, 380), (154, 381),
+          (155, 382), (156, 383), (157, 384), (158, 385), (159, 386), (160, 387), (161, 388), (162, 389), (163, 390), (165, 391), (166, 392), (167, 393), (169, 394), (170, 395), (171, 396), (172, 397), (173, 398), (174, 399),
+          (176, 400), (177, 401), (178, 402), (179, 403), (180, 404), (181, 405), (182, 406), (183, 407), (184, 408), (185, 409), (186, 410), (187, 411), (188, 412), (189, 413), (190, 414), (191, 415), (192, 416), (193, 417),
+          (194, 418), (196, 419), (198, 420), (201, 421), (202, 422), (203, 423), (204, 424), (205, 425), (206, 426), (207, 427), (208, 428), (209, 429), (210, 430), (211, 431), (212, 432), (213, 433), (214, 434), (215, 435),
+          (216, 436), (217, 437), (218, 438), (219, 439), (220, 440), (221, 441), (222, 442), (223, 443), (224, 444), (225, 445), (226, 446), (227, 447), (228, 448), (229, 449), (230, 450), (231, 451), (232, 452), (233, 453),
+          (234, 454), (235, 455), (236, 456), (237, 457), (238, 458), (239, 459), (240, 460), (241, 461), (242, 462), (243, 463), (244, 464), (245, 465), (246, 466), (247, 467))
 MILIEU = (10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 18, 200, 199, 175, 152)
-REPERES = np.array(sorted({i for p in PAIRES for i in p} | set(MILIEU)))
+REPERES = np.arange(468)                                                  # yeux, sourcils, nez, levres, joues, machoire ; ni iris, ni oreilles, ni cheveux
 TOUR, SEULE = 15., 25.                                                                # degres : en dessous, une photo ne montre pas la profondeur ; SEULE : quand il n'y en a qu'une
 MAUVAIS = 12.                                                             # % de la hauteur du visage : au-dela, ce n'est pas ce visage (profil juste : 5 a 8)
 PROFIL = 45.                                                             # degres : a partir de la, le bord du visage est lu sur la photo
 SILHOUETTE = (151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2, 164, 0, 17, 18, 200, 199, 175)
 INSTABLE = 4.                                                           # % de l'ecart des yeux
 BORD = 2.                                                                # poids du contour : 18 points contre 120 reperes
+OUVRE = .02                                                              # ecart d'ouverture de la bouche (part de la hauteur du visage) qui divise par deux le poids du bas
 FOCALE = .25                                                              # liberte de la focale des photos ajoutees (log) : souvent inconnue
 
 
@@ -46,7 +59,10 @@ def mesure(Q, photos, lisse=.5, garde=.05, sym=1.5, bloc=.6, debut=None):
     from scipy.spatial import cKDTree
     I = REPERES[np.isfinite(Q[REPERES]).all(1)]; ix = {k: i for i, k in enumerate(I)}; n = len(I)
     if n < 60: raise ValueError('too much of the face is hidden on the base photo')
-    P = Q[I]; m = np.median(P, 0); H = np.linalg.norm(Q[10] - Q[152]) if np.isfinite(Q[[10, 152]]).all() else 1.3 * np.ptp(P[:, 1]); ray = P / P[:, 2:]; w = np.where(np.isin(I, list(SOURIRE)), .35, 1.)
+    P = Q[I]; m = np.median(P, 0); H = np.linalg.norm(Q[10] - Q[152]) if np.isfinite(Q[[10, 152]]).all() else 1.3 * np.ptp(P[:, 1]); ray = P / P[:, 2:]
+    ouvre = lambda X: np.linalg.norm(X[13] - X[14]) / np.linalg.norm(X[10] - X[152]); o0 = ouvre(Q); w = np.ones((len(photos), n))                    # une bouche ouverte ailleurs n'est pas un relief
+    for k, p in enumerate(photos):
+        e = ouvre(np.asarray(p['L'], float)[:, :2]) - o0; w[k, np.isin(I, BAS)] = 1 / (1 + (e / OUVRE) ** 2) if np.isfinite(e) else 1.
     dehors = P - (m + [0, 0, .75 * H]); dehors /= np.linalg.norm(dehors, axis=1, keepdims=True)                         # du centre de la tete vers la peau
     L = [np.asarray(p['L'], float)[I, :2] for p in photos]; f0 = [p.get('f') or 1.6 * max(p['taille']) for p in photos]; c = [np.array(p['taille'], float) / 2 for p in photos]; h = [np.linalg.norm(np.asarray(p['L'], float)[10, :2] - np.asarray(p['L'], float)[152, :2]) for p in photos]
     j = cKDTree(P[:, :2]).query(P[:, :2], k=7)[1][:, 1:]; a, b = np.repeat(np.arange(n), 6), j.ravel(); S = [(ix[x], ix[y]) for x, y in PAIRES if x in ix and y in ix]; sa, sb = np.array(S).T; e = np.linalg.norm(P[a] - P[b], axis=1) / H
@@ -57,8 +73,8 @@ def mesure(Q, photos, lisse=.5, garde=.05, sym=1.5, bloc=.6, debut=None):
     creux = (P[:, 2] - np.median(P[:, 2])) / H; B_ = n + 7 * len(photos); X = np.zeros(B_ + 1); poses = []                    # derniere inconnue : etirement de tout le visage, presque libre ; seules les retouches locales sont freinees
     for k in range(len(photos)):
         x0 = np.r_[depart(P - m, L[k], f0[k], c[k]), 0.][:7]
-        s = least_squares(lambda p: np.r_[((projette(np.zeros(n), p, k, f0[k]) - L[k]) / h[k] * 100 * w[:, None]).ravel(), p[6] / FOCALE], x0, loss='soft_l1', f_scale=1.5, max_nfev=80); poses.append(s.x); X[n + 7 * k:n + 7 * k + 7] = s.x
-    V = [vus(p) * w for p in poses]; B = []
+        s = least_squares(lambda p: np.r_[((projette(np.zeros(n), p, k, f0[k]) - L[k]) / h[k] * 100 * w[k][:, None]).ravel(), p[6] / FOCALE], x0, loss='soft_l1', f_scale=1.5, max_nfev=80); poses.append(s.x); X[n + 7 * k:n + 7 * k + 7] = s.x
+    V = [vus(p) * w[k] for k, p in enumerate(poses)]; B = []
     d0, vu = (np.zeros(n), poses) if debut is None else (debut['d'], debut['poses'])
     for k, p in enumerate(photos):                                                                                          # contours : (photo, reperes du milieu, u, v, origine, hauteurs, avancees)
         R = rot(vu[k][:3]); g = -R[:2, 2]
@@ -71,7 +87,7 @@ def mesure(Q, photos, lisse=.5, garde=.05, sym=1.5, bloc=.6, debut=None):
     def bords(d, x):
         L_ = []
         for k, J_, u, v, o, hh, aa, h0, bon in B:
-            q = projette(d, x[n + 7 * k:n + 7 * k + 7], k, f0[k])[J_] - o; e_ = (np.interp(q @ v, hh, aa) - q @ u) / h[k] * 100; L_.append(np.where(np.interp(q @ v, h0, bon) > .5, np.clip(e_, -15, 15), 0.) * w[J_])
+            q = projette(d, x[n + 7 * k:n + 7 * k + 7], k, f0[k])[J_] - o; e_ = (np.interp(q @ v, hh, aa) - q @ u) / h[k] * 100; L_.append(np.where(np.interp(q @ v, h0, bon) > .5, np.clip(e_, -15, 15), 0.) * w[k][J_])
         return L_
     nb = sum(len(b[1]) for b in B)
 

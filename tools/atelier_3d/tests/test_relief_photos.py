@@ -94,3 +94,12 @@ def test_bord_entierement_cache_n_arrete_pas_la_mesure():
     V = tete(); Q = plate(V, .6); p = photo(V, 60); L = p['L']; a, b = L.min(0) - 200, L.max(0) + 200; m = np.full((400, 400), 2, np.uint8); e = (b - a) / 400
     i = ((L - a) / e).astype(int); m[i[:, 1].min():i[:, 1].max(), i[:, 0].min():i[:, 0].max()] = 1                              # visage colle a des cheveux de tous cotes : aucun bord lisible
     M = RP.mesure(Q, [dict(p, masque=m, boite=np.r_[a, b])]); assert not M['bords']; assert avance(RP.pose_sur(Q, M)) > avance(Q)
+
+
+def test_bouche_ouverte_sur_l_autre_photo_ne_deforme_pas_les_levres():
+    V = tete(); V[13, :2], V[14, :2] = (0, .045), (0, .046); V[[13, 14], 2] = V[17, 2]; O = V.copy(); bas = np.isin(np.arange(478), RP.BAS) & (V[:, 1] > .045); O[bas, 1] += .02      # machoire baissee de 2 cm, meme visage
+    d = {k: RP.mesure(V, [photo(x, 60)])['d'][RP.BAS] for k, x in (('fermee', V), ('ouverte', O))}; assert np.abs(d['fermee']).max() < .02
+    o = RP.OUVRE
+    try: RP.OUVRE = 1e6; sans = RP.mesure(V, [photo(O, 60)])['d'][RP.BAS]
+    finally: RP.OUVRE = o
+    assert np.abs(d['ouverte']).mean() < .7 * np.abs(sans).mean()
