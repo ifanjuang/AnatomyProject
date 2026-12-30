@@ -156,6 +156,12 @@ def accorde(im, w, cible):
     g = np.clip(cible / np.maximum(peau(im, w), 1e-3), .4, 2.5); a = (np.asarray(im.convert('RGB')) / 255.) ** 2.2 * g; from PIL import Image; return Image.fromarray((np.clip(a, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))
 
 
+def visage_au_dos(I, A):
+    """numeros des images de l'arriere (plus de 115 degres de la face) ou un visage se lit : une reference y est reapparue"""
+    from photos_outils import visages
+    k = [i for i, a in enumerate(A) if abs((a + 180) % 360 - 180) > 115][::3]; return [i for i, v in zip(k, visages([I[i] for i in k])) if len(v)]
+
+
 def sur_gris(I):
     """(images, masques) : la personne seule sur le fond gris de l'entrainement"""
     import cv2; from analyse import Analyse; from PIL import Image
@@ -190,6 +196,7 @@ def prepare_refs(face, w, part, photos, dos, dos_auto, S):
     L = choix_refs(angles(S / 'entree_face.png', photos, S), REFS - bool(dos or dos_auto)); cote = face.size[0]; from photos_outils import droite; cible = peau(droite(S / 'entree_face.png'), w); I, M = sur_gris([face] + [recadre(accorde(im, q, cible), q, part, cote) for _, q, im in L]); R = [((-t) % 360, i) for (t, _, _), i in zip(L, I[1:])]
     if dos: R.append((180., sur_gris([cadre_dos(dos, face).resize((cote, cote))])[0][0]))
     elif dos_auto and (x := dos_inverse(I[0], M[0])): R.append((180., x[0]))
+    R.sort(key=lambda x: x[0])                                             # numerotees dans l'ordre du tour, comme a l'entrainement
     (S / 'refs').mkdir(exist_ok=True); [i.save(S / f'refs/{round(a):03d}.png') for a, i in R]; print('références : ' + (', '.join(f'{a:.0f}°' for a, _ in R) or 'aucune'), flush=True); return I[0], R
 
 
@@ -216,7 +223,12 @@ def tour(E, S, v):
     with comfy_local.Comfy(options=('--cache-none',)) as C:
         im.save(C.D / 'entree/photo.png'); F = [(a, f'ref{i}.png') for i, (a, _) in enumerate(R)]; [i.save(C.D / 'entree' / f) for (_, i), (_, f) in zip(R, F)]; noms = {d: comfy_local.cherche(d, f) for d, f in m['modeles'].items()} | ({'turbo': comfy_local.cherche('loras', m['turbo'])} if v['turbo'] else {})
         if m['entree'] == 'dos': shutil.copy2(S / 'dos.png', C.D / 'entree/dos.png')
-        L = C.execute(C.complete(graphe(v, 'photo.png', noms, 'dos.png', F)), '13', veille); (S / 'tour').mkdir()
+        for g in (v['seed'], v['seed'] + 1) if R else (v['seed'],):
+            L = C.execute(C.complete(graphe({**v, 'seed': g}, 'photo.png', noms, 'dos.png', F)), '13', veille)
+            if not R or not visage_au_dos([Image.open(f).convert('RGB') for f in L], [k / (len(L) - 1) * 360 for k in range(len(L))]): break
+            print('un visage est apparu au dos de la tête : ' + ('autre tirage' if g == v['seed'] else 'abandon'), flush=True)
+        else: raise ValueError('une photo de référence est réapparue au dos de la tête : retirer une photo ou le dos inventé')
+        (S / 'tour').mkdir()
         for i, f in enumerate(L): shutil.move(f, S / f'tour/{i:03d}.png')
     print(f'OK tour : {len(L)} images', flush=True)
 

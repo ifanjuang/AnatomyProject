@@ -83,3 +83,9 @@ def test_reference_ramenee_a_la_teinte_de_la_face():
     from PIL import Image
     w = np.array([[10., 10.], [90., 10.], [90., 90.], [10., 90.]]); a, b = Image.new('RGB', (100, 100), (200, 160, 140)), Image.new('RGB', (100, 100), (220, 140, 100))
     assert np.abs(np.asarray(o.accorde(b, w, o.peau(a, w)))[50, 50].astype(int) - (200, 160, 140)).max() <= 1
+
+
+def test_visage_lu_au_dos(monkeypatch):
+    import photos_outils
+    monkeypatch.setattr(photos_outils, 'visages', lambda I: [['v'] if i == 'x' else [] for i in I]); A = [k * 3. for k in range(120)]; I = ['x'] + ['.'] * 119
+    assert o.visage_au_dos(I, A) == []; I[60] = 'x'; k = [i for i, a in enumerate(A) if abs((a + 180) % 360 - 180) > 115][::3]; I[k[4]] = 'x'; assert k[4] in o.visage_au_dos(I, A)
