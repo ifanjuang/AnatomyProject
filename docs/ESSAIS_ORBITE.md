@@ -106,3 +106,8 @@ Chaîne complète refaite sur un sujet B, une photo de face, profil réel à 65�
 
 - **Trois hauteurs** : à l'œil, gain net en vue plongeante et surtout en contre-plongée, où le témoin se disloque ; aucune différence visible à hauteur des yeux. Les notes sur le profil sont un peu moins bonnes, à l'inverse du sujet A. Pas de conclusion sur les notes : un troisième sujet est nécessaire.
 - **Report de la photo** : détail bien placé 0,51 → 0,55 seulement, mouchetures sur les côtés et les sourcils. Non retenu en l'état.
+
+## Difix sur les rendus (2026-12-31)
+[Difix3D](https://github.com/nv-tlabs/Difix3D), modèle `nvidia/difix_ref` (5,2 Go, recherche et non commercial), installé hors dépôt avec `diffusers` 0.25.1. Un pas, t = 199, 1024×576, photo de face recalée en référence, environ 1 s par image.
+
+Sujet B, à l'œil : les rendus abîmés en vue plongeante et en contre-plongée du témoin sont réparés, les yeux flous des vues de côté redeviennent nets. Correction en 2D seulement : les splats ne sont pas encore réentraînés, et la cohérence d'une vue à l'autre n'est pas mesurée.
