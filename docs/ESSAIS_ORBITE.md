@@ -94,3 +94,15 @@ Piste pour le détail fin dans les splats : une texture par splat (Textured Gaus
 ## Textured Gaussians : compilation refusée sous Windows (2026-12-31)
 [Dépôt](https://github.com/bchao1/textured_gaussians) (réimplémentation indépendante, Apache-2.0, fork de gsplat 1.4.0, testé par ses auteurs sous Linux). Cloné hors du dépôt, compilation à la volée avec torch 2.7.1 et CUDA 12.8 : `cudafe++` s'arrête sur une violation d'accès (0xC0000005), y compris après avoir remplacé `torch/extension.h` puis réduit les en-têtes à ATen dans les fichiers `.cu`. Rien n'a été exécuté.
 Pistes non essayées : autre version de CUDA, Linux ou WSL2, ou reporter seulement son noyau de rastérisation texturée dans la version de gsplat déjà compilée.
+
+## Second sujet : trois hauteurs et report de photo (2026-12-31)
+Chaîne complète refaite sur un sujet B, une photo de face, profil réel à 65° tenu à l'écart.
+
+| Profil caché | Identité | Forme (plus bas = mieux) |
+|---|---|---|
+| Témoin 0° seul, 3000 + 6000 pas | 0,322 | 3,97 |
+| Trois hauteurs (0°, ±30°) | 0,298 | 4,11 |
+| Trois hauteurs + photo reportée | 0,287 | 4,11 |
+
+- **Trois hauteurs** : à l'œil, gain net en vue plongeante et surtout en contre-plongée, où le témoin se disloque ; aucune différence visible à hauteur des yeux. Les notes sur le profil sont un peu moins bonnes, à l'inverse du sujet A. Pas de conclusion sur les notes : un troisième sujet est nécessaire.
+- **Report de la photo** : détail bien placé 0,51 → 0,55 seulement, mouchetures sur les côtés et les sourcils. Non retenu en l'état.
