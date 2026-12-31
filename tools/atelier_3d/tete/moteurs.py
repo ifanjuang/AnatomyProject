@@ -87,7 +87,7 @@ MOTEURS = {
         case('detourage', 'Détourer avec Sapiens2', True, 'le détourage de FaceLift garde aussi les personnes derrière'), case('poser', 'Poser sur la tête', True, 'en bloc : une rotation, une échelle, une position ; décoché, pas d’affichage ni de note')], {'Aperçu': {'step_2D': 20}, 'Poussé': {'step_2D': 75}}, externe=True),
     'orbite360': moteur('Orbite 360', 'Tour complet généré depuis une photo (H3), puis tête en splats (InfiniSplat v3). Côtés et arrière inventés.', 'Une photo de face, ComfyUI local avec MiniMax H3', 'tete_orbite360.ply, vues/ (images générées)', '4 à 6 min', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'principale', 'toutes : les autres photos guident le tour, chacune placée à son angle mesuré'), case('dos_auto', 'Inventer le dos depuis le contour', False, 'contour de face retourné puis FLUX 3 Klein ; utile avec une photo de profil'), entier('seed', 'Graine', 4, 0, 2**31 - 1), entier('etapes', 'Étapes de diffusion', 20, 8, 50),
-        entier('vues', 'Vues gardées pour les splats', 16, 10, 24, 'au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup'), nombre('force', 'Force du LoRA d’orbite', 1., 0., 1.5), choix('style', 'Style d’orbite', ('orb360', 'fige'), 'orb360', 'orb360 : tour horaire minuté ; fige : instant figé, la photo au début et à la fin'), case('turbo', 'Turbo, 4 étapes', False, 'bien plus rapide, moins régulier'), case('entrainer', 'Entraîner les splats sur tout le tour', False, 'environ 2 min de plus ; gardé seulement s’il fait mieux sur des images jamais apprises')], {'Aperçu': {'etapes': 12, 'vues': 12}}, externe=True),
+        entier('vues', 'Vues gardées pour les splats', 16, 10, 24, 'au-delà de 16, une carte de 24 Go déborde et ralentit beaucoup'), nombre('force', 'Force du LoRA d’orbite', 1., 0., 1.5), choix('style', 'Style d’orbite', ('orb360', 'fige'), 'orb360', 'orb360 : tour horaire minuté ; fige : instant figé, la photo au début et à la fin'), case('turbo', 'Turbo, 4 étapes', False, 'bien plus rapide, moins régulier'), case('entrainer', 'Entraîner les splats sur tout le tour', False, 'environ 2 min de plus ; gardé seulement s’il fait mieux sur des images jamais apprises'), case('hauteurs', 'Tours d’en haut et d’en bas (±30°)', False, 'environ 20 min de plus ; bien meilleur vu de haut et de bas, rien de visible à hauteur des yeux ; inventé'), case('difix', 'Réparer les vues avec Difix', False, 'quelques minutes de plus ; nettoie surtout les yeux et le bas du visage ; peut un peu changer la forme ; recherche, non commercial')], {'Aperçu': {'etapes': 12, 'vues': 12}}, externe=True),
     'cap4d': moteur('CAP4D', 'Vues générées puis avatar animable. Long.', '1 à 100 photos ; suivi FLAME par Pixel3DMM', 'images générées, modèle d’avatar, animation et exported_animation.ply', 'des heures (annoncé par le dépôt)', [
         choix('photos', 'Photos données au moteur', PHOTOS_EXTERNES, 'toutes'),
         choix('generation', 'Vues générées', ('debug', 'low_quality', 'medium_quality', 'default'), 'default', '28, 210, 420 ou 840 images de 512 px'),
@@ -319,6 +319,29 @@ def manque(m):
     return L
 
 
+def supplements(v, t, S, ici):
+    """etapes ajoutees au moteur Orbite 360 : chaque case cochee ajoute les siennes, aucune ne demande l'autre"""
+    outil = lambda f, *a: [*t[:-1], (ici / f).as_posix(), *a]; L = []
+    if v.get('hauteurs'):
+        absents = manque_hauteurs()
+        if absents: raise ValueError('Tours en hauteur : ' + ', '.join(absents))
+        L += [('guides en hauteur', outil('tours_hauteur.py', 'guides', S, f'{S}/gaussians.ply', '30', '-30'), ici, {}),
+              *[(f'tour à {d}° (H3)', outil('tours_hauteur.py', 'redessine', S, d), ici, {}) for d in ('30', '-30')],
+              ('splats, trois hauteurs', outil('tours_hauteur.py', 'entraine', S, 'hauteurs', '6000', '30', '-30', '--remplace'), ici, {})]
+    if v.get('difix'):
+        D = Path(chemins.moteur('Difix')); py = D / 'venv/Scripts/python.exe'
+        if not py.is_file() or not (D / 'weights').is_dir(): raise ValueError(f'Difix : installation absente ({D.as_posix()})')
+        L += [('vues à réparer', outil('repare_vues.py', 'rendre', S), ici, {}),
+              ('réparation (Difix)', [py.as_posix(), '-I', '-u', '-W', 'ignore', '-X', 'utf8', (ici / 'difix_vues.py').as_posix(), D.as_posix(), f'{S}/difix'], ici, {'HF_HUB_OFFLINE': '1'}),
+              ('splats, vues réparées', outil('repare_vues.py', 'entraine', S), ici, {})]
+    return L
+
+
+def manque_hauteurs():
+    import comfy_local, tours_hauteur
+    return [f'modèle absent : loras/{f}' for f in (tours_hauteur.LORA, tours_hauteur.TURBO) if not comfy_local.cherche('loras', f)]
+
+
 # poids attendus par les lanceurs : (reglage qui les remplace, chemin par defaut dans le depot). Les moteurs absents d'ici
 # ne sont pas verifies : leurs scripts choisissent ou telechargent eux-memes leurs modeles.
 POIDS = {
@@ -386,9 +409,9 @@ def commandes(m, v, entrees, sortie, tete=None):
         return ([('detourage', [*t, 'detoure', R, E], ici, {})] if R and not seul and v.get('detourage') else []) + [('facelift', [P, 'inference.py', '--input_dir', E, '--output_dir', S, '--seed', str(v['seed']), '--guidance_scale_2D', str(v['guidance_scale_2D']), '--step_2D', str(v['step_2D'])], d, env)] + ([('pose droite' if seul else 'pose sur la tete', [*t, *pose], ici, {})] if R and (seul or v.get('poser')) else [])
     if m == 'orbite360':
         t = [sys.executable, '-I', '-u', '-X', 'utf8', (Path(__file__).parent / 'orbite360.py').as_posix()]; ici = Path(__file__).parent; c = d / 'cache'
-        env = {'PYTHONUTF8': '1', 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch'), 'HF_HUB_OFFLINE': '1'}; pose = ['redresse', S, d.as_posix()] if tete and sans_maillage(tete) else ['pose', Path(tete).as_posix(), S, d.as_posix()] if tete else None
-        return [('tour généré (H3)', [*t, 'tour', E, S, json.dumps({k: v[k] for k in ('seed', 'etapes', 'force', 'style', 'turbo', 'dos_auto')} | {'refs': 'photos'})], ici, {}), ('détourage', [*t, 'detoure', S, str(v['vues'])], ici, {}),
-                ('splats (InfiniSplat v3)', [P, 'inference.py', '--input_path', f'{S}/scene', '--mode', 'rgb', '--output_path', f'{S}/brut', '--no_depth_rgb'], d, env), ('fond retiré', [*t, 'nettoie', S, *['garde-tour'] * bool(v['entrainer'])], ici, {})] + ([('entraînement', [*t[:-1], (Path(__file__).parent / 'entraine_tour.py').as_posix(), S], ici, {})] if v['entrainer'] else []) + ([('pose', [*t, *pose], ici, {})] if pose else [])
+        env = {'PYTHONUTF8': '1', 'HF_HOME': str(c / 'huggingface'), 'TORCH_HOME': str(c / 'torch'), 'HF_HUB_OFFLINE': '1'}; affine = any(v.get(k) for k in ('entrainer', 'hauteurs', 'difix')); pose = ['redresse', S, d.as_posix()] if tete and sans_maillage(tete) else ['pose', Path(tete).as_posix(), S, d.as_posix()] if tete else None
+        return [('tour généré (H3)', [*t, 'tour', E, S, json.dumps({k: v[k] for k in ('seed', 'etapes', 'force', 'style', 'turbo', 'dos_auto')} | {'refs': 'photos'} | ({'gris': True} if v.get('hauteurs') else {}))], ici, {}), ('détourage', [*t, 'detoure', S, str(v['vues'])], ici, {}),
+                ('splats (InfiniSplat v3)', [P, 'inference.py', '--input_path', f'{S}/scene', '--mode', 'rgb', '--output_path', f'{S}/brut', '--no_depth_rgb'], d, env), ('fond retiré', [*t, 'nettoie', S, *['garde-tour'] * affine], ici, {})] + ([('entraînement', [*t[:-1], (Path(__file__).parent / 'entraine_tour.py').as_posix(), S], ici, {})] if affine else []) + supplements(v, t, S, ici) + ([('pose', [*t, *pose], ici, {})] if pose else [])
     if m == 'faceanything':
         o = ['--outputs', v['outputs'], '--process-mode', v['process_mode'], '--process-res', str(v['process_res']), '--render-size', str(v['render_size']), '--orbit', v['orbit'],
              '--orbit-amplitude', str(v['orbit_amplitude']), '--orbit-frames', str(v['orbit_frames']), '--conf-percentile', str(v['conf_percentile'])]

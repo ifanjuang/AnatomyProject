@@ -303,6 +303,8 @@ Presets : **Défaut**, **Aperçu** (`step_2D`=20), **Poussé** (`step_2D`=75).
 | Style d’orbite (`style`) | orb360 | orb360, fige ; orb360 : tour horaire minuté ; fige : instant figé, la photo au début et à la fin |
 | Turbo, 4 étapes (`turbo`) | non | oui / non ; bien plus rapide, moins régulier |
 | Entraîner les splats sur tout le tour (`entrainer`) | non | oui / non ; environ 2 min de plus ; gardé seulement s’il fait mieux sur des images jamais apprises |
+| Tours d’en haut et d’en bas (±30°) (`hauteurs`) | non | oui / non ; environ 20 min de plus ; bien meilleur vu de haut et de bas, rien de visible à hauteur des yeux ; inventé |
+| Réparer les vues avec Difix (`difix`) | non | oui / non ; quelques minutes de plus ; nettoie surtout les yeux et le bas du visage ; peut un peu changer la forme ; recherche, non commercial |
 
 Presets : **Défaut**, **Aperçu** (`etapes`=12, `vues`=12).
 

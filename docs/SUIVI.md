@@ -209,13 +209,14 @@ Script des tours : `tools/atelier_3d/tete/tours_hauteur.py`. Un seul calcul grap
 - [ ] À essayer : Formats d'origine d'ORB360 : 1024 px × 73 et 1600 px × 22 ; style 360 Orbit en 73 images ; 20 étapes contre 4.
 - [ ] À essayer : ControlNet de profondeur avec références. Agrandissement dans l'espace latent H3, en option, sur la meilleure version.
 - [ ] À essayer : Formulaire Orbite : cases des photos de côté, photo de dos, dos inventé, et moteur Orbite 360 en « all photos ». Tests automatiques seulement, jamais essayé à la main.
-- [ ] À améliorer : Tours en hauteur dans l'écran, comme option d'Orbite 360, une fois les points 1 à 5 vérifiés (environ 14 min de plus par tête).
+- [x] Tours en hauteur et réparation des vues par Difix : deux réglages du moteur Orbite 360, décochés et indépendants. Essais : `docs/ESSAIS_ORBITE.md`.
+- [ ] À essayer : ces deux réglages lancés de bout en bout depuis l'interface ; durée des hauteurs à remesurer (7 à 40 min pour l'entraînement).
 - [ ] À améliorer : Note de cohérence 3D affichée pour chaque tour, avec avertissement si elle est basse.
 - [ ] À améliorer : Avertissement si la coiffure ou les habits diffèrent entre les photos de référence.
 - [ ] À corriger : Photo de côté qui réapparaît au dos : aujourd'hui détectée et refusée, cause non trouvée. L'ordre des références ne suffit pas.
 - [ ] À corriger : Angle mesuré d'une photo de côté : 7 à 18° d'écart avec les anciennes mesures sur deux personnes sur trois. Dire lequel est juste.
-- [ ] À corriger : `tours_hauteur.py entraine` réécrit le code d'`entraine_tour.py` à la volée : remplacer par un vrai paramètre avant de le brancher.
-- [ ] À corriger : `entraine_tour.py` efface `tour/` : le garder quand des hauteurs suivent.
+- [x] Corrigé : `tours_hauteur.py entraine` passe par un vrai paramètre d'`entraine_tour.py`.
+- [x] Corrigé : `tour/` est gardé quand des hauteurs ou Difix suivent.
 
 **Acquis** (photo cachée, un tirage par essai)
 
