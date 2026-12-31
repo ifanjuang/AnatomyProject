@@ -179,7 +179,7 @@ CARDS = {
     "vggtface": _card("mesh", ["head"], many=True, sequence=True, advised=16),
     "avatar": _card("gs", ["head"], many=True, note="Full head with hair."),
     "facelift": _card("gs", ["head"], note="Full head from one photo."),
-    "orbite360": _card("gs", ["head"], note="Full head from one generated orbit."),
+    "orbite360": _card("gs", ["head"], many=True, advised=2, note="Full head from one generated orbit. A real profile photo guides the turn."),
     "sapiens": _card("gs", ["head", "body"], many=True, sequence=True, advised=3, note="Needs several photos of the same moment."),
     "sapiens1": _card("gs", ["head", "body"], note="Very faithful from the front, empty on the sides."),
     "sharp_natif": _card("gs", ["head", "body"], note="The whole photo, background included."),
@@ -568,6 +568,33 @@ class Orbit(BaseModel):
     seed: int = Field(default=4, ge=0, le=2**31)
     steps: int = Field(default=20, ge=4, le=50)
     focal: float = Field(default=50, gt=0, le=2000)
+    style: Literal["orb360", "fige", "face_dos"] = "orb360"
+    text: str = Field(default="", max_length=500)
+    turbo: bool = False
+    cutout: bool = True
+    upscale: bool = False
+    back: str | None = None
+    refs: list[str] = Field(default=[], max_length=6)
+    invent_back: bool = False
+
+
+class Upscale(BaseModel):
+    """Photo ou images d'une orbite agrandies par un modèle ; le détail ajouté est deviné."""
+    method: str = Field(max_length=30)
+    factor: Literal[1, 2, 4] = 2
+    detail: float = Field(default=100, ge=0, le=100)
+    text: str = Field(default="", max_length=500)
+    goals: list[Literal["colour", "light", "detail"]] = []
+    seed: int = Field(default=4, ge=0, le=2**31)
+
+
+def enlargers():
+    """Méthodes d'agrandissement et styles d'orbite, avec ce qui manque sur ce poste."""
+    got = call("/api/methodes_agrandir")
+    found = {m["cle"]: m for m in got.get("methodes", [])}
+    return dict(
+        upscale=[dict(cle=k, nom=n, texte=t, video=k in guide.UPSCALE_VIDEO, redraw=found[k]["redessine"], manque=found[k]["manque"]) for k, (n, t) in {**guide.UPSCALE, **guide.UPSCALE_VIDEO}.items() if k in found],
+        orbits=[dict(cle=k, nom=n, texte=t, manque=got["orbites"][k], turbo=got["turbo"][k]) for k, (n, t) in guide.ORBITS.items() if k in got.get("orbites", {})])
 
 
 class Mix(BaseModel):

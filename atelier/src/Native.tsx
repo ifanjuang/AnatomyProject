@@ -48,6 +48,22 @@ export type Bridge = {
   favourites: string[];
   /** Photo and video analyses ready here. */
   analyses: { cle: string; nom: string; texte: string }[];
+  /** Ways to enlarge a photo or an orbit, with what is missing here. */
+  upscale: {
+    cle: string;
+    nom: string;
+    texte: string;
+    video: boolean;
+    redraw: boolean;
+    manque: string[];
+  }[];
+  orbits: {
+    cle: string;
+    nom: string;
+    texte: string;
+    manque: string[];
+    turbo: boolean;
+  }[];
   /** Help of the settings shared by several tools. */
   help: Help;
   headOptions: {

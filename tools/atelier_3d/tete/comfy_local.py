@@ -3,11 +3,11 @@ Celui de l'utilisateur n'est ni modifie ni utilise, et ses noeuds personnels ne 
 usage : comfy_local.py <travail.json>      travail.json : {"modele": cle, "images": [{"entree", "sortie"}], "facteur": 2, "cote_max": 4096}
 Reglages : TETE_COMFY (dossier de main.py), TETE_COMFY_PYTHON, TETE_COMFY_PAQUETS (site-packages en plus), TETE_COMFY_MODELES (dossier models)."""
 import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import CH, RAC; _sys.path.pop()
-import json, os, shutil, socket, subprocess, sys, time, urllib.request, uuid
+import http.client, json, os, shutil, socket, subprocess, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 # cle : (nom, ce que ca fait, dossier des poids, fichier)
 MODELES = {'seedvr2': ('SeedVR2 3B', 'Très net, peut ajouter des reflets dans les yeux', 'SEEDVR2', 'seedvr2_ema_3b_fp8_e4m3fn.safetensors'), 'seedvr2_7b': ('SeedVR2 7B net', 'Plus net, plus lent', 'SEEDVR2', 'seedvr2_ema_7b_sharp_fp16.safetensors'),
-           'faceup': ('4xFaceUpDAT', 'Fait pour les visages', 'upscale_models', '4xFaceUpDAT.pth'), 'nomos': ('4xNomos8k HAT-L', 'Photo, prudent', 'upscale_models', '4xNomos8kHAT-L_otf.pth'), 'ultrasharp': ('4x UltraSharp V2', 'Très net', 'upscale_models', '4x-UltraSharpV2.safetensors'),
+           'faceup': ('4xFaceUpDAT', 'Fait pour les visages', 'upscale_models', '4xFaceUpDAT.pth'), 'faceupsharp': ('4xFaceUpSharpDAT', 'Fait pour les visages, plus net', 'upscale_models', '4xFaceUpSharpDAT.pth'), 'nomos': ('4xNomos8k HAT-L', 'Photo, prudent', 'upscale_models', '4xNomos8kHAT-L_otf.pth'), 'ultrasharp': ('4x UltraSharp V2', 'Très net', 'upscale_models', '4x-UltraSharpV2.safetensors'),
            'kandinsky': ('Kandinsky ImageSR 2', 'Net, garde le regard et les couleurs', 'diffusion_models', 'kandinsky-sr/kandinsky_image_sr_2.0_bf16.safetensors'), 'dlss5': ('DLSS 5', 'Relief de peau, ternit un peu les couleurs', '', '')}
 VAE, NOEUD = 'ema_vae_fp16.safetensors', 'seedvr2_videoupscaler'
 NOEUDS = {'seedvr2': NOEUD, 'seedvr2_7b': NOEUD, 'kandinsky': 'ComfyUI-KandinskySR', 'dlss5': 'ComfyUI-DLSS5-Enhancer'}      # noeuds ComfyUI, deja installes par l'utilisateur
@@ -76,7 +76,7 @@ class Comfy:
         if a: raise ValueError('ComfyUI : il manque ' + ', '.join(a))
         self.D = Path(os.environ.get('TEMP') or RAC + '/tmp') / f'comfy-{uuid.uuid4().hex[:8]}'
         for x in ('entree', 'sortie', 'temp', 'user'): (self.D / x).mkdir(parents=True)
-        (self.D / 'modeles.yaml').write_text(''.join(f"atelier{i}:\n  base_path: '{m.as_posix()}'\n  upscale_models: 'upscale_models/'\n  diffusion_models: 'diffusion_models/'\n  vae: 'vae/'\n  seedvr2: 'SEEDVR2/'\n  loras: 'loras/'\n  text_encoders: 'text_encoders/'\n" for i, m in enumerate(racines())), encoding='utf-8')
+        (self.D / 'modeles.yaml').write_text(''.join(f"atelier{i}:\n  base_path: '{m.as_posix()}'\n  upscale_models: 'upscale_models/'\n  diffusion_models: 'diffusion_models/'\n  vae: 'vae/'\n  seedvr2: 'SEEDVR2/'\n  loras: 'loras/'\n  text_encoders: |\n    text_encoders/\n    clip/\n" for i, m in enumerate(racines())), encoding='utf-8')
         with socket.socket() as s: s.bind(('127.0.0.1', 0)); self.port = s.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if k not in ('SSLKEYLOGFILE', 'PYTHONHOME')}      # SSLKEYLOGFILE fait planter leur Python au demarrage
         env |= {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': CH['COMFY_PAQUETS']}
@@ -87,7 +87,7 @@ class Comfy:
             for _ in range(180):
                 if self.p.poll() is not None: raise ValueError('ComfyUI ne démarre pas : ' + self.fin())
                 try: self.lit('/system_stats'); return self
-                except OSError: time.sleep(1)
+                except (OSError, http.client.HTTPException, ValueError): time.sleep(1)      # port libre : Windows peut le relier a lui-meme avant que ComfyUI n'ecoute
             raise ValueError('ComfyUI ne répond pas après 3 min')
         except BaseException: self.__exit__(); raise
 

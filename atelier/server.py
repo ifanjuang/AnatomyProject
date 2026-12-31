@@ -237,7 +237,7 @@ def capabilities():
     """Capacités réellement annoncées par le serveur de calcul."""
     engines = native.engines()
     cards, todo = native.catalogue(engines)
-    return dict(heads=native.call("/api/personnes"), engines=engines, cards=cards, todo=todo, scene=native.SCENE, favourites=_favourites(), analyses=native.analyses(), help={k: dict(use=u, rec=r) for k, (u, r) in guide.COMMON.items()},
+    return dict(heads=native.call("/api/personnes"), engines=engines, cards=cards, todo=todo, scene=native.SCENE, favourites=_favourites(), analyses=native.analyses(), **native.enlargers(), help={k: dict(use=u, rec=r) for k, (u, r) in guide.COMMON.items()},
                 headOptions=dict(textures=native.TEXTURES, fixes=native.offered(), empty=native.EMPTY))
 
 
@@ -300,11 +300,54 @@ def orbit(space: str, key: str, req: native.Orbit):
         raise HTTPException(422, "Photo required")
     if req.before + req.after < 3:
         raise HTTPException(422, "Choose an angle of at least 3 degrees")
+    images = [(path(d, x), req.focal)]
+    if req.style == "face_dos" and not req.back:
+        raise HTTPException(422, "Choose a photo of the back")
+    if req.style != "orb360" and (req.refs or req.invent_back) or req.style == "fige" and req.back:
+        raise HTTPException(422, "This style does not take these photos")
+    for ident in [req.back]*bool(req.back) + req.refs:
+        other = asset(items, ident)
+        if other["kind"] != "photo" or ident == key:
+            raise HTTPException(422, "Choose other photos of the same person")
+        images.append((path(d, other), other.get("focal", 50)))
     name = "orbite_"+uid()[:12]
-    photo = native.deposit(name, [(path(d, x), req.focal)])[0]["chemin"]
+    sent = native.deposit(name, images)
+    photo, more = sent[0]["chemin"], dict(style=req.style, texte=req.text, turbo=req.turbo, sans_fond=req.cutout)
+    if req.back:
+        more["dos"] = sent[1]["chemin"]
+    if req.refs:
+        more["refs"] = [s["chemin"] for s in sent[1+bool(req.back):]]
+    more["dos_auto"] = req.invent_back and not req.back
+    if req.upscale and req.size > 768:
+        more["agrandi"] = "seedvr2"
     fill = dict(tete=name, route="orbite", dossier="orbite", orbit=True,
-                demande=dict(photo=photo, avant=req.before, apres=req.after, taille=req.size, seed=req.seed, etapes=req.steps))
+                demande=dict(photo=photo, avant=req.before, apres=req.after, taille=req.size, seed=req.seed, etapes=req.steps, **more))
     jobs.start_side(ROOT, space, key, name, fill, dict(moteur="orbit", focale=req.focal, valeurs=req.model_dump(exclude={"focal"}), base=None))
+    return dict(ok=True, nom=name)
+
+
+@app.post("/api/{space}/upscale/{key}", tags=["Atelier"])
+def upscale(space: str, key: str, req: native.Upscale):
+    """Copie agrandie d'une photo ou d'une orbite, rangée dessous ; l'original reste."""
+    d, items = project(space)
+    x = asset(items, key)
+    video = x["kind"] == "video"
+    if x["kind"] != "photo" and not (video and x.get("frames")):
+        raise HTTPException(422, "Photo or generated orbit required")
+    method = next((m for m in native.enlargers()["upscale"] if m["cle"] == req.method), None)
+    if not method or video != method["video"]:
+        raise HTTPException(422, "This method does not handle this file")
+    if method["manque"]:
+        raise HTTPException(422, "Missing on this computer: "+", ".join(method["manque"]))
+    if (req.goals or req.text.strip()) and not method["redraw"]:
+        raise HTTPException(422, "This method does not follow instructions")
+    images = sorted(path(d, dict(file=x["frames"])).glob("*.jpg")) if video else [path(d, x)]
+    name = "agrandi_"+uid()[:12]
+    sent = native.deposit(name, [(i, x.get("focal", 50)) for i in images])
+    fill = dict(tete=name, route="agrandit", dossier="agrandi", upscale=True,
+                demande=dict(images=[s["chemin"] for s in sent], methode=req.method, facteur=req.factor, detail=req.detail/100, graine=req.seed, texte=req.text, video=video,
+                             buts=[dict(colour="couleur", light="lumiere", detail="detail")[g] for g in req.goals]))
+    jobs.start_side(ROOT, space, key, name, fill, dict(moteur="upscale", focale=x.get("focal", 50), valeurs=dict(req.model_dump(), title=method["nom"]), base=None))
     return dict(ok=True, nom=name)
 
 
@@ -375,6 +418,34 @@ def _collect_inspection(space, name, ticket):
         with lock:
             commit(d, project(space)[1]+made)
         return made
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+
+
+def _collect_upscale(space, name, ticket):
+    d, items = project(space)
+    source, asked = asset(items, ticket["source"]), ticket["request"]["valeurs"]
+    ident = uid()
+    folder = d / Path(*Path(source["file"]).parts[:2]) / "Upscale" / ident
+    folder.mkdir(parents=True)
+    try:
+        route = f"/tetes/{name}/agrandi/"
+        about = native.call(route+"agrandi.json")
+        item = dict(id=ident, job=name, parent=source["id"], kind=source["kind"], engine="upscale", focal=source.get("focal", 50), request=ticket["request"],
+                    name=f"{asked['title']} · {about['apres'][0]} × {about['apres'][1]}")
+        if source["kind"] == "video":
+            (folder / "frames").mkdir()
+            native.call(route+"agrandi.mp4", output=folder / "video.mp4")
+            for n in range(about["images"]):
+                native.call(f"{route}images/{n:03d}.jpg", output=folder / "frames" / f"{n:03d}.jpg")
+            item.update(file=(folder / "video.mp4").relative_to(d).as_posix(), frames=(folder / "frames").relative_to(d).as_posix(), count=about["images"])
+        else:
+            native.call(route+"images/000.jpg", output=folder / "photo.jpg")
+            item["file"] = (folder / "photo.jpg").relative_to(d).as_posix()
+        with lock:
+            commit(d, project(space)[1]+[item])
+        return [item]
     except Exception:
         shutil.rmtree(folder)
         raise
@@ -591,6 +662,8 @@ def synchronize(name: str):
             return existing
         if (ticket.get("fill") or {}).get("orbit"):
             return _collect_orbit(space, name, ticket)
+        if (ticket.get("fill") or {}).get("upscale"):
+            return _collect_upscale(space, name, ticket)
         if (ticket.get("fill") or {}).get("inspect"):
             return _collect_inspection(space, name, ticket)
         made = _collect(space, name, None, ticket)

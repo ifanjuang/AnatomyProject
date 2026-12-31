@@ -1,15 +1,15 @@
 """Super-resolution x4 d'un recadrage de photo (venv DAT-SR). usage : sr_photo.py <modele> <travail.json>
 travail.json : [{"photo": chemin, "boite": [x0, y0, x1, y1], "sortie": chemin.png}, ...]
-Modeles : 4xFFHQDAT, 4xNomos8kHAT-L-otf, 4xFaceUpDAT (<racine>/DAT-SR/models). Par tuiles de 256 avec recouvrement 32.
+Modeles : 4xFFHQDAT, 4xNomos8kHAT-L-otf, 4xFaceUpDAT (<moteurs>/DAT-SR/models). Par tuiles de 256 avec recouvrement 32.
 Le resultat est une couche inferee (detail reconstruit par le reseau), jamais une observation."""
-import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import RAC; _sys.path.pop()  # racine des outils : ATELIER_RACINE
+import os as _os, sys as _sys; _sys.path.append(_os.path.dirname(_os.path.abspath(__file__))); from chemins import moteur; _sys.path.pop()
 import sys, json, numpy as np, torch
 from PIL import Image, ImageOps
 from spandrel import ModelLoader, ImageModelDescriptor
 
 Image.MAX_IMAGE_PIXELS = None
 nom, jobs = sys.argv[1], json.load(open(sys.argv[2], encoding='utf-8'))
-m = ModelLoader().load_from_file(rf'{RAC}\DAT-SR\models\{nom}.pth')
+m = ModelLoader().load_from_file(moteur("DAT-SR") + f"/models/{nom}.pth")
 assert isinstance(m, ImageModelDescriptor) and m.scale == 4
 m.cuda().eval(); T, R = 256, 32
 for j in jobs:

@@ -594,7 +594,56 @@ def test_inputs_mix_and_order(tmp_path, monkeypatch):
     monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=str(images[0][0]), focale="50mm")])
     assert api.post("/api/one/orbit/p", json=dict(before=0, after=1)).status_code == 422
     assert api.post("/api/one/orbit/p", json=dict(before=30, after=90, size=1024)).status_code == 200
-    assert asked[1][0]["demande"]["avant"] == 30 and asked[1][0]["orbit"]
+    assert asked[1][0]["demande"]["avant"] == 30 and asked[1][0]["orbit"] and "agrandi" not in asked[1][0]["demande"]
+    # photo de dos obligatoire pour ce style ; agrandissement seulement au-dessus de la taille générée
+    monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=str(i), focale="50mm") for i, _ in images])
+    turn = lambda **v: api.post("/api/one/orbit/p", json=dict(before=30, after=90, **v)).status_code
+    assert turn(style="face_dos") == 422 and turn(style="face_dos", back="p") == 422 and turn(style="face_dos", back="q", size=1024, upscale=True) == 200
+    assert asked[-1][0]["demande"]["dos"].endswith("x.jpg") and asked[-1][0]["demande"]["agrandi"] == "seedvr2"
+    assert turn(upscale=True) == 200 and "agrandi" not in asked[-1][0]["demande"] and asked[-1][0]["demande"]["dos_auto"] is False
+    assert turn(style="fige", refs=["q"]) == 422 and turn(refs=["p"]) == 422 and turn(refs=["q"], invent_back=True) == 200
+    assert len(asked[-1][0]["demande"]["refs"]) == 1 and asked[-1][0]["demande"]["dos_auto"] and "dos" not in asked[-1][0]["demande"]
+
+
+def test_upscale(tmp_path, monkeypatch):
+    import native, jobs
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
+    api.post("/api/one")
+    d, _ = server.project("one")
+    (d / "Input/p/frames").mkdir(parents=True)
+    for n in range(3):
+        (d / f"Input/p/frames/{n:03d}.jpg").write_bytes(b"x")
+    (d / "Input/p/x.jpg").write_bytes(b"x")
+    server.commit(d, [dict(id="p", name="p", kind="photo", file="Input/p/x.jpg", focal=85), dict(id="v", name="film", kind="video", file="Input/p/x.mp4", focal=50),
+                      dict(id="o", name="orbit", kind="video", file="Input/p/x.mp4", frames="Input/p/frames", count=3, focal=50, parent="p")])
+    row = lambda k, video, *need: dict(cle=k, nom=k, manque=list(need), video=video, redessine=not video)
+
+    def call(route, data=None, output=None):
+        if output:
+            return output.write_bytes(b"new")
+        if route == "/api/methodes_agrandir":
+            return dict(methodes=[row("seedvr2", True), row("klein3", False), row("faceup", False) | dict(redessine=False), row("ideogram", False, "weights")], orbites=dict(orb360=[]), turbo=dict(orb360=True))
+        return dict(images=3, apres=[1536, 1536])
+    monkeypatch.setattr(native, "call", call)
+    monkeypatch.setattr(native, "deposit", lambda name, images: [dict(chemin=i.name) for i, _ in images])
+    asked = []
+    monkeypatch.setattr(jobs, "start_side", lambda root, space, key, name, fill, request: asked.append(dict(source=key, fill=fill, request=request)))
+    go = lambda key, method: api.post("/api/one/upscale/"+key, json=dict(method=method, detail=60)).status_code
+    assert [go("p", "ideogram"), go("p", "unknown"), go("o", "klein3"), go("v", "seedvr2"), go("p", "seedvr2")] == [422]*5
+    assert api.post("/api/one/upscale/p", json=dict(method="faceup", goals=["light"])).status_code == 422
+    assert go("p", "klein3") == 200 and asked[0]["fill"]["demande"] | dict(detail=.6, video=False) == asked[0]["fill"]["demande"]
+    assert go("o", "seedvr2") == 200 and len(asked[1]["fill"]["demande"]["images"]) == 3 and asked[1]["fill"]["demande"]["video"]
+    assert api.post("/api/one/upscale/p", json=dict(method="klein3", goals=["colour", "detail"], text="green eyes")).status_code == 200
+    assert asked.pop()["fill"]["demande"]["buts"] == ["couleur", "detail"]
+    photo, film = (server._collect_upscale("one", "job", t)[0] for t in asked)
+    assert photo["parent"] == "p" and photo["focal"] == 85 and (d / photo["file"]).read_bytes() == b"new"
+    assert film["count"] == 3 and len(list((d / film["frames"]).iterdir())) == 3 and (d / "Input/p/x.jpg").read_bytes() == b"x"
+
+
+def test_favourites(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "ROOT", tmp_path)
+    api = TestClient(server.app, base_url="http://127.0.0.1:8000")
     # favoris communs à tous les workspaces
     assert api.post("/native/favourites", json=dict(key="gnm", on=True)).json() == ["gnm"]
     assert api.post("/native/favourites", json=dict(key="mix:splats", on=True)).json() == ["gnm", "mix:splats"]
