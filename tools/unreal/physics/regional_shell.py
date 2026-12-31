@@ -9,6 +9,14 @@ import numpy as np
 from mesh_qualification import qualify_rest
 
 
+class ShellRejected(ValueError):
+    """Retain quality evidence for failed experiments."""
+
+    def __init__(self, report):
+        super().__init__("Rejected shell: check topology, curvature and thickness")
+        self.report = report
+
+
 def shell(body, face_ids, thickness_mm):
     ids = np.asarray(face_ids)
     if (ids.ndim != 1 or ids.dtype.kind not in "iu" or not len(ids)
@@ -50,8 +58,9 @@ def shell(body, face_ids, thickness_mm):
             (faces[:, 2]-faces[:, 0])) > 0
     prism[even] = prism[even][:,:, [1,0,2,3]]
     t = np.vstack([prism.reshape(-1,4)+i*m for i in range(3)])
-    if not qualify_rest(nodes, t)["accepted"]:
-        raise ValueError("Rejected shell: check topology, curvature and thickness")
+    quality = qualify_rest(nodes, t)
+    if not quality["accepted"]:
+        raise ShellRejected(quality)
     return dict(rest=nodes, tets=t, layer=np.repeat(np.arange(3), len(t)//3),
                 surface=faces, source_vertices=source, source_faces=np.asarray(parents),
                 corner_uv=np.array(corners), thickness_mm=h, qualified=False)

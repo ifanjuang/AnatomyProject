@@ -107,3 +107,24 @@ Sur les volumes synthétiques de base, inversion au fessier à 10 et 16 kHz. À 
 Depuis tools/unreal/physics, lancer `python regional_shell.py corps.obj zone.json zone.npz`. Utiliser un OBJ au repos avec UV, triangles ou quads orientés vers l’extérieur et repère droit Y haut. Le JSON contient sha256 (empreinte du fichier OBJ), region (nom et côté), frame (RH_Y_UP_cm ou RH_Y_UP_m), faces (indices de polygones à partir de zéro) et thickness_mm (trois épaisseurs locales peau, graisse, muscle). Exemple synthétique testé sur une grille courbe de 64 quads avec [1,5,8] mm.
 
 Les faces sont triangulées uniquement pour le proxy. Les premiers nœuds correspondent à source_vertices, chaque triangle conserve source_faces et corner_uv. Les couches sont déduites par décalage suivant les normales du patch. Vérifier les frontières, les auto-intersections distantes, les supports osseux et les attaches avant simulation. Le contrôle local des tétraèdres ne certifie ni l’origine MetaHuman ni la physiologie. Garder les sorties hors dépôt.
+
+## Anny — régions et augmentation de poitrine
+
+Pilote reproductible `tools/unreal/physics/anny_regions.py`, NumPy seul après génération. Anny 0.6.2, exports par `anny_corps.py`, âge 30 ans, stature 175 cm, autres curseurs par défaut. Deux témoins avec `anny_genre` à 0 et 1, puis deux variantes avec `anny_poitrine` à 1 au lieu de 0,5. Ce curseur modifie la forme au repos, sans simuler une pression interne. La « fermeté » Anny est également un paramètre de forme, pas un module mécanique.
+
+```sh
+python tools/unreal/physics/anny_regions.py SORTIE_NEUVE TEMOIN_0/corps_anny.npz TEMOIN_1/corps_anny.npz POITRINE_0/corps_anny.npz POITRINE_1/corps_anny.npz
+```
+
+Les sélections sont des petits patches du côté X positif, délimités sur le premier témoin par composante connexe dans une boule autour d'une face repère. Bras 43 faces, fessier 35, poitrine 188. Ce sont des régions exploratoires, pas une segmentation anatomique complète. Les quatre corps conservent 13 718 sommets et 27 420 triangles. L'empreinte de connectivité est verrouillée par le pilote. Indices de surface et UV sont conservés. Le rapport local enregistre les sélections, empreintes des fichiers, réglages et contrôles, y compris les refus. Les volumes générés restent hors Git et `qualified=false`.
+
+| Corps | Poitrine peau/graisse/muscle [1,5,8] mm | [1,3,4] mm | [0,5;1;1,5] mm |
+|---|---|---|---|
+| Genre 0, témoin | accepté localement | accepté localement | accepté localement |
+| Genre 1, témoin | refus, 14 tétraèdres retournés | refus, 5 retournés | accepté localement |
+| Genre 0, poitrine 1 | accepté, forme inchangée | accepté, forme inchangée | accepté, forme inchangée |
+| Genre 1, poitrine 1 | refus, 14 retournés | refus, 4 retournés | accepté localement |
+
+Bras et fessier passent les trois épaisseurs sur les quatre exports. Total 32 constructions acceptées localement sur 36, dont les doublons du genre 0 où le curseur poitrine n'a aucun effet. Sur le patch poitrine du genre 1, le déplacement maximal entre témoin et variante atteint 86,93 mm, avec 22,20 mm de déplacement moyen vers l'avant. Ce sont des déplacements de sommets, pas une mesure de volume. L'augmentation est bien produite par Anny. Elle ne résout pas les inversions du proxy épais. Ne pas diminuer automatiquement les épaisseurs pour masquer les refus.
+
+Prochaine étape sur cette poitrine augmentée : corriger la construction du volume au voisinage des fortes courbures, contrôler les intersections globales, définir les attaches thoraciques puis effectuer l'indentation. Les couches issues de normales ne constituent pas encore des muscles, une graisse ou une peau anatomiquement validés. Aucune dynamique Anny ni exécution native Chaos Flesh dans ces essais.

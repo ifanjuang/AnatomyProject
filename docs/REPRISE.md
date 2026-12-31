@@ -2,6 +2,25 @@
 
 État au 2026-12-30. Un seul calcul graphique à la fois. Chaque essai est noté (méthode, réglages, résultat) avant le suivant, et chaque aperçu porte ces informations dans l'image. Les photos, noms et chemins locaux restent hors du dépôt.
 
+## Chantier actif — Programme B, anatomie et physique
+
+Travail sur `feat/atelier-english-generate`, sans fusion vers main. Aucun aperçu automatique, uniquement sur demande. Le [bilan détaillé et les commandes](research/FEM_UE5.md) distinguent les résultats CPU, les refus et les étapes Unreal encore à effectuer.
+
+- Réalisé : audit Écorché, compression multicouche, contact symétrique et relâchement dynamique sur volumes synthétiques, transfert indexé depuis une surface locale.
+- Réalisé : pilote Anny sur bras, fessier et poitrine, deux morphologies adultes et variantes avec poitrine augmentée. 32 constructions locales acceptées sur 36, quatre refus de poitrine pour tétraèdres retournés. Deux des quatre exports sont identiques car le curseur poitrine ne modifie pas le genre 0. Aucune validation physiologique.
+- Vérification CPU avant publication : 42 tests et 3 sous-tests passent sur les modules concernés, dont les tours en hauteur déjà modifiés localement.
+
+### Plan par priorité
+
+1. **Volumes Anny.** Corriger le proxy épais de poitrine augmentée, garder chaque échec, vérifier intersections globales, qualité et convergence avec raffinement. Comparer extrusion actuelle, normales calculées sur le corps complet et tétraédrisation d'un volume fermé. Aucune correction silencieuse des indices de surface.
+2. **Physique régionale.** Définir les supports thoraciques et osseux, puis indentation, gravité et relâchement. Suivre pénétration, J, étirements, réaction, affaissement, énergie, retour à l'équilibre et sensibilité au pas de temps. Tester ensuite deux volumes indépendants et asymétriques.
+3. **Physiologie adaptable.** Séparer forme, épaisseurs, paramètres passifs et activation. Comparer plusieurs morphologies, charges et épaisseurs avec données réservées. Ajouter glissement entre couches et muscles identifiés après validation des attaches.
+4. **MetaHuman et UE5.** Transférer les volumes qualifiés vers une vraie cible MetaHuman en conservant indices et UV. Comparer les mêmes cas en Chaos Flesh natif, avec propriétés par élément et ancres mobiles. Vérifier mécanique, rendu et performance séparément avant réduction ou distillation.
+
+### Inventaire local et GitHub
+
+Les branches historiques `docs/atelier-3d`, `feat/metahuman-template-handoff`, `test/flesh-volume-compression`, `test/held-out-detail` et `work` sont déjà contenues dans `origin/main` au commit `1ab0105`. Leurs worktrees étaient propres. Suppression locale de ces cinq branches et des trois worktrees associés demandée par l'utilisateur, sans nouvelle fusion. Les avancées encore inédites restent sur la branche active et sont publiées avec ce suivi. Aucun modèle, poids, sortie d'expérience ou donnée personnelle ajouté au dépôt.
+
 ## Acquis
 
 Notes prises sur une photo cachée au calcul, un seul tirage par essai.
