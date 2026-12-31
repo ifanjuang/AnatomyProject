@@ -114,13 +114,7 @@ Dans le [suivi vidéo](../../motion_tracker/README.md), synchroniser vidéo anno
 
 ## Ordre de réalisation et critères de passage
 
-| Étape | Livrable prévu | Vérification avant de poursuivre |
-|---|---|---|
-| L1 | Import des trajectoires simulées et lecture synchronisée | Un rig seul donne un résidu nul sur données synthétiques exactes. Un délai injecté est retrouvé à une image près. Les occultations restent absentes des scores. |
-| L2 | Deux proxies synthétiques de proportions différentes, atlas et visualisation des axes | Poids positifs ou nuls, somme à 10⁻⁶ près sur le domaine couvert, aucune fuite entre surfaces disjointes. Une rotation globale du corps et des charges conserve la réponse locale. |
-| L3 | Impulsions selon trois axes, comparaison frontière dure, dégradé et domaine élargi | Reprendre le [pilote de frontière](RegionalBoundaryPilot.md) et N1 à N5. Contrôler convergence, inversions et réflexions artificielles. Tester aussi un mouvement commun sans onde. |
-| L4 | Comparaison A/B/C par sujet et par côté | Appliquer M1, C1 et V1 sur répétitions et geste réservé. Publier les échecs par région. Geler les réglages avant l’évaluation. |
-| L5 | Comparaison Newton et Chaos Flesh sur les mêmes sollicitations | Appliquer U1 à U3 et comparer courbes, directions et retards. Documenter toute approximation des contraintes non prises en charge. |
+Les lots PHY-L1 à PHY-L6, leurs critères et leur statut sont tenus dans le [suivi consolidé](../../../docs/SUIVI.md#4-physique). Détail de L3 : [pilote de frontière](RegionalBoundaryPilot.md).
 
 Conserver par profil la version du proxy et du rig, les unités, les repères, la provenance observée, inférée ou imposée, les paramètres fixes et ajustés, les incertitudes et les prises réservées. Invalider les correspondances si le proxy change. Garder les profils et vidéos de personnes consentantes hors dépôt. Seuls des cas synthétiques documentés entrent dans les tests publics.
 

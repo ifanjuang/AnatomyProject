@@ -56,3 +56,20 @@ Réutiliser le chargement d’assets et de frames du viewer desktop et son rendu
 - Sur un asset avec corps, mettre en évidence le raccord au cou avec un cadrage identique entre versions et vérifier le contenu annoncé à l’export.
 
 Le code de l’atelier local est dans [tools/atelier_3d](../tools/atelier_3d/README.md).
+
+## Contrat commun de sélection
+
+Un clic simple remplace la sélection. Comparer ajoute explicitement B. Quitter la comparaison restaure A et sa caméra. La visibilité dans la scène, l’activation d’un modificateur et le verrouillage d’un objet restent indépendants de la sélection.
+
+| Sélection | Actions candidates à droite | Condition de présentation |
+|---|---|---|
+| Aucune | Workspace | Créer ou ouvrir sans imposer une source |
+| Photo, vidéo ou variation | Définition, Modifier, Analyser, Générer | Filtrer par format accepté. Générer reste à droite. |
+| Analyse ou test | Infos, Utiliser, Exporter | Utiliser liste les consommateurs compatibles |
+| Mesh | Infos, Fix, Détails, Matériaux, Convertir, Exporter | Distinguer tête principale, pièce et version finale |
+| GS ou nuage de points | Infos, Fix, Convertir, Exporter | Vérifier le type réel, même si les deux fichiers portent l’extension PLY |
+| Carte | Infos, Modifier, Exporter | Identifier matériau, canal et UV |
+| Deux objets | Comparer, Aligner, Mix, Adapt | Vérifier la paire et le sens A vers B |
+| Plusieurs objets | Assembler, Exporter | Proposition sous réserve d’une méthode disponible |
+
+Masquer une action non implémentée. Pour une action compatible temporairement bloquée, afficher la cause et le moyen de la débloquer. Le serveur revalide les conditions au lancement. Aucun onglet vide ni bouton qui ouvre seulement une explication.

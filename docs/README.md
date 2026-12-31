@@ -1,6 +1,6 @@
 # Documentation
 
-Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](9E_CLOSURE.md) · [roadmap](../ROADMAP.md) · [import initial](IMPORT.md)
+Points d’entrée : [architecture](ARCHITECTURE.md) · [clôture et portes 9E](9E_CLOSURE.md) · [roadmap](../ROADMAP.md) · [suivi des chantiers](SUIVI.md) · [import initial](IMPORT.md)
 
 ## Vue d’ensemble
 
