@@ -90,3 +90,7 @@ Le second réglage est retenu pour la suite. Essai sur un seul sujet, script pas
 ## Splats vers mesh MHR texturé (sujet A, 2026-12-31)
 Conversion existante (`topologie.py`, réglages par défaut) depuis les splats avec photo reportée : texture de 4608 px tirée de la seule photo de face (les couleurs ne viennent pas des splats), grain et taches conservés, environ 3 minutes. Rendu comparé sans cheveux ni globes des yeux. Les splats restent plus ressemblants.
 Piste pour le détail fin dans les splats : une texture par splat (Textured Gaussians et dérivés, voir [DEPOTS_PAR_TYPE.md](research/DEPOTS_PAR_TYPE.md)), pas encore installée.
+
+## Textured Gaussians : compilation refusée sous Windows (2026-12-31)
+[Dépôt](https://github.com/bchao1/textured_gaussians) (réimplémentation indépendante, Apache-2.0, fork de gsplat 1.4.0, testé par ses auteurs sous Linux). Cloné hors du dépôt, compilation à la volée avec torch 2.7.1 et CUDA 12.8 : `cudafe++` s'arrête sur une violation d'accès (0xC0000005), y compris après avoir remplacé `torch/extension.h` puis réduit les en-têtes à ATen dans les fichiers `.cu`. Rien n'a été exécuté.
+Pistes non essayées : autre version de CUDA, Linux ou WSL2, ou reporter seulement son noyau de rastérisation texturée dans la version de gsplat déjà compilée.
