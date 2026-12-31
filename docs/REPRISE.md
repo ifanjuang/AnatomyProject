@@ -58,6 +58,8 @@ python -I tours_hauteur.py entraine SORTIE court 3000 30 -30
 
 ## À tester
 
+[Tableaux des essais, réglages lus et incidents](ESSAIS_ORBITE.md)
+
 [Classement des dépôts par domaine et protocole Orbite à cinq hauteurs](research/DEPOTS_PAR_TYPE.md)
 
 Voir les [neuf pistes complémentaires et le protocole FEM réduit pour UE5](research/ATELIER_PISTES.md). Les essais GPU à ±30° restent prioritaires.

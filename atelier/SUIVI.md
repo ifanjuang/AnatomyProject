@@ -41,6 +41,8 @@
 - [ ] Ideogram 4.6 : poids absents du poste d’essai, jamais lancé.
 - [x] Orbite : trois styles de caméra, chacun avec son LoRA et sa consigne, dont un avec une vraie photo de dos ; mode turbo à 4 étapes.
 - [x] Orbit 360 : splats affinés sur tout le tour (`tete/entraine_tour.py`, gsplat), personne seule, vraie photo prioritaire. Une image sur huit gardée de côté ; résultat rendu seulement s’il y fait mieux. Au choix, coupé au départ.
+- [x] Orbit 360 : photos de côté placées à leur angle mesuré, dos au choix par contour inversé ; un tour où un visage apparaît au dos est refusé. Écran pas encore essayé à la main.
+- [ ] Tours en hauteur (`tete/tours_hauteur.py`) : essai réussi à ±30° sur un sujet, pas dans l’écran. Voir `docs/REPRISE.md`.
 - [ ] Tour sans décor : les personnes collées au sujet restent dans l’image.
 - [ ] Peau des côtés prise sur la vraie photo de profil : essai concluant sur deux personnes, faible sur une photo de face surexposée ; pas encore un fix.
 - [x] Section « Transform » avant « Fix » : position, rotation, échelle, trapèze, cisaillement, torsion (nouvelle) et courbure présentés de la même façon, avec une remise à zéro par réglage. Un réglage non appliqué est gardé en changeant d’onglet. Essayé sur des splats ; torsion pas encore vue sur un maillage.

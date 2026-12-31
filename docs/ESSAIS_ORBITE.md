@@ -1,0 +1,55 @@
+# Orbite 360 : essais, réglages lus et incidents
+
+Complète [REPRISE.md](REPRISE.md). Sujets désignés par des lettres ; photos, noms et sorties restent hors du dépôt. Une graine par essai sauf mention : les petits écarts ne prouvent rien.
+Identité : ressemblance ArcFace (1 = identique). Forme : écart moyen des repères (plus bas = mieux). dB : fidélité aux images jamais apprises.
+
+## Références données à ORB360 (800 px × 124, fond gris, turbo 4 étapes)
+Sujet A, jugé sur une photo cachée à 47°. Forme en % de la distance entre les yeux.
+
+| Références | Identité | Forme |
+|---|---|---|
+| une photo de face | 0,65 | 2,59 |
+| face + dos par contour inversé | 0,65 | 2,75 |
+| face + vrai profil | 0,70 | 2,49 |
+| face + dos inversé + vrai profil | 0,73 | 2,30 |
+| face + 3 rendus d'un autre moteur | 0,63 | 2,97 |
+| face + ControlNet de profondeur 0,8 | 0,66 | 2,81 |
+
+Sujet B, jugé sur un profil caché à 65°. Forme en % de la hauteur du visage. Repère : de vraies photos contre ce profil donnent 0,45 à 0,57.
+
+| Références | Identité | Forme |
+|---|---|---|
+| une photo de face | 0,33 | 3,53 |
+| face + trois-quarts | 0,27 | 3,46 |
+| face + trois-quarts, teinte de peau accordée | 0,35 | 3,19 |
+| idem + dos inversé | 0,34 | 3,96 |
+| idem, références dans l'ordre du tour | 0,37 | 3,70 |
+
+Ces notes image par image ne suffisent pas : voir la cohérence 3D.
+
+## Cohérence 3D (sujet A, 15 images jamais apprises)
+
+| Tour | InfiniSplat seul | Affiné sur le tour |
+|---|---|---|
+| face seule | 24,44 | 28,10 |
+| face + dos | 22,71 | 27,04 |
+| face + profil (autre coiffure) | 21,58 | 26,46 |
+| face + dos + profil | 19,61 | 24,25 |
+
+## Affinage gsplat sur le tour (3000 pas)
+
+| Sujet | InfiniSplat seul | Affiné | Temps ajouté |
+|---|---|---|---|
+| A | 23,2 dB | 26,5 dB | 1 min |
+| B | 21,1 dB | 24,9 dB | 2 min 30 |
+
+## Réglages lus dans les notices (pas tous essayés)
+- **ORB360** ([carte](https://huggingface.co/OxBee/MiniMax-H3-ORB360-CardSpin)) : entraîné en 800 × 800 × 124, 1024 × 73 et 1600 × 22, fond gris uni, 1 à 4 photos avec leur angle.
+- **CrossView Warp** ([LoRA](https://huggingface.co/Cseti/MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1), [nœud](https://github.com/cseti007/ComfyUI-CrossViewWarp)) : consigne = le seul mot `crossview` ; force 0,8 à 1 ; nombre d'images 17k+5 ; magenta (255, 0, 255) là où rien ne se projette. Angles publiés pour la version LTX seulement : sûrs +30/−20°, couverts +45/−35°.
+- **Turbo Fusion** ([carte](https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion)) : Ref2VA, 4 ou 8 étapes, Euler, décalage 12/3, sans autre turbo empilé. Version ComfyUI légère : 808 Mo.
+- **TaoMate-RefVSR** (via [crisalida-studio](https://github.com/Arturogpj/crisalida-studio)) : en plus de MiniMax H3, environ 1,9 Go ; 2 étapes, force 2,0, repeint 0,65, 6 photos au plus ; recherche et démonstration seulement ; adresse des poids à trouver.
+- **Pores de vrais scans** (même dépôt, `refine/skin.py`, code MIT) : cartes 4096 issues de [HSRD-100](https://huggingface.co/datasets/digitalrealitylab/HSRD-100) (CC BY 4.0) ; relief passe-haut en lumière linéaire, luminance seule, lèvres et barbe exclues.
+- **Écorché** ([dépôt](https://github.com/Charleeh/ecorche)) : homme adulte, 634 maillages, CC BY-SA 4.0, sans squelette animé, physique ni outil d'ajustement.
+
+## Incident
+2026-12-30 : la carte graphique a disparu du système (« GPU is lost ») pendant un rendu léger, un seul calcul en cours. Le journal Windows montrait des erreurs du pilote NVIDIA plusieurs heures avant (version 621.47). Redémarrage nécessaire. Cause inconnue : enregistrer température et consommation pendant les longs essais (`nvidia-smi --query-gpu=timestamp,temperature.gpu,power.draw,memory.used --format=csv -l 10`).
