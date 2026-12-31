@@ -65,3 +65,24 @@ Graine 4, CrossView 640 px, 8 étapes, force 0,8. Affinage 6000 pas depuis les s
 | trois hauteurs, phrase longue | 28,02 | 27,89 | 30,72 | 0,688 | 3,25 |
 
 La durée seule donne +0,03 d'identité, les hauteurs +0,07. Le témoin garde un trou sous le menton et un pull taché vu d'en bas. Les deux consignes se valent : `crossview` est gardée. Carte : 82 °C et 427 W au plus.
+
+## Cinq hauteurs, ±30° et ±45° (sujet A, 2026-12-31)
+
+| Splats | Identité (photo cachée 47°) | Forme |
+|---|---|---|
+| trois hauteurs | 0,697 | 3,24 |
+| cinq hauteurs, ±45° repartis des tours à ±30° | 0,650 | 3,08 |
+| cinq hauteurs, ±45° repartis du tour à 0° | 0,656 | 2,98 |
+
+Forme un peu meilleure, visage moins ressemblant : trois hauteurs restent le réglage retenu.
+
+## Vraie photo de face reportée sur le visage (sujet A, 2026-12-31)
+Splats du visage divisés en quatre, forme ensuite inchangée.
+
+| Réglage | Détail bien placé à 0° | Identité | Forme | De côté |
+|---|---|---|---|---|
+| sans report | 0,63 | 0,697 | 3,24 | peau lisse |
+| forme et couleur réglées sur la seule face | 0,99 | 0,660 | 3,01 | mouchetures |
+| couleur seule, partie du détail de la photo | 0,86 | 0,695 | 2,83 | presque propre |
+
+Le second réglage est retenu pour la suite. Essai sur un seul sujet, script pas encore dans le dépôt. L'agrandissement latent H3 reste à essayer pour les côtés.
