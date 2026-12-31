@@ -54,6 +54,45 @@ Une seule région, la poitrine, et une seule chaîne jusqu'au bout avant d'en aj
 
 Les étapes 1 à 4 se font sur CPU sans aucune donnée réelle. Les étapes 5 à 8 dépendent de la prise de vue.
 
+## Complément : [evolved-bra](https://github.com/Yu-muimi/evolved-bra)
+
+Lu le 31/12/2026 (version `6668001`), sans l'exécuter. Ce complément **remplace le point de départ** de « Comment je ferais » : ne pas reconstruire la poitrine à partir des proxies actuels avant d'avoir évalué ce banc. Les contrôles de la méthode (invariants, témoin simple, mouvement réservé, seuils fixés d'avance) restent valables.
+
+### Ce qu'il apporte
+
+- Éléments finis sous NVIDIA Warp, intégration explicite, licence MIT (conserver la mention, voir aussi leur `THIRD_PARTY.md`).
+- Hexaèdres à 8 nœuds, déviatorique en 2×2×2 points et volume moyenné par élément (Q1/P0), pour éviter le verrouillage volumique.
+- Viscosité proportionnelle à la vitesse de déformation de Green : sans effet sur un mouvement rigide. 30 Pa·s (plage 22 à 40), réglée sur un amortissement réduit de 0,20 à 0,27 (essai de lâcher).
+- Fibres actives en traction seule pour les ligaments de Cooper, membrane de peau à deux raideurs.
+- Graisse : 0,235 × coefficients de Mooney-Rivlin à 5 termes, soit environ 0,2 kPa en petite déformation (calculé d'après `materials.py`), contre 8 kPa dans les essais d'ici. La peau (7 à 39 kPa) et les ligaments assurent une bonne part du maintien : ne pas reprendre la valeur de la graisse seule.
+- Sources par valeur dans `materials.py` et `docs/REFERENCES.md`, avec le niveau de lecture (texte, résumé, hypothèse).
+
+### Chiffres annoncés par les auteurs (non reproduits)
+
+| Course sans soutien-gorge, bout du sein, amplitude | latérale | verticale | avant-arrière |
+|---|---|---|---|
+| Calcul | 66 mm | 77 mm | 51 mm |
+| Mesure (24 personnes) | 77 mm | 85 mm | 60 mm |
+
+En moyenne sur 19 points : 27 / 32 / 21 mm calculés contre 39 / 42 / 37 mm mesurés.
+
+### Limites
+
+- Un seul corps, à forte poitrine.
+- `docs/RESULTS.md` indique que les mesures de course ont servi à choisir la forme et les matériaux, alors que `materials.py` dit ne pas les utiliser pour les valeurs. Ne pas les compter comme validation indépendante. La mesure de saut avec brassière (58 % calculé, 56 % mesuré) est annoncée comme non utilisée.
+- GPU NVIDIA requis d'après le README (testé par l'auteur sur RTX 4070 SUPER, Windows 11, Python 3.10).
+- Traitement de la forme sans gravité : non vérifié dans cette lecture.
+- Rien sur les autres régions (fessier, bras, ventre).
+
+### Ordre proposé
+
+1. Sur PC avec GPU : `test_fem.py`, puis `compare_markers.py`, pour retrouver leurs chiffres avant toute modification. Garder le dépôt à part, en notant la version.
+2. Remplacer leur mouvement de course (`MOVES` et `pose` dans `model.py`) par un thorax mesuré. Vérifier que `motion_tracker` fournit les translations **et** les rotations nécessaires.
+3. Comparer à des mesures de poitrine non utilisées pour le réglage.
+4. Ensuite seulement : maillage cible, puis Unreal.
+
+[tayunamics](https://github.com/Yu-muimi/tayunamics) (même auteur, modèle léger, thorax en entrée et surface en sortie d'après sa description) n'a pas été lu.
+
 ## Suivi
 
 Sur `main`, le suivi est dans `docs/SUIVI.md` ; `docs/REPRISE.md` et `atelier/SUIVI.md` y ont été regroupés puis supprimés. Avant fusion de cette branche, reporter les ajouts de `REPRISE.md` dans `docs/SUIVI.md`.
