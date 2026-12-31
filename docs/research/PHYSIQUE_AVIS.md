@@ -1,5 +1,7 @@
 # Physique des tissus : avis et méthode proposée
 
+Suite expérimentale CPU, réalisée avant le complément evolved-bra : [volume fermé Anny et limites](ANNY_VOLUME_FERME.md).
+
 Note de relecture du 31/12/2026, écrite par Claude à la demande de l'utilisateur, à partir des commits jusqu'à `90edf55`. Elle ne modifie aucun code. Les seuils et l'ordre proposés sont des recommandations, pas des décisions.
 
 ## Ce qui est établi

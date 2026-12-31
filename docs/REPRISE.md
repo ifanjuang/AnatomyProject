@@ -10,6 +10,8 @@ Travail sur `feat/atelier-english-generate`, sans fusion vers main. Aucun aperç
 - Réalisé : pilote Anny sur bras, fessier et poitrine, deux morphologies adultes et variantes avec poitrine augmentée. 32 constructions locales acceptées sur 36, quatre refus de poitrine pour tétraèdres retournés. Deux des quatre exports sont identiques car le curseur poitrine ne modifie pas le genre 0. Aucune validation physiologique.
 - Vérification CPU avant publication : 42 tests et 3 sous-tests passent sur les modules concernés, dont les tours en hauteur déjà modifiés localement.
 
+Suite mesurée : [volume fermé Anny, modes, gravité et contact](research/ANNY_VOLUME_FERME.md). Le support intérieur reste inféré ; les compartiments et le contact entre deux corps restent ouverts.
+
 ### Plan par priorité
 
 1. **Volumes Anny.** Corriger le proxy épais de poitrine augmentée, garder chaque échec, vérifier intersections globales, qualité et convergence avec raffinement. Comparer extrusion actuelle, normales calculées sur le corps complet et tétraédrisation d'un volume fermé. Aucune correction silencieuse des indices de surface.
