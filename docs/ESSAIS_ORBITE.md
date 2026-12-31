@@ -123,3 +123,18 @@ Sujet B, à l'œil : les rendus abîmés en vue plongeante et en contre-plongée
 | Trois hauteurs + Difix | 0,340 | 4,33 |
 
 Sur des vues non apprises : Difix réduit nettement les défauts de haut et de bas du tour simple sans les supprimer ; les trois hauteurs restent plus propres que « tour simple + Difix ». Identité un peu meilleure, forme un peu moins bonne. Un seul sujet.
+
+## Troisième sujet (sujet C, 2026-12-31)
+Même chaîne que le sujet B : photo de face seule, tour simple contre trois hauteurs, puis réentraînement avec les vues corrigées par Difix.
+
+**Réglage de Difix** (pas de diffusion t, quatre vues) : à 99 les vues abîmées le restent ; 199 (valeur d'origine) les répare ; à 399 la peau se lisse et des défauts reviennent. t = 199 gardé. Nombre de vues et de pas jamais balayés.
+
+**À l'œil** (vues non apprises pour la comparaison Difix) :
+- trois hauteurs : gain très net en vue plongeante et en contre-plongée ; rien de visible à hauteur des yeux ;
+- Difix sur le tour simple : répare en grande partie les yeux et le bas du visage ;
+- Difix après les trois hauteurs : petit gain sur les yeux en vue de côté ;
+- l'arrière de la tête reste flou dans les quatre cas.
+
+**Notes** : aucun profil caché mesurable pour ce sujet (tête trop petite sur la seule photo de profil). Le 3/4 caché disponible n'est tourné que d'environ 12° : identité 0,695 à 0,717 et forme 0,81 à 0,86 pour les six nuages, écarts trop faibles pour conclure.
+
+**Bilan sur les sujets** : les trois hauteurs gagnent à l'œil sur trois sujets ; les notes sur profil ne tranchent pas (mieux sur A, un peu moins bien sur B). Difix en 3D : deux sujets (B, C).
