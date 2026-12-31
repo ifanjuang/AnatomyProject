@@ -95,6 +95,8 @@ En moyenne sur 19 points : 27 / 32 / 21 mm calculés contre 39 / 42 / 37 mm mesu
 
 [tayunamics](https://github.com/Yu-muimi/tayunamics) (même auteur, modèle léger, thorax en entrée et surface en sortie d'après sa description) n'a pas été lu.
 
+Essais, résultats et une correction du facteur de rigidité annoncé plus haut : [PHYSIQUE_ESSAIS.md](PHYSIQUE_ESSAIS.md).
+
 ## Suivi
 
 Sur `main`, le suivi est dans `docs/SUIVI.md` ; `docs/REPRISE.md` et `atelier/SUIVI.md` y ont été regroupés puis supprimés. Avant fusion de cette branche, reporter les ajouts de `REPRISE.md` dans `docs/SUIVI.md`.
