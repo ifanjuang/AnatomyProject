@@ -86,3 +86,7 @@ Splats du visage divisés en quatre, forme ensuite inchangée.
 | couleur seule, partie du détail de la photo | 0,86 | 0,695 | 2,83 | presque propre |
 
 Le second réglage est retenu pour la suite. Essai sur un seul sujet, script pas encore dans le dépôt. L'agrandissement latent H3 reste à essayer pour les côtés.
+
+## Splats vers mesh MHR texturé (sujet A, 2026-12-31)
+Conversion existante (`topologie.py`, réglages par défaut) depuis les splats avec photo reportée : texture de 4608 px tirée de la seule photo de face (les couleurs ne viennent pas des splats), grain et taches conservés, environ 3 minutes. Rendu comparé sans cheveux ni globes des yeux. Les splats restent plus ressemblants.
+Piste pour le détail fin dans les splats : une texture par splat (Textured Gaussians et dérivés, voir [DEPOTS_PAR_TYPE.md](research/DEPOTS_PAR_TYPE.md)), pas encore installée.
