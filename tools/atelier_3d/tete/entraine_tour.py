@@ -61,7 +61,8 @@ def scores(notes, juges, angles, n):
             for j, angle in enumerate(angles)}
 
 
-def principal(S, pas, *, nom=None, degres=(), depuis_brut=False):
+def principal(S, pas, *, nom=None, degres=(), depuis_brut=False, ajout=None, toujours=False):
+    """ajout : (images, cameras) apprises en plus du tour ; toujours : ecrire sans passer par le jugement sur les images du tour"""
     import orbite360 as O
     if pas <= 0:
         raise ValueError('nombre de pas non positif')
@@ -82,6 +83,9 @@ def principal(S, pas, *, nom=None, degres=(), depuis_brut=False):
     t0 = time.time()
     C = O.cameras(json.loads((S / 'cameras.json').read_text(encoding='utf-8')))
     L, poses = vues(S, C, degres, essai=nom is not None)
+    tour = len(L)
+    if ajout:
+        L, poses = L + list(ajout[0]), np.concatenate([poses, ajout[1]])
     n, c, D = len(L), O.CADRE, 'cuda'
     angles = (0, *degres)
     import gsplat_env, torch, torch.nn.functional as Fn; from gsplat import rasterization; from PIL import Image; from plyfile import PlyData, PlyElement
@@ -90,7 +94,7 @@ def principal(S, pas, *, nom=None, degres=(), depuis_brut=False):
     I = torch.tensor(np.stack([np.asarray(i) for i in I])); M = torch.tensor(np.uint8(M * 255))[..., None]; V0 = torch.tensor(poses).float().to(D); K = torch.tensor(np.median([k for _, k in C.values()], 0)).float().to(D)
     v = PlyData.read(str(entree), mmap=False)['vertex'].data; lot = lambda *N: torch.tensor(np.stack([v[x] for x in N], -1).astype(np.float32), device=D)
     p0 = dict(m=lot('x', 'y', 'z'), q=lot(*[f'rot_{i}' for i in range(4)]), s=lot(*[f'scale_{i}' for i in range(3)]), o=lot('opacity')[:, 0], c=lot(*[f'f_dc_{i}' for i in range(3)]) * C0 + .5)
-    apprises, juges = partage(n); taille = float(np.linalg.norm(np.percentile(p0['m'].cpu().numpy(), 95, 0) - np.percentile(p0['m'].cpu().numpy(), 5, 0))); un = torch.tensor(UN, device=D)
+    apprises, juges = partage(tour); apprises += range(tour, n); taille = float(np.linalg.norm(np.percentile(p0['m'].cpu().numpy(), 95, 0) - np.percentile(p0['m'].cpu().numpy(), 5, 0))); un = torch.tensor(UN, device=D)
 
     def camera(V, d):
         w, o = d[:3], torch.zeros((), device=D); H = torch.stack([torch.stack([o, -w[2], w[1]]), torch.stack([w[2], o, -w[0]]), torch.stack([-w[1], w[0], o])])
@@ -111,7 +115,7 @@ def principal(S, pas, *, nom=None, degres=(), depuis_brut=False):
             d = torch.zeros(6, device=D, requires_grad=True); g = un.clone().requires_grad_(True); o = torch.optim.Adam([dict(params=[d], lr=1e-3), dict(params=[g], lr=5e-3)])
             for _ in range(60): o.zero_grad(); ecart(q, i, d, g, noir)[0].backward(); o.step()
             with torch.no_grad(): N.append(-10 * float(torch.log10(ecart(q, i, d, g, noir)[1])))
-        return round(float(np.mean(N)), 2), scores(N, juges, angles, n)
+        return round(float(np.mean(N)), 2), scores(N, juges, angles, tour)
 
     avant, par_angle_avant = note(p0); p = {k: x.clone().requires_grad_(True) for k, x in p0.items()}; d = torch.zeros(n, 6, device=D, requires_grad=True); g = un.repeat(n, 1).requires_grad_(True); al = np.random.default_rng(0); torch.manual_seed(0)
     R = [(p['c'], 2.5e-3), (p['o'], 2e-2), (p['s'], 4e-3), (p['q'], 1e-3), (p['m'], 1.6e-4 * taille), (d, 3e-4), (g, 1e-3)]; o = torch.optim.Adam([dict(params=[x], lr=l) for x, l in R])
@@ -123,7 +127,7 @@ def principal(S, pas, *, nom=None, degres=(), depuis_brut=False):
         x.backward(); o.step()
         with torch.no_grad(): p['c'].clamp_(0, 1)
         if e % 500 == 0: print(f'pas {e} / {pas}', flush=True)
-    apres, par_angle_apres = note(p); mieux = apres > avant + .1
+    apres, par_angle_apres = note(p); mieux = toujours or apres > avant + .1
     if mieux:
         if nom is None:
             shutil.copy2(entree, S / 'gaussians_brut.ply')

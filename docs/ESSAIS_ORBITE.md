@@ -138,3 +138,6 @@ Même chaîne que le sujet B : photo de face seule, tour simple contre trois hau
 **Notes** : aucun profil caché mesurable pour ce sujet (tête trop petite sur la seule photo de profil). Le 3/4 caché disponible n'est tourné que d'environ 12° : identité 0,695 à 0,717 et forme 0,81 à 0,86 pour les six nuages, écarts trop faibles pour conclure.
 
 **Bilan sur les sujets** : les trois hauteurs gagnent à l'œil sur trois sujets ; les notes sur profil ne tranchent pas (mieux sur A, un peu moins bien sur B). Difix en 3D : deux sujets (B, C).
+
+### Réglages du moteur Orbite 360
+Les deux méthodes sont deux cases décochées du moteur, indépendantes : « hauteurs » (`tours_hauteur.py`, `--remplace`) puis « difix » (`repare_vues.py` rendre, `difix_vues.py`, `repare_vues.py` entraine). Les nuages d'avant sont gardés (`gaussians_un_tour.ply`, `gaussians_sans_difix.ply`). Étapes d'entraînement et de Difix rejouées sur le sujet C ; le moteur complet, lancé depuis l'interface, n'a pas encore été essayé. L'entraînement à trois hauteurs a pris 40 min au rejeu contre 7 min la première fois, cause non établie.

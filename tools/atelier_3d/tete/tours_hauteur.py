@@ -1,7 +1,7 @@
-"""Essai, pas encore dans l'atelier : vues d'en haut et d'en bas ajoutees a une sortie d'Orbite 360. worker, -I.
+"""Reglage « hauteurs » du moteur Orbite 360 : vues d'en haut et d'en bas ajoutees a une sortie d'Orbite 360. worker, -I.
 usage : tours_hauteur.py guides <sortie> <splats.ply> <degres...>     rend chaque tour incline ; magenta : ce que les tours deja faits n'ont jamais bien vu -> guide_<degres>.mp4
         tours_hauteur.py redessine <sortie> <degres> [reference] [--consigne TEXTE] [--graine N]      CrossView Warp (MiniMax H3) -> cv_<degres>/*.png ; reference : dossier d'images, le tour a 0 par defaut
-        tours_hauteur.py entraine <sortie> <nom> <pas> [degres...] [--depuis-brut]    splats sur le tour a 0 et ces tours -> gaussians_<nom>.ply
+        tours_hauteur.py entraine <sortie> <nom> <pas> [degres...] [--depuis-brut] [--remplace]    splats sur le tour a 0 et ces tours -> gaussians_<nom>.ply
 <sortie> : gaussians.ply, cameras.json et tour/ (entraine_tour.py --garde-tour). degres > 0 : camera plus haute.
 Dessus du crane et dessous du menton sont inventes : coherents, pas mesures."""
 import json, shutil, sys
@@ -98,8 +98,10 @@ def redessine(S, d, reference=None, *, consigne=CONSIGNE, graine=4):
     print(f'OK {d:+d} degres : {len(L)} images', flush=True)
 
 
-def entraine(S, nom, pas, D, *, depuis_brut=False):
+def entraine(S, nom, pas, D, *, depuis_brut=False, remplace=False):
     E.principal(S, pas, nom=nom, degres=D, depuis_brut=depuis_brut)
+    if remplace:                                       # la suite de la chaine lit gaussians.ply
+        shutil.copy2(S / 'gaussians.ply', S / 'gaussians_un_tour.ply'); shutil.copy2(S / f'gaussians_{nom}.ply', S / 'gaussians.ply')
 
 
 def main(argv=None):
@@ -121,13 +123,14 @@ def main(argv=None):
     essai.add_argument('pas', type=int)
     essai.add_argument('degres', type=int, nargs='*')
     essai.add_argument('--depuis-brut', action='store_true')
+    essai.add_argument('--remplace', action='store_true')
     a = parser.parse_args(argv)
     if a.commande == 'guides':
         guides(a.sortie, a.ply, a.degres)
     elif a.commande == 'redessine':
         redessine(a.sortie, a.degres, a.reference, consigne=a.consigne, graine=a.graine)
     else:
-        entraine(a.sortie, a.nom, a.pas, a.degres, depuis_brut=a.depuis_brut)
+        entraine(a.sortie, a.nom, a.pas, a.degres, depuis_brut=a.depuis_brut, remplace=a.remplace)
 
 
 if __name__ == '__main__':

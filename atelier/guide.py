@@ -49,7 +49,9 @@ PARAMETERS = {
         "dos_auto": ("Turns the outline of the front photo over and lets FLUX 3 Klein fill it with a back view. Invented.", "off; try it when the hair at the back looks wrong"),
         "style": ("orb360 follows a timed clockwise turn. fige freezes the moment, with the photo as first and last frame.", "orb360"),
         "entrainer": ("Refines the splats on every frame of the turn, person only, with the real photo weighing more. One frame in eight is kept aside: the result is used only if it is better there. Sides and back stay invented.", "on when you have 2 more minutes"),
-        "turbo": ("4 steps instead of 20. Much faster, less regular.", "off")},
+        "turbo": ("4 steps instead of 20. Much faster, less regular.", "off"),
+        "hauteurs": ("Two more generated turns, from 30 degrees above and below, then the splats are trained on the three. Much fewer defects seen from above or below, none visible at eye level. The top of the head and under the chin are invented. Tested on three people.", "on when you will look from above or below; about 20 more minutes"),
+        "difix": ("Renders 45 views of the splats, repairs them with Difix using the photo as reference, then trains on them. Cleans eyes and lower face, above all with a single turn; the shape may change slightly. Works with or without the raised turns. Tested on two people. Research use, non-commercial.", "off; try it when eyes or mouth break up from the side")},
     "sapiens": {"normales": ("Turns each splat along the skin surface with the Sapiens2 normals. Off, the skin looks grainy from the side.", "on")},
     "sapiens1": {
         "force_calage": ("How far the depth is pulled onto the head shape. Only used by the alignment fix.", "0.7"),
