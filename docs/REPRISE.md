@@ -66,9 +66,9 @@ Voir les [neuf pistes complémentaires et le protocole FEM réduit pour UE5](res
 Pour la physique, voir les [14 dépôts et les sept cas de comparaison FEM pour UE5](research/FEM_UE5.md).
 
 ### Tours en hauteur (`tools/atelier_3d/tete/tours_hauteur.py`)
-1. **La version nettoyée du script n'a jamais tourné sur carte graphique** : refaire d'abord ±30° et retrouver les chiffres ci-dessus. L'essai réussi utilisait une phrase longue ; le script envoie le seul mot « crossview », légende d'entraînement du LoRA. Comparer les deux.
+1. **Fait le 31/12** : ±30° refaits avec le script, témoin compris. Voir [ESSAIS_ORBITE.md](ESSAIS_ORBITE.md).
 2. ±60°, interrompu par une panne de la carte. Comparer comme référence le tour à 0° et le tour à ±30° : le LoRA n'est sans doute pas prévu pour 60° d'un coup. Essayer ±45° si ±60° casse.
-3. Témoin : tour à 0° seul, entraîné 6000 pas, pour savoir si le gain d'identité vient des hauteurs ou de la durée.
+3. **Fait** : le témoin montre que le gain vient surtout des hauteurs (une personne, une graine).
 4. Repartir de zéro (InfiniSplat sur les trois hauteurs) au lieu d'affiner les splats du tour à 0°.
 5. Seconde et troisième personne, plusieurs graines.
 6. Gros plan du visage et spirale ; 73 images en 1 Mpx contre 124 en 0,4 Mpx.

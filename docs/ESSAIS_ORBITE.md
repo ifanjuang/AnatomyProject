@@ -53,3 +53,15 @@ Ces notes image par image ne suffisent pas : voir la cohérence 3D.
 
 ## Incident
 2026-12-30 : la carte graphique a disparu du système (« GPU is lost ») pendant un rendu léger, un seul calcul en cours. Le journal Windows montrait des erreurs du pilote NVIDIA plusieurs heures avant (version 621.47). Redémarrage nécessaire. Cause inconnue : enregistrer température et consommation pendant les longs essais (`nvidia-smi --query-gpu=timestamp,temperature.gpu,power.draw,memory.used --format=csv -l 10`).
+
+## Tours à ±30° refaits avec `tours_hauteur.py` (sujet A, 2026-12-31)
+Graine 4, CrossView 640 px, 8 étapes, force 0,8. Affinage 6000 pas depuis les splats du tour à 0° (déjà affinés 3000 pas). Guides : 13 % et 30 % de la personne en magenta, comme à l'essai d'origine.
+
+| Splats | dB 0° | dB +30° | dB −30° | Identité (photo cachée 47°) | Forme |
+|---|---|---|---|---|---|
+| tour à 0°, 3000 pas | 28,10 | 21,70 | 22,95 | 0,624 | 3,27 |
+| témoin : tour à 0°, 6000 pas de plus | 29,11 | — | — | 0,653 | 3,48 |
+| trois hauteurs, consigne `crossview` | 28,05 | 27,75 | 30,51 | 0,697 | 3,24 |
+| trois hauteurs, phrase longue | 28,02 | 27,89 | 30,72 | 0,688 | 3,25 |
+
+La durée seule donne +0,03 d'identité, les hauteurs +0,07. Le témoin garde un trou sous le menton et un pull taché vu d'en bas. Les deux consignes se valent : `crossview` est gardée. Carte : 82 °C et 427 W au plus.
