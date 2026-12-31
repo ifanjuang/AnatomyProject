@@ -201,14 +201,7 @@ Pénétration, résidus d'ancrage et refus : reprendre les [tolérances de la PR
 
 ## 12. Lots de travail
 
-| Lot | Contenu | Besoin | Livrable |
-|---|---|---|---|
-| L1 | Import d'une trajectoire simulée dans `motion_tracker` | ici | comparaison simulée / mesurée, essai synthétique |
-| L2 | Volume en couches depuis `tissue_maps` ; attaches souples | ici ; un proxy pour le réel | cas Newton, essais synthétiques |
-| L3 | N1 à N5, reprise de la poitrine avec maillage intermédiaire | ici | rapport, échecs compris |
-| L4 | M1 puis calage poitrine, puis cuisse | prises sur PC | C1, V1 |
-| L5 | U1 à U3 | PC avec UE 5.9 | rapports natifs |
-| L6 | Ressorts temps réel et correctifs | après L4 et le choix de la sortie | nœud UE |
+Les lots PHY-L1 à PHY-L6 et leur statut sont tenus dans le [suivi consolidé](../../../docs/SUIVI.md#4-physique).
 
 ## 13. Décisions à prendre et inconnues
 
