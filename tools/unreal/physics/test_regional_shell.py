@@ -25,3 +25,12 @@ def test_patch():
 def test_reject(ids,h):
     with pytest.raises(ValueError):
         shell(patch(), ids, h)
+
+
+def test_body_normals_on_complete_planar_patch():
+    b = patch()
+    a = shell(b, [0,1], [1,5,8])
+    c = shell(b, [0,1], [1,5,8], normal_scope='body')
+    assert np.array_equal(a['rest'], c['rest'])
+    with pytest.raises(ValueError, match='scope'):
+        shell(b, [0], [1,5,8], normal_scope='invalid')

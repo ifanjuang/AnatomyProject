@@ -17,7 +17,7 @@ class ShellRejected(ValueError):
         self.report = report
 
 
-def shell(body, face_ids, thickness_mm):
+def shell(body, face_ids, thickness_mm, *, normal_scope="patch"):
     ids = np.asarray(face_ids)
     if (ids.ndim != 1 or ids.dtype.kind not in "iu" or not len(ids)
             or ids.min() < 0 or ids.max() >= len(body["faces"]) or len(set(ids)) != len(ids)):
@@ -43,6 +43,17 @@ def shell(body, face_ids, thickness_mm):
     n = np.zeros_like(v)
     for k in range(3):
         np.add.at(n, faces[:, k], normals)
+    if normal_scope == "body":
+        full = np.asarray(body["vertices"])
+        accum = np.zeros_like(full)
+        for face in body["faces"]:
+            for j in range(1, len(face)-1):
+                tri = np.asarray(face)[[0,j,j+1]]
+                a,b,c = full[tri]
+                np.add.at(accum, tri, np.cross(b-a,c-a))
+        n = accum[source]
+    elif normal_scope != "patch":
+        raise ValueError("Unknown normal scope")
     lengths = np.linalg.norm(n, axis=1)
     if np.any(lengths <= 1e-14):
         raise ValueError("Undefined surface normal")
