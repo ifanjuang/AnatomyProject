@@ -452,7 +452,7 @@ Détail : [9E_CLOSURE.md](9E_CLOSURE.md), [roadmap](../ROADMAP.md). `metric_vali
 |---|---|---|
 | DEP-1 | Branche `feat/atelier-english-generate` | Intégré (#70) |
 | DEP-2 | Plan de corrections Atelier (#69) | Intégré, fusionné dans cette liste |
-| DEP-3 | Suppression des branches déjà intégrées | En cours |
+| DEP-3 | Suppression des branches déjà intégrées | À faire : 28 branches vérifiées, suppression refusée depuis la session Claude |
 | DEP-4 | Durcir le workflow Gemini : il lit les commentaires de tous avec des droits d'écriture | À décider |
 | DEP-5 | Provenance des images d'iris | En attente, à la demande |
 | DEP-6 | Essais physiques de Codex, commit local `ba3ef0d` | En attente : absent de GitHub |
