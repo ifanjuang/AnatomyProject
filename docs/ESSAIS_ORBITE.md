@@ -111,3 +111,15 @@ Chaîne complète refaite sur un sujet B, une photo de face, profil réel à 65�
 [Difix3D](https://github.com/nv-tlabs/Difix3D), modèle `nvidia/difix_ref` (5,2 Go, recherche et non commercial), installé hors dépôt avec `diffusers` 0.25.1. Un pas, t = 199, 1024×576, photo de face recalée en référence, environ 1 s par image.
 
 Sujet B, à l'œil : les rendus abîmés en vue plongeante et en contre-plongée du témoin sont réparés, les yeux flous des vues de côté redeviennent nets. Correction en 2D seulement : les splats ne sont pas encore réentraînés, et la cohérence d'une vue à l'autre n'est pas mesurée.
+
+### Splats réentraînés sur les vues corrigées (sujet B)
+45 vues (5 hauteurs × 9 angles) corrigées par Difix puis ajoutées à l'entraînement, 3000 pas. Témoin : même durée sans ces vues.
+
+| Profil caché | Identité | Forme (plus bas = mieux) |
+|---|---|---|
+| Tour simple, témoin | 0,311 | 3,84 |
+| Tour simple + Difix | 0,336 | 4,04 |
+| Trois hauteurs, témoin | 0,313 | 4,11 |
+| Trois hauteurs + Difix | 0,340 | 4,33 |
+
+Sur des vues non apprises : Difix réduit nettement les défauts de haut et de bas du tour simple sans les supprimer ; les trois hauteurs restent plus propres que « tour simple + Difix ». Identité un peu meilleure, forme un peu moins bonne. Un seul sujet.
