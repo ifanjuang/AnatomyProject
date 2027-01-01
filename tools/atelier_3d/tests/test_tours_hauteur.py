@@ -121,3 +121,11 @@ def test_le_tour_reste_pour_les_etapes_qui_le_relisent(tmp_path, monkeypatch, ca
     v = dict(seed=4, etapes=20, force=1.0, style='orb360', turbo=False, dos_auto=False, vues=16) | dict.fromkeys(cases, True)
     argv = dict((e[0], e[1]) for e in moteurs.commandes('orbite360', v, tmp_path, tmp_path))['entraînement']
     assert ('--garde-tour' in argv) == (cases != ('entrainer',))
+
+
+@pytest.mark.parametrize('angle', [0, 20, -30, 90, -100, 180])
+def test_une_tete_couchee_est_refusee_au_depart(angle):
+    import orbite360 as o
+    from facelift_tete import YEUX
+    w = np.zeros((478, 2)); a = np.radians(angle); w[YEUX[1]] = 100 * np.cos(a), 100 * np.sin(a)
+    assert (abs(o.penche(w)) > o.PENCHE) == (abs(angle) > 45)
