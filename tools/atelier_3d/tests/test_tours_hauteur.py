@@ -111,3 +111,13 @@ def test_redessine_trace_les_reglages(tmp_path, monkeypatch):
     fiche = json.loads((tmp_path / 'cv_-60/crossview.json').read_text(encoding='utf-8'))
     assert fiche == dict(degres=-60, consigne='consigne de test', graine=7, images=5,
                          reference='cv_-30', force=.8, etapes=8)
+
+
+@pytest.mark.parametrize('cases', [('entrainer',), ('hauteurs',), ('difix',), ('hauteurs', 'difix')])
+def test_le_tour_reste_pour_les_etapes_qui_le_relisent(tmp_path, monkeypatch, cases):
+    import moteurs
+    monkeypatch.setattr(moteurs, 'installation', lambda m: (tmp_path, Path(sys.executable)))
+    monkeypatch.setattr(moteurs, 'manque_hauteurs', lambda: [])
+    v = dict(seed=4, etapes=20, force=1.0, style='orb360', turbo=False, dos_auto=False, vues=16) | dict.fromkeys(cases, True)
+    argv = dict((e[0], e[1]) for e in moteurs.commandes('orbite360', v, tmp_path, tmp_path))['entraînement']
+    assert ('--garde-tour' in argv) == (cases != ('entrainer',))
