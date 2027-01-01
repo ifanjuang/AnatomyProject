@@ -200,6 +200,15 @@ def prepare_refs(face, w, part, photos, dos, dos_auto, S):
     (S / 'refs').mkdir(exist_ok=True); [i.save(S / f'refs/{round(a):03d}.png') for a, i in R]; print('références : ' + (', '.join(f'{a:.0f}°' for a, _ in R) or 'aucune'), flush=True); return I[0], R
 
 
+PENCHE = 45     # au-dela, le tour genere puis la pose echouent
+
+
+def penche(w):
+    """inclinaison de la ligne des yeux sur l'image, en degres ; 0 : tete droite"""
+    from facelift_tete import YEUX
+    d, g = (w[i, :2].mean(0) for i in YEUX); return float(np.degrees(np.arctan2(g[1] - d[1], g[0] - d[0])))
+
+
 def tour(E, S, v):
     """E : photo_000.png, la face ; les autres photo_*.png deviennent des references"""
     import comfy_local; from facelift_tete import reperes; from memoire import ram; from PIL import Image
@@ -212,7 +221,9 @@ def tour(E, S, v):
     if not (S / 'mp.json').is_file(): raise ValueError('visage non repéré sur la photo : ' + (r.stdout + r.stderr)[-200:])
     cote = m.get('cote', COTE); w = reperes(S / 'mp.json'); R = []
     with Image.open(p) as im: x, y, c = cadre(w, *im.size); im = im.convert('RGB').crop((x, y, x + c, y + c)).resize((cote, cote), Image.LANCZOS)
-    im.save(S / 'recadre.png'); (S / 'mp.json').unlink()
+    (S / 'mp.json').unlink()
+    if abs(a := penche(w)) > PENCHE: raise ValueError(f'visage penché de {abs(a):.0f}° : redresser la photo, la tête doit être droite')
+    im.save(S / 'recadre.png')
     if m['entree'] == 'ref' and (v['refs'] or v['dos'] or v['dos_auto'] or v['gris']):
         shutil.copy2(p, S / 'entree_face.png'); im, R = prepare_refs(im, w, c / np.ptp(w[:, 1]), v['refs'], v['dos'], v['dos_auto'], S); v['gris'] = True; (S / 'entree_face.png').unlink(); import gc, torch; gc.collect(); torch.cuda.empty_cache()
     if m['entree'] == 'dos':
