@@ -211,7 +211,7 @@ Script des tours : `tools/atelier_3d/tete/tours_hauteur.py`. Un seul calcul grap
 - [ ] À essayer : Formulaire Orbite : cases des photos de côté, photo de dos, dos inventé, et moteur Orbite 360 en « all photos ». Tests automatiques seulement, jamais essayé à la main.
 - [x] Tours en hauteur et réparation des vues par Difix : deux réglages du moteur Orbite 360, décochés et indépendants. Essais : `docs/ESSAIS_ORBITE.md`.
 - [x] Les deux réglages lancés de bout en bout par l'atelier (01/01) : 34 min en tout sur une 4090. Le premier essai a montré que les images du tour étaient effacées avant les tours en hauteur et Difix ; corrigé.
-- [ ] Une photo couchée fait échouer Orbite 360 à la pose, après 30 min : la redresser ou la refuser au départ.
+- [x] Une tête penchée de plus de 45° est refusée dès le départ par Orbite 360, au lieu d'échouer à la pose après 30 min.
 - [ ] À améliorer : Note de cohérence 3D affichée pour chaque tour, avec avertissement si elle est basse.
 - [ ] À améliorer : Avertissement si la coiffure ou les habits diffèrent entre les photos de référence.
 - [ ] À corriger : Photo de côté qui réapparaît au dos : aujourd'hui détectée et refusée, cause non trouvée. L'ordre des références ne suffit pas.
